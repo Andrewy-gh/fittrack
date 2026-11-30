@@ -27,6 +27,12 @@ type mockChatService struct {
 	mock.Mock
 }
 
+func (m *mockChatService) DraftLoggedWeights(ctx context.Context, names []string, planned time.Time) ([]DraftLoggedWeight, error) {
+	args := m.Called(ctx, names, planned)
+	weights, _ := args.Get(0).([]DraftLoggedWeight)
+	return weights, args.Error(1)
+}
+
 type streamResponseRecorder struct {
 	*httptest.ResponseRecorder
 }

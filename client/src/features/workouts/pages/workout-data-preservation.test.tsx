@@ -151,7 +151,94 @@ it.each(["new", "edit"] as const)(
   60000,
 );
 
+it("previews logged weights in workout order and only copies matching blanks on request", async () => {
+  const history = [
+    {
+      exerciseId: 12,
+      name: "Dumbbell Bench Press",
+      catalogId: "Dumbbell_Bench_Press",
+      reps: 10,
+      setType: "working",
+      weight: 35,
+      workoutDate: "2026-10-07T12:00:00Z",
+    },
+    {
+      exerciseId: 11,
+      name: "Barbell Curl",
+      catalogId: "Barbell_Curl",
+      reps: 8,
+      setType: "working",
+      weight: 45,
+      workoutDate: "2026-10-05T12:00:00Z",
+    },
+  ];
+  vi.spyOn(client, "post").mockResolvedValue({ data: history });
+  const entries = new Map<string, string>();
+  const storage = createWorkoutDraftStorage({
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => {
+      entries.set(key, value);
+    },
+    removeItem: (key) => {
+      entries.delete(key);
+    },
+  });
+  saveAIWorkoutDraftToWorkoutForm(
+    {
+      date: "2026-10-08T12:00:00Z",
+      exercises: [
+        {
+          name: "Barbell Curl",
+          sets: [
+            { reps: 8, setType: "working" },
+            { reps: 8, setType: "warmup" },
+            { reps: 8, setType: "working", weight: 0 },
+            { reps: 8, setType: "working", weight: 55 },
+          ],
+        },
+        {
+          name: "Dumbbell Bench Press",
+          sets: [{ reps: 10, setType: "working" }],
+        },
+      ],
+    },
+    user.id,
+    storage,
+  );
+  await mount("/workouts/new", () => (
+    <NewWorkoutPage
+      user={user}
+      exercises={[]}
+      newWorkoutContext={{ focusTemplates: [] }}
+      workoutsFocus={[]}
+      search={{}}
+      draftStorage={storage}
+    />
+  ));
+  const readWeights = () =>
+    storage.load(user.id)?.exercises.map((e) => e.sets.map((s) => s.weight));
+  const panel = await screen.findByRole("region", {
+    name: "Last logged weights",
+  });
+  const items = within(panel).getAllByRole("listitem");
+  expect(items).toHaveLength(2);
+  expect(items[0]).toHaveTextContent("Barbell Curl");
+  expect(items[1]).toHaveTextContent("Dumbbell Bench Press");
+  expect(readWeights()).toEqual([[undefined, undefined, 0, 55], [undefined]]);
+  fireEvent.click(
+    within(panel).getByRole("button", { name: "Use these logged weights" }),
+  );
+  await waitFor(() =>
+    expect(readWeights()).toEqual([[45, undefined, 0, 55], [35]]),
+  );
+  fireEvent.click(within(panel).getByRole("button", { name: "Undo" }));
+  await waitFor(() =>
+    expect(readWeights()).toEqual([[undefined, undefined, 0, 55], [undefined]]),
+  );
+}, 60000);
+
 it("explains imported context eligibility and restores it when an edit is undone", async () => {
+  vi.spyOn(client, "post").mockResolvedValue({ data: [] });
   const entries = new Map<string, string>();
   const storage = createWorkoutDraftStorage({
     getItem: (key) => entries.get(key) ?? null,

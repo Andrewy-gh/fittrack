@@ -93,6 +93,7 @@ func (api *api) routes(wh *workout.WorkoutHandler, eh *exercise.ExerciseHandler,
 	mux.HandleFunc("POST /api/ai/conversations/{id}/messages/recover", ah.RecoverMessage)
 	mux.HandleFunc("POST /api/ai/conversations/{id}/runs/{runID}/stop", ah.StopRun)
 	mux.HandleFunc("POST /api/ai/chat/telemetry", ah.RecordTelemetry)
+	mux.HandleFunc("POST /api/ai/workout-draft/logged-weights", ah.DraftLoggedWeights)
 	if api.inngestHandler != nil {
 		mux.Handle("GET /inngest", api.inngestHandler)
 		mux.Handle("PUT /inngest", api.inngestHandler)

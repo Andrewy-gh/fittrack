@@ -720,6 +720,78 @@
                 }
             }
         },
+        "/ai/workout-draft/logged-weights": {
+            "post": {
+                "security": [
+                    {
+                        "StackAuth": []
+                    }
+                ],
+                "description": "Returns facts about owned, classified exercises. Does not modify a workout or draft.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "ai-chat"
+                ],
+                "summary": "Preview comparable logged weights in the workout form",
+                "parameters": [
+                    {
+                        "description": "Draft date and exact exercise names",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/aichat.DraftLoggedWeightsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/aichat.DraftLoggedWeight"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    }
+                }
+            }
+        },
         "/analytics/muscle-contributions": {
             "get": {
                 "security": [
@@ -2405,6 +2477,59 @@
                 },
                 "updated_at": {
                     "type": "string"
+                }
+            }
+        },
+        "aichat.DraftLoggedWeight": {
+            "type": "object",
+            "required": [
+                "catalogId",
+                "exerciseId",
+                "name",
+                "reps",
+                "setType",
+                "weight",
+                "workoutDate"
+            ],
+            "properties": {
+                "catalogId": {
+                    "type": "string"
+                },
+                "exerciseId": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "reps": {
+                    "type": "integer"
+                },
+                "setType": {
+                    "type": "string",
+                    "enum": [
+                        "warmup",
+                        "working"
+                    ]
+                },
+                "weight": {
+                    "type": "number"
+                },
+                "workoutDate": {
+                    "type": "string"
+                }
+            }
+        },
+        "aichat.DraftLoggedWeightsRequest": {
+            "type": "object",
+            "properties": {
+                "date": {
+                    "type": "string"
+                },
+                "exerciseNames": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },

@@ -55,6 +55,12 @@ type mockRepository struct {
 	mock.Mock
 }
 
+func (m *mockRepository) ListDraftLoggedWeights(ctx context.Context, userID string, names []string, catalog map[string]string, start, end time.Time) ([]DraftLoggedWeight, error) {
+	args := m.Called(ctx, userID, names, catalog, start, end)
+	weights, _ := args.Get(0).([]DraftLoggedWeight)
+	return weights, args.Error(1)
+}
+
 func (m *mockRepository) ListWorkoutsWithSets(ctx context.Context, userID string, filter WorkoutHistoryFilter) ([]ChatWorkoutView, error) {
 	args := m.Called(ctx, userID, filter)
 	workouts, _ := args.Get(0).([]ChatWorkoutView)
