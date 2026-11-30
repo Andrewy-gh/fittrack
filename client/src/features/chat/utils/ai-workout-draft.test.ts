@@ -82,7 +82,7 @@ describe("ai workout draft import", () => {
     if (!draft) throw new Error("expected an importable draft");
     draftStorage.save(draft, "user-123");
 
-    expect(getInitialValues("user-123", draftStorage)).toMatchObject({
+    expect(getInitialValues("user-123", draftStorage).draft).toMatchObject({
       date: "2026-04-21T12:00:00Z",
       notes: "Use straps if grip fades",
       workoutFocus: "back",

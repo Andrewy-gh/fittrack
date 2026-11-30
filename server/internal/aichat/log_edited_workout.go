@@ -19,7 +19,7 @@ type SaveEditedWorkoutDraftInput struct {
 
 // SaveEditedWorkoutDraft godoc
 // @Summary Log a workout from the form and link it back to the chat draft
-// @Description Saves the submitted workout for the matching latest chat draft. Retrying the same draft returns its existing workout.
+// @Description Saves the submitted workout for the matching latest chat draft. An already logged draft returns its existing workout with already_logged set; the new submission is not applied.
 // @Tags ai-chat
 // @Accept json
 // @Produce json
@@ -44,8 +44,14 @@ func (h *Handler) SaveEditedWorkoutDraft(w http.ResponseWriter, r *http.Request)
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	err := decoder.Decode(&input)
-	if err == nil && decoder.Decode(&struct{}{}) != io.EOF {
-		err = errors.New("unexpected data after workout")
+	if err == nil {
+		switch trailing := decoder.Decode(&struct{}{}); trailing {
+		case io.EOF:
+		case nil:
+			err = errors.New("unexpected data after workout")
+		default:
+			err = trailing
+		}
 	}
 	if err != nil {
 		var tooLarge *http.MaxBytesError

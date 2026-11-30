@@ -189,8 +189,9 @@ func (r *repository) SaveLatestWorkoutDraft(ctx context.Context, request SaveLat
 			return nil, fmt.Errorf("commit ai chat latest workout draft save transaction: %w", err)
 		}
 		return &SavedLatestWorkoutDraft{
-			Conversation: conversation,
-			WorkoutID:    *status.SavedWorkoutID,
+			Conversation:  conversation,
+			WorkoutID:     *status.SavedWorkoutID,
+			AlreadyLogged: true,
 		}, nil
 	}
 

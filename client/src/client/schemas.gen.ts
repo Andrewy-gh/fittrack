@@ -235,6 +235,9 @@ export const aichat_SaveEditedWorkoutDraftInputSchema = {
 export const aichat_SaveLatestWorkoutDraftResponseSchema = {
   type: "object",
   properties: {
+    already_logged: {
+      type: "boolean",
+    },
     conversation: {
       $ref: "#/definitions/aichat.Conversation",
     },

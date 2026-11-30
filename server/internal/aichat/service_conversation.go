@@ -197,8 +197,9 @@ func (s *Service) saveLatestWorkout(ctx context.Context, conversationID int32, e
 	}
 
 	return &SaveLatestWorkoutDraftResponse{
-		Conversation: saved.Conversation,
-		WorkoutID:    saved.WorkoutID,
+		Conversation:  saved.Conversation,
+		WorkoutID:     saved.WorkoutID,
+		AlreadyLogged: edited != nil && saved.AlreadyLogged,
 	}, nil
 }
 

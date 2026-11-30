@@ -25,11 +25,16 @@ export const createNewWorkoutValues = (): WorkoutCreateWorkoutRequest => ({
   workoutFocus: "",
 });
 
+type WorkoutFormDefaults = {
+  draft: StoredWorkoutDraft;
+  saved: StoredWorkoutDraft | null;
+};
+
 /** Restore a saved draft without replacing its date, or start a new one. */
 export const getInitialValues = (
   userId?: string,
   draftStorage: WorkoutDraftStorage = workoutDraftStorage,
-): StoredWorkoutDraft => {
+): WorkoutFormDefaults => {
   const saved = draftStorage.load(userId);
-  return saved ?? createNewWorkoutValues();
+  return { draft: saved ?? createNewWorkoutValues(), saved };
 };

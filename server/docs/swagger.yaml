@@ -152,6 +152,8 @@ definitions:
     type: object
   aichat.SaveLatestWorkoutDraftResponse:
     properties:
+      already_logged:
+        type: boolean
       conversation:
         $ref: '#/definitions/aichat.Conversation'
       workout_id:
@@ -1402,7 +1404,8 @@ paths:
       consumes:
       - application/json
       description: Saves the submitted workout for the matching latest chat draft.
-        Retrying the same draft returns its existing workout.
+        An already logged draft returns its existing workout with already_logged set;
+        the new submission is not applied.
       parameters:
       - description: Conversation ID
         in: path

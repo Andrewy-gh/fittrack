@@ -2,7 +2,7 @@ import { workoutTextError } from "@/lib/workout-text";
 import { featureFlags } from "@/lib/feature-flags";
 import { format, startOfWeek } from "date-fns";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { ApplicationUser } from "@/lib/application-user";
 import { toast } from "sonner";
 import type {
@@ -33,6 +33,7 @@ import { useAppForm } from "@/hooks/form";
 import { queryClient } from "@/lib/api/api";
 import { getWorkoutByIdQueryOptions } from "@/features/workouts/api/workout-query-options";
 import {
+  type StoredWorkoutDraft,
   type WorkoutDraftStorage,
   workoutDraftStorage,
 } from "@/lib/local-storage";
@@ -55,9 +56,10 @@ export function useNewWorkoutFormWorkflow({
   >(null);
 
   const saveWorkout = useSaveWorkoutForUserMutation(user);
-  const [initialDraft] = useState(() =>
+  const [{ draft: initialDraft, saved: originalStoredDraft }] = useState(() =>
     getInitialValues(user?.id, draftStorage),
   );
+  const ownedSnapshot = useRef(JSON.stringify(originalStoredDraft));
   const {
     importedRecommendationContext: importedContext,
     chatSource: initialChatSource,
@@ -71,16 +73,13 @@ export function useNewWorkoutFormWorkflow({
     defaultValues: initialValues,
     listeners: {
       onChange: ({ formApi }) => {
-        draftStorage.save(
-          {
-            ...formApi.state.values,
-            ...(chatSource && { chatSource }),
-            ...(originalContext && {
-              importedRecommendationContext: originalContext,
-            }),
-          },
-          user?.id,
-        );
+        persistDraft({
+          ...formApi.state.values,
+          ...(chatSource && { chatSource }),
+          ...(originalContext && {
+            importedRecommendationContext: originalContext,
+          }),
+        });
       },
     },
     onSubmit: async ({ value }) => {
@@ -99,6 +98,7 @@ export function useNewWorkoutFormWorkflow({
         "yyyy-MM-dd",
       );
 
+      const submittedSnapshot = ownedSnapshot.current;
       const finishSave = () => {
         if (featureFlags.trainingGuidance && user && savedExerciseName) {
           toast.success("Workout saved successfully", {
@@ -136,9 +136,15 @@ export function useNewWorkoutFormWorkflow({
         } else {
           toast.success("Workout saved successfully");
         }
-        draftStorage.clear(user?.id);
-        resetDraft(createNewWorkoutValues());
-        clearSearch();
+        if (
+          storedSnapshot() === submittedSnapshot &&
+          ownedSnapshot.current === submittedSnapshot
+        ) {
+          draftStorage.clear(user?.id);
+          ownedSnapshot.current = storedSnapshot();
+          resetDraft(createNewWorkoutValues());
+          clearSearch();
+        }
       };
 
       if (user && chatSource) {
@@ -147,18 +153,37 @@ export function useNewWorkoutFormWorkflow({
             path: { id: chatSource.conversationId },
             body: { sourceRunId: chatSource.runId, workout: body },
           });
-          if (!saved.error && saved.data?.workout_id) {
+          const workoutId = saved.data?.workout_id;
+          if (!saved.error && workoutId) {
             void invalidateTrainingData(user.id);
-            finishSave();
+            if (saved.data?.already_logged) {
+              toast.info(
+                "This workout was already logged. Your current edits weren’t saved.",
+                {
+                  action: {
+                    label: "Open saved workout",
+                    onClick: () =>
+                      void navigate({
+                        to: "/workouts/$workoutId",
+                        params: { workoutId },
+                      }),
+                  },
+                },
+              );
+            } else {
+              finishSave();
+            }
             return;
           }
-          // This exact source no longer exists. The user still chose to save
-          // this workout; save it without linking to a different chat draft.
           const status = saved.response?.status;
-          if (status !== 404 && status !== 409) {
+          if (status === 404 || status === 409) {
+            toast.error(
+              "This chat draft is no longer available to log. Your edits are still here.",
+            );
+          } else {
             showErrorToast(saved.error, "Could not save workout.");
-            return;
           }
+          return;
         } catch (error) {
           showErrorToast(error, "Could not save workout.");
           return;
@@ -168,6 +193,18 @@ export function useNewWorkoutFormWorkflow({
       await saveWorkout.mutateAsync({ body }, { onSuccess: finishSave });
     },
   });
+
+  function storedSnapshot() {
+    return JSON.stringify(draftStorage.load(user?.id));
+  }
+
+  function persistDraft(draft: StoredWorkoutDraft) {
+    // Keep another tab's replacement or newer edits in the shared slot.
+    if (storedSnapshot() !== ownedSnapshot.current) return false;
+    if (draftStorage.save(draft, user?.id) === false) return false;
+    ownedSnapshot.current = storedSnapshot();
+    return true;
+  }
 
   function resetDraft(values: WorkoutCreateWorkoutRequest) {
     // TanStack updates options on rerender; keep the React defaults aligned with
@@ -244,8 +281,11 @@ export function useNewWorkoutFormWorkflow({
     );
     const nextDraft = buildWorkoutDraftFromHistory(workoutToRepeat.sets);
 
+    if (!persistDraft(nextDraft)) {
+      toast.error("Couldn’t replace the draft. Check Workouts → In Progress.");
+      return;
+    }
     resetDraft(nextDraft);
-    draftStorage.save(nextDraft, user?.id);
     clearSearch();
     toast.success("Loaded workout structure");
   };
@@ -273,7 +313,10 @@ export function useNewWorkoutFormWorkflow({
   };
 
   const clearForm = () => {
-    draftStorage.clear(user?.id);
+    if (storedSnapshot() === ownedSnapshot.current) {
+      draftStorage.clear(user?.id);
+      ownedSnapshot.current = storedSnapshot();
+    }
     resetDraft(createNewWorkoutValues());
     clearSearch();
     setIsClearDialogOpen(false);

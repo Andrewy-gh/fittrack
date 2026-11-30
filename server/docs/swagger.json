@@ -357,7 +357,7 @@
                         "StackAuth": []
                     }
                 ],
-                "description": "Saves the submitted workout for the matching latest chat draft. Retrying the same draft returns its existing workout.",
+                "description": "Saves the submitted workout for the matching latest chat draft. An already logged draft returns its existing workout with already_logged set; the new submission is not applied.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2665,6 +2665,9 @@
         "aichat.SaveLatestWorkoutDraftResponse": {
             "type": "object",
             "properties": {
+                "already_logged": {
+                    "type": "boolean"
+                },
                 "conversation": {
                     "$ref": "#/definitions/aichat.Conversation"
                 },

@@ -422,6 +422,18 @@ func TestHandlerSaveLatestWorkoutDraft(t *testing.T) {
 	})
 }
 
+func TestHandlerLogEditedWorkoutRejectsOversizedTrailingWhitespace(t *testing.T) {
+	handler := NewHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), new(mockChatService))
+	body := `{"sourceRunId":9,"workout":{"date":"2026-04-22T12:00:00Z","exercises":[{"name":"Barbell Curl","sets":[{"reps":8,"setType":"working"}]}]}}`
+	req := httptest.NewRequest(http.MethodPost, "/api/ai/conversations/41/latest-workout-draft/log", strings.NewReader(body+strings.Repeat(" ", maxChatBodyBytes)))
+	req.SetPathValue("id", "41")
+	res := httptest.NewRecorder()
+
+	handler.SaveEditedWorkoutDraft(res, req)
+
+	require.Equal(t, http.StatusRequestEntityTooLarge, res.Code)
+}
+
 func TestHandlerRecordTelemetry(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 

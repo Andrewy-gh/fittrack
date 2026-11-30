@@ -407,7 +407,7 @@ export const getAiConversationsByIdQueryOptions = (
 /**
  * Log a workout from the form and link it back to the chat draft
  *
- * Saves the submitted workout for the matching latest chat draft. Retrying the same draft returns its existing workout.
+ * Saves the submitted workout for the matching latest chat draft. An already logged draft returns its existing workout with already_logged set; the new submission is not applied.
  */
 export const postAiConversationsByIdLatestWorkoutDraftLogMutation = (
   options?: Partial<Options<PostAiConversationsByIdLatestWorkoutDraftLogData>>,

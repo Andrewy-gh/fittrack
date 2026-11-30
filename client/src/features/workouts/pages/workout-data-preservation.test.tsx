@@ -304,6 +304,90 @@ it("previews logged weights in workout order and only copies matching blanks on 
   expect(body).not.toHaveProperty("recommendations", expect.anything());
 }, 60000);
 
+it.each(["superseded", "deleted", "already logged", "replacement"] as const)(
+  "keeps unsaved work safe on a chat draft save: %s",
+  async (scenario) => {
+    const entries = new Map<string, string>();
+    const storage = createWorkoutDraftStorage({
+      getItem: (key) => entries.get(key) ?? null,
+      setItem: (key, value) => {
+        entries.set(key, value);
+      },
+      removeItem: (key) => {
+        entries.delete(key);
+      },
+    });
+    const draft = {
+      date: "2026-10-08T12:00:00Z",
+      notes: "My edited workout",
+      exercises: [
+        {
+          name: "Barbell Curl",
+          sets: [{ reps: 8, weight: 45, setType: "working" as const }],
+        },
+      ],
+      chatSource: { conversationId: 8, runId: 9 },
+    };
+    storage.save(draft, user.id);
+    let respond: () => void = () => {};
+    const pending = new Promise<Awaited<ReturnType<typeof client.post>>>(
+      (resolve) => {
+        respond = () =>
+          resolve(
+            scenario === "deleted" || scenario === "superseded"
+              ? {
+                  error: { message: "Unavailable" },
+                  response: new Response(null, {
+                    status: scenario === "deleted" ? 404 : 409,
+                  }),
+                }
+              : {
+                  data: {
+                    workout_id: 10,
+                    already_logged: scenario === "already logged",
+                  },
+                },
+          );
+      },
+    );
+    const post = vi
+      .spyOn(client, "post")
+      .mockReturnValueOnce(pending)
+      .mockResolvedValue({ data: { success: true } });
+
+    await mount("/workouts/new", () => (
+      <NewWorkoutPage
+        user={user}
+        exercises={[]}
+        newWorkoutContext={{ focusTemplates: [] }}
+        workoutsFocus={[]}
+        search={{}}
+        draftStorage={storage}
+      />
+    ));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("button", { name: "Saving..." });
+    const preserved =
+      scenario === "replacement"
+        ? {
+            ...draft,
+            notes: "Another tab’s in-progress workout",
+            chatSource: { conversationId: 12, runId: 13 },
+          }
+        : draft;
+    if (scenario === "replacement") storage.save(preserved, user.id);
+    await act(async () => respond());
+    await screen.findByRole("button", { name: "Save" });
+
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post.mock.calls[0]?.[0].url).toBe(
+      "/ai/conversations/{id}/latest-workout-draft/log",
+    );
+    expect(storage.load(user.id)).toMatchObject(preserved);
+  },
+  60000,
+);
+
 it("explains imported context eligibility and restores it when an edit is undone", async () => {
   vi.spyOn(client, "post").mockResolvedValue({ data: [] });
   const entries = new Map<string, string>();

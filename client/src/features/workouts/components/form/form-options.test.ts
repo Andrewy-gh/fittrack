@@ -17,13 +17,15 @@ it("starts new drafts with the current date after rollover while retaining resto
     },
   });
   vi.setSystemTime(new Date("2026-10-08T23:59:00Z"));
-  expect(getInitialValues("owner", storage).date).toBe(
+  expect(getInitialValues("owner", storage).draft.date).toBe(
     "2026-10-08T23:59:00.000Z",
   );
   vi.setSystemTime(new Date("2026-10-09T00:01:00Z"));
-  expect(getInitialValues("owner", storage).date).toBe(
+  expect(getInitialValues("owner", storage).draft.date).toBe(
     "2026-10-09T00:01:00.000Z",
   );
   storage.save({ date: "2026-10-01T12:00:00Z", exercises: [] }, "owner");
-  expect(getInitialValues("owner", storage).date).toBe("2026-10-01T12:00:00Z");
+  expect(getInitialValues("owner", storage).draft.date).toBe(
+    "2026-10-01T12:00:00Z",
+  );
 });

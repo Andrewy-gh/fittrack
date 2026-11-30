@@ -90,6 +90,7 @@ export type AichatSaveEditedWorkoutDraftInput = {
 };
 
 export type AichatSaveLatestWorkoutDraftResponse = {
+  already_logged?: boolean;
   conversation?: AichatConversation;
   workout_id?: number;
 };

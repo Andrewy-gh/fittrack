@@ -64,8 +64,14 @@ func TestLogEditedChatWorkout(t *testing.T) {
 	saved, err := service.SaveEditedWorkoutDraft(user.WithContext(ctx, owner), conversation.ID, input)
 	require.NoError(t, err)
 	require.Greater(t, saved.WorkoutID, int32(0))
+	require.False(t, saved.AlreadyLogged)
+
+	// Another form submitted different edits after the first save. The
+	// response identifies the existing workout without claiming to save them.
+	edited.Exercises[0].Sets[0].Weight = new(60.0)
 	replayed, err := service.SaveEditedWorkoutDraft(user.WithContext(ctx, owner), conversation.ID, input)
 	require.NoError(t, err)
+	require.True(t, replayed.AlreadyLogged)
 	require.Equal(t, saved.WorkoutID, replayed.WorkoutID)
 	latest, err := repo.GetConversation(ctx, conversation.ID, owner)
 	require.NoError(t, err)

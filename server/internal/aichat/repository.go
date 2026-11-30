@@ -21,8 +21,9 @@ type SaveLatestWorkoutDraftRequest struct {
 }
 
 type SavedLatestWorkoutDraft struct {
-	Conversation *Conversation
-	WorkoutID    int32
+	Conversation  *Conversation
+	WorkoutID     int32
+	AlreadyLogged bool
 }
 
 type Repository interface {
