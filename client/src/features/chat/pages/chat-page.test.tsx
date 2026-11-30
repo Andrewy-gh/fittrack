@@ -29,6 +29,61 @@ HTMLElement.prototype.setPointerCapture ??= () => {};
 describe("ChatRouteComponent", () => {
   beforeEach(resetChatRouteMocks);
 
+  it("formats Luna's saved replies without interpreting the user's Markdown", async () => {
+    const timestamp = "2026-03-26T17:00:01Z";
+    const message = {
+      conversation_id: 41,
+      status: "completed",
+      created_at: timestamp,
+      updated_at: timestamp,
+      completed_at: timestamp,
+    } as const;
+    mockGetConversation.mockResolvedValue(
+      conversationDetail([
+        {
+          ...message,
+          id: 71,
+          role: "user",
+          content: "Compare **recent sessions**",
+        },
+        {
+          ...message,
+          id: 72,
+          role: "assistant",
+          content: [
+            "Recent sessions look **mixed**.",
+            "",
+            "- **Incline press:** Heavier with similar reps.",
+            "- Bench is *steady*.",
+            "",
+            "<button>Not an app control</button>",
+            "",
+            "![Remote image](https://example.invalid/image.png)",
+          ].join("\n"),
+        },
+      ]),
+    );
+
+    render(<ChatRouteComponent />);
+
+    expect(
+      await screen.findByText("Compare **recent sessions**"),
+    ).toBeVisible();
+    expect(
+      await screen.findByText("mixed", { selector: "strong" }),
+    ).toBeVisible();
+    const items = screen.getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(
+      screen.getByText("Incline press:", { selector: "strong" }),
+    ).toBeVisible();
+    expect(screen.getByRole("emphasis")).toHaveTextContent("steady");
+    expect(
+      screen.queryByRole("button", { name: "Not an app control" }),
+    ).toBeNull();
+    expect(screen.queryByRole("img", { name: "Remote image" })).toBeNull();
+  });
+
   it("deletes an inactive chat only after confirmation and refreshes history", async () => {
     const user = userEvent.setup();
     mockGetConversation.mockResolvedValue(conversationDetail([]));
