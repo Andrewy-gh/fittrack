@@ -203,6 +203,17 @@ it("previews logged weights in workout order and only copies matching blanks on 
           sets: [{ reps: 10, setType: "working" }],
         },
       ],
+      recommendations: [
+        {
+          exerciseName: "Barbell Curl",
+          recommendation: {
+            exerciseId: 11,
+            readiness: "normal",
+            explanation: "Keep the effort easy",
+            policyVersion: "exercise-plan-v2",
+          },
+        },
+      ],
     },
     user.id,
     storage,
@@ -256,6 +267,43 @@ it("previews logged weights in workout order and only copies matching blanks on 
   expect(await screen.findByText("60 lb")).toBeInTheDocument();
   expect(screen.queryByText("45 lb")).not.toBeInTheDocument();
   expect(readWeights()).toEqual([[undefined, undefined, 0, 55], [undefined]]);
+  expect(
+    screen.getByText(/original recommendation context will be saved/i),
+  ).toBeInTheDocument();
+
+  fireEvent.click(
+    screen.getByRole("button", { name: "Use these logged weights" }),
+  );
+  expect(
+    screen.getByText(/original recommendation context will not be saved/i),
+  ).toBeInTheDocument();
+  post.mockResolvedValueOnce({ data: { message: "Saved" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenLastCalledWith(
+      expect.objectContaining({ url: "/workouts" }),
+    ),
+  );
+  const body = post.mock.lastCall?.[0].body;
+  expect(body).toMatchObject({
+    date: "2026-10-08T12:00:00Z",
+    exercises: [
+      {
+        name: "Barbell Curl",
+        sets: [
+          { reps: 8, setType: "working", weight: 60 },
+          { reps: 8, setType: "warmup" },
+          { reps: 8, setType: "working", weight: 0 },
+          { reps: 8, setType: "working", weight: 55 },
+        ],
+      },
+      {
+        name: "Dumbbell Bench Press",
+        sets: [{ reps: 10, setType: "working" }],
+      },
+    ],
+  });
+  expect(body).not.toHaveProperty("recommendations", expect.anything());
 }, 60000);
 
 it("explains imported context eligibility and restores it when an edit is undone", async () => {
