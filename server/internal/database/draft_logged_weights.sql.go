@@ -20,7 +20,8 @@ CROSS JOIN LATERAL (
     FROM "set" prior
     JOIN workout w ON w.id = prior.workout_id AND w.user_id = prior.user_id
     WHERE prior.exercise_id = e.id AND prior.user_id = e.user_id
-      AND w.date BETWEEN $1::timestamptz AND $2::timestamptz
+      AND w.date >= $1::timestamptz
+      AND w.date < $2::timestamptz
     ORDER BY w.date DESC, w.id DESC
     LIMIT 1
 ) latest

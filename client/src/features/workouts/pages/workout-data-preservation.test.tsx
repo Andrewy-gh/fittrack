@@ -172,7 +172,9 @@ it("previews logged weights in workout order and only copies matching blanks on 
       workoutDate: "2026-10-05T12:00:00Z",
     },
   ];
-  vi.spyOn(client, "post").mockResolvedValue({ data: history });
+  const post = vi
+    .spyOn(client, "post")
+    .mockResolvedValueOnce({ data: history });
   const entries = new Map<string, string>();
   const storage = createWorkoutDraftStorage({
     getItem: (key) => entries.get(key) ?? null,
@@ -205,7 +207,7 @@ it("previews logged weights in workout order and only copies matching blanks on 
     user.id,
     storage,
   );
-  await mount("/workouts/new", () => (
+  const router = await mount("/workouts/new", () => (
     <NewWorkoutPage
       user={user}
       exercises={[]}
@@ -235,6 +237,25 @@ it("previews logged weights in workout order and only copies matching blanks on 
   await waitFor(() =>
     expect(readWeights()).toEqual([[undefined, undefined, 0, 55], [undefined]]),
   );
+
+  // Reopen while the old response is still in the query cache.
+  await act(() =>
+    router.navigate({ to: "/workouts/$workoutId", params: { workoutId: 1 } }),
+  );
+  let finishRefresh: () => void = () => {};
+  post.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finishRefresh = () => resolve({ data: [{ ...history[1], weight: 60 }] });
+    }),
+  );
+  await act(() => router.navigate({ to: "/workouts/new" }));
+  expect(
+    screen.queryByRole("region", { name: "Last logged weights" }),
+  ).not.toBeInTheDocument();
+  await act(async () => finishRefresh());
+  expect(await screen.findByText("60 lb")).toBeInTheDocument();
+  expect(screen.queryByText("45 lb")).not.toBeInTheDocument();
+  expect(readWeights()).toEqual([[undefined, undefined, 0, 55], [undefined]]);
 }, 60000);
 
 it("explains imported context eligibility and restores it when an edit is undone", async () => {

@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -106,9 +106,17 @@ export function LoggedWeights({
         .map((e) => e.name),
     ),
   ];
+  const queryClient = useQueryClient();
+  const queryKey = [
+    "draft-logged-weights",
+    userId,
+    baseline.date,
+    exerciseNames,
+  ];
   const history = useQuery({
-    queryKey: ["draft-logged-weights", userId, baseline.date, exerciseNames],
+    queryKey,
     enabled: exerciseNames.length > 0 && exerciseNames.length <= 100,
+    refetchOnMount: "always",
     retry: false,
     queryFn: async ({ signal }) =>
       (
@@ -119,9 +127,14 @@ export function LoggedWeights({
         })
       ).data,
   });
-  // A failed refresh must not leave an offer backed by cached history.
-  const rows = history.isError ? [] : (history.data ?? []);
-  const offers = findOffers(baseline, values, rows);
+  // Cached history from an earlier edit session is not an actionable preview.
+  const rows =
+    history.isFetchedAfterMount &&
+    history.isSuccess &&
+    history.fetchStatus === "idle"
+      ? history.data
+      : undefined;
+  const offers = rows ? findOffers(baseline, values, rows) : [];
   const [reviewOpen, setReviewOpen] = useState(false);
   const [page, setPage] = useState(0);
   const [selection, setSelection] = useState<Offer[]>([]);
@@ -144,6 +157,14 @@ export function LoggedWeights({
   }
 
   function apply(requested: Offer[]) {
+    const currentHistory = queryClient.getQueryState(queryKey);
+    if (
+      !rows ||
+      currentHistory?.fetchStatus !== "idle" ||
+      currentHistory.status !== "success" ||
+      currentHistory.data !== rows
+    )
+      return;
     const current = readValues();
     const candidates = new Map(
       findOffers(baseline, current, rows).map((o) => [offerKey(o), o]),

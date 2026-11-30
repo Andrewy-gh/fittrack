@@ -7,7 +7,8 @@ CROSS JOIN LATERAL (
     FROM "set" prior
     JOIN workout w ON w.id = prior.workout_id AND w.user_id = prior.user_id
     WHERE prior.exercise_id = e.id AND prior.user_id = e.user_id
-      AND w.date BETWEEN sqlc.arg(history_start)::timestamptz AND sqlc.arg(history_end)::timestamptz
+      AND w.date >= sqlc.arg(history_start)::timestamptz
+      AND w.date < sqlc.arg(history_end)::timestamptz
     ORDER BY w.date DESC, w.id DESC
     LIMIT 1
 ) latest

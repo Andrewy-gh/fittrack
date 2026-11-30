@@ -37,6 +37,7 @@ func TestLoggedWeightsHTTP(t *testing.T) {
 	}
 	seedAIChatDataWorkout(t, pool, owner, day(-4), "pull", []chatDataExerciseSeed{row("Barbell Curl", 40), row("Dumbbell Bench Press", 35)})
 	seedAIChatDataWorkout(t, pool, owner, day(-2), "pull", []chatDataExerciseSeed{row("Barbell Curl", 45, 45), row("Dumbbell Bench Press", 30, 40), row("Dumbbell Lunges", 25), row("Romanian Deadlift", 65)})
+	seedAIChatDataWorkout(t, pool, owner, day(0), "pull", []chatDataExerciseSeed{row("Barbell Curl", 65)})
 	seedAIChatDataWorkout(t, pool, owner, day(2), "pull", []chatDataExerciseSeed{row("Barbell Curl", 55)})
 	seedAIChatDataWorkout(t, pool, owner, day(-95), "pull", []chatDataExerciseSeed{row("Barbell Deadlift", 100)})
 	seedAIChatDataWorkout(t, pool, other, day(-1), "pull", []chatDataExerciseSeed{row("Barbell Curl", 90), row("Barbell Full Squat", 100)})
@@ -54,7 +55,7 @@ func TestLoggedWeightsHTTP(t *testing.T) {
 	access := new(mockFeatureAccessService)
 	access.On("HasCurrentUserFeatureAccess", mock.Anything, featureKeyAIChatbot).Return(true, nil)
 	handler := NewHandler(logger, NewService(logger, access, nil, NewRepository(logger, db.New(pool), pool), nil))
-	payload, err := json.Marshal(DraftLoggedWeightsRequest{Date: now.Format(time.RFC3339), ExerciseNames: []string{"Barbell Curl", "Barbell Full Squat", "Dumbbell Bench Press", "Dumbbell Lunges", "Romanian Deadlift", "Barbell Deadlift", "barbell curl"}})
+	payload, err := json.Marshal(DraftLoggedWeightsRequest{Date: day(0) + "T00:00:00Z", ExerciseNames: []string{"Barbell Curl", "Barbell Full Squat", "Dumbbell Bench Press", "Dumbbell Lunges", "Romanian Deadlift", "Barbell Deadlift", "barbell curl"}})
 	require.NoError(t, err)
 	for _, request := range []struct {
 		ctx  context.Context
