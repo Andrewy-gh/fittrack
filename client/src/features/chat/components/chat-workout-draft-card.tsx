@@ -54,7 +54,9 @@ export function ChatWorkoutDraftCard({
               Latest structured workout draft
             </p>
             <p className="text-sm text-muted-foreground">
-              Review it here, then save it now or open it in the workout form.
+              {draft.unsupportedRecommendations
+                ? "This older draft can be logged as shown, but can’t be opened in the form."
+                : "Opening this draft doesn’t log a workout."}
             </p>
           </div>
           <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
@@ -74,21 +76,25 @@ export function ChatWorkoutDraftCard({
           </div>
         </div>
         <div className="flex flex-col gap-2 sm:items-end">
-          <Button
-            type="button"
-            onClick={onSave}
-            disabled={isSaving || isSaved}
-          >
-            {isSaved ? "Saved" : isSaving ? "Saving..." : "Save now"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onEdit}
-            disabled={isSaving}
-          >
-            Edit in workout form
-          </Button>
+          {isSaved ? (
+            <span className="text-sm text-muted-foreground">Saved</span>
+          ) : draft.unsupportedRecommendations ? (
+            <Button
+              type="button"
+              onClick={onSave}
+              disabled={isSaving}
+            >
+              {isSaving ? "Saving…" : "Log as shown"}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              onClick={onEdit}
+              disabled={isSaving}
+            >
+              Open workout draft
+            </Button>
+          )}
           {saveState.status === "savedWithWorkout" ? (
             <Button
               type="button"

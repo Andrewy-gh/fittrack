@@ -6,7 +6,7 @@ import {
   createWorkoutDraftStorage,
   type WorkoutDraftStorage,
 } from "@/lib/local-storage";
-import { saveAIWorkoutDraftToWorkoutForm } from "@/features/chat/utils/ai-workout-draft";
+import { toWorkoutFormDraft } from "@/features/chat/utils/ai-workout-draft";
 import { featureFlags } from "@/lib/feature-flags";
 
 vi.mock("@/lib/feature-flags", () => ({
@@ -117,9 +117,9 @@ describe("useNewWorkoutFormWorkflow", () => {
         ...(withContext && { recommendations: [snapshot] }),
       };
       const original = structuredClone(draft);
-      expect(
-        saveAIWorkoutDraftToWorkoutForm(draft, "user-1", storage),
-      ).not.toBeNull();
+      const imported = toWorkoutFormDraft(draft);
+      if (!imported) throw new Error("Fixture must be importable");
+      storage.save(imported, "user-1");
       expect(storage.load("user-2")).toBeNull();
       const mountWorkflow = () =>
         renderHook(() => {

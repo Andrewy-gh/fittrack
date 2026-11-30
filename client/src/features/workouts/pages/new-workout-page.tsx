@@ -62,6 +62,7 @@ import {
 import { useExerciseReorder } from "@/features/workouts/components/form/use-exercise-reorder";
 import { useNewWorkoutFormWorkflow } from "@/features/workouts/hooks/use-new-workout-form-workflow";
 import { buildNewWorkoutRequest } from "@/features/workouts/utils/recommendation-context";
+import type { LunaWorkoutDraft } from "@/features/workouts/utils/luna-workout-draft";
 import { LoggedWeights } from "@/features/workouts/components/form/logged-weights";
 
 function WorkoutExerciseSection({
@@ -69,8 +70,10 @@ function WorkoutExerciseSection({
   form,
   formatVolume,
   renderExerciseGoalSummary,
+  saveDisabled,
 }: {
   field: WorkoutExerciseArrayField;
+  saveDisabled?: boolean;
   form: WorkoutFormSectionApi<WorkoutCreateWorkoutRequest>;
   formatVolume: (value: number) => string;
   renderExerciseGoalSummary: (exercise: { name: string }) => ReactNode;
@@ -102,6 +105,7 @@ function WorkoutExerciseSection({
       <WorkoutFormActions
         form={form}
         isReorderMode={exerciseReorder.isReorderMode}
+        saveDisabled={saveDisabled}
       />
     </>
   );
@@ -111,6 +115,7 @@ export type WorkoutFormSearch = {
   addExercise?: boolean;
   exerciseIndex?: number;
   newExercise?: boolean;
+  lunaDraft?: string;
 };
 
 export function NewWorkoutPage({
@@ -120,6 +125,7 @@ export function NewWorkoutPage({
   workoutsFocus,
   search,
   draftStorage = workoutDraftStorage,
+  lunaDraft,
 }: {
   user: ApplicationUser | null; // need user for localStorage
   exercises: DbExercise[];
@@ -127,6 +133,7 @@ export function NewWorkoutPage({
   workoutsFocus: WorkoutFocus[];
   search: WorkoutFormSearch;
   draftStorage?: WorkoutDraftStorage;
+  lunaDraft?: LunaWorkoutDraft;
 }) {
   const { addExercise, exerciseIndex, newExercise } = search;
   const workoutForm = useNewWorkoutFormWorkflow({
@@ -134,6 +141,7 @@ export function NewWorkoutPage({
     exercises,
     newWorkoutContext,
     draftStorage,
+    lunaDraft,
   });
   const { form, focusAreaTemplates, latestWorkoutNote, originalContext } =
     workoutForm;
@@ -193,7 +201,7 @@ export function NewWorkoutPage({
       return (
         <Navigate
           to="/workouts/new"
-          search={{}}
+          search={lunaDraft ? { lunaDraft: lunaDraft.id } : {}}
         />
       );
     }
@@ -303,7 +311,7 @@ export function NewWorkoutPage({
           <div className="flex items-center justify-between pt-6 pb-2">
             <div>
               <h1 className="font-bold text-2xl tracking-tight text-foreground">
-                Today's Training
+                {lunaDraft ? "Luna Workout Draft" : "Today's Training"}
               </h1>
             </div>
             <div>
@@ -318,6 +326,24 @@ export function NewWorkoutPage({
               </Button>
             </div>
           </div>
+          {workoutForm.lunaAutosaveFailed && (
+            <p
+              role="alert"
+              className="mb-4 text-sm text-destructive"
+            >
+              Edits in this tab aren’t saved to In Progress.
+            </p>
+          )}
+          {workoutForm.lunaSaveState && (
+            <p
+              role="status"
+              className="mb-4 text-sm"
+            >
+              {workoutForm.lunaSaveState === "alreadyLogged"
+                ? "This workout was already logged. Your current edits weren’t saved."
+                : "Workout saved. Any later edits here weren’t logged."}
+            </p>
+          )}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -342,6 +368,7 @@ export function NewWorkoutPage({
             )}
             <form.Subscribe
               selector={(state) =>
+                !lunaDraft &&
                 shouldShowRecentFocusAreaCard({
                   focusAreaTemplateCount: focusAreaTemplates.length,
                   isDirty: state.isDirty,
@@ -428,6 +455,7 @@ export function NewWorkoutPage({
                     form={form}
                     formatVolume={formatWeight}
                     renderExerciseGoalSummary={renderExerciseGoalSummary}
+                    saveDisabled={Boolean(workoutForm.lunaSaveState)}
                   />
                 );
               }}

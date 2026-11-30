@@ -1,4 +1,7 @@
 import { useSuspenseQuery, type QueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { loadLunaDraft } from "@/features/workouts/utils/luna-workout-draft";
 import type { ApplicationUser } from "@/lib/application-user";
 import type { WorkoutUpdateWorkoutRequest } from "@/client";
 import type { DbExercise } from "@/features/exercises/api/exercises";
@@ -101,13 +104,50 @@ export function NewWorkoutRouteComposition({
     name: exercise.name,
   }));
 
+  const editorProps = {
+    user,
+    exercises,
+    newWorkoutContext,
+    workoutsFocus: toWorkoutFocus(workoutsFocusValues),
+    search,
+  };
+
+  if (search.lunaDraft !== undefined) {
+    return (
+      <LunaWorkoutEditor
+        key={JSON.stringify([user?.id, search.lunaDraft])}
+        {...editorProps}
+        draftId={search.lunaDraft}
+      />
+    );
+  }
+  return <NewWorkoutPage {...editorProps} />;
+}
+
+function LunaWorkoutEditor({
+  draftId,
+  ...editorProps
+}: React.ComponentProps<typeof NewWorkoutPage> & { draftId: string }) {
+  const { user } = editorProps;
+  const [draft] = useState(() => (user ? loadLunaDraft(user.id) : null));
+  if (!user || draft?.id !== draftId) {
+    return (
+      <main className="mx-auto max-w-lg space-y-3 px-4 py-6">
+        <h1 className="text-xl font-semibold">Couldn’t open that Luna draft</h1>
+        <p>The draft changed or was removed. No other workout was opened.</p>
+        <Link
+          to="/workouts"
+          className="underline"
+        >
+          Back to Workouts
+        </Link>
+      </main>
+    );
+  }
   return (
     <NewWorkoutPage
-      user={user}
-      exercises={exercises}
-      newWorkoutContext={newWorkoutContext}
-      workoutsFocus={toWorkoutFocus(workoutsFocusValues)}
-      search={search}
+      {...editorProps}
+      lunaDraft={draft}
     />
   );
 }

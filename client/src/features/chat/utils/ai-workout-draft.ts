@@ -1,11 +1,8 @@
 import type { WorkoutCreateWorkoutRequest } from "@/client";
 import type { AIWorkoutDraft } from "@/features/chat/api/ai-chat";
-import {
-  type WorkoutDraftStorage,
-  type StoredWorkoutDraft,
-  workoutDraftStorage,
-} from "@/lib/local-storage";
+import type { StoredWorkoutDraft } from "@/lib/local-storage";
 
+/** Import only drafts the workout form can preserve. */
 export function toWorkoutFormDraft(
   draft: AIWorkoutDraft,
 ): StoredWorkoutDraft | null {
@@ -26,15 +23,4 @@ export function toWorkoutFormDraft(
       recommendations: draft.recommendations,
     },
   };
-}
-
-export function saveAIWorkoutDraftToWorkoutForm(
-  draft: AIWorkoutDraft,
-  userId?: string,
-  draftStorage: WorkoutDraftStorage = workoutDraftStorage,
-): StoredWorkoutDraft | null {
-  const nextDraft = toWorkoutFormDraft(draft);
-  if (!nextDraft) return null;
-  draftStorage.save(nextDraft, userId);
-  return nextDraft;
 }

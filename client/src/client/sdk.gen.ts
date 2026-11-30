@@ -92,6 +92,9 @@ import type {
   PostAiChatTelemetryData,
   PostAiChatTelemetryErrors,
   PostAiChatTelemetryResponses,
+  PostAiConversationsByIdLatestWorkoutDraftLogData,
+  PostAiConversationsByIdLatestWorkoutDraftLogErrors,
+  PostAiConversationsByIdLatestWorkoutDraftLogResponses,
   PostAiConversationsByIdLatestWorkoutDraftSaveData,
   PostAiConversationsByIdLatestWorkoutDraftSaveErrors,
   PostAiConversationsByIdLatestWorkoutDraftSaveResponses,
@@ -307,6 +310,37 @@ export const getAiConversationsById = <ThrowOnError extends boolean = false>(
     security: [{ name: "x-stack-access-token", type: "apiKey" }],
     url: "/ai/conversations/{id}",
     ...options,
+  });
+
+/**
+ * Log a workout from the form and link it back to the chat draft
+ *
+ * Saves the submitted workout for the matching latest chat draft. An already logged draft returns its existing workout with already_logged set; the new submission is not applied.
+ */
+export const postAiConversationsByIdLatestWorkoutDraftLog = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    PostAiConversationsByIdLatestWorkoutDraftLogData,
+    ThrowOnError
+  >,
+): RequestResult<
+  PostAiConversationsByIdLatestWorkoutDraftLogResponses,
+  PostAiConversationsByIdLatestWorkoutDraftLogErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    PostAiConversationsByIdLatestWorkoutDraftLogResponses,
+    PostAiConversationsByIdLatestWorkoutDraftLogErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/ai/conversations/{id}/latest-workout-draft/log",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
   });
 
 /**

@@ -120,8 +120,9 @@ type ConversationDetail struct {
 }
 
 type SaveLatestWorkoutDraftResponse struct {
-	Conversation *Conversation `json:"conversation"`
-	WorkoutID    int32         `json:"workout_id"`
+	Conversation  *Conversation `json:"conversation"`
+	WorkoutID     int32         `json:"workout_id"`
+	AlreadyLogged bool          `json:"already_logged,omitempty"`
 }
 
 type PreparedMessageStream struct {

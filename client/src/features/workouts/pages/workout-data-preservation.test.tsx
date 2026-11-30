@@ -24,7 +24,7 @@ import { EditWorkoutPage } from "./edit-workout-page";
 import { NewWorkoutPage } from "./new-workout-page";
 import { useNewWorkoutFormWorkflow } from "../hooks/use-new-workout-form-workflow";
 import { createWorkoutDraftStorage } from "@/lib/local-storage";
-import { saveAIWorkoutDraftToWorkoutForm } from "@/features/chat/utils/ai-workout-draft";
+import { toWorkoutFormDraft } from "@/features/chat/utils/ai-workout-draft";
 import type { ApplicationUser } from "@/lib/application-user";
 import { featureFlags } from "@/lib/feature-flags";
 import { getRecentExerciseSetsQueryOptions } from "@/features/exercises/api/exercise-query-options";
@@ -185,8 +185,8 @@ it("previews logged weights in workout order and only copies matching blanks on 
       entries.delete(key);
     },
   });
-  saveAIWorkoutDraftToWorkoutForm(
-    {
+  {
+    const draft = toWorkoutFormDraft({
       date: "2026-10-08T12:00:00Z",
       exercises: [
         {
@@ -214,10 +214,10 @@ it("previews logged weights in workout order and only copies matching blanks on 
           },
         },
       ],
-    },
-    user.id,
-    storage,
-  );
+    });
+    if (!draft) throw new Error("Fixture must be importable");
+    storage.save(draft, user.id);
+  }
   const router = await mount("/workouts/new", () => (
     <NewWorkoutPage
       user={user}
@@ -318,8 +318,8 @@ it("explains imported context eligibility and restores it when an edit is undone
       entries.delete(key);
     },
   });
-  saveAIWorkoutDraftToWorkoutForm(
-    {
+  {
+    const draft = toWorkoutFormDraft({
       date: "2026-10-08T12:00:00Z",
       notes: "Original",
       exercises: [
@@ -336,10 +336,10 @@ it("explains imported context eligibility and restores it when an edit is undone
           },
         },
       ],
-    },
-    user.id,
-    storage,
-  );
+    });
+    if (!draft) throw new Error("Fixture must be importable");
+    storage.save(draft, user.id);
+  }
   await mount("/workouts/new", () => (
     <NewWorkoutPage
       user={user}
@@ -386,17 +386,17 @@ it("offers live set suggestions when the imported chat has no historical snapsho
         entries.delete(key);
       },
     });
-    saveAIWorkoutDraftToWorkoutForm(
-      {
+    {
+      const draft = toWorkoutFormDraft({
         date: "2026-10-08T12:00:00Z",
         notes: "\uFEFFOriginal\uFEFF",
         exercises: [
           { name: "Pushups", sets: [{ reps: 10, setType: "working" }] },
         ],
-      },
-      user.id,
-      storage,
-    );
+      });
+      if (!draft) throw new Error("Fixture must be importable");
+      storage.save(draft, user.id);
+    }
     queryClient.setQueryData(
       getRecentExerciseSetsQueryOptions(user, 17).queryKey,
       [],

@@ -33,6 +33,12 @@ func (m *mockChatService) DraftLoggedWeights(ctx context.Context, names []string
 	return weights, args.Error(1)
 }
 
+func (m *mockChatService) SaveEditedWorkoutDraft(ctx context.Context, conversationID int32, input SaveEditedWorkoutDraftInput) (*SaveLatestWorkoutDraftResponse, error) {
+	args := m.Called(ctx, conversationID, input)
+	result, _ := args.Get(0).(*SaveLatestWorkoutDraftResponse)
+	return result, args.Error(1)
+}
+
 type streamResponseRecorder struct {
 	*httptest.ResponseRecorder
 }
@@ -414,6 +420,18 @@ func TestHandlerSaveLatestWorkoutDraft(t *testing.T) {
 		assert.Contains(t, rr.Body.String(), "ai chat conversation does not have a latest workout draft to save")
 		service.AssertExpectations(t)
 	})
+}
+
+func TestHandlerLogEditedWorkoutRejectsOversizedTrailingWhitespace(t *testing.T) {
+	handler := NewHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), new(mockChatService))
+	body := `{"sourceRunId":9,"workout":{"date":"2026-04-22T12:00:00Z","exercises":[{"name":"Barbell Curl","sets":[{"reps":8,"setType":"working"}]}]}}`
+	req := httptest.NewRequest(http.MethodPost, "/api/ai/conversations/41/latest-workout-draft/log", strings.NewReader(body+strings.Repeat(" ", maxChatBodyBytes)))
+	req.SetPathValue("id", "41")
+	res := httptest.NewRecorder()
+
+	handler.SaveEditedWorkoutDraft(res, req)
+
+	require.Equal(t, http.StatusRequestEntityTooLarge, res.Code)
 }
 
 func TestHandlerRecordTelemetry(t *testing.T) {

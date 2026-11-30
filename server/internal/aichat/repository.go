@@ -17,11 +17,13 @@ type SaveLatestWorkoutDraftRequest struct {
 	UserID         string
 	SavedAt        time.Time
 	SaveWorkout    SaveWorkoutDraftTx
+	Edited         *SaveEditedWorkoutDraftInput
 }
 
 type SavedLatestWorkoutDraft struct {
-	Conversation *Conversation
-	WorkoutID    int32
+	Conversation  *Conversation
+	WorkoutID     int32
+	AlreadyLogged bool
 }
 
 type Repository interface {

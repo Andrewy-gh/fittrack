@@ -350,6 +350,88 @@
                 }
             }
         },
+        "/ai/conversations/{id}/latest-workout-draft/log": {
+            "post": {
+                "security": [
+                    {
+                        "StackAuth": []
+                    }
+                ],
+                "description": "Saves the submitted workout for the matching latest chat draft. An already logged draft returns its existing workout with already_logged set; the new submission is not applied.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "ai-chat"
+                ],
+                "summary": "Log a workout from the form and link it back to the chat draft",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Conversation ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Source run and workout form values",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/aichat.SaveEditedWorkoutDraftInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/aichat.SaveLatestWorkoutDraftResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    }
+                }
+            }
+        },
         "/ai/conversations/{id}/latest-workout-draft/save": {
             "post": {
                 "security": [
@@ -2564,9 +2646,28 @@
                 }
             }
         },
+        "aichat.SaveEditedWorkoutDraftInput": {
+            "type": "object",
+            "required": [
+                "workout"
+            ],
+            "properties": {
+                "sourceRunId": {
+                    "description": "Null identifies a legacy draft without a source run.",
+                    "type": "integer",
+                    "x-nullable": true
+                },
+                "workout": {
+                    "$ref": "#/definitions/workout.CreateWorkoutRequest"
+                }
+            }
+        },
         "aichat.SaveLatestWorkoutDraftResponse": {
             "type": "object",
             "properties": {
+                "already_logged": {
+                    "type": "boolean"
+                },
                 "conversation": {
                     "$ref": "#/definitions/aichat.Conversation"
                 },

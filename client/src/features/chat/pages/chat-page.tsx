@@ -9,9 +9,13 @@ import {
   type AIChatMessage,
   type AIWorkoutDraft,
 } from "@/features/chat/api/ai-chat";
-import { saveAIWorkoutDraftToWorkoutForm } from "@/features/chat/utils/ai-workout-draft";
+import { toWorkoutFormDraft } from "@/features/chat/utils/ai-workout-draft";
 import { showErrorToast } from "@/lib/errors";
-import { workoutDraftStorage } from "@/lib/local-storage";
+import {
+  loadLunaDraft,
+  sameLunaSource,
+  updateLunaDraft,
+} from "@/features/workouts/utils/luna-workout-draft";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
@@ -281,30 +285,31 @@ export function ChatPage({
     billingAccess.refreshAccess();
   }
 
-  function handleEditInWorkoutForm(draft: AIWorkoutDraft) {
-    const hasDraft = workoutDraftStorage.load(currentUserId) !== null;
-    if (
-      hasDraft &&
-      !window.confirm(
-        "Replace your current workout draft with the latest AI workout draft?",
-      )
-    ) {
+  async function handleEditInWorkoutForm(draft: AIWorkoutDraft) {
+    if (!currentUserId || !conversation || conversation.id !== conversationId)
+      return;
+    const workout = toWorkoutFormDraft(draft);
+    if (!workout) return;
+    const source = {
+      conversationId: conversation.id,
+      runId: conversation.latest_workout_draft_status?.source_run_id ?? null,
+    };
+    const current = loadLunaDraft(currentUserId);
+    if (current && sameLunaSource(current.source, source)) {
+      void navigate({ to: "/workouts/new", search: { lunaDraft: current.id } });
       return;
     }
+    if (current && !window.confirm("Replace your current Luna workout draft?"))
+      return;
 
-    const imported = saveAIWorkoutDraftToWorkoutForm(
-      draft,
-      currentUserId,
-      workoutDraftStorage,
-    );
-    if (!imported) {
+    const next = { id: crypto.randomUUID(), revision: 0, source, workout };
+    if (!(await updateLunaDraft(currentUserId, current, next))) {
       toast.error(
-        "This draft has unsupported recommendation context and cannot be imported without losing it. The original chat draft is unchanged.",
+        "Couldn’t open this workout draft. Check Workouts and try again.",
       );
       return;
     }
-    toast.success("Workout draft loaded into the form");
-    void navigate({ to: "/workouts/new" });
+    void navigate({ to: "/workouts/new", search: { lunaDraft: next.id } });
   }
 
   async function handleSaveWorkoutDraft() {
@@ -503,7 +508,7 @@ export function ChatPage({
                       }
                       onEditWorkoutDraft={() => {
                         if (conversation?.latest_workout_draft) {
-                          handleEditInWorkoutForm(
+                          void handleEditInWorkoutForm(
                             conversation.latest_workout_draft,
                           );
                         }
@@ -524,7 +529,9 @@ export function ChatPage({
                   draft={latestWorkoutDraft}
                   saveState={workoutDraftSaveState}
                   onSave={() => void handleSaveWorkoutDraft()}
-                  onEdit={() => handleEditInWorkoutForm(latestWorkoutDraft)}
+                  onEdit={() =>
+                    void handleEditInWorkoutForm(latestWorkoutDraft)
+                  }
                 />
               ) : null}
 

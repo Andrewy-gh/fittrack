@@ -60,7 +60,8 @@ const WorkoutDraftSchema = v.object({
   exercises: v.array(WorkoutExerciseSchema),
 });
 
-function parseWorkoutDraft(input: unknown): StoredWorkoutDraft | null {
+/** Validate draft values read from device storage. */
+export function parseWorkoutDraft(input: unknown): StoredWorkoutDraft | null {
   const result = v.safeParse(WorkoutDraftSchema, input);
 
   if (!result.success) {

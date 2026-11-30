@@ -92,21 +92,35 @@ test.describe("Authenticated - Structured workout chat import", () => {
       page.getByText("Latest structured workout draft"),
     ).toBeVisible();
 
-    const directSave = page.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname ===
-          `/api/ai/conversations/${seeded.conversation_id}/latest-workout-draft/save` &&
-        response.request().method() === "POST",
-    );
-    await page.getByRole("button", { name: "Save now", exact: true }).click();
-    const directResponse = await directSave;
-    expect(directResponse.ok()).toBeTruthy();
-    const { workout_id: directId }: AichatSaveLatestWorkoutDraftResponse =
-      await directResponse.json();
-    expect(directId).toBeGreaterThan(0);
+    await page.goto("/workouts/new");
+    await page.getByRole("button", { name: "Notes", exact: true }).click();
+    const manualNotes = page
+      .getByRole("dialog", { name: "Notes" })
+      .getByRole("textbox", { name: "Notes" });
+    await manualNotes.fill("Keep this manual draft");
+    await manualNotes.press("Escape");
+    await page.goto(`/chat?conversationId=${seeded.conversation_id}`);
 
-    await page.getByRole("button", { name: "Edit in workout form" }).click();
-    await expect(page).toHaveURL(/\/workouts\/new$/);
+    await page
+      .getByRole("button", { name: "Open workout draft", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Luna Workout Draft" }),
+    ).toBeVisible();
+    const lunaEditorURL = page.url();
+    await page.goto("/workouts");
+    await expect(
+      page.getByRole("link", { name: "In Progress", exact: true }),
+    ).toBeVisible();
+    await page.getByRole("link", { name: "Luna Draft" }).click();
+    await expect(page).toHaveURL(lunaEditorURL);
+    const beforeSave = await page.request.get("/api/workouts", { headers });
+    expect(beforeSave.ok()).toBeTruthy();
+    expect(
+      ((await beforeSave.json()) as WorkoutWorkoutResponse[]).filter(
+        (row) => row.workout_focus === focus,
+      ),
+    ).toHaveLength(0);
     const eligible = page.getByText(
       /original recommendation context will be saved/i,
     );
@@ -134,22 +148,41 @@ test.describe("Authenticated - Structured workout chat import", () => {
     await expect(dialog).toBeHidden();
     await expect(eligible).toBeVisible();
 
+    const peer = await page.context().newPage();
+    await peer.goto(lunaEditorURL);
+    await expect(
+      peer.getByRole("heading", { name: "Luna Workout Draft" }),
+    ).toBeVisible();
+    const logPath = `/api/ai/conversations/${seeded.conversation_id}/latest-workout-draft/log`;
     const importSave = page.waitForResponse(
       (response) =>
-        new URL(response.url()).pathname === "/api/workouts" &&
+        new URL(response.url()).pathname === logPath &&
         response.request().method() === "POST",
     );
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    expect((await importSave).ok()).toBeTruthy();
+    const peerSave = peer.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === logPath &&
+        response.request().method() === "POST",
+    );
+    await Promise.all([
+      page.getByRole("button", { name: "Save", exact: true }).click(),
+      peer.getByRole("button", { name: "Save", exact: true }).click(),
+    ]);
+    const savedResponses = await Promise.all([importSave, peerSave]);
+    expect(savedResponses.every((response) => response.ok())).toBeTruthy();
+    const [first, second]: AichatSaveLatestWorkoutDraftResponse[] =
+      await Promise.all(savedResponses.map((response) => response.json()));
+    expect(first?.workout_id).toBeGreaterThan(0);
+    expect(second?.workout_id).toBe(first?.workout_id);
+    expect(
+      [Boolean(first?.already_logged), Boolean(second?.already_logged)].sort(),
+    ).toEqual([false, true]);
 
     const list = await page.request.get("/api/workouts", { headers });
     expect(list.ok()).toBeTruthy();
     const rows: WorkoutWorkoutResponse[] = await list.json();
-    const imported = rows.filter(
-      (row) => row.workout_focus === focus && row.id !== directId,
-    );
+    const imported = rows.filter((row) => row.workout_focus === focus);
     expect(imported).toHaveLength(1);
-
     async function readWorkout(id: number | undefined) {
       const response = await page.request.get(`/api/workouts/${id}`, {
         headers,
@@ -180,8 +213,7 @@ test.describe("Authenticated - Structured workout chat import", () => {
         ),
       };
     }
-    const direct = await readWorkout(directId);
-    expect(direct).toEqual({
+    expect(await readWorkout(imported[0]?.id)).toEqual({
       recommendations: draft.recommendations,
       sets: [
         {
@@ -204,6 +236,18 @@ test.describe("Authenticated - Structured workout chat import", () => {
         },
       ],
     });
-    expect(await readWorkout(imported[0]?.id)).toEqual(direct);
+    await peer.close();
+    await page.goto(`/chat?conversationId=${seeded.conversation_id}`);
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Open workout draft" }),
+    ).toHaveCount(0);
+    await page.goto(lunaEditorURL);
+    await expect(
+      page.getByRole("heading", { name: "Couldn’t open that Luna draft" }),
+    ).toBeVisible();
+    await page.goto("/workouts/new");
+    await page.getByRole("button", { name: "Notes", exact: true }).click();
+    await expect(manualNotes).toHaveValue("Keep this manual draft");
   });
 });

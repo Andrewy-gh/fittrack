@@ -32,6 +32,7 @@ import {
   patchExercisesByIdHistorical1Rm,
   postAiChatTelemetry,
   postAiConversations,
+  postAiConversationsByIdLatestWorkoutDraftLog,
   postAiConversationsByIdLatestWorkoutDraftSave,
   postAiConversationsByIdMessagesRecover,
   postAiConversationsByIdRunsByRunIdStop,
@@ -116,6 +117,9 @@ import type {
   PatchExercisesByIdHistorical1RmError,
   PostAiChatTelemetryData,
   PostAiChatTelemetryError,
+  PostAiConversationsByIdLatestWorkoutDraftLogData,
+  PostAiConversationsByIdLatestWorkoutDraftLogError,
+  PostAiConversationsByIdLatestWorkoutDraftLogResponse,
   PostAiConversationsByIdLatestWorkoutDraftSaveData,
   PostAiConversationsByIdLatestWorkoutDraftSaveError,
   PostAiConversationsByIdLatestWorkoutDraftSaveResponse,
@@ -399,6 +403,35 @@ export const getAiConversationsByIdQueryOptions = (
     },
     queryKey: getAiConversationsByIdQueryKey(options),
   });
+
+/**
+ * Log a workout from the form and link it back to the chat draft
+ *
+ * Saves the submitted workout for the matching latest chat draft. An already logged draft returns its existing workout with already_logged set; the new submission is not applied.
+ */
+export const postAiConversationsByIdLatestWorkoutDraftLogMutation = (
+  options?: Partial<Options<PostAiConversationsByIdLatestWorkoutDraftLogData>>,
+): UseMutationOptions<
+  PostAiConversationsByIdLatestWorkoutDraftLogResponse,
+  PostAiConversationsByIdLatestWorkoutDraftLogError,
+  Options<PostAiConversationsByIdLatestWorkoutDraftLogData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    PostAiConversationsByIdLatestWorkoutDraftLogResponse,
+    PostAiConversationsByIdLatestWorkoutDraftLogError,
+    Options<PostAiConversationsByIdLatestWorkoutDraftLogData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await postAiConversationsByIdLatestWorkoutDraftLog({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
 
 /**
  * Save the latest AI chat workout draft

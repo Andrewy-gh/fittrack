@@ -20,6 +20,16 @@ export const workoutEditorSearchValidator = valibotValidator(
   }),
 );
 
+/** An explicit Luna token never falls through to the ordinary editor. */
+export const newWorkoutSearchValidator = valibotValidator(
+  v.object({
+    addExercise: v.optional(v.boolean()),
+    exerciseIndex: optionalIntegerSearchParam,
+    newExercise: v.optional(v.boolean()),
+    lunaDraft: v.optional(v.string()),
+  }),
+);
+
 /** Search validator for the workouts list route. */
 export const workoutsSearchValidator = valibotValidator(
   v.object({

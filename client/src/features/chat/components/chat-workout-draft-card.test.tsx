@@ -25,7 +25,10 @@ describe("ChatWorkoutDraftCard", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Saved" })).toBeDisabled();
+    expect(screen.getByText("Saved")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Open workout draft" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Open saved workout" }),
     ).not.toBeInTheDocument();

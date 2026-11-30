@@ -17,6 +17,7 @@ import { PaginationControl } from "@/components/ui/pagination-control";
 import { ArrowDownAz, ArrowUpAz, Clock, Plus } from "lucide-react";
 import { getWorkoutListQueryOptions } from "@/features/workouts/api/workout-query-options";
 import { workoutDraftStorage } from "@/lib/local-storage";
+import { loadLunaDraft } from "@/features/workouts/utils/luna-workout-draft";
 import { WorkoutSummaryCards } from "@/features/workouts/components/workout-summary-cards";
 import { RecentWorkoutsList } from "@/features/workouts/components/recent-workouts-list";
 import { WorkoutDistributionCard } from "@/features/workouts/components/workout-distribution-card";
@@ -49,6 +50,7 @@ export function WorkoutsPage({
   // Check for workout in progress (pass user.id if authenticated, undefined for demo)
   const hasWorkoutInProgress = workoutDraftStorage.load(user?.id) !== null;
 
+  const lunaDraft = user ? loadLunaDraft(user.id) : null;
   const newWorkoutLink = "/workouts/new";
   const normalizedFocusArea = focusArea ?? "all";
   const normalizedSortOrder = sortOrder ?? "desc";
@@ -78,19 +80,36 @@ export function WorkoutsPage({
           <div>
             <h1 className="text-3xl font-bold tracking-tight">Workouts</h1>
           </div>
-          <Button
-            size="sm"
-            asChild
-          >
-            <Link to={newWorkoutLink}>
-              {hasWorkoutInProgress ? (
-                <Clock className="w-4 h-4 mr-2" />
-              ) : (
-                <Plus className="w-4 h-4 mr-2" />
-              )}
-              {hasWorkoutInProgress ? "In Progress" : "New Workout"}
-            </Link>
-          </Button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              size="sm"
+              asChild
+            >
+              <Link to={newWorkoutLink}>
+                {hasWorkoutInProgress ? (
+                  <Clock className="mr-2 h-4 w-4" />
+                ) : (
+                  <Plus className="mr-2 h-4 w-4" />
+                )}
+                {hasWorkoutInProgress ? "In Progress" : "New Workout"}
+              </Link>
+            </Button>
+            {lunaDraft && (
+              <Button
+                size="sm"
+                variant={hasWorkoutInProgress ? "outline" : "default"}
+                asChild
+              >
+                <Link
+                  to={newWorkoutLink}
+                  search={{ lunaDraft: lunaDraft.id }}
+                >
+                  <Clock className="mr-2 h-4 w-4" />
+                  {hasWorkoutInProgress ? "Luna Draft" : "In Progress"}
+                </Link>
+              </Button>
+            )}
+          </div>
         </div>
 
         {/* Summary Cards */}

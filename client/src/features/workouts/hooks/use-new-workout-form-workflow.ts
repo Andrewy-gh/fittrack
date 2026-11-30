@@ -1,3 +1,5 @@
+import { useLunaWorkoutEditor } from "./use-luna-workout-editor";
+import type { LunaWorkoutDraft } from "../utils/luna-workout-draft";
 import { workoutTextError } from "@/lib/workout-text";
 import { featureFlags } from "@/lib/feature-flags";
 import { format, startOfWeek } from "date-fns";
@@ -39,11 +41,13 @@ export function useNewWorkoutFormWorkflow({
   exercises,
   newWorkoutContext,
   draftStorage = workoutDraftStorage,
+  lunaDraft,
 }: {
   user: ApplicationUser | null;
   exercises: DbExercise[];
   newWorkoutContext: WorkoutNewWorkoutContextResponse;
   draftStorage?: WorkoutDraftStorage;
+  lunaDraft?: LunaWorkoutDraft;
 }) {
   const navigate = useNavigate({ from: "/workouts/new" });
   const [isClearDialogOpen, setIsClearDialogOpen] = useState(false);
@@ -52,8 +56,11 @@ export function useNewWorkoutFormWorkflow({
   >(null);
 
   const saveWorkout = useSaveWorkoutForUserMutation(user);
-  const [initialDraft] = useState(() =>
-    getInitialValues(user?.id, draftStorage),
+  const lunaEditor = useLunaWorkoutEditor(user?.id, lunaDraft, () => {
+    void navigate({ to: "/workouts" });
+  });
+  const [initialDraft] = useState(
+    () => lunaDraft?.workout ?? getInitialValues(user?.id, draftStorage),
   );
   const {
     importedRecommendationContext: importedContext,
@@ -66,15 +73,14 @@ export function useNewWorkoutFormWorkflow({
     defaultValues: initialValues,
     listeners: {
       onChange: ({ formApi }) => {
-        draftStorage.save(
-          {
-            ...formApi.state.values,
-            ...(originalContext && {
-              importedRecommendationContext: originalContext,
-            }),
-          },
-          user?.id,
-        );
+        const workout = {
+          ...formApi.state.values,
+          ...(originalContext && {
+            importedRecommendationContext: originalContext,
+          }),
+        };
+        if (lunaDraft) lunaEditor.persist(workout);
+        else draftStorage.save(workout, user?.id);
       },
     },
     onSubmit: async ({ value }) => {
@@ -82,6 +88,11 @@ export function useNewWorkoutFormWorkflow({
       const textError = workoutTextError(body, { trim: false });
       if (textError) {
         toast.error(textError);
+        return;
+      }
+
+      if (lunaDraft) {
+        await lunaEditor.submit(body);
         return;
       }
 
@@ -186,12 +197,16 @@ export function useNewWorkoutFormWorkflow({
   }
 
   function clearSearch() {
-    navigate({ search: {} });
+    navigate({ search: lunaDraft ? { lunaDraft: lunaDraft.id } : {} });
   }
 
   const openExercise = (index: number, isNewExercise?: boolean) => {
     navigate({
-      search: { exerciseIndex: index, newExercise: isNewExercise },
+      search: {
+        exerciseIndex: index,
+        newExercise: isNewExercise,
+        lunaDraft: lunaDraft?.id,
+      },
     });
   };
 
@@ -223,6 +238,7 @@ export function useNewWorkoutFormWorkflow({
   };
 
   const repeatWorkout = async (workoutId: number) => {
+    if (lunaDraft) return;
     const hasDraft =
       hasWorkoutDraftContent(form.state.values) ||
       draftStorage.load(user?.id) !== null;
@@ -245,6 +261,11 @@ export function useNewWorkoutFormWorkflow({
   };
 
   const clearForm = () => {
+    if (lunaDraft) {
+      setIsClearDialogOpen(false);
+      void lunaEditor.clear();
+      return;
+    }
     draftStorage.clear(user?.id);
     resetDraft(createNewWorkoutValues());
     clearSearch();
@@ -252,6 +273,8 @@ export function useNewWorkoutFormWorkflow({
   };
 
   return {
+    lunaSaveState: lunaEditor.saveState,
+    lunaAutosaveFailed: lunaEditor.autosaveFailed,
     recordRecommendation,
     originalContext,
     form,
