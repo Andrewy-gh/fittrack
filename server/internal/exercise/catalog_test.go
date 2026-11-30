@@ -55,8 +55,13 @@ func TestCatalogLinkOwnershipAndHistory(t *testing.T) {
 	for _, body := range []string{`{}`, `{"catalog_id":null}`, `{"catalog_id":"guess"}`, `{"catalog_id":"Pushups","name":"changed"}`} {
 		mutate(exerciseTestUserA, body, id, 400)
 	}
-	for _, catalogID := range []string{"Pushups", "Dumbbell_Bench_Press", ""} {
-		body, _ := json.Marshal(map[string]string{"catalog_id": catalogID})
+	for _, choice := range []struct{ id, primary string }{
+		{"Pushups", "chest"},
+		{"Dumbbell_Bench_Press", "chest"},
+		{"Seated_Leg_Curl", "hamstrings"},
+		{"", ""},
+	} {
+		body, _ := json.Marshal(map[string]string{"catalog_id": choice.id})
 		mutate(exerciseTestUserA, string(body), id, 204)
 		after, err := service.GetExerciseWithSets(ctx, id)
 		require.NoError(t, err)
@@ -68,11 +73,11 @@ func TestCatalogLinkOwnershipAndHistory(t *testing.T) {
 		require.Equal(t, before.Exercise.Historical1RMUpdatedAt, after.Exercise.Historical1RMUpdatedAt)
 		require.Equal(t, before.Exercise.Historical1RMSourceWorkoutID, after.Exercise.Historical1RMSourceWorkoutID)
 		require.Equal(t, before.Exercise.BestE1RM, after.Exercise.BestE1RM)
-		if catalogID == "" {
+		if choice.id == "" {
 			require.Nil(t, after.Exercise.Catalog)
 		} else {
-			require.Equal(t, catalogID, after.Exercise.Catalog.ID)
-			require.Equal(t, "chest", after.Exercise.Catalog.PrimaryMuscles[0])
+			require.Equal(t, choice.id, after.Exercise.Catalog.ID)
+			require.Equal(t, choice.primary, after.Exercise.Catalog.PrimaryMuscles[0])
 		}
 	}
 	other, err := repo.GetExerciseDetail(ctx, otherID, exerciseTestUserB)

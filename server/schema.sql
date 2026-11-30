@@ -273,6 +273,7 @@ CREATE TABLE exercise (
     'Barbell_Deadlift',
     'Barbell_Full_Squat',
     'Bent_Over_Barbell_Row',
+    'Calf_Press',
     'Crunches',
     'Dumbbell_Bench_Press',
     'Dumbbell_Lunges',
@@ -289,9 +290,12 @@ CREATE TABLE exercise (
     'Romanian_Deadlift',
     'Seated_Cable_Rows',
     'Seated_Calf_Raise',
+    'Seated_Leg_Curl',
     'Side_Lateral_Raise',
     'Standing_Calf_Raises',
     'Triceps_Pushdown',
+    'Triceps_Pushdown_-_V-Bar_Attachment',
+    'Two-Arm_Dumbbell_Preacher_Curl',
     'Wide-Grip_Lat_Pulldown'
 )),
     -- END GENERATED CATALOG MEMBERSHIP
