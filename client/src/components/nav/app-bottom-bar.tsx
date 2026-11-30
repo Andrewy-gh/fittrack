@@ -4,18 +4,21 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { AccountSlot } from "@/components/nav/account-slot";
 import { isActivePath } from "@/components/nav/use-active-path";
 import { navItems } from "@/components/nav/nav-items";
+import { useOnscreenKeyboard } from "@/components/nav/use-onscreen-keyboard";
 import { cn } from "@/lib/utils";
 
 interface AppBottomBarProps {
   user: ApplicationUser | null;
 }
 
+/** Renders standalone navigation at the bottom, or in page flow while typing. */
 export function AppBottomBar({ user }: AppBottomBarProps) {
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   });
 
   const [compact, setCompact] = useState(false);
+  const keyboardVisible = useOnscreenKeyboard();
 
   useEffect(() => {
     // Clamp Safari's elastic overscroll so bouncing at either edge does not
@@ -45,14 +48,25 @@ export function AppBottomBar({ user }: AppBottomBarProps) {
   return (
     <nav
       aria-label="PWA navigation"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-50 px-4"
-      data-app-bottom-bar
-      style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 0.75rem)" }}
+      className={
+        keyboardVisible
+          ? "border-b bg-background pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+          : "pointer-events-none fixed inset-x-0 bottom-0 z-50 px-4"
+      }
+      data-app-bottom-bar={keyboardVisible ? undefined : true}
+      style={
+        keyboardVisible
+          ? undefined
+          : { paddingBottom: "calc(env(safe-area-inset-bottom) + 0.75rem)" }
+      }
     >
       <div
         className={cn(
-          "pointer-events-auto mx-auto flex max-w-md items-center gap-1 rounded-full border bg-background/95 px-1 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-background/85 transition-[width,padding] duration-300 ease-out motion-reduce:transition-none",
-          compact ? "w-[84%] py-1" : "w-full py-1.5",
+          "mx-auto flex max-w-md items-center",
+          keyboardVisible
+            ? "px-2 py-1"
+            : "pointer-events-auto gap-1 rounded-full border bg-background/95 px-1 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-background/85 transition-[width,padding] duration-300 ease-out motion-reduce:transition-none",
+          !keyboardVisible && (compact ? "w-[84%] py-1" : "w-full py-1.5"),
         )}
       >
         {navItems.map(({ to, label, icon: Icon, search }) => {
@@ -67,10 +81,15 @@ export function AppBottomBar({ user }: AppBottomBarProps) {
               aria-label={label}
               title={label}
               className={cn(
-                "flex min-h-11 min-w-11 flex-1 items-center justify-center rounded-full transition-[height,background-color,color] duration-300 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-                compact ? "h-11" : "h-12",
+                "flex min-h-11 min-w-11 flex-1 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                keyboardVisible
+                  ? "h-11 border-b-2 border-transparent focus-visible:ring-inset"
+                  : "rounded-full transition-[height,background-color,color] duration-300 ease-out motion-reduce:transition-none focus-visible:ring-offset-2",
+                !keyboardVisible && (compact ? "h-11" : "h-12"),
                 active
-                  ? "bg-primary text-primary-foreground"
+                  ? keyboardVisible
+                    ? "border-primary text-primary"
+                    : "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >
@@ -83,7 +102,7 @@ export function AppBottomBar({ user }: AppBottomBarProps) {
         <div
           className={cn(
             "flex min-h-11 min-w-11 flex-1 items-center justify-center transition-[height] duration-300 ease-out motion-reduce:transition-none [&_button]:min-h-11 [&_button]:min-w-11 [&_button]:flex [&_button]:items-center [&_button]:justify-center",
-            compact ? "h-11" : "h-12",
+            compact || keyboardVisible ? "h-11" : "h-12",
           )}
         >
           <AccountSlot user={user} />
