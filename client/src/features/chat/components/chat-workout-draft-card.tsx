@@ -53,9 +53,12 @@ export function ChatWorkoutDraftCard({
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
               Latest structured workout draft
             </p>
-            <p className="text-sm text-muted-foreground">
-              Review it here, then save it now or open it in the workout form.
-            </p>
+            {draft.unsupportedRecommendations && !isSaved && (
+              <p className="text-sm text-muted-foreground">
+                This older draft can be logged as shown, but can’t be opened in
+                the form.
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
             <DraftMetaPill>{formatWorkoutDate(draft.date)}</DraftMetaPill>
@@ -73,31 +76,33 @@ export function ChatWorkoutDraftCard({
             </DraftMetaPill>
           </div>
         </div>
-        <div className="flex flex-col gap-2 sm:items-end">
-          <Button
-            type="button"
-            onClick={onSave}
-            disabled={isSaving || isSaved}
-          >
-            {isSaved ? "Saved" : isSaving ? "Saving..." : "Save now"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onEdit}
-            disabled={isSaving}
-          >
-            Edit in workout form
-          </Button>
+        <div className="flex flex-col sm:items-end">
           {saveState.status === "savedWithWorkout" ? (
             <Button
               type="button"
-              variant="outline"
               onClick={saveState.onOpenSavedWorkout}
             >
               Open saved workout
             </Button>
-          ) : null}
+          ) : isSaved ? (
+            <span className="text-sm text-muted-foreground">Saved</span>
+          ) : draft.unsupportedRecommendations ? (
+            <Button
+              type="button"
+              onClick={onSave}
+              disabled={isSaving}
+            >
+              {isSaving ? "Saving…" : "Log as shown"}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              onClick={onEdit}
+              disabled={isSaving}
+            >
+              Open workout draft
+            </Button>
+          )}
         </div>
       </div>
 

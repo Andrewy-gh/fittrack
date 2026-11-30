@@ -92,20 +92,19 @@ test.describe("Authenticated - Structured workout chat import", () => {
       page.getByText("Latest structured workout draft"),
     ).toBeVisible();
 
-    const directSave = page.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname ===
-          `/api/ai/conversations/${seeded.conversation_id}/latest-workout-draft/save` &&
-        response.request().method() === "POST",
-    );
-    await page.getByRole("button", { name: "Save now", exact: true }).click();
-    const directResponse = await directSave;
-    expect(directResponse.ok()).toBeTruthy();
-    const { workout_id: directId }: AichatSaveLatestWorkoutDraftResponse =
-      await directResponse.json();
-    expect(directId).toBeGreaterThan(0);
-
-    await page.getByRole("button", { name: "Edit in workout form" }).click();
+    await page.getByRole("button", { name: "Open workout draft" }).click();
+    await expect(page).toHaveURL(/\/workouts\/new$/);
+    await page.goto("/workouts");
+    await expect(page.getByText("In Progress", { exact: true })).toBeVisible();
+    const beforeSave = await page.request.get("/api/workouts", { headers });
+    expect(beforeSave.ok()).toBeTruthy();
+    expect(
+      ((await beforeSave.json()) as WorkoutWorkoutResponse[]).filter(
+        (row) => row.workout_focus === focus,
+      ),
+    ).toHaveLength(0);
+    await page.goto(`/chat?conversationId=${seeded.conversation_id}`);
+    await page.getByRole("button", { name: "Open workout draft" }).click();
     await expect(page).toHaveURL(/\/workouts\/new$/);
     const eligible = page.getByText(
       /original recommendation context will be saved/i,
@@ -136,19 +135,26 @@ test.describe("Authenticated - Structured workout chat import", () => {
 
     const importSave = page.waitForResponse(
       (response) =>
-        new URL(response.url()).pathname === "/api/workouts" &&
+        new URL(response.url()).pathname ===
+          `/api/ai/conversations/${seeded.conversation_id}/latest-workout-draft/log` &&
         response.request().method() === "POST",
     );
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    expect((await importSave).ok()).toBeTruthy();
+    const savedResponse = await importSave;
+    expect(savedResponse.ok()).toBeTruthy();
+    const { workout_id: savedId }: AichatSaveLatestWorkoutDraftResponse =
+      await savedResponse.json();
+    expect(savedId).toBeGreaterThan(0);
+    await page.goto(`/chat?conversationId=${seeded.conversation_id}`);
+    await page.getByRole("button", { name: "Open saved workout" }).click();
+    await expect(page).toHaveURL(`/workouts/${savedId}`);
 
     const list = await page.request.get("/api/workouts", { headers });
     expect(list.ok()).toBeTruthy();
     const rows: WorkoutWorkoutResponse[] = await list.json();
-    const imported = rows.filter(
-      (row) => row.workout_focus === focus && row.id !== directId,
-    );
-    expect(imported).toHaveLength(1);
+    expect(
+      rows.filter((row) => row.workout_focus === focus).map((row) => row.id),
+    ).toEqual([savedId]);
 
     async function readWorkout(id: number | undefined) {
       const response = await page.request.get(`/api/workouts/${id}`, {
@@ -180,8 +186,7 @@ test.describe("Authenticated - Structured workout chat import", () => {
         ),
       };
     }
-    const direct = await readWorkout(directId);
-    expect(direct).toEqual({
+    expect(await readWorkout(savedId)).toEqual({
       recommendations: draft.recommendations,
       sets: [
         {
@@ -204,6 +209,5 @@ test.describe("Authenticated - Structured workout chat import", () => {
         },
       ],
     });
-    expect(await readWorkout(imported[0]?.id)).toEqual(direct);
   });
 });

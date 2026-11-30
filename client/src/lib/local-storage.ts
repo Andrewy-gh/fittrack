@@ -15,12 +15,18 @@ export type ImportedRecommendationContext = {
   recommendations?: WorkoutCreateWorkoutRequest["recommendations"];
 };
 
+export type ChatWorkoutDraftSource = {
+  conversationId: number;
+  runId: number | null;
+};
+
 export type StoredWorkoutDraft = WorkoutCreateWorkoutRequest & {
   importedRecommendationContext?: ImportedRecommendationContext;
+  chatSource?: ChatWorkoutDraftSource;
 };
 
 export type WorkoutDraftStorage = {
-  save: (data: StoredWorkoutDraft, userId?: string) => void;
+  save: (data: StoredWorkoutDraft, userId?: string) => boolean | void;
   load: (userId?: string) => StoredWorkoutDraft | null;
   clear: (userId?: string) => void;
 };
@@ -45,6 +51,12 @@ const WorkoutValuesSchema = v.object({
 });
 
 const WorkoutDraftSchema = v.object({
+  chatSource: v.optional(
+    v.object({
+      conversationId: v.pipe(v.number(), v.integer(), v.minValue(1)),
+      runId: v.nullable(v.pipe(v.number(), v.integer(), v.minValue(1))),
+    }),
+  ),
   importedRecommendationContext: v.optional(
     v.object({
       baseline: WorkoutValuesSchema,
@@ -73,6 +85,7 @@ function parseWorkoutDraft(input: unknown): StoredWorkoutDraft | null {
   }
 
   return {
+    ...(result.output.chatSource && { chatSource: result.output.chatSource }),
     ...(result.output.importedRecommendationContext && {
       importedRecommendationContext:
         result.output.importedRecommendationContext,
@@ -99,14 +112,13 @@ export function createWorkoutDraftStorage(
 ): WorkoutDraftStorage {
   return {
     save(data, userId) {
-      if (!storage) {
-        return;
-      }
-
+      if (!storage) return false;
       try {
         storage.setItem(getStorageKey(userId), JSON.stringify(data));
+        return true;
       } catch (error) {
         console.warn("Failed to save to localStorage:", error);
+        return false;
       }
     },
     load(userId) {

@@ -81,6 +81,14 @@ export type AichatRecoverMessageResponse = {
   status?: string;
 };
 
+export type AichatSaveEditedWorkoutDraftInput = {
+  /**
+   * Null identifies a legacy draft without a source run.
+   */
+  sourceRunId?: number | null;
+  workout: WorkoutCreateWorkoutRequest;
+};
+
 export type AichatSaveLatestWorkoutDraftResponse = {
   conversation?: AichatConversation;
   workout_id?: number;
@@ -752,6 +760,61 @@ export type GetAiConversationsByIdResponses = {
 
 export type GetAiConversationsByIdResponse =
   GetAiConversationsByIdResponses[keyof GetAiConversationsByIdResponses];
+
+export type PostAiConversationsByIdLatestWorkoutDraftLogData = {
+  /**
+   * Source run and workout form values
+   */
+  body: AichatSaveEditedWorkoutDraftInput;
+  path: {
+    /**
+     * Conversation ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/ai/conversations/{id}/latest-workout-draft/log";
+};
+
+export type PostAiConversationsByIdLatestWorkoutDraftLogErrors = {
+  /**
+   * Bad Request
+   */
+  400: ResponseError;
+  /**
+   * Unauthorized
+   */
+  401: ResponseError;
+  /**
+   * Not Found
+   */
+  404: ResponseError;
+  /**
+   * Conflict
+   */
+  409: ResponseError;
+  /**
+   * Request Entity Too Large
+   */
+  413: ResponseError;
+  /**
+   * Internal Server Error
+   */
+  500: ResponseError;
+};
+
+export type PostAiConversationsByIdLatestWorkoutDraftLogError =
+  PostAiConversationsByIdLatestWorkoutDraftLogErrors[keyof PostAiConversationsByIdLatestWorkoutDraftLogErrors];
+
+export type PostAiConversationsByIdLatestWorkoutDraftLogResponses = {
+  /**
+   * OK
+   */
+  200: AichatSaveLatestWorkoutDraftResponse;
+};
+
+export type PostAiConversationsByIdLatestWorkoutDraftLogResponse =
+  PostAiConversationsByIdLatestWorkoutDraftLogResponses[keyof PostAiConversationsByIdLatestWorkoutDraftLogResponses];
 
 export type PostAiConversationsByIdLatestWorkoutDraftSaveData = {
   body?: never;

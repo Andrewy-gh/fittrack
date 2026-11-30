@@ -33,6 +33,12 @@ func (m *mockChatService) DraftLoggedWeights(ctx context.Context, names []string
 	return weights, args.Error(1)
 }
 
+func (m *mockChatService) SaveEditedWorkoutDraft(ctx context.Context, conversationID int32, input SaveEditedWorkoutDraftInput) (*SaveLatestWorkoutDraftResponse, error) {
+	args := m.Called(ctx, conversationID, input)
+	result, _ := args.Get(0).(*SaveLatestWorkoutDraftResponse)
+	return result, args.Error(1)
+}
+
 type streamResponseRecorder struct {
 	*httptest.ResponseRecorder
 }

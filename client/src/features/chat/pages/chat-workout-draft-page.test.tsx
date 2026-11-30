@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { AIWorkoutDraft } from "@/features/chat/api/ai-chat";
 import { workoutDraftStorage } from "@/lib/local-storage";
 import {
@@ -19,7 +19,6 @@ describe("ChatRouteComponent", () => {
 
   it("shows the latest workout draft on reopen and imports it into the workout form flow", async () => {
     const user = userEvent.setup();
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
     const latestWorkoutDraft: AIWorkoutDraft = {
       date: "2026-04-21T12:00:00Z",
       notes: "Keep rest short",
@@ -45,10 +44,10 @@ describe("ChatRouteComponent", () => {
     expect(screen.getByText("Keep rest short")).toBeInTheDocument();
 
     await user.click(
-      screen.getByRole("button", { name: "Edit in workout form" }),
+      screen.getByRole("button", { name: "Open workout draft" }),
     );
 
-    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     await waitFor(() => {
       expect(workoutDraftStorage.load("user-123")).toMatchObject(
         latestWorkoutDraft,
@@ -56,16 +55,49 @@ describe("ChatRouteComponent", () => {
     });
     expect(mockNavigate).toHaveBeenCalledWith({ to: "/workouts/new" });
     expect(mockSaveLatestWorkoutDraft).not.toHaveBeenCalled();
-    expect(mockToastSuccess).toHaveBeenCalledWith(
-      "Workout draft loaded into the form",
+    const imported = workoutDraftStorage.load("user-123");
+    if (!imported) throw new Error("Draft did not open");
+    workoutDraftStorage.save({ ...imported, notes: "My edits" }, "user-123");
+    await user.click(
+      screen.getByRole("button", { name: "Open workout draft" }),
     );
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(workoutDraftStorage.load("user-123")?.notes).toBe("My edits");
+
+    workoutDraftStorage.save(
+      { ...imported, notes: "Different workout", chatSource: undefined },
+      "user-123",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Open workout draft" }),
+    );
+    const replace = screen.getByRole("alertdialog", {
+      name: "Replace your workout in progress?",
+    });
+    await user.click(
+      within(replace).getByRole("button", { name: "Keep current workout" }),
+    );
+    expect(workoutDraftStorage.load("user-123")?.notes).toBe(
+      "Different workout",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Open workout draft" }),
+    );
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Replace workout",
+      }),
+    );
+    expect(workoutDraftStorage.load("user-123")?.notes).toBe("Keep rest short");
+    expect(mockSaveLatestWorkoutDraft).not.toHaveBeenCalled();
   });
 
-  it("saves the latest workout draft directly without overwriting unrelated form draft state", async () => {
+  it("keeps logging available for an older draft that cannot open in the form", async () => {
     const user = userEvent.setup();
     const latestWorkoutDraft: AIWorkoutDraft = {
       date: "2026-04-21T12:00:00Z",
       notes: "  Keep rest short  ",
+      unsupportedRecommendations: true,
       workoutFocus: "  pull  ",
       exercises: [
         {
@@ -106,7 +138,9 @@ describe("ChatRouteComponent", () => {
 
     render(<ChatRouteComponent />);
 
-    await user.click(await screen.findByRole("button", { name: "Save now" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Log as shown" }),
+    );
 
     expect(mockSaveLatestWorkoutDraft).toHaveBeenCalledWith(41);
     expect(
@@ -126,7 +160,9 @@ describe("ChatRouteComponent", () => {
     );
     expect(mockToastSuccess).toHaveBeenCalledWith("Workout saved successfully");
     expect(mockNavigate).not.toHaveBeenCalledWith({ to: "/workouts/new" });
-    expect(await screen.findByRole("button", { name: "Saved" })).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Open workout draft" }),
+    ).not.toBeInTheDocument();
 
     await user.click(
       await screen.findByRole("button", { name: "Open saved workout" }),
@@ -138,7 +174,7 @@ describe("ChatRouteComponent", () => {
     });
   });
 
-  it("shows a disabled Saved button and saved workout link when reopening an already-saved draft", async () => {
+  it("shows only the saved workout link when reopening an already-saved draft", async () => {
     const user = userEvent.setup();
     const latestWorkoutDraft: AIWorkoutDraft = {
       date: "2026-04-21T12:00:00Z",
@@ -162,10 +198,9 @@ describe("ChatRouteComponent", () => {
 
     render(<ChatRouteComponent />);
 
-    const savedButton = await screen.findByRole("button", { name: "Saved" });
-    expect(savedButton).toBeDisabled();
+    await screen.findByRole("button", { name: "Open saved workout" });
     expect(
-      screen.queryByRole("button", { name: "Save now" }),
+      screen.queryByRole("button", { name: "Open workout draft" }),
     ).not.toBeInTheDocument();
     expect(mockSaveLatestWorkoutDraft).not.toHaveBeenCalled();
 
@@ -280,13 +315,13 @@ describe("ChatRouteComponent", () => {
     await user.click(screen.getByRole("button", { name: "Send" }));
 
     await user.click(
-      await screen.findByRole("button", { name: "Edit in workout form" }),
+      await screen.findByRole("button", { name: "Open workout draft" }),
     );
 
     expect(screen.getByText(/Chest Supported Row/)).toBeInTheDocument();
     expect(screen.queryByText(/Bench Press/)).not.toBeInTheDocument();
     expect(
-      screen.queryAllByRole("button", { name: "Edit in workout form" }),
+      screen.queryAllByRole("button", { name: "Open workout draft" }),
     ).toHaveLength(1);
 
     await waitFor(() => {

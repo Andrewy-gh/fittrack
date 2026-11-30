@@ -177,6 +177,13 @@ func (r *repository) SaveLatestWorkoutDraft(ctx context.Context, request SaveLat
 		return nil, ErrLatestWorkoutDraftUnavailable
 	}
 
+	var sourceRunID *int32
+	if conversation.LatestWorkoutDraftStatus != nil {
+		sourceRunID = conversation.LatestWorkoutDraftStatus.SourceRunID
+	}
+	if request.Edited != nil && !sameDraftRun(sourceRunID, request.Edited.SourceRunID) {
+		return nil, ErrLatestWorkoutDraftSuperseded
+	}
 	if status := conversation.LatestWorkoutDraftStatus; status != nil && status.IsSaved && status.SavedWorkoutID != nil {
 		if err := tx.Commit(ctx); err != nil {
 			return nil, fmt.Errorf("commit ai chat latest workout draft save transaction: %w", err)
@@ -187,14 +194,13 @@ func (r *repository) SaveLatestWorkoutDraft(ctx context.Context, request SaveLat
 		}, nil
 	}
 
-	workoutID, err := request.SaveWorkout(ctx, qtx, *conversation.LatestWorkoutDraft, request.UserID)
+	draft := *conversation.LatestWorkoutDraft
+	if request.Edited != nil {
+		draft = *request.Edited.Workout
+	}
+	workoutID, err := request.SaveWorkout(ctx, qtx, draft, request.UserID)
 	if err != nil {
 		return nil, fmt.Errorf("save ai chat latest workout draft workout: %w", err)
-	}
-
-	var sourceRunID *int32
-	if conversation.LatestWorkoutDraftStatus != nil {
-		sourceRunID = conversation.LatestWorkoutDraftStatus.SourceRunID
 	}
 
 	updatedRow, err := qtx.MarkAIChatConversationLatestWorkoutDraftSaved(ctx, db.MarkAIChatConversationLatestWorkoutDraftSavedParams{
@@ -230,6 +236,13 @@ func (r *repository) SaveLatestWorkoutDraft(ctx context.Context, request SaveLat
 		Conversation: updatedConversation,
 		WorkoutID:    workoutID,
 	}, nil
+}
+
+func sameDraftRun(a, b *int32) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }
 
 func (r *repository) ListMessages(ctx context.Context, conversationID int32, userID string) ([]ChatMessage, error) {

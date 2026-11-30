@@ -10,6 +10,9 @@ import type {
   WorkoutCreateWorkoutRequest,
   WorkoutNewWorkoutContextResponse,
 } from "@/client";
+import { postAiConversationsByIdLatestWorkoutDraftLog } from "@/client";
+import { showErrorToast } from "@/lib/errors";
+import { invalidateTrainingData } from "@/features/workouts/api/training-data-cache";
 import {
   exercisesQueryOptions,
   type DbExercise,
@@ -57,9 +60,11 @@ export function useNewWorkoutFormWorkflow({
   );
   const {
     importedRecommendationContext: importedContext,
+    chatSource: initialChatSource,
     ...initialFormValues
   } = initialDraft;
   const [originalContext, setOriginalContext] = useState(importedContext);
+  const [chatSource, setChatSource] = useState(initialChatSource);
   const [initialValues, setInitialValues] =
     useState<WorkoutCreateWorkoutRequest>(initialFormValues);
   const form = useAppForm({
@@ -69,6 +74,7 @@ export function useNewWorkoutFormWorkflow({
         draftStorage.save(
           {
             ...formApi.state.values,
+            ...(chatSource && { chatSource }),
             ...(originalContext && {
               importedRecommendationContext: originalContext,
             }),
@@ -93,52 +99,73 @@ export function useNewWorkoutFormWorkflow({
         "yyyy-MM-dd",
       );
 
-      await saveWorkout.mutateAsync(
-        { body },
-        {
-          onSuccess: () => {
-            if (featureFlags.trainingGuidance && user && savedExerciseName) {
-              toast.success("Workout saved successfully", {
-                action: {
-                  label: "View assessment",
-                  onClick: async () => {
-                    try {
-                      const savedExercises = await queryClient.fetchQuery({
-                        ...exercisesQueryOptions(),
-                        staleTime: 0,
-                      });
-                      const savedExercise = savedExercises.find(
-                        (exercise) => exercise.name === savedExerciseName,
-                      );
-                      if (!savedExercise) {
-                        toast.error(
-                          "This exercise is no longer available for assessment.",
-                        );
-                        return;
-                      }
-                      await navigate({
-                        to: "/analytics",
-                        search: {
-                          exerciseId: savedExercise.id,
-                          assessmentWeek,
-                        },
-                        hash: "training-assessment",
-                      });
-                    } catch {
-                      toast.error("Could not open the assessment. Try again.");
-                    }
-                  },
-                },
-              });
-            } else {
-              toast.success("Workout saved successfully");
-            }
-            draftStorage.clear(user?.id);
-            resetDraft(createNewWorkoutValues());
-            clearSearch();
-          },
-        },
-      );
+      const finishSave = () => {
+        if (featureFlags.trainingGuidance && user && savedExerciseName) {
+          toast.success("Workout saved successfully", {
+            action: {
+              label: "View assessment",
+              onClick: async () => {
+                try {
+                  const savedExercises = await queryClient.fetchQuery({
+                    ...exercisesQueryOptions(),
+                    staleTime: 0,
+                  });
+                  const savedExercise = savedExercises.find(
+                    (exercise) => exercise.name === savedExerciseName,
+                  );
+                  if (!savedExercise) {
+                    toast.error(
+                      "This exercise is no longer available for assessment.",
+                    );
+                    return;
+                  }
+                  await navigate({
+                    to: "/analytics",
+                    search: {
+                      exerciseId: savedExercise.id,
+                      assessmentWeek,
+                    },
+                    hash: "training-assessment",
+                  });
+                } catch {
+                  toast.error("Could not open the assessment. Try again.");
+                }
+              },
+            },
+          });
+        } else {
+          toast.success("Workout saved successfully");
+        }
+        draftStorage.clear(user?.id);
+        resetDraft(createNewWorkoutValues());
+        clearSearch();
+      };
+
+      if (user && chatSource) {
+        try {
+          const saved = await postAiConversationsByIdLatestWorkoutDraftLog({
+            path: { id: chatSource.conversationId },
+            body: { sourceRunId: chatSource.runId, workout: body },
+          });
+          if (!saved.error && saved.data?.workout_id) {
+            void invalidateTrainingData(user.id);
+            finishSave();
+            return;
+          }
+          // This exact source no longer exists. The user still chose to save
+          // this workout; save it without linking to a different chat draft.
+          const status = saved.response?.status;
+          if (status !== 404 && status !== 409) {
+            showErrorToast(saved.error, "Could not save workout.");
+            return;
+          }
+        } catch (error) {
+          showErrorToast(error, "Could not save workout.");
+          return;
+        }
+      }
+
+      await saveWorkout.mutateAsync({ body }, { onSuccess: finishSave });
     },
   });
 
@@ -146,6 +173,7 @@ export function useNewWorkoutFormWorkflow({
     // TanStack updates options on rerender; keep the React defaults aligned with
     // reset so an untouched replacement draft is not reverted to the old one.
     setOriginalContext(undefined);
+    setChatSource(undefined);
     setInitialValues(values);
     form.reset(values);
   }

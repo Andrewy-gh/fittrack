@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { History } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
@@ -9,9 +18,12 @@ import {
   type AIChatMessage,
   type AIWorkoutDraft,
 } from "@/features/chat/api/ai-chat";
-import { saveAIWorkoutDraftToWorkoutForm } from "@/features/chat/utils/ai-workout-draft";
+import { toWorkoutFormDraft } from "@/features/chat/utils/ai-workout-draft";
 import { showErrorToast } from "@/lib/errors";
-import { workoutDraftStorage } from "@/lib/local-storage";
+import {
+  type StoredWorkoutDraft,
+  workoutDraftStorage,
+} from "@/lib/local-storage";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
@@ -62,6 +74,11 @@ export function ChatPage({
   billing,
 }: ChatPageProps) {
   const chatDraftStore = useChatDraftStore();
+  const [pendingImport, setPendingImport] = useState<{
+    userId: string;
+    draft: StoredWorkoutDraft;
+    replacing: string;
+  } | null>(null);
   const navigate = useNavigate({ from: "/chat" });
   const draftDestination = useMemo<ChatDraftDestination>(
     () =>
@@ -281,30 +298,40 @@ export function ChatPage({
     billingAccess.refreshAccess();
   }
 
-  function handleEditInWorkoutForm(draft: AIWorkoutDraft) {
-    const hasDraft = workoutDraftStorage.load(currentUserId) !== null;
-    if (
-      hasDraft &&
-      !window.confirm(
-        "Replace your current workout draft with the latest AI workout draft?",
-      )
-    ) {
+  function openWorkoutForm(draft?: StoredWorkoutDraft) {
+    if (draft && workoutDraftStorage.save(draft, currentUserId) === false) {
+      toast.error("Couldn’t open this workout draft. Try again.");
       return;
     }
-
-    const imported = saveAIWorkoutDraftToWorkoutForm(
-      draft,
-      currentUserId,
-      workoutDraftStorage,
-    );
-    if (!imported) {
-      toast.error(
-        "This draft has unsupported recommendation context and cannot be imported without losing it. The original chat draft is unchanged.",
-      );
-      return;
-    }
-    toast.success("Workout draft loaded into the form");
     void navigate({ to: "/workouts/new" });
+  }
+
+  function handleEditInWorkoutForm(draft: AIWorkoutDraft) {
+    if (!conversation || conversation.id !== conversationId) return;
+    const imported = toWorkoutFormDraft(draft);
+    if (!imported) return;
+    const source = {
+      conversationId: conversation.id,
+      runId: conversation.latest_workout_draft_status?.source_run_id ?? null,
+    };
+    const current = workoutDraftStorage.load(currentUserId);
+    if (
+      current?.chatSource?.conversationId === source.conversationId &&
+      current.chatSource.runId === source.runId
+    ) {
+      openWorkoutForm();
+      return;
+    }
+    const next = { ...imported, chatSource: source };
+    if (current) {
+      setPendingImport({
+        userId: currentUserId,
+        draft: next,
+        replacing: JSON.stringify(current),
+      });
+    } else {
+      openWorkoutForm(next);
+    }
   }
 
   async function handleSaveWorkoutDraft() {
@@ -385,6 +412,52 @@ export function ChatPage({
 
   return (
     <div className="flex flex-col gap-4 pb-10">
+      <AlertDialog
+        open={
+          pendingImport?.userId === currentUserId &&
+          pendingImport.draft.chatSource?.conversationId === conversationId
+        }
+        onOpenChange={(open) => {
+          if (!open) setPendingImport(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogTitle>Replace your workout in progress?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Opening this draft will replace the workout you haven’t saved yet.
+          </AlertDialogDescription>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep current workout</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (
+                  !pendingImport ||
+                  pendingImport.userId !== currentUserId ||
+                  pendingImport.draft.chatSource?.conversationId !==
+                    conversationId ||
+                  pendingImport.draft.chatSource.runId !==
+                    (conversation?.latest_workout_draft_status?.source_run_id ??
+                      null) ||
+                  isLatestWorkoutDraftSaved
+                )
+                  return;
+                if (
+                  JSON.stringify(workoutDraftStorage.load(currentUserId)) !==
+                  pendingImport.replacing
+                ) {
+                  toast.error(
+                    "Your workout in progress changed. Open the draft again to review it.",
+                  );
+                  return;
+                }
+                openWorkoutForm(pendingImport.draft);
+              }}
+            >
+              Replace workout
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {showBillingAccessPanel ? (
         <div className="mx-auto w-full max-w-6xl px-4 pt-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">

@@ -21,6 +21,7 @@ type chatService interface {
 	DeleteConversation(ctx context.Context, conversationID int32) error
 	DeleteAllConversations(ctx context.Context) (*DeleteAllConversationsResult, error)
 	SaveLatestWorkoutDraft(ctx context.Context, conversationID int32) (*SaveLatestWorkoutDraftResponse, error)
+	SaveEditedWorkoutDraft(ctx context.Context, conversationID int32, input SaveEditedWorkoutDraftInput) (*SaveLatestWorkoutDraftResponse, error)
 	RequestMessageRecovery(ctx context.Context, conversationID int32, reason string) (*RecoverMessageResponse, error)
 	PrepareMessageStream(ctx context.Context, conversationID int32, prompt string, requestID string) (*PreparedMessageStream, error)
 	StartMessageGeneration(ctx context.Context, prepared *PreparedMessageStream) error

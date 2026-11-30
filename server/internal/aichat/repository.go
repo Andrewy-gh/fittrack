@@ -17,6 +17,7 @@ type SaveLatestWorkoutDraftRequest struct {
 	UserID         string
 	SavedAt        time.Time
 	SaveWorkout    SaveWorkoutDraftTx
+	Edited         *SaveEditedWorkoutDraftInput
 }
 
 type SavedLatestWorkoutDraft struct {
