@@ -25,7 +25,7 @@ import {
   getChatHistoryListState,
 } from "../components/chat-history-entry";
 import { ChatMessageActions } from "../components/chat-message-actions";
-import { ChatTypingIndicator } from "../components/chat-typing-indicator";
+import { ChatReplyMarkdown } from "../components/chat-reply-markdown";
 import {
   ChatWorkoutDraftCard,
   type ChatWorkoutDraftSaveState,
@@ -630,13 +630,11 @@ function MessageBubble({
       data-testid={`chat-message-${message.id}`}
       className="flex flex-col gap-2"
     >
-      <div className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-relaxed text-foreground">
-        {message.content}
-        {isStreaming ? (
-          <ChatTypingIndicator
-            className={message.content ? "ml-1" : undefined}
-          />
-        ) : null}
+      <div className="text-sm leading-relaxed text-foreground">
+        <ChatReplyMarkdown
+          content={message.content}
+          isStreaming={isStreaming}
+        />
       </div>
 
       {message.error_message ? (
