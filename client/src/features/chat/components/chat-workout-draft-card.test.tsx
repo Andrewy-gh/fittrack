@@ -25,9 +25,7 @@ describe("ChatWorkoutDraftCard", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Saved" })).toBeDisabled();
-    expect(
-      screen.queryByRole("button", { name: "Open saved workout" }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByText("Saved", { exact: true })).toBeVisible();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });
