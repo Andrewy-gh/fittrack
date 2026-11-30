@@ -59,6 +59,8 @@ describe("ChatRouteComponent", () => {
             "<button>Not an app control</button>",
             "",
             "![Remote image](https://example.invalid/image.png)",
+            "",
+            "[Reference](https://example.invalid/reference) and [Blocked destination](data:text/plain,blocked).",
           ].join("\n"),
         },
       ]),
@@ -82,6 +84,14 @@ describe("ChatRouteComponent", () => {
       screen.queryByRole("button", { name: "Not an app control" }),
     ).toBeNull();
     expect(screen.queryByRole("img", { name: "Remote image" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Reference" })).toHaveAttribute(
+      "href",
+      "https://example.invalid/reference",
+    );
+    expect(screen.getByText("Blocked destination")).not.toHaveAttribute(
+      "href",
+      "data:text/plain,blocked",
+    );
   });
 
   it("deletes an inactive chat only after confirmation and refreshes history", async () => {

@@ -1,8 +1,15 @@
 import Markdown from "react-markdown";
 import { cn } from "@/lib/utils";
+import { ChatTypingIndicator } from "./chat-typing-indicator";
 
 /** Renders Luna's display text without executing HTML or loading remote images. */
-export function ChatReplyMarkdown({ content }: { readonly content: string }) {
+export function ChatReplyMarkdown({
+  content,
+  isStreaming,
+}: {
+  readonly content: string;
+  readonly isStreaming: boolean;
+}) {
   return (
     <div
       className={cn(
@@ -12,6 +19,8 @@ export function ChatReplyMarkdown({ content }: { readonly content: string }) {
         "[&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold",
         "[&_blockquote]:border-s-2 [&_blockquote]:ps-3",
         "[&_pre]:whitespace-pre-wrap [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-2",
+        // A final paragraph shares its last line with the dots; lists and code stay blocks.
+        isStreaming && "[&>p:nth-last-child(2)]:inline",
       )}
     >
       <Markdown
@@ -20,6 +29,7 @@ export function ChatReplyMarkdown({ content }: { readonly content: string }) {
       >
         {content}
       </Markdown>
+      {isStreaming ? <ChatTypingIndicator className="[p+&]:ml-1" /> : null}
     </div>
   );
 }
