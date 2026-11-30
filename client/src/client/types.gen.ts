@@ -53,6 +53,21 @@ export type AichatConversationSummary = {
   updated_at?: string;
 };
 
+export type AichatDraftLoggedWeight = {
+  catalogId: string;
+  exerciseId: number;
+  name: string;
+  reps: number;
+  setType: "warmup" | "working";
+  weight: number;
+  workoutDate: string;
+};
+
+export type AichatDraftLoggedWeightsRequest = {
+  date?: string;
+  exerciseNames?: Array<string>;
+};
+
 export type AichatLatestWorkoutDraftStatus = {
   is_saved?: boolean;
   saved_at?: string;
@@ -1005,6 +1020,52 @@ export type PostAiConversationsByIdRunsByRunIdStopResponses = {
 
 export type PostAiConversationsByIdRunsByRunIdStopResponse =
   PostAiConversationsByIdRunsByRunIdStopResponses[keyof PostAiConversationsByIdRunsByRunIdStopResponses];
+
+export type PostAiWorkoutDraftLoggedWeightsData = {
+  /**
+   * Draft date and exact exercise names
+   */
+  body: AichatDraftLoggedWeightsRequest;
+  path?: never;
+  query?: never;
+  url: "/ai/workout-draft/logged-weights";
+};
+
+export type PostAiWorkoutDraftLoggedWeightsErrors = {
+  /**
+   * Bad Request
+   */
+  400: ResponseError;
+  /**
+   * Unauthorized
+   */
+  401: ResponseError;
+  /**
+   * Forbidden
+   */
+  403: ResponseError;
+  /**
+   * Request Entity Too Large
+   */
+  413: ResponseError;
+  /**
+   * Internal Server Error
+   */
+  500: ResponseError;
+};
+
+export type PostAiWorkoutDraftLoggedWeightsError =
+  PostAiWorkoutDraftLoggedWeightsErrors[keyof PostAiWorkoutDraftLoggedWeightsErrors];
+
+export type PostAiWorkoutDraftLoggedWeightsResponses = {
+  /**
+   * OK
+   */
+  200: Array<AichatDraftLoggedWeight>;
+};
+
+export type PostAiWorkoutDraftLoggedWeightsResponse =
+  PostAiWorkoutDraftLoggedWeightsResponses[keyof PostAiWorkoutDraftLoggedWeightsResponses];
 
 export type GetAnalyticsMuscleContributionsData = {
   body?: never;

@@ -62,6 +62,7 @@ import {
 import { useExerciseReorder } from "@/features/workouts/components/form/use-exercise-reorder";
 import { useNewWorkoutFormWorkflow } from "@/features/workouts/hooks/use-new-workout-form-workflow";
 import { buildNewWorkoutRequest } from "@/features/workouts/utils/recommendation-context";
+import { LoggedWeights } from "@/features/workouts/components/form/logged-weights";
 
 function WorkoutExerciseSection({
   field,
@@ -400,6 +401,22 @@ export function NewWorkoutPage({
               form={form}
               workoutsFocus={workoutsFocus}
             />
+
+            {user && originalContext && (
+              <form.Subscribe selector={(state) => state.values}>
+                {(values) => (
+                  <LoggedWeights
+                    userId={user.id}
+                    baseline={originalContext.baseline}
+                    values={values}
+                    readValues={() => form.state.values}
+                    updateExercises={(next) =>
+                      form.setFieldValue("exercises", next)
+                    }
+                  />
+                )}
+              </form.Subscribe>
+            )}
 
             {/* MARK: Exercise Cards */}
             <form.AppField

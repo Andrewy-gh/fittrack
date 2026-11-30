@@ -17,6 +17,7 @@ type chatService interface {
 	CreateConversation(ctx context.Context) (*Conversation, error)
 	ListConversations(ctx context.Context) ([]ConversationSummary, error)
 	GetConversation(ctx context.Context, conversationID int32) (*ConversationDetail, error)
+	DraftLoggedWeights(ctx context.Context, names []string, planned time.Time) ([]DraftLoggedWeight, error)
 	DeleteConversation(ctx context.Context, conversationID int32) error
 	DeleteAllConversations(ctx context.Context) (*DeleteAllConversationsResult, error)
 	SaveLatestWorkoutDraft(ctx context.Context, conversationID int32) (*SaveLatestWorkoutDraftResponse, error)

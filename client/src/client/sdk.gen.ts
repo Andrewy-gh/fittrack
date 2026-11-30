@@ -108,6 +108,9 @@ import type {
   PostAiConversationsData,
   PostAiConversationsErrors,
   PostAiConversationsResponses,
+  PostAiWorkoutDraftLoggedWeightsData,
+  PostAiWorkoutDraftLoggedWeightsErrors,
+  PostAiWorkoutDraftLoggedWeightsResponses,
   PostBillingCheckoutSessionData,
   PostBillingCheckoutSessionErrors,
   PostBillingCheckoutSessionResponses,
@@ -435,6 +438,34 @@ export const postAiConversationsByIdRunsByRunIdStop = <
     security: [{ name: "x-stack-access-token", type: "apiKey" }],
     url: "/ai/conversations/{id}/runs/{runID}/stop",
     ...options,
+  });
+
+/**
+ * Preview comparable logged weights in the workout form
+ *
+ * Returns facts about owned, classified exercises. Does not modify a workout or draft.
+ */
+export const postAiWorkoutDraftLoggedWeights = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<PostAiWorkoutDraftLoggedWeightsData, ThrowOnError>,
+): RequestResult<
+  PostAiWorkoutDraftLoggedWeightsResponses,
+  PostAiWorkoutDraftLoggedWeightsErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    PostAiWorkoutDraftLoggedWeightsResponses,
+    PostAiWorkoutDraftLoggedWeightsErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/ai/workout-draft/logged-weights",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
   });
 
 /**

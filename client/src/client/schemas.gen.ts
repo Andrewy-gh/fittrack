@@ -132,6 +132,58 @@ export const aichat_ConversationSummarySchema = {
   },
 } as const;
 
+export const aichat_DraftLoggedWeightSchema = {
+  type: "object",
+  required: [
+    "catalogId",
+    "exerciseId",
+    "name",
+    "reps",
+    "setType",
+    "weight",
+    "workoutDate",
+  ],
+  properties: {
+    catalogId: {
+      type: "string",
+    },
+    exerciseId: {
+      type: "integer",
+    },
+    name: {
+      type: "string",
+    },
+    reps: {
+      type: "integer",
+    },
+    setType: {
+      type: "string",
+      enum: ["warmup", "working"],
+    },
+    weight: {
+      type: "number",
+    },
+    workoutDate: {
+      type: "string",
+    },
+  },
+} as const;
+
+export const aichat_DraftLoggedWeightsRequestSchema = {
+  type: "object",
+  properties: {
+    date: {
+      type: "string",
+    },
+    exerciseNames: {
+      type: "array",
+      items: {
+        type: "string",
+      },
+    },
+  },
+} as const;
+
 export const aichat_LatestWorkoutDraftStatusSchema = {
   type: "object",
   properties: {

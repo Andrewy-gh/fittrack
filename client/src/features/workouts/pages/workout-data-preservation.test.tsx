@@ -151,7 +151,163 @@ it.each(["new", "edit"] as const)(
   60000,
 );
 
+it("previews logged weights in workout order and only copies matching blanks on request", async () => {
+  const history = [
+    {
+      exerciseId: 12,
+      name: "Dumbbell Bench Press",
+      catalogId: "Dumbbell_Bench_Press",
+      reps: 10,
+      setType: "working",
+      weight: 35,
+      workoutDate: "2026-10-07T12:00:00Z",
+    },
+    {
+      exerciseId: 11,
+      name: "Barbell Curl",
+      catalogId: "Barbell_Curl",
+      reps: 8,
+      setType: "working",
+      weight: 45,
+      workoutDate: "2026-10-05T12:00:00Z",
+    },
+  ];
+  const post = vi
+    .spyOn(client, "post")
+    .mockResolvedValueOnce({ data: history });
+  const entries = new Map<string, string>();
+  const storage = createWorkoutDraftStorage({
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => {
+      entries.set(key, value);
+    },
+    removeItem: (key) => {
+      entries.delete(key);
+    },
+  });
+  saveAIWorkoutDraftToWorkoutForm(
+    {
+      date: "2026-10-08T12:00:00Z",
+      exercises: [
+        {
+          name: "Barbell Curl",
+          sets: [
+            { reps: 8, setType: "working" },
+            { reps: 8, setType: "warmup" },
+            { reps: 8, setType: "working", weight: 0 },
+            { reps: 8, setType: "working", weight: 55 },
+          ],
+        },
+        {
+          name: "Dumbbell Bench Press",
+          sets: [{ reps: 10, setType: "working" }],
+        },
+      ],
+      recommendations: [
+        {
+          exerciseName: "Barbell Curl",
+          recommendation: {
+            exerciseId: 11,
+            readiness: "normal",
+            explanation: "Keep the effort easy",
+            policyVersion: "exercise-plan-v2",
+          },
+        },
+      ],
+    },
+    user.id,
+    storage,
+  );
+  const router = await mount("/workouts/new", () => (
+    <NewWorkoutPage
+      user={user}
+      exercises={[]}
+      newWorkoutContext={{ focusTemplates: [] }}
+      workoutsFocus={[]}
+      search={{}}
+      draftStorage={storage}
+    />
+  ));
+  const readWeights = () =>
+    storage.load(user.id)?.exercises.map((e) => e.sets.map((s) => s.weight));
+  const panel = await screen.findByRole("region", {
+    name: "Last logged weights",
+  });
+  const items = within(panel).getAllByRole("listitem");
+  expect(items).toHaveLength(2);
+  expect(items[0]).toHaveTextContent("Barbell Curl");
+  expect(items[1]).toHaveTextContent("Dumbbell Bench Press");
+  expect(readWeights()).toEqual([[undefined, undefined, 0, 55], [undefined]]);
+  fireEvent.click(
+    within(panel).getByRole("button", { name: "Use these logged weights" }),
+  );
+  await waitFor(() =>
+    expect(readWeights()).toEqual([[45, undefined, 0, 55], [35]]),
+  );
+  fireEvent.click(within(panel).getByRole("button", { name: "Undo" }));
+  await waitFor(() =>
+    expect(readWeights()).toEqual([[undefined, undefined, 0, 55], [undefined]]),
+  );
+
+  // Reopen while the old response is still in the query cache.
+  await act(() =>
+    router.navigate({ to: "/workouts/$workoutId", params: { workoutId: 1 } }),
+  );
+  let finishRefresh: () => void = () => {};
+  post.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finishRefresh = () => resolve({ data: [{ ...history[1], weight: 60 }] });
+    }),
+  );
+  await act(() => router.navigate({ to: "/workouts/new" }));
+  expect(
+    screen.queryByRole("region", { name: "Last logged weights" }),
+  ).not.toBeInTheDocument();
+  await act(async () => finishRefresh());
+  expect(await screen.findByText("60 lb")).toBeInTheDocument();
+  expect(screen.queryByText("45 lb")).not.toBeInTheDocument();
+  expect(readWeights()).toEqual([[undefined, undefined, 0, 55], [undefined]]);
+  expect(
+    screen.getByText(/original recommendation context will be saved/i),
+  ).toBeInTheDocument();
+
+  fireEvent.click(
+    screen.getByRole("button", { name: "Use these logged weights" }),
+  );
+  expect(
+    screen.getByText(/original recommendation context will not be saved/i),
+  ).toBeInTheDocument();
+  post.mockResolvedValueOnce({ data: { message: "Saved" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenLastCalledWith(
+      expect.objectContaining({ url: "/workouts" }),
+    ),
+  );
+  const body = post.mock.lastCall?.[0].body;
+  expect(body).toMatchObject({
+    date: "2026-10-08T12:00:00Z",
+    exercises: [
+      {
+        name: "Barbell Curl",
+        sets: [
+          { reps: 8, setType: "working", weight: 60 },
+          { reps: 8, setType: "warmup" },
+          { reps: 8, setType: "working", weight: 0 },
+          { reps: 8, setType: "working", weight: 55 },
+        ],
+      },
+      {
+        name: "Dumbbell Bench Press",
+        sets: [{ reps: 10, setType: "working" }],
+      },
+    ],
+  });
+  expect(body).not.toHaveProperty("recommendations", expect.anything());
+}, 60000);
+
 it("explains imported context eligibility and restores it when an edit is undone", async () => {
+  vi.spyOn(client, "post").mockResolvedValue({ data: [] });
   const entries = new Map<string, string>();
   const storage = createWorkoutDraftStorage({
     getItem: (key) => entries.get(key) ?? null,

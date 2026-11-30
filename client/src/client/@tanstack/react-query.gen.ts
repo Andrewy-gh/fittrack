@@ -35,6 +35,7 @@ import {
   postAiConversationsByIdLatestWorkoutDraftSave,
   postAiConversationsByIdMessagesRecover,
   postAiConversationsByIdRunsByRunIdStop,
+  postAiWorkoutDraftLoggedWeights,
   postBillingCheckoutSession,
   postBillingCustomerPortalSession,
   postBillingSubscriptionCancelPortalSession,
@@ -127,6 +128,9 @@ import type {
   PostAiConversationsData,
   PostAiConversationsError,
   PostAiConversationsResponse,
+  PostAiWorkoutDraftLoggedWeightsData,
+  PostAiWorkoutDraftLoggedWeightsError,
+  PostAiWorkoutDraftLoggedWeightsResponse,
   PostBillingCheckoutSessionData,
   PostBillingCheckoutSessionError,
   PostBillingCheckoutSessionResponse,
@@ -473,6 +477,35 @@ export const postAiConversationsByIdRunsByRunIdStopMutation = (
   > = {
     mutationFn: async (fnOptions) => {
       const { data } = await postAiConversationsByIdRunsByRunIdStop({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+/**
+ * Preview comparable logged weights in the workout form
+ *
+ * Returns facts about owned, classified exercises. Does not modify a workout or draft.
+ */
+export const postAiWorkoutDraftLoggedWeightsMutation = (
+  options?: Partial<Options<PostAiWorkoutDraftLoggedWeightsData>>,
+): UseMutationOptions<
+  PostAiWorkoutDraftLoggedWeightsResponse,
+  PostAiWorkoutDraftLoggedWeightsError,
+  Options<PostAiWorkoutDraftLoggedWeightsData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    PostAiWorkoutDraftLoggedWeightsResponse,
+    PostAiWorkoutDraftLoggedWeightsError,
+    Options<PostAiWorkoutDraftLoggedWeightsData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await postAiWorkoutDraftLoggedWeights({
         ...options,
         ...fnOptions,
         throwOnError: true,

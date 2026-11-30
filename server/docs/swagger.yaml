@@ -82,6 +82,43 @@ definitions:
       updated_at:
         type: string
     type: object
+  aichat.DraftLoggedWeight:
+    properties:
+      catalogId:
+        type: string
+      exerciseId:
+        type: integer
+      name:
+        type: string
+      reps:
+        type: integer
+      setType:
+        enum:
+        - warmup
+        - working
+        type: string
+      weight:
+        type: number
+      workoutDate:
+        type: string
+    required:
+    - catalogId
+    - exerciseId
+    - name
+    - reps
+    - setType
+    - weight
+    - workoutDate
+    type: object
+  aichat.DraftLoggedWeightsRequest:
+    properties:
+      date:
+        type: string
+      exerciseNames:
+        items:
+          type: string
+        type: array
+    type: object
   aichat.LatestWorkoutDraftStatus:
     properties:
       is_saved:
@@ -1591,6 +1628,53 @@ paths:
       security:
       - StackAuth: []
       summary: Stop an AI chat run
+      tags:
+      - ai-chat
+  /ai/workout-draft/logged-weights:
+    post:
+      consumes:
+      - application/json
+      description: Returns facts about owned, classified exercises. Does not modify
+        a workout or draft.
+      parameters:
+      - description: Draft date and exact exercise names
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/aichat.DraftLoggedWeightsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/aichat.DraftLoggedWeight'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Error'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Error'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/response.Error'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Error'
+      security:
+      - StackAuth: []
+      summary: Preview comparable logged weights in the workout form
       tags:
       - ai-chat
   /analytics/muscle-contributions:
