@@ -68,6 +68,15 @@
     ]
   },
   {
+    "id": "Calf_Press",
+    "name": "Calf Press",
+    "equipment": "machine",
+    "primaryMuscles": [
+      "calves"
+    ],
+    "secondaryMuscles": []
+  },
+  {
     "id": "Crunches",
     "name": "Crunches",
     "equipment": "body only",
@@ -246,6 +255,15 @@
     "secondaryMuscles": []
   },
   {
+    "id": "Seated_Leg_Curl",
+    "name": "Seated Leg Curl",
+    "equipment": "machine",
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": []
+  },
+  {
     "id": "Side_Lateral_Raise",
     "name": "Side Lateral Raise",
     "equipment": "dumbbell",
@@ -269,6 +287,24 @@
     "equipment": "cable",
     "primaryMuscles": [
       "triceps"
+    ],
+    "secondaryMuscles": []
+  },
+  {
+    "id": "Triceps_Pushdown_-_V-Bar_Attachment",
+    "name": "Triceps Pushdown - V-Bar Attachment",
+    "equipment": "cable",
+    "primaryMuscles": [
+      "triceps"
+    ],
+    "secondaryMuscles": []
+  },
+  {
+    "id": "Two-Arm_Dumbbell_Preacher_Curl",
+    "name": "Two-Arm Dumbbell Preacher Curl",
+    "equipment": "dumbbell",
+    "primaryMuscles": [
+      "biceps"
     ],
     "secondaryMuscles": []
   },

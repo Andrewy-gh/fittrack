@@ -1,12 +1,12 @@
-# Exercise catalog: first metadata slice
+# Exercise catalog
 
 ## Provenance and review
 
-The 25 checked-in records in [`catalog.json`](../server/internal/exercisecatalog/catalog.json) are a field-preserving subset of [yuhonas/free-exercise-db](https://github.com/yuhonas/free-exercise-db/blob/a859101d633a01c4a1a920d6a8ce41dabba0705f), pinned to commit `a859101d633a01c4a1a920d6a8ce41dabba0705f`. Source: [`dist/exercises.json`](https://github.com/yuhonas/free-exercise-db/blob/a859101d633a01c4a1a920d6a8ce41dabba0705f/dist/exercises.json). Reviewed on 2026-09-19 for identity, equipment, primary/secondary roles, and suitability for this initial common-exercise subset.
+The 29 checked-in records in [`catalog.json`](../server/internal/exercisecatalog/catalog.json) are a field-preserving subset of [yuhonas/free-exercise-db](https://github.com/yuhonas/free-exercise-db/blob/a859101d633a01c4a1a920d6a8ce41dabba0705f), pinned to commit `a859101d633a01c4a1a920d6a8ce41dabba0705f`. Source: [`dist/exercises.json`](https://github.com/yuhonas/free-exercise-db/blob/a859101d633a01c4a1a920d6a8ce41dabba0705f/dist/exercises.json). The original 25 entries were reviewed on 2026-09-19 for identity, equipment and muscle labels; four movement variants were added on 2026-11-30.
 
 The pinned [`LICENSE.md`](https://github.com/yuhonas/free-exercise-db/blob/a859101d633a01c4a1a920d6a8ce41dabba0705f/LICENSE.md) is the **Unlicense**, dedicating the software to the public domain and permitting copying, modification, and distribution. Its text is retained unchanged in [`server/internal/exercisecatalog/LICENSE.md`](../server/internal/exercisecatalog/LICENSE.md). The upstream [README](https://github.com/yuhonas/free-exercise-db/blob/a859101d633a01c4a1a920d6a8ce41dabba0705f/README.md) credits the original dataset to [Ollie Jennings / exercises.json](https://github.com/wrkout/exercises.json). This import includes only identifiers, names, equipment and muscle labels; it does not import images, instructions, site code or branding.
 
-The local catalog SHA-256 is `e8eb652d64598edcaaed6c0fd8bbf48af2a9bf3d9ffe576542b1e85ea501a36f`.
+The API’s canonical catalog version is `1afb5d81b291f443e060e3b9d157c5cb0afe11ef69d901291c47ee9398445072` (ordered embedded records). The four additions were selected for exact movement identity, not to expand reviewed assessment roles.
 
 ## Mapping choices
 
@@ -48,12 +48,16 @@ Each row is copied unchanged from the pinned record with the corresponding catal
 | [Standing_Calf_Raises](https://github.com/yuhonas/free-exercise-db/blob/a859101d633a01c4a1a920d6a8ce41dabba0705f/exercises/Standing_Calf_Raises.json) | Standing Calf Raises | machine | calves | None listed |
 | [Triceps_Pushdown](https://github.com/yuhonas/free-exercise-db/blob/a859101d633a01c4a1a920d6a8ce41dabba0705f/exercises/Triceps_Pushdown.json) | Triceps Pushdown | cable | triceps | None listed |
 | [Wide-Grip_Lat_Pulldown](https://github.com/yuhonas/free-exercise-db/blob/a859101d633a01c4a1a920d6a8ce41dabba0705f/exercises/Wide-Grip_Lat_Pulldown.json) | Wide-Grip Lat Pulldown | cable | lats | biceps, middle back, shoulders |
+| [Calf_Press](https://github.com/yuhonas/free-exercise-db/blob/a859101d633a01c4a1a920d6a8ce41dabba0705f/exercises/Calf_Press.json) | Calf Press | machine | calves | None listed |
+| [Seated_Leg_Curl](https://github.com/yuhonas/free-exercise-db/blob/a859101d633a01c4a1a920d6a8ce41dabba0705f/exercises/Seated_Leg_Curl.json) | Seated Leg Curl | machine | hamstrings | None listed |
+| [Triceps_Pushdown_-_V-Bar_Attachment](https://github.com/yuhonas/free-exercise-db/blob/a859101d633a01c4a1a920d6a8ce41dabba0705f/exercises/Triceps_Pushdown_-_V-Bar_Attachment.json) | Triceps Pushdown - V-Bar Attachment | cable | triceps | None listed |
+| [Two-Arm_Dumbbell_Preacher_Curl](https://github.com/yuhonas/free-exercise-db/blob/a859101d633a01c4a1a920d6a8ce41dabba0705f/exercises/Two-Arm_Dumbbell_Preacher_Curl.json) | Two-Arm Dumbbell Preacher Curl | dumbbell | biceps | None listed |
 
 ## Persistence and API
 
-Migration `00033_exercise_catalog.sql` adds a nullable `exercise.catalog_id` with a check constraint containing the reviewed IDs. Existing rows remain NULL; there is no matching migration or bulk backfill. The schema snapshot matches the migration. Catalog JSON is embedded into the API binary; runtime operation requires no upstream requests. The catalog integrity test checks the selected IDs against the migration. Future catalog additions require an explicit reviewed catalog change and a migration extending the constraint.
+Migration `00033_exercise_catalog.sql` adds the nullable `exercise.catalog_id` and initial check constraint. `00037_expand_exercise_catalog.sql` adds four allowed IDs without changing any rows. Catalog JSON is embedded into the API binary; runtime operation requires no upstream requests. The generated schema snapshot carries the same membership. Apply the migration before deploying the API, and wait until all serving instances recognize the new IDs before linking existing exercises to them. The migration replaces and validates the check constraint in one transaction with bounded lock and statement timeouts. The Down migration refuses to narrow membership while an exercise references a new ID; it never clears links.
 
-- `GET /api/exercise-catalog`: authenticated, returns the 25 entries.
+- `GET /api/exercise-catalog`: authenticated, returns the reviewed entries.
 - `GET /api/exercises/{id}`: includes optional `exercise.catalog`, resolved from the saved link. An unclassified exercise omits it.
 - `PUT /api/exercises/{id}/catalog`: body `{"catalog_id":"Pushups"}` links or changes; `{"catalog_id":""}` clears. Missing/null/unknown IDs are rejected. A foreign or missing exercise returns 404. The UPDATE itself includes the current user ID.
 - Workout create/update inputs accept optional `exercises[].catalog_id`. New exercises are linked in the workout transaction. Reusing an existing `(user_id, name)` preserves its ID and classification, even if a different catalog ID is submitted. Reclassification requires the explicit exercise endpoint. Repeated names with conflicting selections are rejected before writes.
