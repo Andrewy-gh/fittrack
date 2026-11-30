@@ -154,6 +154,23 @@ export function NewWorkoutPage({
     );
   };
 
+  const localSaveNotice = workoutForm.localSaveProblem ? (
+    <div
+      role="alert"
+      className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/30 p-3 text-sm"
+    >
+      <span>Edits in this tab aren’t saved to In Progress.</span>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => void workoutForm.keepLocalEdits()}
+      >
+        Keep these edits
+      </Button>
+    </div>
+  ) : null;
+
   // MARK: Screens
   if (addExercise) {
     return (
@@ -173,6 +190,7 @@ export function NewWorkoutPage({
             </div>
           }
         >
+          {localSaveNotice}
           <AddExerciseScreen
             isDemoMode={!user}
             form={form}
@@ -218,6 +236,7 @@ export function NewWorkoutPage({
             </div>
           }
         >
+          {localSaveNotice}
           <ExerciseScreen
             header={
               <ExerciseHeader
@@ -318,6 +337,7 @@ export function NewWorkoutPage({
               </Button>
             </div>
           </div>
+          {localSaveNotice}
           <form
             onSubmit={(e) => {
               e.preventDefault();

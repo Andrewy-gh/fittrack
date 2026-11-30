@@ -28,7 +28,7 @@ export type StoredWorkoutDraft = WorkoutCreateWorkoutRequest & {
 export type WorkoutDraftStorage = {
   save: (data: StoredWorkoutDraft, userId?: string) => boolean | void;
   load: (userId?: string) => StoredWorkoutDraft | null;
-  clear: (userId?: string) => void;
+  clear: (userId?: string) => boolean | void;
 };
 
 const WorkoutSetSchema = v.object({
@@ -135,14 +135,13 @@ export function createWorkoutDraftStorage(
       }
     },
     clear(userId) {
-      if (!storage) {
-        return;
-      }
-
+      if (!storage) return false;
       try {
         storage.removeItem(getStorageKey(userId));
+        return true;
       } catch (error) {
         console.warn("Failed to clear localStorage:", error);
+        return false;
       }
     },
   };
@@ -164,9 +163,35 @@ function getBrowserStorage(): StorageLike | undefined {
 export const workoutDraftStorage =
   createWorkoutDraftStorage(getBrowserStorage());
 
-export const clearLocalStorage = (
-  userId?: string,
-  draftStorage: WorkoutDraftStorage = workoutDraftStorage,
-) => {
-  draftStorage.clear(userId);
-};
+/** All browser draft writers share the account's exclusive lock. No
+ * compare-then-write fallback: another tab could change the slot in between.
+ * Injected storage is isolated and does not need a browser lock.
+ */
+export async function withWorkoutDraftLock<T>(
+  storage: WorkoutDraftStorage,
+  userId: string | undefined,
+  operation: () => T,
+): Promise<T | undefined> {
+  if (storage !== workoutDraftStorage) return operation();
+  const locks = globalThis.navigator?.locks;
+  if (!locks) return undefined;
+  try {
+    return await locks.request(getStorageKey(userId), operation);
+  } catch {
+    return undefined;
+  }
+}
+
+export async function clearLocalStorage(userId?: string) {
+  const clear = () => workoutDraftStorage.clear(userId);
+  // On browsers without Web Locks the workout UI cannot write to the shared
+  // slot. Account deletion must still clear any data left by older versions.
+  if (!globalThis.navigator?.locks) {
+    if (clear() === false)
+      throw new Error("Could not remove local workout draft");
+    return;
+  }
+  if (!(await withWorkoutDraftLock(workoutDraftStorage, userId, clear))) {
+    throw new Error("Could not remove local workout draft");
+  }
+}

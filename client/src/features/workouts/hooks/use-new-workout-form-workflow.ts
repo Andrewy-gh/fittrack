@@ -35,6 +35,7 @@ import { getWorkoutByIdQueryOptions } from "@/features/workouts/api/workout-quer
 import {
   type StoredWorkoutDraft,
   type WorkoutDraftStorage,
+  withWorkoutDraftLock,
   workoutDraftStorage,
 } from "@/lib/local-storage";
 
@@ -60,6 +61,8 @@ export function useNewWorkoutFormWorkflow({
     getInitialValues(user?.id, draftStorage),
   );
   const ownedSnapshot = useRef(JSON.stringify(originalStoredDraft));
+  const editVersion = useRef(0);
+  const [localSaveProblem, setLocalSaveProblem] = useState(false);
   const {
     importedRecommendationContext: importedContext,
     chatSource: initialChatSource,
@@ -73,13 +76,9 @@ export function useNewWorkoutFormWorkflow({
     defaultValues: initialValues,
     listeners: {
       onChange: ({ formApi }) => {
-        persistDraft({
-          ...formApi.state.values,
-          ...(chatSource && { chatSource }),
-          ...(originalContext && {
-            importedRecommendationContext: originalContext,
-          }),
-        });
+        editVersion.current += 1;
+        const values = toStoredDraft(formApi.state.values);
+        void persistDraft(values).then((saved) => setLocalSaveProblem(!saved));
       },
     },
     onSubmit: async ({ value }) => {
@@ -98,8 +97,8 @@ export function useNewWorkoutFormWorkflow({
         "yyyy-MM-dd",
       );
 
-      const submittedSnapshot = ownedSnapshot.current;
-      const finishSave = () => {
+      const submittedVersion = editVersion.current;
+      const finishSave = async () => {
         if (featureFlags.trainingGuidance && user && savedExerciseName) {
           toast.success("Workout saved successfully", {
             action: {
@@ -136,12 +135,24 @@ export function useNewWorkoutFormWorkflow({
         } else {
           toast.success("Workout saved successfully");
         }
-        if (
-          storedSnapshot() === submittedSnapshot &&
-          ownedSnapshot.current === submittedSnapshot
-        ) {
-          draftStorage.clear(user?.id);
-          ownedSnapshot.current = storedSnapshot();
+        // The same lock guards replacement, autosave and deletion. An
+        // in-flight save may not clear another tab's draft or newer edits.
+        const cleared = await withWorkoutDraftLock(
+          draftStorage,
+          user?.id,
+          () => {
+            if (
+              editVersion.current !== submittedVersion ||
+              storedSnapshot() !== ownedSnapshot.current
+            )
+              return false;
+            if (draftStorage.clear(user?.id) === false) return false;
+            ownedSnapshot.current = storedSnapshot();
+            return true;
+          },
+        );
+        if (cleared && editVersion.current === submittedVersion) {
+          setLocalSaveProblem(false);
           resetDraft(createNewWorkoutValues());
           clearSearch();
         }
@@ -171,7 +182,7 @@ export function useNewWorkoutFormWorkflow({
                 },
               );
             } else {
-              finishSave();
+              await finishSave();
             }
             return;
           }
@@ -198,12 +209,43 @@ export function useNewWorkoutFormWorkflow({
     return JSON.stringify(draftStorage.load(user?.id));
   }
 
-  function persistDraft(draft: StoredWorkoutDraft) {
-    // Keep another tab's replacement or newer edits in the shared slot.
-    if (storedSnapshot() !== ownedSnapshot.current) return false;
-    if (draftStorage.save(draft, user?.id) === false) return false;
-    ownedSnapshot.current = storedSnapshot();
-    return true;
+  function toStoredDraft(
+    values: WorkoutCreateWorkoutRequest,
+  ): StoredWorkoutDraft {
+    return {
+      ...values,
+      ...(chatSource && { chatSource }),
+      ...(originalContext && {
+        importedRecommendationContext: originalContext,
+      }),
+    };
+  }
+
+  async function persistDraft(
+    draft: StoredWorkoutDraft,
+    confirmedSnapshot?: string,
+  ) {
+    return await withWorkoutDraftLock(draftStorage, user?.id, () => {
+      if (storedSnapshot() !== (confirmedSnapshot ?? ownedSnapshot.current))
+        return false;
+      if (draftStorage.save(draft, user?.id) === false) return false;
+      ownedSnapshot.current = storedSnapshot();
+      return true;
+    });
+  }
+
+  async function keepLocalEdits() {
+    const current = storedSnapshot();
+    if (
+      current !== ownedSnapshot.current &&
+      !window.confirm(
+        "Replace the workout in progress with the edits in this tab?",
+      )
+    )
+      return;
+    setLocalSaveProblem(
+      !(await persistDraft(toStoredDraft(form.state.values), current)),
+    );
   }
 
   function resetDraft(values: WorkoutCreateWorkoutRequest) {
@@ -281,10 +323,12 @@ export function useNewWorkoutFormWorkflow({
     );
     const nextDraft = buildWorkoutDraftFromHistory(workoutToRepeat.sets);
 
-    if (!persistDraft(nextDraft)) {
+    if (!(await persistDraft(nextDraft))) {
       toast.error("Couldn’t replace the draft. Check Workouts → In Progress.");
       return;
     }
+    editVersion.current += 1;
+    setLocalSaveProblem(false);
     resetDraft(nextDraft);
     clearSearch();
     toast.success("Loaded workout structure");
@@ -312,11 +356,19 @@ export function useNewWorkoutFormWorkflow({
     await loadWorkoutTemplate(workoutId);
   };
 
-  const clearForm = () => {
-    if (storedSnapshot() === ownedSnapshot.current) {
-      draftStorage.clear(user?.id);
+  const clearForm = async () => {
+    editVersion.current += 1;
+    const cleared = await withWorkoutDraftLock(draftStorage, user?.id, () => {
+      if (storedSnapshot() !== ownedSnapshot.current) return true;
+      if (draftStorage.clear(user?.id) === false) return false;
       ownedSnapshot.current = storedSnapshot();
+      return true;
+    });
+    if (!cleared) {
+      toast.error("Couldn’t clear this workout draft.");
+      return;
     }
+    setLocalSaveProblem(false);
     resetDraft(createNewWorkoutValues());
     clearSearch();
     setIsClearDialogOpen(false);
@@ -333,6 +385,8 @@ export function useNewWorkoutFormWorkflow({
     setIsClearDialogOpen,
     setPendingTemplateWorkoutId,
     clearForm,
+    localSaveProblem,
+    keepLocalEdits,
     clearSearch,
     openExercise,
     closeExercise,

@@ -22,6 +22,7 @@ import { toWorkoutFormDraft } from "@/features/chat/utils/ai-workout-draft";
 import { showErrorToast } from "@/lib/errors";
 import {
   type StoredWorkoutDraft,
+  withWorkoutDraftLock,
   workoutDraftStorage,
 } from "@/lib/local-storage";
 import { cn } from "@/lib/utils";
@@ -298,10 +299,28 @@ export function ChatPage({
     billingAccess.refreshAccess();
   }
 
-  function openWorkoutForm(draft?: StoredWorkoutDraft) {
-    if (draft && workoutDraftStorage.save(draft, currentUserId) === false) {
-      toast.error("Couldn’t open this workout draft. Try again.");
-      return;
+  async function openWorkoutForm(
+    draft?: StoredWorkoutDraft,
+    expected = "null",
+  ) {
+    if (draft) {
+      const saved = await withWorkoutDraftLock(
+        workoutDraftStorage,
+        currentUserId,
+        () => {
+          if (
+            JSON.stringify(workoutDraftStorage.load(currentUserId)) !== expected
+          )
+            return false;
+          return workoutDraftStorage.save(draft, currentUserId) !== false;
+        },
+      );
+      if (!saved) {
+        toast.error(
+          "Couldn’t open this workout draft. Check Workouts → In Progress and try again.",
+        );
+        return;
+      }
     }
     void navigate({ to: "/workouts/new" });
   }
@@ -319,7 +338,7 @@ export function ChatPage({
       current?.chatSource?.conversationId === source.conversationId &&
       current.chatSource.runId === source.runId
     ) {
-      openWorkoutForm();
+      void openWorkoutForm();
       return;
     }
     const next = { ...imported, chatSource: source };
@@ -330,7 +349,7 @@ export function ChatPage({
         replacing: JSON.stringify(current),
       });
     } else {
-      openWorkoutForm(next);
+      void openWorkoutForm(next);
     }
   }
 
@@ -441,16 +460,10 @@ export function ChatPage({
                   isLatestWorkoutDraftSaved
                 )
                   return;
-                if (
-                  JSON.stringify(workoutDraftStorage.load(currentUserId)) !==
-                  pendingImport.replacing
-                ) {
-                  toast.error(
-                    "Your workout in progress changed. Open the draft again to review it.",
-                  );
-                  return;
-                }
-                openWorkoutForm(pendingImport.draft);
+                void openWorkoutForm(
+                  pendingImport.draft,
+                  pendingImport.replacing,
+                );
               }}
             >
               Replace workout

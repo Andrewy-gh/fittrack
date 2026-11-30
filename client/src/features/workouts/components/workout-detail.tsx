@@ -15,6 +15,7 @@ import { WorkoutNotesCard } from "@/features/workouts/components/workout-notes-c
 import { buildWorkoutDraftFromHistory } from "@/features/workouts/utils/workout-insights";
 import {
   type WorkoutDraftStorage,
+  withWorkoutDraftLock,
   workoutDraftStorage,
 } from "@/lib/local-storage";
 import { toast } from "sonner";
@@ -112,8 +113,9 @@ export function WorkoutDetailEditable({
     setIsDeleteDialogOpen(true);
   };
 
-  const handleRepeatAsNew = () => {
-    const hasDraft = draftStorage.load(user?.id) !== null;
+  const handleRepeatAsNew = async () => {
+    const draftBeforeConfirm = draftStorage.load(user?.id);
+    const hasDraft = draftBeforeConfirm !== null;
     if (
       hasDraft &&
       !confirm("Replace your current workout draft with this workout?")
@@ -122,7 +124,18 @@ export function WorkoutDetailEditable({
     }
 
     const nextDraft = buildWorkoutDraftFromHistory(workout);
-    draftStorage.save(nextDraft, user?.id);
+    const saved = await withWorkoutDraftLock(draftStorage, user?.id, () => {
+      if (
+        JSON.stringify(draftStorage.load(user?.id)) !==
+        JSON.stringify(draftBeforeConfirm)
+      )
+        return false;
+      return draftStorage.save(nextDraft, user?.id) !== false;
+    });
+    if (!saved) {
+      toast.error("Couldn’t replace the workout in progress. Try again.");
+      return;
+    }
     toast.success("Workout copied into a new draft");
     navigate({ to: "/workouts/new" });
   };

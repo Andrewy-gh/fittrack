@@ -76,7 +76,7 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
     let didFinishCurrentDeviceExit = true;
 
     try {
-      clearCurrentDeviceAccountState(user.id);
+      await clearCurrentDeviceAccountState(user.id);
     } catch {
       didFinishCurrentDeviceExit = false;
     }

@@ -4,12 +4,14 @@ import { clearLocalStorage } from "@/lib/local-storage";
 
 const chatResumeStorageKeyPrefix = "fittrack.ai-chat.resume:";
 
-export function clearCurrentDeviceAccountState(userId?: string): void {
-  clearLocalStorage();
-  clearLocalStorage(userId);
+export async function clearCurrentDeviceAccountState(userId?: string) {
   clearDemoData();
   clearExerciseGoals();
   clearSessionStorageByPrefix(chatResumeStorageKeyPrefix);
+  await Promise.all([
+    clearLocalStorage(),
+    ...(userId ? [clearLocalStorage(userId)] : []),
+  ]);
 }
 
 function clearSessionStorageByPrefix(prefix: string): void {

@@ -25,6 +25,7 @@ test.describe("Authenticated - Structured workout chat import", () => {
     page,
     baseURL,
   }, testInfo) => {
+    test.setTimeout(60_000);
     test.skip(
       process.env.E2E_LOCAL_AUTH_ENABLED !== "true",
       "Uses synthetic chat and exercise fixtures in the isolated local E2E database",
@@ -131,6 +132,43 @@ test.describe("Authenticated - Structured workout chat import", () => {
     await notesInput.fill(notes);
     await notesInput.press("Escape");
     await expect(dialog).toBeHidden();
+    await expect(eligible).toBeVisible();
+
+    // Open the same draft in another real tab, change its stored version,
+    // then verify the first tab reports a failed autosave and can recover.
+    const peer = await page.context().newPage();
+    await peer.goto(`/chat?conversationId=${seeded.conversation_id}`);
+    await peer.getByRole("button", { name: "Open workout draft" }).click();
+    await expect(peer).toHaveURL(/\/workouts\/new$/);
+    await peer.getByRole("button", { name: "Notes", exact: true }).click();
+    const peerNotes = peer
+      .getByRole("dialog", { name: "Notes" })
+      .getByRole("textbox", { name: "Notes" });
+    await peerNotes.fill("Other tab updated this draft");
+    await peerNotes.press("Escape");
+    await expect(
+      peer.getByRole("button", { name: "Notes", exact: true }),
+    ).toBeVisible();
+
+    await notesCard.click();
+    await notesInput.fill("My new edit");
+    await notesInput.press("Escape");
+    await expect(page.getByRole("alert")).toContainText(
+      "Edits in this tab aren’t saved to In Progress.",
+    );
+    await peer.reload();
+    await peer.getByRole("button", { name: "Notes", exact: true }).click();
+    await expect(peerNotes).toHaveValue("Other tab updated this draft");
+    await peer.close();
+
+    await notesCard.click();
+    await notesInput.fill(notes);
+    await notesInput.press("Escape");
+    const keepEdits = page.getByRole("button", { name: "Keep these edits" });
+    page.once("dialog", (confirmation) => confirmation.accept());
+    await keepEdits.click();
+    await expect(keepEdits).toBeHidden();
+    await page.reload();
     await expect(eligible).toBeVisible();
 
     const importSave = page.waitForResponse(

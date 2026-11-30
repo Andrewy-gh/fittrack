@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AIWorkoutDraft } from "@/features/chat/api/ai-chat";
 import { workoutDraftStorage } from "@/lib/local-storage";
 import {
@@ -15,7 +15,18 @@ import {
 } from "../test/chat-page-test-utils";
 
 describe("ChatRouteComponent", () => {
-  beforeEach(resetChatRouteMocks);
+  beforeEach(() => {
+    resetChatRouteMocks();
+    vi.stubGlobal(
+      "navigator",
+      Object.assign(Object.create(navigator), {
+        locks: {
+          request: async <T,>(_name: string, operation: () => T) => operation(),
+        },
+      }),
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
 
   it("shows the latest workout draft on reopen and imports it into the workout form flow", async () => {
     const user = userEvent.setup();

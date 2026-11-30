@@ -435,7 +435,7 @@ describe("useNewWorkoutFormWorkflow", () => {
     expect(mockToastSuccess).toHaveBeenCalledWith("Loaded workout structure");
   });
 
-  it("clears the current draft and closes the clear dialog", () => {
+  it("clears the current draft and closes the clear dialog", async () => {
     const draftStorage = createDraftStorage();
     const { result } = renderHook(() =>
       useNewWorkoutFormWorkflow({
@@ -449,9 +449,7 @@ describe("useNewWorkoutFormWorkflow", () => {
     act(() => {
       result.current.setIsClearDialogOpen(true);
     });
-    act(() => {
-      result.current.clearForm();
-    });
+    await act(() => result.current.clearForm());
 
     expect(draftStorage.clear).toHaveBeenCalledWith(undefined);
     expect(mockNavigate).toHaveBeenCalledWith({ search: {} });
