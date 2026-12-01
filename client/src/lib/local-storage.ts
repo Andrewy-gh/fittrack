@@ -1,4 +1,5 @@
-import type { WorkoutCreateWorkoutRequest } from "../client/types.gen";
+import { WorkoutDateIntentSchema } from "@/features/workouts/utils/workout-day";
+import type { WorkoutCreateWorkoutHttpBody } from "../client/types.gen";
 import * as v from "valibot";
 import { recommendationSnapshotSchema } from "@/features/workouts/utils/recommendation-context";
 
@@ -11,11 +12,11 @@ const getStorageKey = (userId?: string): string => {
 };
 
 export type ImportedRecommendationContext = {
-  baseline: WorkoutCreateWorkoutRequest;
-  recommendations?: WorkoutCreateWorkoutRequest["recommendations"];
+  baseline: WorkoutCreateWorkoutHttpBody;
+  recommendations?: WorkoutCreateWorkoutHttpBody["recommendations"];
 };
 
-export type StoredWorkoutDraft = WorkoutCreateWorkoutRequest & {
+export type StoredWorkoutDraft = WorkoutCreateWorkoutHttpBody & {
   importedRecommendationContext?: ImportedRecommendationContext;
 };
 
@@ -38,6 +39,7 @@ const WorkoutExerciseSchema = v.object({
 });
 
 const WorkoutValuesSchema = v.object({
+  dateIntent: v.optional(v.nullable(WorkoutDateIntentSchema)),
   date: v.string(),
   notes: v.optional(v.string()),
   workoutFocus: v.optional(v.string()),
@@ -51,6 +53,7 @@ const WorkoutDraftSchema = v.object({
       recommendations: v.optional(v.array(recommendationSnapshotSchema)),
     }),
   ),
+  dateIntent: v.optional(v.nullable(WorkoutDateIntentSchema)),
   recommendations: v.optional(
     v.fallback(v.array(recommendationSnapshotSchema), []),
   ),
@@ -72,7 +75,7 @@ function parseWorkoutDraft(input: unknown): StoredWorkoutDraft | null {
     return null;
   }
 
-  return {
+  const draft: StoredWorkoutDraft = {
     ...(result.output.importedRecommendationContext && {
       importedRecommendationContext:
         result.output.importedRecommendationContext,
@@ -83,6 +86,9 @@ function parseWorkoutDraft(input: unknown): StoredWorkoutDraft | null {
     workoutFocus: result.output.workoutFocus,
     exercises: result.output.exercises,
   };
+  if (result.output.dateIntent !== undefined)
+    draft.dateIntent = result.output.dateIntent;
+  return draft;
 }
 
 function deserializeDraft(rawValue: string): StoredWorkoutDraft | null {

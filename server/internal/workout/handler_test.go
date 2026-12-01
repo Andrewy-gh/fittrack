@@ -126,10 +126,11 @@ func TestWorkoutHandler_GetWorkoutWithSets(t *testing.T) {
 			name:      "successful fetch",
 			workoutID: "1",
 			setupMock: func(m *MockWorkoutRepository, id int32) {
-				m.On("GetWorkout", mock.Anything, id, userID).Return(db.Workout{ID: id}, nil)
 				m.On("GetWorkoutWithSets", mock.Anything, id, userID).Return([]db.GetWorkoutWithSetsRow{
 					{
-						WorkoutID: id,
+						WorkoutID:             id,
+						HasSet:                true,
+						RecommendationContext: []byte("[]"),
 						WorkoutDate: pgtype.Timestamptz{
 							Time:  time.Now(),
 							Valid: true,
@@ -161,18 +162,7 @@ func TestWorkoutHandler_GetWorkoutWithSets(t *testing.T) {
 			name:      "workout lookup database error",
 			workoutID: "999",
 			setupMock: func(m *MockWorkoutRepository, id int32) {
-				m.On("GetWorkout", mock.Anything, id, userID).Return(db.Workout{}, assert.AnError)
-			},
-			ctx:           context.WithValue(context.Background(), user.UserIDKey, userID),
-			expectedCode:  http.StatusInternalServerError,
-			expectedError: "failed to get workout with sets",
-		},
-		{
-			name:      "service error",
-			workoutID: "999",
-			setupMock: func(m *MockWorkoutRepository, id int32) {
-				m.On("GetWorkout", mock.Anything, id, userID).Return(db.Workout{ID: id}, nil)
-				m.On("GetWorkoutWithSets", mock.Anything, id, userID).Return([]db.GetWorkoutWithSetsRow{}, assert.AnError)
+				m.On("GetWorkoutWithSets", mock.Anything, id, userID).Return([]db.GetWorkoutWithSetsRow(nil), assert.AnError)
 			},
 			ctx:           context.WithValue(context.Background(), user.UserIDKey, userID),
 			expectedCode:  http.StatusInternalServerError,

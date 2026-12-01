@@ -8,6 +8,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
 	"github.com/Andrewy-gh/fittrack/server/internal/exercise"
@@ -21,6 +22,8 @@ func insertWorkout(ctx context.Context, qtx *db.Queries, workout PGWorkoutData, 
 		Notes:        workout.Notes,
 		WorkoutFocus: workout.WorkoutFocus,
 		UserID:       userID,
+		DateIntent:   workout.DateIntent,
+		CalendarDate: workout.CalendarDate,
 	})
 	if err != nil {
 		return db.Workout{}, fmt.Errorf("failed to create workout: %w", err)
@@ -110,6 +113,17 @@ func convertToPGTypes(reformatted *ReformattedRequest) (*PGReformattedRequest, e
 			String: "",
 			Valid:  false,
 		},
+	}
+
+	if intent := reformatted.Workout.DateIntent; intent != nil {
+		pgWorkout.DateIntent = pgtype.Text{String: intent.Kind, Valid: true}
+		if intent.Date != nil {
+			date, err := time.Parse("2006-01-02", *intent.Date)
+			if err != nil {
+				return nil, ErrInvalidDateIntent
+			}
+			pgWorkout.CalendarDate = pgtype.Date{Time: date, Valid: true}
+		}
 	}
 
 	if reformatted.Workout.Notes != nil && *reformatted.Workout.Notes != "" {

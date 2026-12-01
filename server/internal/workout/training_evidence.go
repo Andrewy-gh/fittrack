@@ -135,6 +135,8 @@ func (s *EvidenceService) Summarize(ctx context.Context, request TrainingEvidenc
 
 	rows, err := s.queries.ListTrainingEvidence(ctx, db.ListTrainingEvidenceParams{
 		UserID:     userID,
+		StartDay:   pgtype.Date{Time: period.StartAt.In(location), Valid: true},
+		EndDay:     pgtype.Date{Time: period.EndAt.In(location), Valid: true},
 		StartAt:    pgTimestamp(period.StartAt),
 		EndAt:      pgTimestamp(period.EndAt),
 		ObservedAt: pgTimestamp(period.ObservedAt),
@@ -219,6 +221,7 @@ type muscleAccumulator struct {
 
 func assembleTrainingEvidence(rows []db.ListTrainingEvidenceRow, period EvidencePeriod, location *time.Location) (*TrainingEvidence, error) {
 	workouts := make(map[int32]time.Time)
+	workoutDays := make(map[int32]string)
 	workingSetsByWorkout := make(map[int32]int)
 	muscles := make(map[muscleRoleKey]*muscleAccumulator)
 	classification := EvidenceClassification{}
@@ -232,6 +235,14 @@ func assembleTrainingEvidence(rows []db.ListTrainingEvidenceRow, period Evidence
 			return nil, fmt.Errorf("%w: workout %d has conflicting timestamps", ErrInvalidTrainingEvidenceData, row.WorkoutID)
 		}
 		workouts[row.WorkoutID] = workoutDate
+		localDay := workoutDate.In(location).Format(evidenceDateLayout)
+		if row.CalendarDate.Valid {
+			localDay = row.CalendarDate.Time.Format(evidenceDateLayout)
+		}
+		if previous, exists := workoutDays[row.WorkoutID]; exists && previous != localDay {
+			return nil, fmt.Errorf("%w: workout %d has conflicting calendar dates", ErrInvalidTrainingEvidenceData, row.WorkoutID)
+		}
+		workoutDays[row.WorkoutID] = localDay
 
 		if row.WorkingSetCount < 0 {
 			return nil, fmt.Errorf("%w: workout %d has a negative working-set count", ErrInvalidTrainingEvidenceData, row.WorkoutID)
@@ -264,14 +275,13 @@ func assembleTrainingEvidence(rows []db.ListTrainingEvidenceRow, period Evidence
 		}
 
 		classification.ClassifiedWorkingSetCount += workingSetCount
-		localDay := workoutDate.In(location).Format(evidenceDateLayout)
 		addCatalogRoleEvidence(muscles, catalog.PrimaryMuscles, "primary", workingSetCount, row.WorkoutID, localDay)
 		addCatalogRoleEvidence(muscles, catalog.SecondaryMuscles, "secondary", workingSetCount, row.WorkoutID, localDay)
 	}
 
 	workingSetDays := make(map[string]struct{})
 	for workoutID := range workingSetsByWorkout {
-		workingSetDays[workouts[workoutID].In(location).Format(evidenceDateLayout)] = struct{}{}
+		workingSetDays[workoutDays[workoutID]] = struct{}{}
 	}
 
 	classification.CoverageStatus = coverageStatus(classification.TotalWorkingSetCount, classification.ClassifiedWorkingSetCount)

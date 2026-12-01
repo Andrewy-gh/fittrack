@@ -38,7 +38,12 @@ export function recentExerciseSetsQueryOptions(id: number) {
 }
 
 export function exerciseMetricsHistoryQueryOptions(id: number) {
-  return getExercisesByIdMetricsHistoryQueryOptions({ path: { id } });
+  return getExercisesByIdMetricsHistoryQueryOptions({
+    path: { id },
+    query: {
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    },
+  });
 }
 
 function isMetricsHistoryQueryForExercise(

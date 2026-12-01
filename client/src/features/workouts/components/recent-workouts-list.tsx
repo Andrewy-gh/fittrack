@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { Badge } from "@/components/ui/badge";
 import { Clock, ChevronRight } from "lucide-react";
-import { formatDate, formatTime } from "@/lib/utils";
+import { formatTime } from "@/lib/utils";
+import { formatWorkoutDay } from "../utils/workout-day";
 import type { WorkoutWorkoutResponse } from "@/client";
 
 export interface RecentWorkoutsListProps {
@@ -58,7 +59,7 @@ export function RecentWorkoutsList({
               </Badge>
             )}
             <div className="flex items-center gap-2 text-sm text-muted-foreground whitespace-nowrap mt-1">
-              <span>{formatDate(workout.date)}</span>
+              <span>{formatWorkoutDay(workout.date, workout.dateIntent)}</span>
               <span>•</span>
               <span>{formatTime(workout.created_at)}</span>
             </div>

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
+	"github.com/Andrewy-gh/fittrack/server/internal/request"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -293,9 +294,12 @@ func (er *exerciseRepository) GetExerciseMetricsHistory(ctx context.Context, exe
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
+	zone := request.Timezone(ctx)
 	rows, err := er.queries.GetExerciseMetricsHistoryRawAll(ctx, db.GetExerciseMetricsHistoryRawAllParams{
-		ExerciseID: exerciseID,
-		UserID:     userID,
+		ExerciseID:    exerciseID,
+		UserID:        userID,
+		UseDateIntent: true,
+		Timezone:      pgtype.Text{String: zone, Valid: zone != ""},
 	})
 	if err != nil {
 		return nil, "", fmt.Errorf("get all exercise metrics history query failed: %w", err)

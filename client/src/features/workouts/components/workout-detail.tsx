@@ -6,6 +6,7 @@ import { Copy, Edit, Trash } from "lucide-react";
 import { DeleteDialog } from "@/features/workouts/components/form/delete-dialog";
 import type {
   RecommendationSnapshot,
+  WorkoutDateIntent,
   WorkoutWorkoutWithSetsResponse,
 } from "@/client";
 import { WorkoutDetailExercises } from "@/features/workouts/components/workout-detail-exercises";
@@ -24,6 +25,7 @@ import { featureFlags } from "@/lib/feature-flags";
 type WorkoutDetailProps = {
   workout: WorkoutWorkoutWithSetsResponse[];
   recommendations: RecommendationSnapshot[];
+  dateIntent?: WorkoutDateIntent | null;
 };
 
 type WorkoutDetailBaseProps = WorkoutDetailProps & {
@@ -34,6 +36,7 @@ type WorkoutDetailBaseProps = WorkoutDetailProps & {
 function WorkoutDetailBase({
   workout,
   recommendations,
+  dateIntent,
   headerActions,
   dialogSlot,
 }: WorkoutDetailBaseProps) {
@@ -65,6 +68,7 @@ function WorkoutDetailBase({
       <div className="max-w-lg mx-auto space-y-6 px-4 pb-8">
         <WorkoutDetailHeader
           workoutDate={workoutDate}
+          dateIntent={dateIntent}
           workoutFocus={workoutFocus}
           actions={headerActions}
         />
@@ -72,6 +76,7 @@ function WorkoutDetailBase({
           title="Workout Notes"
           note={workoutNotes}
           dateLabel={workoutDate}
+          dateIntent={dateIntent}
         />
         <WorkoutDetailSummaryCards
           uniqueExercises={uniqueExercises}
@@ -92,6 +97,7 @@ function WorkoutDetailBase({
 export function WorkoutDetailEditable({
   workout,
   recommendations,
+  dateIntent,
   draftStorage = workoutDraftStorage,
 }: WorkoutDetailProps & { draftStorage?: WorkoutDraftStorage }) {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
@@ -131,6 +137,7 @@ export function WorkoutDetailEditable({
     <WorkoutDetailBase
       workout={workout}
       recommendations={recommendations}
+      dateIntent={dateIntent}
       headerActions={
         <>
           <Button

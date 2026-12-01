@@ -190,6 +190,7 @@ describe("RecentSets", () => {
           reps: 12,
           weight: 225,
           workout_date: "2025-10-05",
+          dateIntent: { kind: "calendar", date: "2025-10-06" },
         },
       ];
 
@@ -216,6 +217,9 @@ describe("RecentSets", () => {
         expect(headings.length).toBeGreaterThan(0);
       });
 
+      expect(
+        screen.getByRole("link", { name: /Mon 10\/06\/2025/ }),
+      ).toBeVisible();
       expect(screen.getByText("225 lbs")).toBeInTheDocument();
       expect(screen.getByText("12 reps")).toBeInTheDocument();
       expect(

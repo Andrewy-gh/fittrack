@@ -152,6 +152,37 @@ func TestCatalogStorageMembership(t *testing.T) {
 		require.NoError(t, checkMembership(ctx, tx, table, expected), table)
 	}
 
+	// The schema model must install an independent date-intent guard in the
+	// selected namespace without modifying the migrated public trigger.
+	for _, namespace := range []string{"catalog_parity_test", "public"} {
+		var functionNamespace string
+		require.NoError(t, tx.QueryRow(ctx, `
+			SELECT fn.nspname FROM pg_trigger t
+			JOIN pg_class c ON c.oid = t.tgrelid
+			JOIN pg_namespace ns ON ns.oid = c.relnamespace
+			JOIN pg_proc p ON p.oid = t.tgfoid
+			JOIN pg_namespace fn ON fn.oid = p.pronamespace
+			WHERE ns.nspname = $1 AND c.relname = 'workout' AND t.tgname = 'workout_clear_date_intent_on_date_change'
+		`, namespace).Scan(&functionNamespace))
+		require.Equal(t, namespace, functionNamespace)
+	}
+	_, err = tx.Exec(ctx, `
+		INSERT INTO catalog_parity_test.users (user_id) VALUES ('a013-catalog-fixture');
+		INSERT INTO catalog_parity_test.workout (user_id,date,date_intent,calendar_date)
+		VALUES ('a013-catalog-fixture','2026-11-22T08:00:00Z','calendar','2026-11-22');
+		UPDATE catalog_parity_test.workout SET date = '2026-11-23T08:00:00Z'
+		WHERE user_id = 'a013-catalog-fixture';
+	`)
+	require.NoError(t, err)
+	var cleared, publicUnaffected bool
+	require.NoError(t, tx.QueryRow(ctx, `
+		SELECT (SELECT date_intent IS NULL AND calendar_date IS NULL
+		        FROM catalog_parity_test.workout WHERE user_id = 'a013-catalog-fixture'),
+		       NOT EXISTS (SELECT 1 FROM public.workout WHERE user_id = 'a013-catalog-fixture')
+	`).Scan(&cleared, &publicUnaffected))
+	require.True(t, cleared)
+	require.True(t, publicUnaffected)
+
 	// Exercise the real generator with an expanded catalog in an isolated copy.
 	dir := t.TempDir()
 	for _, name := range []string{"scripts", "server/internal/exercisecatalog"} {

@@ -34,7 +34,8 @@ import { PencilLine, Plus, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type {
-  WorkoutCreateWorkoutRequest,
+  WorkoutCreateWorkoutHttpBody,
+  WorkoutDateIntent,
   WorkoutExerciseInput,
   WorkoutUpdateWorkoutRequest,
 } from "@/client";
@@ -52,7 +53,7 @@ type WorkoutCardStyle = CSSProperties & {
 };
 
 type WorkoutFormValues =
-  | WorkoutCreateWorkoutRequest
+  | WorkoutCreateWorkoutHttpBody
   | WorkoutUpdateWorkoutRequest;
 type WorkoutFormSyncValidator<TFormValues> =
   | FormValidateOrFn<TFormValues>
@@ -64,7 +65,10 @@ type LazyFieldComponent<TProps extends object = Record<string, never>> =
   LazyExoticComponent<(props: TProps) => ReactElement>;
 type LazyEmptyFieldComponent = LazyExoticComponent<() => ReactElement>;
 type WorkoutFormFieldComponents = {
-  DatePicker: LazyEmptyFieldComponent;
+  DatePicker: LazyFieldComponent<{
+    originalDate?: string;
+    originalDateIntent?: WorkoutDateIntent | null;
+  }>;
   NotesTextarea: LazyEmptyFieldComponent;
   SetTypeSelect: LazyFieldComponent<{ className?: string }>;
   InputField: LazyFieldComponent<{
@@ -117,6 +121,8 @@ type WorkoutMetadataFieldsProps<
 > = {
   form: WorkoutFormSectionApi<TFormValues>;
   workoutsFocus: WorkoutFocus[];
+  originalDate?: string;
+  originalDateIntent?: WorkoutDateIntent | null;
 };
 
 type WorkoutExerciseCardsProps = {
@@ -150,12 +156,22 @@ function getExerciseVolume(exercise: WorkoutExerciseCard): number {
 
 export function WorkoutMetadataFields<
   TFormValues extends WorkoutFormValues = WorkoutFormValues,
->({ form, workoutsFocus }: WorkoutMetadataFieldsProps<TFormValues>) {
+>({
+  form,
+  workoutsFocus,
+  originalDate,
+  originalDateIntent,
+}: WorkoutMetadataFieldsProps<TFormValues>) {
   return (
     <div className="grid grid-cols-2 gap-4 mb-4">
       <form.AppField
         name="date"
-        children={(field) => <field.DatePicker />}
+        children={(field) => (
+          <field.DatePicker
+            originalDate={originalDate}
+            originalDateIntent={originalDateIntent}
+          />
+        )}
       />
       <form.AppField
         name="workoutFocus"

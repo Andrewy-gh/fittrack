@@ -8,7 +8,7 @@ export type {
   WorkoutWorkoutDetailResponse,
   WorkoutWorkoutWithSetsResponse,
   WorkoutNewWorkoutContextResponse,
-  WorkoutCreateWorkoutRequest,
+  WorkoutCreateWorkoutHttpBody,
   WorkoutUpdateWorkoutRequest,
   WorkoutExerciseInput,
   WorkoutSetInput,
@@ -54,6 +54,7 @@ export type StoredSet = {
 export type StoredWorkout = {
   id: number;
   date: string;
+  dateIntent?: import("@/client").WorkoutDateIntent | null;
   notes?: string;
   workout_focus?: string;
   user_id: string;

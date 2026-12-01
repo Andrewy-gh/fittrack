@@ -6,6 +6,8 @@ import (
 	"time"
 
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
+	"github.com/Andrewy-gh/fittrack/server/internal/request"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // MARK: ListWorkoutFocusValues
@@ -56,7 +58,8 @@ func (wr *workoutRepository) GetContributionData(ctx context.Context, userID str
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	rows, err := wr.queries.GetContributionData(ctx, userID)
+	zone := request.Timezone(ctx)
+	rows, err := wr.queries.GetContributionData(ctx, db.GetContributionDataParams{UserID: userID, Timezone: pgtype.Text{String: zone, Valid: zone != ""}})
 	if err != nil {
 		// Check if this might be an RLS-related error
 		if db.IsRowLevelSecurityError(err) {

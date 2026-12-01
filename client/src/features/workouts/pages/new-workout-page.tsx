@@ -23,7 +23,7 @@ import { ExerciseRecommendationPanel } from "@/features/workouts/components/form
 import { featureFlags } from "@/lib/feature-flags";
 import { LastWorkoutNoteSection } from "@/features/workouts/components/last-workout-note-section";
 import type {
-  WorkoutCreateWorkoutRequest,
+  WorkoutCreateWorkoutHttpBody,
   WorkoutNewWorkoutContextResponse,
 } from "@/client";
 import {
@@ -72,7 +72,7 @@ function WorkoutExerciseSection({
   renderExerciseGoalSummary,
 }: {
   field: WorkoutExerciseArrayField;
-  form: WorkoutFormSectionApi<WorkoutCreateWorkoutRequest>;
+  form: WorkoutFormSectionApi<WorkoutCreateWorkoutHttpBody>;
   formatVolume: (value: number) => string;
   renderExerciseGoalSummary: (exercise: { name: string }) => ReactNode;
 }) {
@@ -395,15 +395,15 @@ export function NewWorkoutPage({
 
             {latestWorkoutNote && (
               <div className="mb-4">
-                <LastWorkoutNoteSection
-                  title="Last Workout Note"
-                  note={latestWorkoutNote.note}
-                  dateLabel={latestWorkoutNote.date}
-                />
+                <LastWorkoutNoteSection workoutNote={latestWorkoutNote} />
               </div>
             )}
 
             <WorkoutMetadataFields
+              originalDate={lunaEditor && originalContext?.baseline.date}
+              originalDateIntent={
+                lunaEditor && originalContext?.baseline.dateIntent
+              }
               form={form}
               workoutsFocus={workoutsFocus}
             />

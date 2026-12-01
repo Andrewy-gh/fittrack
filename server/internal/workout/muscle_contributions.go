@@ -10,6 +10,7 @@ import (
 	apperrors "github.com/Andrewy-gh/fittrack/server/internal/errors"
 	"github.com/Andrewy-gh/fittrack/server/internal/exercisecatalog"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const MuscleMappingVersion = "muscle-contributions-v1"
@@ -80,11 +81,11 @@ func (s *MuscleContributionService) Summarize(ctx context.Context, request Train
 	if !ok {
 		return nil, &apperrors.Unauthorized{Resource: "muscle contributions"}
 	}
-	period, _, err := newEvidencePeriod(request, s.now().UTC())
+	period, location, err := newEvidencePeriod(request, s.now().UTC())
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.queries.ListMuscleContributionSets(ctx, db.ListMuscleContributionSetsParams{UserID: owner, StartAt: pgTimestamp(period.StartAt), EndAt: pgTimestamp(period.EndAt), ObservedAt: pgTimestamp(period.ObservedAt)})
+	rows, err := s.queries.ListMuscleContributionSets(ctx, db.ListMuscleContributionSetsParams{UserID: owner, StartDay: pgtype.Date{Time: period.StartAt.In(location), Valid: true}, EndDay: pgtype.Date{Time: period.EndAt.In(location), Valid: true}, StartAt: pgTimestamp(period.StartAt), EndAt: pgTimestamp(period.EndAt), ObservedAt: pgTimestamp(period.ObservedAt)})
 	if err != nil {
 		return nil, fmt.Errorf("load muscle contributions: %w", err)
 	}
