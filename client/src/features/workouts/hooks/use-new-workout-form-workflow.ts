@@ -55,6 +55,10 @@ export function useNewWorkoutFormWorkflow({
 }) {
   const navigate = useNavigate({ from: "/workouts/new" });
   const [isClearDialogOpen, setIsClearDialogOpen] = useState(false);
+  const [savedLunaWorkout, setSavedLunaWorkout] = useState<{
+    conversationId: number;
+    isReturning: boolean;
+  } | null>(null);
   const [pendingTemplateWorkoutId, setPendingTemplateWorkoutId] = useState<
     number | null
   >(null);
@@ -105,7 +109,7 @@ export function useNewWorkoutFormWorkflow({
       }
 
       if (lunaEditor) {
-        await logLunaWorkout(lunaEditor, body);
+        if (!savedLunaWorkout) await logLunaWorkout(lunaEditor, body);
         return;
       }
 
@@ -202,20 +206,31 @@ export function useNewWorkoutFormWorkflow({
       return;
     }
 
+    clearLunaDraft(editor);
     toast.success(
       alreadyLogged
         ? "This Luna workout was already logged."
         : "Workout saved successfully",
     );
-    await invalidateTrainingData(userId);
-    await navigate({
-      to: "/chat",
-      search: { conversationId: String(draft.conversationId) },
-      replace: true,
-    });
-    // Refetches can rerender the editor before chat commits. Clearing storage
-    // while it is mounted would make its missing-draft guard redirect to /workouts.
-    clearLunaDraft(editor);
+    await Promise.all([
+      invalidateTrainingData(userId),
+      returnToLunaChat(draft.conversationId),
+    ]);
+  }
+
+  async function returnToLunaChat(conversationId: number) {
+    setSavedLunaWorkout({ conversationId, isReturning: true });
+    try {
+      await navigate({
+        to: "/chat",
+        search: { conversationId: String(conversationId) },
+        replace: true,
+      });
+    } catch (error) {
+      showErrorToast(error, "Could not return to Luna chat. Try again.");
+    } finally {
+      setSavedLunaWorkout({ conversationId, isReturning: false });
+    }
   }
 
   function resetDraft(values: WorkoutCreateWorkoutRequest) {
@@ -342,6 +357,10 @@ export function useNewWorkoutFormWorkflow({
   };
 
   return {
+    savedLunaWorkout: savedLunaWorkout && {
+      isReturning: savedLunaWorkout.isReturning,
+      returnToChat: () => returnToLunaChat(savedLunaWorkout.conversationId),
+    },
     recordRecommendation,
     originalContext,
     form,
