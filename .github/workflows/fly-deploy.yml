@@ -5,13 +5,28 @@ on:
       - main
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+permissions:
+  contents: read
 jobs:
+  # Same-repository calls use the caller's commit and push context, not a PR result.
+  test:
+    uses: ./.github/workflows/test.yml
+
+  authenticated-e2e:
+    uses: ./.github/workflows/authenticated-e2e.yml
+
   deploy:
     name: Deploy app
+    needs: [test, authenticated-e2e]
     runs-on: ubuntu-latest
-    concurrency: deploy-group # optional: ensure only one action runs at a time
+    concurrency:
+      group: deploy-group
+      queue: max
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - name: Install flyctl
         run: |
           curl -fsSL https://fly.io/install.sh | sh -s -- --non-interactive
@@ -31,6 +46,17 @@ jobs:
             ${{ runner.os }}-go-tools-
       - name: Install and verify Goose
         run: bash scripts/ensure-goose.sh
+      # Check only after taking the deploy lock and just before the first production write.
+      - name: Require this commit to be current main
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [[ ! "$current_sha" =~ ^[0-9a-f]{40}$ || "$current_sha" != "$GITHUB_SHA" ]]; then
+            echo "Refusing deployment: main does not match this workflow's commit." >&2
+            exit 1
+          fi
       - name: Run database migrations
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
