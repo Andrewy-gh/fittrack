@@ -27,7 +27,9 @@ import { useNewWorkoutFormWorkflow } from "../hooks/use-new-workout-form-workflo
 import {
   createWorkoutDraftStorage,
   lunaWorkoutDraftStorage,
+  type LunaWorkoutDraft,
 } from "@/lib/local-storage";
+import type { AIWorkoutDraft } from "@/features/chat/api/ai-chat";
 import { toWorkoutFormDraft } from "@/features/chat/utils/ai-workout-draft";
 import type { ApplicationUser } from "@/lib/application-user";
 import { featureFlags } from "@/lib/feature-flags";
@@ -57,6 +59,8 @@ beforeEach(() => {
 
 afterEach(() => {
   queryClient.clear();
+  createWorkoutDraftStorage(localStorage).clear(user.id);
+  lunaWorkoutDraftStorage.clear(user.id);
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
@@ -72,8 +76,13 @@ async function mount(
     path: "/workouts/$workoutId",
     component: () => <p>Saved workout</p>,
   });
+  const chat = createRoute({
+    getParentRoute: () => root,
+    path: "/chat",
+    component: () => <p>Back in chat</p>,
+  });
   const router = createRouter({
-    routeTree: root.addChildren([route, detail]),
+    routeTree: root.addChildren([route, detail, chat]),
     history: createMemoryHistory({
       initialEntries: [path === "/workouts/new" ? path : "/workouts/1/edit"],
     }),
@@ -166,6 +175,172 @@ it.each(["new", "edit"] as const)(
     );
   },
   60000,
+);
+
+// A059 compares the two submit paths at the HTTP client boundary. Chat drafts
+// carry a timestamp, not dateIntent. The date-picker cases below cover explicit
+// calendar selection and undo; an untouched draft must keep legacy omission.
+function parityWorkout(variant: number): AIWorkoutDraft {
+  const exercises: AIWorkoutDraft["exercises"] = Array.from(
+    { length: variant + 2 },
+    (_, exercise) => ({
+      name: `Parity exercise ${exercise + 1}`,
+      ...(exercise % 2 === 0 && { catalog_id: `Catalog_${exercise + 1}` }),
+      // The current workout request does not have an RPE field.
+      sets: Array.from(
+        { length: 2 + ((variant + exercise) % 3) },
+        (_, set) => ({
+          reps: 3 + variant + exercise * 2 + set,
+          setType: set === 0 ? "warmup" : "working",
+          ...(set > 0 && { weight: (variant + exercise + set - 1) * 2.5 }),
+        }),
+      ),
+    }),
+  );
+  return {
+    date: `2026-10-0${variant + 1}T12:00:00-04:00`,
+    ...(variant > 0 && { notes: `Workout notes ${variant}\nRest 90 seconds` }),
+    ...(variant !== 1 && { workoutFocus: "Full body" }),
+    exercises,
+    ...(variant !== 0 && {
+      recommendations: exercises.slice(0, variant).map((exercise, index) => ({
+        exerciseName: exercise.name,
+        recommendation: {
+          exerciseId: 70 + index,
+          readiness: index % 2 ? "sluggish" : "normal",
+          explanation: `Saved guidance ${index}`,
+          policyVersion: "exercise-plan-v2",
+          plan: {
+            sets: 2 + variant,
+            reps: 6 + index,
+            weight: index ? 0 : null,
+          },
+        },
+      })),
+    }),
+  };
+}
+
+const lunaLogUrl = "/ai/conversations/{id}/latest-workout-draft/log";
+
+function stubParityTransport() {
+  return vi.spyOn(client, "post").mockImplementation(async ({ url }) => {
+    switch (url) {
+      case "/ai/workout-draft/logged-weights":
+        return { data: [] };
+      case "/workouts":
+        return { data: { message: "Saved" } };
+      case lunaLogUrl:
+        return { data: { already_logged: false } };
+      default:
+        throw new Error(`Unexpected POST ${url}`);
+    }
+  });
+}
+
+async function openParityWorkout(
+  workout: AIWorkoutDraft,
+  source: "manual" | "luna",
+) {
+  const draftStorage = createWorkoutDraftStorage(localStorage);
+  let lunaEditor: { userId: string; draft: LunaWorkoutDraft } | undefined;
+  if (source === "luna") {
+    const imported = toWorkoutFormDraft(workout);
+    if (!imported) throw new Error("Expected an editable fixture");
+    expect(
+      lunaWorkoutDraftStorage.save(user.id, {
+        conversationId: 41,
+        sourceRunId: 23,
+        workout: imported,
+      }),
+    ).toBe(true);
+    const draft = lunaWorkoutDraftStorage.load(user.id);
+    if (!draft) throw new Error("Expected to reload the Luna draft");
+    lunaEditor = { userId: user.id, draft };
+  } else {
+    draftStorage.save(workout, user.id);
+  }
+  await mount("/workouts/new", () => (
+    <NewWorkoutPage
+      user={user}
+      exercises={[]}
+      newWorkoutContext={{ focusTemplates: [] }}
+      workoutsFocus={[]}
+      search={{}}
+      draftStorage={draftStorage}
+      lunaEditor={lunaEditor}
+    />
+  ));
+}
+
+it.each([0, 1, 2, 3])(
+  "A059: direct save and untouched Luna import submit the same workout (variant %i)",
+  async (variant) => {
+    const post = stubParityTransport();
+    const workout = parityWorkout(variant);
+    await openParityWorkout(workout, "manual");
+    const save = await screen.findByRole("button", { name: "Save" });
+    await act(async () => fireEvent.click(save));
+    expect(post).toHaveBeenCalledWith(
+      expect.objectContaining({ url: "/workouts", body: workout }),
+    );
+    const direct = post.mock.calls.find(
+      ([request]) => request.url === "/workouts",
+    )?.[0].body;
+    expect(direct).not.toHaveProperty("dateIntent");
+    cleanup();
+    await openParityWorkout(workout, "luna");
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: lunaLogUrl,
+          path: { id: 41 },
+          body: { sourceRunId: 23, workout: direct },
+        }),
+      ),
+    );
+  },
+);
+
+it.each(["edited", "exact undo"] as const)(
+  "A059: Luna submits the correct snapshot after %s",
+  async (scenario) => {
+    const post = stubParityTransport();
+    const workout = parityWorkout(3);
+    await openParityWorkout(workout, "luna");
+    fireEvent.click(await screen.findByRole("button", { name: "Notes" }));
+    const dialog = await screen.findByRole("dialog", { name: "Notes" });
+    const notes = within(dialog).getByRole("textbox", { name: "Notes" });
+    const edit = "Rest 120 seconds";
+    fireEvent.change(notes, { target: { value: edit } });
+    expect(
+      await screen.findByText(
+        /original recommendation context will not be saved/i,
+      ),
+    ).toBeInTheDocument();
+    if (scenario === "exact undo") {
+      fireEvent.change(notes, { target: { value: workout.notes } });
+    }
+    fireEvent.click(within(dialog).getByText("Close", { selector: "button" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const expected =
+      scenario === "exact undo"
+        ? workout
+        : {
+            ...workout,
+            notes: edit,
+            recommendations: undefined,
+          };
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: lunaLogUrl,
+          body: { sourceRunId: 23, workout: expected },
+        }),
+      ),
+    );
+  },
 );
 
 it("previews logged weights in workout order and only copies matching blanks on request", async () => {

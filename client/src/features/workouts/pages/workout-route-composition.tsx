@@ -1,5 +1,6 @@
 import { useSuspenseQuery, type QueryClient } from "@tanstack/react-query";
 import { Navigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { lunaDraftId, lunaWorkoutDraftStorage } from "@/lib/local-storage";
 import type { ApplicationUser } from "@/lib/application-user";
 import type { WorkoutUpdateWorkoutRequest } from "@/client";
@@ -82,13 +83,32 @@ function toWorkoutFocus(workoutsFocusValues: string[]): WorkoutFocus[] {
   return workoutsFocusValues.map((name) => ({ name }));
 }
 
+type NewWorkoutRouteProps = {
+  user: WorkoutRouteUser;
+  search: NewWorkoutFormSearch;
+};
+
 export function NewWorkoutRouteComposition({
   user,
   search,
-}: {
-  user: WorkoutRouteUser;
-  search: NewWorkoutFormSearch;
-}) {
+}: NewWorkoutRouteProps) {
+  return (
+    <NewWorkoutRouteSession
+      key={`${user?.id ?? "demo"}:${search.lunaDraft ?? "manual"}`}
+      user={user}
+      search={search}
+    />
+  );
+}
+
+function NewWorkoutRouteSession({ user, search }: NewWorkoutRouteProps) {
+  // Storage admits a new editor session, but the mounted editor owns its draft
+  // after that. A successful save retires storage before leaving the route.
+  const [lunaDraft] = useState(() => {
+    if (!user || !search.lunaDraft) return null;
+    const draft = lunaWorkoutDraftStorage.load(user.id);
+    return draft && lunaDraftId(draft) === search.lunaDraft ? draft : null;
+  });
   const { data: exercisesResponse } = useSuspenseQuery(
     getExerciseListQueryOptions(user),
   );
@@ -104,12 +124,7 @@ export function NewWorkoutRouteComposition({
     name: exercise.name,
   }));
 
-  const lunaDraft =
-    search.lunaDraft && user ? lunaWorkoutDraftStorage.load(user.id) : null;
-  if (
-    search.lunaDraft &&
-    (!lunaDraft || lunaDraftId(lunaDraft) !== search.lunaDraft)
-  ) {
+  if (search.lunaDraft && !lunaDraft) {
     return (
       <Navigate
         to="/workouts"
@@ -120,7 +135,6 @@ export function NewWorkoutRouteComposition({
 
   return (
     <NewWorkoutPage
-      key={`${user?.id ?? "demo"}:${search.lunaDraft ?? "manual"}`}
       lunaEditor={
         user && lunaDraft ? { userId: user.id, draft: lunaDraft } : undefined
       }

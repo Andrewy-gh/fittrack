@@ -161,6 +161,22 @@ export function NewWorkoutPage({
   };
 
   // MARK: Screens
+  if (workoutForm.savedLunaWorkout) {
+    const { isReturning, returnToChat } = workoutForm.savedLunaWorkout;
+    return (
+      <div className="max-w-md mx-auto space-y-4 px-4 py-6">
+        <h1 className="text-2xl font-bold">Luna workout saved</h1>
+        <Button
+          type="button"
+          disabled={isReturning}
+          onClick={returnToChat}
+        >
+          {isReturning ? "Returning to chat…" : "Return to chat"}
+        </Button>
+      </div>
+    );
+  }
+
   if (addExercise) {
     return (
       <ErrorBoundary

@@ -64,7 +64,7 @@ This is a decision worksheet, not a second implementation tracker. Main A-ID ent
 | [A014](audit-remediation-plan.md#a014) | Deferred | M "Delete account" deletes app data and signs out but never deletes the Stack Auth identity (account-settings-page.tsx:85). Signing in again creates a fresh empty account. This may be intended. | Pending |
 | [A015](audit-remediation-plan.md#a015) | Deferred | M Reps have no upper bound on the server. Extreme reps × weight overflow NUMERIC(10,1) and numeric(8,2) casts and return 500 on save or read. | Pending |
 | [A016](audit-remediation-plan.md#a016) | Deferred | M navigate() is called during render for an out-of-range exercise index in both workout pages. | Pending |
-| [A017](audit-remediation-plan.md#a017) | Deferred | L The first-run exercise name has no length limit or trim, unlike the 256 limit elsewhere. | Pending |
+| [A017](audit-remediation-plan.md#a017) | Already fixed | L The first-run exercise name has no length limit or trim, unlike the 256 limit elsewhere. | Keep the existing trimmed 256-code-point rule; covered by first-run regression tests. |
 | [A018](audit-remediation-plan.md#a018) | Newly gated | H No chat prompt size cap; complete conversation history sent every turn. | First-stage candidate above; full-envelope budget still pending |
 | [A019](audit-remediation-plan.md#a019) | Deferred | M If generation fails to start, the run is left "streaming" with no abort (aichat/handler.go:442). The conversation stays busy until the stale timeout. | Pending |
 | [A020](audit-remediation-plan.md#a020) | Deferred | M A trial prompt is consumed before generation, so a provider failure still costs the user one. | Pending |
