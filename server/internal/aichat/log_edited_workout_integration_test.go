@@ -51,13 +51,13 @@ func TestLogEditedChatWorkout(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, run)
 
-	edited := &workout.CreateWorkoutRequest{
+	edited := &workout.CreateWorkoutHTTPBody{DateIntent: &workout.DateIntent{Kind: "calendar", Date: new("2026-04-23")}, CreateWorkoutRequest: workout.CreateWorkoutRequest{
 		Date: original.Date,
 		Exercises: []workout.ExerciseInput{{
 			Name: "Barbell Curl",
 			Sets: []workout.SetInput{{Reps: 8, SetType: "working", Weight: new(45.0)}},
 		}},
-	}
+	}}
 	input := SaveEditedWorkoutDraftInput{SourceRunID: &run.ID, Workout: edited}
 	_, err = service.SaveEditedWorkoutDraft(user.WithContext(ctx, other), conversation.ID, input)
 	require.Error(t, err)
@@ -100,6 +100,9 @@ func TestLogEditedChatWorkout(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, &saved.WorkoutID, latest.LatestWorkoutDraftStatus.SavedWorkoutID)
 	require.Nil(t, latest.LatestWorkoutDraft.Exercises[0].Sets[0].Weight)
+	var day string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT calendar_date::text FROM workout WHERE id=$1`, saved.WorkoutID).Scan(&day))
+	require.Equal(t, "2026-04-23", day)
 	var weight float64
 	require.NoError(t, pool.QueryRow(ctx, `SELECT weight::float8 FROM "set" WHERE workout_id=$1 AND user_id=$2`, saved.WorkoutID, owner).Scan(&weight))
 	require.Equal(t, 45.0, weight)

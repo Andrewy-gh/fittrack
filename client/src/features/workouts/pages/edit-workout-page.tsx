@@ -19,7 +19,7 @@ import {
 import { AddExerciseScreen } from "@/features/workouts/components/form/add-exercise-screen";
 import type {
   ExerciseExerciseResponse,
-  WorkoutCreateWorkoutRequest,
+  WorkoutCreateWorkoutHttpBody,
   WorkoutUpdateWorkoutRequest,
 } from "@/client";
 import {
@@ -99,7 +99,8 @@ export function EditWorkoutPage({
 
   const updateWorkoutMutation = useUpdateWorkoutForUserMutation(user);
 
-  const initialValues: WorkoutCreateWorkoutRequest = workout;
+  const initialValues: WorkoutCreateWorkoutHttpBody &
+    WorkoutUpdateWorkoutRequest = workout;
   const form = useAppForm({
     defaultValues: initialValues,
     onSubmit: async ({ value }) => {
@@ -108,12 +109,14 @@ export function EditWorkoutPage({
         toast.error(textError);
         return;
       }
-      const trimmedValue = {
+      const trimmedValue: WorkoutUpdateWorkoutRequest = {
         date: value.date,
         exercises: value.exercises,
         notes: value.notes?.trim(),
         workoutFocus: value.workoutFocus?.trim(),
       };
+      if (value.dateIntent !== undefined)
+        trimmedValue.dateIntent = value.dateIntent;
       await updateWorkoutMutation.mutateAsync(
         {
           path: { id: workoutId },
@@ -285,6 +288,8 @@ export function EditWorkoutPage({
             <WorkoutMetadataFields
               form={form}
               workoutsFocus={workoutsFocus}
+              originalDate={workout.date}
+              originalDateIntent={workout.dateIntent}
             />
 
             {/* MARK: Exercise Cards */}

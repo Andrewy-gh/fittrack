@@ -58,8 +58,11 @@ func (observationWorkouts) GetWorkout(ctx context.Context, id int32, userID stri
 	}
 	return db.Workout{}, nil
 }
-func (observationWorkouts) GetWorkoutWithSets(context.Context, int32, string) ([]db.GetWorkoutWithSetsRow, error) {
-	return nil, nil
+func (o observationWorkouts) GetWorkoutWithSets(ctx context.Context, id int32, userID string) ([]db.GetWorkoutWithSetsRow, error) {
+	if _, err := o.GetWorkout(ctx, id, userID); err != nil {
+		return nil, err
+	}
+	return []db.GetWorkoutWithSetsRow{{WorkoutID: id}}, nil
 }
 
 func TestApplicationHTTPObservations(t *testing.T) {

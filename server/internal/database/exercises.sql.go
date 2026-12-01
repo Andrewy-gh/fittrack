@@ -304,7 +304,11 @@ const getExerciseMetricsHistoryRawAll = `-- name: GetExerciseMetricsHistoryRawAl
 WITH working_sets AS (
     SELECT
         w.id AS workout_id,
-        w.date::date AS workout_day,
+        CASE WHEN NOT $3::boolean THEN w.date::date
+             WHEN w.date_intent = 'calendar' THEN w.calendar_date
+             -- A leading colon selects tzdata rules, bypassing PostgreSQL abbreviation lookup.
+            WHEN w.date_intent = 'instant' AND $4::text IS NOT NULL THEN (w.date AT TIME ZONE (':' || $4::text))::date
+             ELSE w.date::date END AS workout_day,
         COALESCE(s.weight, 0)::numeric AS weight,
         s.reps AS reps,
         (COALESCE(s.weight, 0)::numeric * s.reps::numeric) AS volume,
@@ -346,8 +350,10 @@ ORDER BY workout_day ASC, workout_id ASC
 `
 
 type GetExerciseMetricsHistoryRawAllParams struct {
-	ExerciseID int32  `json:"exercise_id"`
-	UserID     string `json:"user_id"`
+	ExerciseID    int32       `json:"exercise_id"`
+	UserID        string      `json:"user_id"`
+	UseDateIntent bool        `json:"use_date_intent"`
+	Timezone      pgtype.Text `json:"timezone"`
 }
 
 type GetExerciseMetricsHistoryRawAllRow struct {
@@ -361,7 +367,12 @@ type GetExerciseMetricsHistoryRawAllRow struct {
 }
 
 func (q *Queries) GetExerciseMetricsHistoryRawAll(ctx context.Context, arg GetExerciseMetricsHistoryRawAllParams) ([]GetExerciseMetricsHistoryRawAllRow, error) {
-	rows, err := q.db.Query(ctx, getExerciseMetricsHistoryRawAll, arg.ExerciseID, arg.UserID)
+	rows, err := q.db.Query(ctx, getExerciseMetricsHistoryRawAll,
+		arg.ExerciseID,
+		arg.UserID,
+		arg.UseDateIntent,
+		arg.Timezone,
+	)
 	if err != nil {
 		return nil, err
 	}

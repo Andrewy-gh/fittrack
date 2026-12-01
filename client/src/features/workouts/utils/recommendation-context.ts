@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import type {
-  WorkoutCreateWorkoutRequest,
+  WorkoutCreateWorkoutHttpBody,
   WorkoutExerciseInput,
   WorkoutSetInput,
 } from "@/client";
@@ -10,8 +10,13 @@ import type { ImportedRecommendationContext } from "@/lib/local-storage";
 // silently treating an edited future field as unchanged.
 const unhandledWorkoutFields: Record<
   Exclude<
-    keyof WorkoutCreateWorkoutRequest,
-    "date" | "notes" | "workoutFocus" | "exercises" | "recommendations"
+    keyof WorkoutCreateWorkoutHttpBody,
+    | "date"
+    | "dateIntent"
+    | "notes"
+    | "workoutFocus"
+    | "exercises"
+    | "recommendations"
   >,
   never
 > = {};
@@ -26,9 +31,9 @@ const unhandledSetFields: Record<
 
 /** Build the request the form will actually save, including eligible historical context. */
 export function buildNewWorkoutRequest(
-  value: WorkoutCreateWorkoutRequest,
+  value: WorkoutCreateWorkoutHttpBody,
   importedContext?: ImportedRecommendationContext,
-): WorkoutCreateWorkoutRequest {
+): WorkoutCreateWorkoutHttpBody {
   const baseline = importedContext?.baseline;
   const payload = {
     ...value,
@@ -63,14 +68,16 @@ function workoutTextForSave(
 }
 
 function sameWorkoutInputs(
-  left: WorkoutCreateWorkoutRequest,
-  right: WorkoutCreateWorkoutRequest,
+  left: WorkoutCreateWorkoutHttpBody,
+  right: WorkoutCreateWorkoutHttpBody,
 ): boolean {
   void unhandledWorkoutFields;
   void unhandledExerciseFields;
   void unhandledSetFields;
-  const inputs = (workout: WorkoutCreateWorkoutRequest) => ({
+  const inputs = (workout: WorkoutCreateWorkoutHttpBody) => ({
     date: workout.date,
+    dateKind: workout.dateIntent?.kind ?? null,
+    calendarDate: workout.dateIntent?.date ?? null,
     notes: workout.notes ?? "",
     workoutFocus: workout.workoutFocus ?? "",
     exercises: workout.exercises.map((exercise) => ({

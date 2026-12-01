@@ -12,8 +12,8 @@ import (
 
 type SaveEditedWorkoutDraftInput struct {
 	// Null identifies a legacy draft without a source run.
-	SourceRunID *int32                        `json:"sourceRunId" extensions:"x-nullable"`
-	Workout     *workout.CreateWorkoutRequest `json:"workout" validate:"required"`
+	SourceRunID *int32                         `json:"sourceRunId" extensions:"x-nullable"`
+	Workout     *workout.CreateWorkoutHTTPBody `json:"workout" validate:"required"`
 }
 
 // SaveEditedWorkoutDraft godoc
@@ -48,13 +48,13 @@ func (h *Handler) SaveEditedWorkoutDraft(w http.ResponseWriter, r *http.Request)
 		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "invalid workout request", nil)
 		return
 	}
-	if err := validateWorkoutDraft(input.Workout); err != nil || (input.SourceRunID != nil && *input.SourceRunID <= 0) {
+	if input.Workout == nil || validateWorkoutDraft(&input.Workout.CreateWorkoutRequest) != nil || (input.SourceRunID != nil && *input.SourceRunID <= 0) {
 		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "invalid workout draft input", nil)
 		return
 	}
 	result, err := h.service.SaveEditedWorkoutDraft(r.Context(), conversationID, input)
 	if err != nil {
-		if errors.Is(err, workout.ErrInvalidCatalog) || errors.Is(err, recommendation.ErrInvalidContext) {
+		if errors.Is(err, workout.ErrInvalidDateIntent) || errors.Is(err, workout.ErrInvalidCatalog) || errors.Is(err, recommendation.ErrInvalidContext) {
 			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "invalid workout context", nil)
 			return
 		}

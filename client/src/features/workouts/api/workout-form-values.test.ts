@@ -2,6 +2,31 @@ import { expect, it } from "vitest";
 import { transformToWorkoutFormValues } from "./workouts";
 import type { WorkoutWorkoutWithSetsResponse } from "@/client";
 
+it("preserves omitted, null and explicit date intent in edit payloads", () => {
+  const row: WorkoutWorkoutWithSetsResponse = {
+    workout_id: 1,
+    workout_date: "2026-03-08T05:00:00Z",
+    exercise_id: 2,
+    exercise_name: "Pushups",
+    set_id: 1,
+    reps: 1,
+    set_type: "working",
+    volume: 0,
+  };
+  for (const intent of [
+    undefined,
+    null,
+    { kind: "instant" },
+    { kind: "calendar", date: "2026-03-08" },
+  ] as const) {
+    const payload = JSON.parse(
+      JSON.stringify(transformToWorkoutFormValues([row], intent)),
+    );
+    if (intent === undefined) expect(payload).not.toHaveProperty("dateIntent");
+    else expect(payload.dateIntent).toEqual(intent);
+  }
+});
+
 it("preserves omitted, zero and positive weights when preparing an edit request", () => {
   const row: WorkoutWorkoutWithSetsResponse = {
     workout_id: 1,

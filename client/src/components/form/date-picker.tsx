@@ -1,6 +1,8 @@
 import { useState } from "react";
+import type { WorkoutDateIntent } from "@/client";
 import { useFieldContext } from "@/hooks/form";
 import { format } from "date-fns";
+import { TZDate } from "react-day-picker";
 import { Calendar } from "@/components/ui/calendar";
 import { Calendar as CalendarIcon } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -15,14 +17,71 @@ function parseSelectedDate(value: string): Date | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date;
 }
 
-export default function DatePicker() {
+// Use a UTC grid so a skipped browser-local day still exists as a selectable
+// calendar value. The compatibility timestamp of a newly picked day stays local.
+function calendarDay(day: string): TZDate {
+  return new TZDate(`${day}T00:00:00Z`, "UTC");
+}
+
+// DayPicker's TZDate-based local setters can still cross a day skipped by
+// the host zone. A day on this UTC grid is always exactly 24 hours.
+const utcDayMath = {
+  addDays(date: Date, count: number) {
+    return new TZDate(date.getTime() + count * 86_400_000, "UTC");
+  },
+  addWeeks(date: Date, count: number) {
+    return new TZDate(date.getTime() + count * 604_800_000, "UTC");
+  },
+  isSameDay(left: Date, right: Date) {
+    return (
+      Math.floor(left.getTime() / 86_400_000) ===
+      Math.floor(right.getTime() / 86_400_000)
+    );
+  },
+};
+
+export default function DatePicker({
+  originalDate,
+  originalDateIntent,
+}: {
+  originalDate?: string;
+  originalDateIntent?: WorkoutDateIntent | null;
+}) {
   const field = useFieldContext<string>();
   const [open, setOpen] = useState(false);
-  const selectedDate = parseSelectedDate(field.state.value);
+  // SAFETY: DatePicker is registered only on workout forms, whose values include optional dateIntent.
+  const currentIntent = (
+    field.form.state.values as { dateIntent?: WorkoutDateIntent | null }
+  ).dateIntent;
+  const selectedInstant = parseSelectedDate(field.state.value);
+  const selectedDay =
+    currentIntent?.kind === "calendar"
+      ? currentIntent.date
+      : selectedInstant && format(selectedInstant, "yyyy-MM-dd");
+  const selectedDate = selectedDay ? calendarDay(selectedDay) : undefined;
 
   const handleSelect = (date: Date | undefined) => {
     if (date) {
-      field.handleChange(date.toISOString());
+      const selectedDay = format(date, "yyyy-MM-dd");
+      const originalInstant = originalDate
+        ? parseSelectedDate(originalDate)
+        : undefined;
+      const originalDay =
+        originalDateIntent?.kind === "calendar"
+          ? originalDateIntent.date
+          : originalInstant
+            ? format(originalInstant, "yyyy-MM-dd")
+            : undefined;
+      if (originalDate !== undefined && selectedDay === originalDay) {
+        field.handleChange(originalDate);
+        field.form.setFieldValue("dateIntent", originalDateIntent);
+      } else {
+        field.handleChange(new Date(`${selectedDay}T00:00:00`).toISOString());
+        field.form.setFieldValue("dateIntent", {
+          kind: "calendar",
+          date: selectedDay,
+        });
+      }
       setOpen(false);
     }
   };
@@ -49,6 +108,11 @@ export default function DatePicker() {
         <PopoverContent className="w-auto p-0">
           <Calendar
             mode="single"
+            required
+            timeZone="UTC"
+            dateLib={utcDayMath}
+            today={calendarDay(format(new Date(), "yyyy-MM-dd"))}
+            defaultMonth={selectedDate}
             selected={selectedDate}
             onSelect={handleSelect}
           />

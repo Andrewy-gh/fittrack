@@ -1742,6 +1742,12 @@
                 "summary": "Get exercise metrics history",
                 "parameters": [
                     {
+                        "type": "string",
+                        "description": "IANA timezone for explicit instant workouts",
+                        "name": "timezone",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "description": "Exercise ID",
                         "name": "id",
@@ -2099,7 +2105,7 @@
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/workout.CreateWorkoutRequest"
+                            "$ref": "#/definitions/workout.CreateWorkoutHTTPBody"
                         }
                     }
                 ],
@@ -2149,6 +2155,14 @@
                     "workouts"
                 ],
                 "summary": "Get contribution graph data",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "IANA timezone for explicit instant workouts",
+                        "name": "timezone",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -2666,7 +2680,7 @@
                     "x-nullable": true
                 },
                 "workout": {
-                    "$ref": "#/definitions/workout.CreateWorkoutRequest"
+                    "$ref": "#/definitions/workout.CreateWorkoutHTTPBody"
                 }
             }
         },
@@ -3516,6 +3530,9 @@
                 "invalidWorkingSets": {
                     "type": "integer"
                 },
+                "localDate": {
+                    "type": "string"
+                },
                 "reason": {
                     "type": "string"
                 },
@@ -3603,6 +3620,50 @@
                 }
             }
         },
+        "workout.CreateWorkoutHTTPBody": {
+            "type": "object",
+            "required": [
+                "date",
+                "exercises"
+            ],
+            "properties": {
+                "date": {
+                    "type": "string"
+                },
+                "dateIntent": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/workout.DateIntent"
+                        }
+                    ],
+                    "x-nullable": true
+                },
+                "exercises": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/workout.ExerciseInput"
+                    }
+                },
+                "notes": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "x-nullable": true
+                },
+                "recommendations": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                        "$ref": "#/definitions/recommendation.Snapshot"
+                    }
+                },
+                "workoutFocus": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "x-nullable": true
+                }
+            }
+        },
         "workout.CreateWorkoutRequest": {
             "type": "object",
             "required": [
@@ -3636,6 +3697,26 @@
                     "type": "string",
                     "maxLength": 256,
                     "x-nullable": true
+                }
+            }
+        },
+        "workout.DateIntent": {
+            "type": "object",
+            "required": [
+                "kind"
+            ],
+            "properties": {
+                "date": {
+                    "description": "Date is required for calendar intent (YYYY-MM-DD) and omitted for instant intent.",
+                    "type": "string",
+                    "format": "date"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "calendar",
+                        "instant"
+                    ]
                 }
             }
         },
@@ -3933,6 +4014,14 @@
                 "date": {
                     "type": "string"
                 },
+                "dateIntent": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/workout.DateIntent"
+                        }
+                    ],
+                    "x-nullable": true
+                },
                 "exercises": {
                     "type": "array",
                     "minItems": 1,
@@ -3959,6 +4048,14 @@
                 "sets"
             ],
             "properties": {
+                "dateIntent": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/workout.DateIntent"
+                        }
+                    ],
+                    "x-nullable": true
+                },
                 "recommendations": {
                     "type": "array",
                     "items": {
@@ -3991,6 +4088,14 @@
                 "date": {
                     "type": "string",
                     "example": "2023-01-01T15:04:05Z"
+                },
+                "dateIntent": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/workout.DateIntent"
+                        }
+                    ],
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer",

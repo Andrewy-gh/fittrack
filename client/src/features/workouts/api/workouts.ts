@@ -15,6 +15,7 @@ import {
 } from "@/client/@tanstack/react-query.gen";
 import type {
   WorkoutExerciseInput,
+  WorkoutDateIntent,
   WorkoutUpdateWorkoutRequest,
   WorkoutWorkoutWithSetsResponse,
 } from "@/client";
@@ -52,7 +53,11 @@ export function workoutsFocusValuesQueryOptions() {
 
 // MARK: Get contribution data
 export function contributionDataQueryOptions() {
-  return getWorkoutsContributionDataQueryOptions();
+  return getWorkoutsContributionDataQueryOptions({
+    query: {
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    },
+  });
 }
 
 // MARK: Create
@@ -162,6 +167,7 @@ function extractOrderedExercises(
 
 export function transformToWorkoutFormValues(
   workouts: WorkoutWorkoutWithSetsResponse[],
+  dateIntent?: WorkoutDateIntent | null,
 ): WorkoutUpdateWorkoutRequest {
   if (workouts.length === 0) {
     return {
@@ -175,10 +181,12 @@ export function transformToWorkoutFormValues(
   const exercisesMap = groupSetsByExercise(sortedWorkouts);
   const orderedExercises = extractOrderedExercises(exercisesMap);
 
-  return {
+  const result: WorkoutUpdateWorkoutRequest = {
     date: workouts[0].workout_date || new Date().toISOString(),
     notes: workouts[0].workout_notes || "",
     workoutFocus: workouts[0].workout_focus || undefined,
     exercises: orderedExercises,
   };
+  if (dateIntent !== undefined) result.dateIntent = dateIntent;
+  return result;
 }

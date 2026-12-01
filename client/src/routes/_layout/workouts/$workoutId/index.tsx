@@ -45,6 +45,7 @@ function RouteComponent() {
   return (
     <WorkoutDetailEditable
       workout={workout.sets}
+      dateIntent={workout.dateIntent}
       recommendations={workout.recommendations}
     />
   );

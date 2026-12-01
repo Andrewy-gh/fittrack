@@ -175,4 +175,6 @@ type Workout struct {
 	CreatedAt             pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
 	UserID                string             `json:"user_id"`
+	DateIntent            pgtype.Text        `json:"date_intent"`
+	CalendarDate          pgtype.Date        `json:"calendar_date"`
 }

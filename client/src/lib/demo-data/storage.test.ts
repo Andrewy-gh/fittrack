@@ -52,11 +52,12 @@ it("round-trips nullable generated workout inputs without losing demo sets", () 
     0,
     12.5,
   ]);
-  expect(getExerciseRecentSets(exercise.id).map((set) => set.weight)).toEqual([
-    null,
-    0,
-    12.5,
-  ]);
+  // Recent sets sort by creation time; separate writes can cross a clock tick.
+  const recentWeights = getExerciseRecentSets(exercise.id).map(
+    (set) => set.weight,
+  );
+  expect(recentWeights).toHaveLength(3);
+  expect(recentWeights).toEqual(expect.arrayContaining([null, 0, 12.5]));
   expect(
     updateWorkout(saved.id, { ...workout, notes: "", workoutFocus: "" }),
   ).toEqual({ success: true });

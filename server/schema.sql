@@ -261,8 +261,35 @@ CREATE TABLE workout (
     recommendation_context JSONB NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(recommendation_context) = 'array'),
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ,
-    user_id VARCHAR(256) NOT NULL REFERENCES users(user_id) ON DELETE CASCADE
+    user_id VARCHAR(256) NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    date_intent TEXT,
+    calendar_date DATE,
+    CONSTRAINT workout_date_intent_valid CHECK (
+        (date_intent IS NULL AND calendar_date IS NULL)
+        OR (date_intent IS NOT NULL AND date_intent = 'calendar' AND calendar_date IS NOT NULL)
+        OR (date_intent IS NOT NULL AND date_intent = 'instant' AND calendar_date IS NULL)
+    )
 );
+
+-- Treat a changed timestamp without a separate intent write as legacy.
+-- A new writer can replace intent in the same transaction, without assigning date.
+CREATE FUNCTION clear_workout_date_intent_on_date_change()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    NEW.date_intent := NULL;
+    NEW.calendar_date := NULL;
+    RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION clear_workout_date_intent_on_date_change() FROM PUBLIC;
+
+CREATE TRIGGER workout_clear_date_intent_on_date_change
+BEFORE UPDATE OF date ON workout
+FOR EACH ROW
+WHEN (OLD.date IS DISTINCT FROM NEW.date AND OLD.date_intent IS NOT NULL)
+EXECUTE FUNCTION clear_workout_date_intent_on_date_change();
 
 -- Exercises table  
 CREATE TABLE exercise (
