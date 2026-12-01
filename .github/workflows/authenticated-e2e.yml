@@ -2,11 +2,23 @@ name: Authenticated E2E
 
 on:
   pull_request:
+  workflow_call:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+  required-check:
+    name: Require authenticated E2E
+    if: ${{ always() }}
+    needs: [authenticated-e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require successful result
+        env:
+          RESULT: ${{ needs.authenticated-e2e.result }}
+        run: test "$RESULT" = success
+
   authenticated-e2e:
     name: Run Required Authenticated E2E
     runs-on: ubuntu-latest

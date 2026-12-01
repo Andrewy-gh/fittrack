@@ -3,11 +3,26 @@ name: Test
 on:
   pull_request:
     branches: [main]
+  workflow_call:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+  # A skipped suite is not a passing release prerequisite.
+  required-checks:
+    name: Require all test suites
+    if: ${{ always() }}
+    needs: [api-contract-freshness, backend-test, frontend-test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require successful results
+        env:
+          CONTRACT: ${{ needs.api-contract-freshness.result }}
+          BACKEND: ${{ needs.backend-test.result }}
+          FRONTEND: ${{ needs.frontend-test.result }}
+        run: test "$CONTRACT" = success && test "$BACKEND" = success && test "$FRONTEND" = success
+
   api-contract-freshness:
     name: Verify Generated API Contract
     runs-on: ubuntu-latest
