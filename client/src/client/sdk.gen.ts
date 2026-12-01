@@ -89,6 +89,9 @@ import type {
   PatchExercisesByIdHistorical1RmErrors,
   PatchExercisesByIdHistorical1RmResponses,
   PatchExercisesByIdResponses,
+  PostAiChatTelemetryBatchData,
+  PostAiChatTelemetryBatchErrors,
+  PostAiChatTelemetryBatchResponses,
   PostAiChatTelemetryData,
   PostAiChatTelemetryErrors,
   PostAiChatTelemetryResponses,
@@ -195,6 +198,32 @@ export const postAiChatTelemetry = <ThrowOnError extends boolean = false>(
   >({
     security: [{ name: "x-stack-access-token", type: "apiKey" }],
     url: "/ai/chat/telemetry",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Record a pair of AI chat telemetry events
+ *
+ * Records two outcomes from one client operation under a fresh, server-resolved cohort. The body is limited to 1024 bytes.
+ */
+export const postAiChatTelemetryBatch = <ThrowOnError extends boolean = false>(
+  options: Options<PostAiChatTelemetryBatchData, ThrowOnError>,
+): RequestResult<
+  PostAiChatTelemetryBatchResponses,
+  PostAiChatTelemetryBatchErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    PostAiChatTelemetryBatchResponses,
+    PostAiChatTelemetryBatchErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/ai/chat/telemetry/batch",
     ...options,
     headers: {
       "Content-Type": "application/json",

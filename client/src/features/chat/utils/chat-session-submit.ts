@@ -155,26 +155,26 @@ export async function submitPrompt({
     );
 
     if (!controller.ownsAttempt(operation, attempt)) return;
-    recordTelemetry({
-      category: "stream",
-      outcome: streamResult.endedWithError ? "server_error" : "completed",
-      stage: terminalStreamStage(),
-    });
-    if (streamResult.endedWithError) {
-      recordTelemetry({ category: "ux", outcome: "failure_toast_shown" });
-    }
+    recordTelemetry(
+      {
+        category: "stream",
+        outcome: streamResult.endedWithError ? "server_error" : "completed",
+        stage: terminalStreamStage(),
+      },
+      streamResult.endedWithError
+        ? { category: "ux", outcome: "failure_toast_shown" }
+        : undefined,
+    );
     shouldRefreshConversation = true;
   } catch (error) {
     if (!controller.ownsAttempt(operation, attempt)) return;
     if (!streamStarted && isPreflightAPIError(error)) {
       removeOptimisticMessages(state, tempUserId, tempAssistantId);
       state.setPrompt(nextPrompt);
-      recordTelemetry({
-        category: "stream",
-        outcome: "server_error",
-        stage: "pre_start",
-      });
-      recordTelemetry({ category: "ux", outcome: "failure_toast_shown" });
+      recordTelemetry(
+        { category: "stream", outcome: "server_error", stage: "pre_start" },
+        { category: "ux", outcome: "failure_toast_shown" },
+      );
       showErrorToast(error, "Failed to stream AI chat response");
       return;
     }
