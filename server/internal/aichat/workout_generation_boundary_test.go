@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -69,6 +70,28 @@ func TestGeneratedDraftModelBoundary(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestWorkoutRepairExhaustedWhenGenkitCannotDecodeReps(t *testing.T) {
+	ctx := context.Background()
+	attempts := 0
+	g := syntheticDraftModel(ctx, func(*ai.ModelRequest) string {
+		attempts++
+		if attempts == 1 {
+			return strings.Replace(ordinaryDraftJSON, "Pushups", "Bench Dip", 1)
+		}
+		// The JSON schema accepts this integer, but it cannot fit into a Go int.
+		return strings.Replace(ordinaryDraftJSON, `"reps":8`, `"reps":9223372036854775808`, 1)
+	})
+
+	draft, err := generateWorkoutDraft(ctx, g, "synthetic", WorkoutGenerationToolInput{
+		Equipment: "bodyweight, no bench", SessionDuration: 10, WorkoutFocus: "push", Injuries: "none",
+	}, time.Now())
+	require.Equal(t, 2, attempts)
+	require.Nil(t, draft)
+	var decodeErr *json.UnmarshalTypeError
+	require.ErrorAs(t, err, &decodeErr)
+	require.ErrorIs(t, err, errWorkoutDraftRepairExhausted)
 }
 
 func TestGeneratedAndLegacyDraftSaveBoundary(t *testing.T) {

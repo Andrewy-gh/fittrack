@@ -3,6 +3,7 @@ package aichat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/Andrewy-gh/fittrack/server/internal/request"
 	"github.com/Andrewy-gh/fittrack/server/internal/workout"
 	"github.com/firebase/genkit/go/ai"
+	"github.com/firebase/genkit/go/core/status"
 	"github.com/firebase/genkit/go/genkit"
 	"github.com/go-playground/validator/v10"
 )
@@ -22,6 +24,8 @@ const (
 )
 
 var workoutDraftValidator = validator.New()
+
+var errWorkoutDraftRepairExhausted = errors.New("workout draft repair exhausted")
 
 type workoutDraftGenerator func(
 	ctx context.Context,
@@ -143,12 +147,19 @@ func generateWorkoutDraftData(
 	systemPrompt string,
 	userPrompt string,
 ) (*workout.CreateWorkoutRequest, error) {
-	output, _, err := genkit.GenerateData[generatedWorkoutDraft](ctx, g,
+	output, response, err := genkit.GenerateData[generatedWorkoutDraft](ctx, g,
 		ai.WithModelName(modelName),
 		ai.WithSystem(systemPrompt),
 		ai.WithPrompt(userPrompt),
 	)
 	if err != nil {
+		// Genkit can accept the schema and still fail decoding into Go types
+		// (e.g. an integer outside int range). Provider failures populate
+		// response.Error; only classify a decode failure on a successful response.
+		var decodeErr *json.UnmarshalTypeError
+		if response != nil && response.Error == nil && errors.As(err, &decodeErr) {
+			return nil, status.Errorf(status.ErrInvalidOutput, "decode workout draft: %w", err)
+		}
 		return nil, err
 	}
 
@@ -195,6 +206,9 @@ func generateWorkoutDraftWith(
 				"error", traceError(err),
 				"request_id", request.GetRequestID(ctx),
 			)
+			if attempt == 2 && errors.Is(err, status.ErrInvalidOutput) {
+				return nil, fmt.Errorf("%w: invalid structured output after repair retry: %w", errWorkoutDraftRepairExhausted, err)
+			}
 			return nil, fmt.Errorf("generate workout draft: %w", err)
 		}
 		logAIChatTraceContext(ctx, "workout_draft_generation_attempt_finished",
@@ -207,6 +221,9 @@ func generateWorkoutDraftWith(
 
 		normalizeWorkoutDraft(output)
 		if err := validateWorkoutDraft(output); err != nil {
+			if attempt == 2 {
+				return nil, fmt.Errorf("%w: validate workout draft after repair retry: %w", errWorkoutDraftRepairExhausted, err)
+			}
 			return nil, fmt.Errorf("validate workout draft: %w", err)
 		}
 
@@ -215,7 +232,7 @@ func generateWorkoutDraftWith(
 			return output, nil
 		}
 		if attempt == 2 {
-			return nil, fmt.Errorf("validate workout draft quality after repair retry: %w", qualityErr)
+			return nil, fmt.Errorf("%w: validate workout draft quality after repair retry: %w", errWorkoutDraftRepairExhausted, qualityErr)
 		}
 
 		// Trace marker: explains why the tool is about to spend time on a second model call.
@@ -228,7 +245,7 @@ func generateWorkoutDraftWith(
 		userPrompt = buildWorkoutGenerationRepairPrompt(input, qualityErr)
 	}
 
-	return nil, fmt.Errorf("generate workout draft: exhausted quality repair attempts")
+	return nil, errWorkoutDraftRepairExhausted
 }
 
 func workoutDraftExerciseCount(draft *workout.CreateWorkoutRequest) int {
