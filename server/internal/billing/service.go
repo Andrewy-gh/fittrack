@@ -22,6 +22,8 @@ import (
 	"github.com/stripe/stripe-go/v83/webhook"
 )
 
+var errInvalidWebhook = errors.New("invalid stripe webhook")
+
 type Service struct {
 	logger                *slog.Logger
 	repo                  Repository
@@ -276,7 +278,11 @@ func (s *Service) HandleWebhook(ctx context.Context, payload []byte, signatureHe
 
 	event, err := s.constructEvent(payload, signatureHeader, s.webhookSecret)
 	if err != nil {
-		return fmt.Errorf("verify stripe webhook: %w", err)
+		return fmt.Errorf("%w: verify stripe event: %w", errInvalidWebhook, err)
+	}
+	if strings.TrimSpace(event.ID) == "" || strings.TrimSpace(string(event.Type)) == "" ||
+		event.Data == nil || len(event.Data.Raw) == 0 {
+		return fmt.Errorf("%w: event id, type and data object are required", errInvalidWebhook)
 	}
 
 	processed, err := s.repo.HasProcessedWebhookEvent(ctx, event.ID)
@@ -287,26 +293,25 @@ func (s *Service) HandleWebhook(ctx context.Context, payload []byte, signatureHe
 		return nil
 	}
 
-	if err := s.applyWebhookEvent(ctx, event); err != nil {
+	var terminalReason string
+	switch err := s.applyWebhookEvent(ctx, event); {
+	case err == nil:
+	case errors.Is(err, ErrBillingAccountDeleted):
+		terminalReason = "account_deleted"
+	case errors.Is(err, ErrStripeUserMissing):
+		terminalReason = "checkout_user_missing"
+	default:
 		return err
 	}
 
 	if err := s.repo.MarkWebhookEventProcessed(ctx, event.ID, string(event.Type)); err != nil {
 		return fmt.Errorf("mark stripe webhook processed: %w", err)
 	}
+	if terminalReason != "" {
+		s.logger.WarnContext(ctx, "acknowledged terminal stripe webhook",
+			"event_id", event.ID, "event_type", string(event.Type), "reason", terminalReason)
+	}
 	return nil
-}
-
-func (s *Service) ApplySubscriptionSnapshot(ctx context.Context, snapshot StripeSubscriptionSnapshot) error {
-	if err := validateSnapshot(snapshot); err != nil {
-		return err
-	}
-	_, err := s.repo.UpsertSubscriptionFromWebhook(ctx, snapshot)
-	if errors.Is(err, ErrBillingAccountDeleted) {
-		s.logger.Info("acknowledged stripe subscription event for deleted account", "user_id", snapshot.UserID, "stripe_subscription_id", snapshot.StripeSubscriptionID)
-		return nil
-	}
-	return err
 }
 
 func (s *Service) applyWebhookEvent(ctx context.Context, event stripe.Event) error {
@@ -314,7 +319,7 @@ func (s *Service) applyWebhookEvent(ctx context.Context, event stripe.Event) err
 	case "checkout.session.completed":
 		var checkoutSession stripe.CheckoutSession
 		if err := json.Unmarshal(event.Data.Raw, &checkoutSession); err != nil {
-			return fmt.Errorf("decode stripe checkout session: %w", err)
+			return fmt.Errorf("%w: decode stripe checkout session: %w", errInvalidWebhook, err)
 		}
 		return s.recordCheckoutCustomer(ctx, checkoutSession)
 	case "customer.subscription.created",
@@ -322,7 +327,7 @@ func (s *Service) applyWebhookEvent(ctx context.Context, event stripe.Event) err
 		"customer.subscription.deleted":
 		var subscription stripe.Subscription
 		if err := json.Unmarshal(event.Data.Raw, &subscription); err != nil {
-			return fmt.Errorf("decode stripe subscription: %w", err)
+			return fmt.Errorf("%w: decode stripe subscription: %w", errInvalidWebhook, err)
 		}
 		return s.applySubscriptionEvent(ctx, subscription, unixPtr(event.Created))
 	default:
@@ -332,40 +337,49 @@ func (s *Service) applyWebhookEvent(ctx context.Context, event stripe.Event) err
 }
 
 func (s *Service) applySubscriptionEvent(ctx context.Context, subscription stripe.Subscription, eventCreatedAt *time.Time) error {
+	if subscription.Items != nil && len(subscription.Items.Data) > 0 && subscription.Items.Data[0] == nil {
+		return fmt.Errorf("%w: subscription item must not be null", errInvalidWebhook)
+	}
 	snapshot := subscriptionSnapshot(subscription)
 	snapshot.StripeEventCreatedAt = eventCreatedAt
-	if snapshot.UserID == "" && snapshot.StripeCustomerID != "" {
+	if err := validateSnapshot(snapshot); err != nil {
+		return fmt.Errorf("%w: %w", errInvalidWebhook, err)
+	}
+	if snapshot.UserID == "" {
+		// A missing mapping is not proof of deletion. Even a subscription.deleted
+		// event can arrive before checkout has recorded the customer.
 		customerUserID, err := s.repo.GetStripeCustomerUserIDByCustomerID(ctx, snapshot.StripeCustomerID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			s.logger.Info("ignoring stripe subscription event for deleted or unknown customer", "stripe_customer_id", snapshot.StripeCustomerID, "stripe_subscription_id", snapshot.StripeSubscriptionID)
-			return nil
-		}
 		if err != nil {
 			return fmt.Errorf("find user for stripe customer: %w", err)
 		}
-		snapshot.UserID = customerUserID
+		snapshot.UserID = strings.TrimSpace(customerUserID)
+		if snapshot.UserID == "" {
+			return errors.New("stripe customer mapping has no user id")
+		}
 	}
 	snapshot.GrantAIChatAccess = s.snapshotGrantsAccess(snapshot)
-	return s.ApplySubscriptionSnapshot(ctx, snapshot)
+	_, err := s.repo.UpsertSubscriptionFromWebhook(ctx, snapshot)
+	return err
 }
 
 func (s *Service) recordCheckoutCustomer(ctx context.Context, checkoutSession stripe.CheckoutSession) error {
+	if strings.TrimSpace(checkoutSession.ID) == "" {
+		return fmt.Errorf("%w: checkout session id is required", errInvalidWebhook)
+	}
+	if checkoutSession.Customer == nil || strings.TrimSpace(checkoutSession.Customer.ID) == "" {
+		return fmt.Errorf("%w: %w", errInvalidWebhook, ErrStripeCustomerMissing)
+	}
 	userID := strings.TrimSpace(checkoutSession.ClientReferenceID)
 	if userID == "" {
 		userID = strings.TrimSpace(checkoutSession.Metadata["fittrack_user_id"])
 	}
 	if userID == "" {
+		// FitTrack sets both references at checkout creation. A replay of this
+		// immutable event cannot provide the missing association.
 		return ErrStripeUserMissing
 	}
-	if checkoutSession.Customer == nil || strings.TrimSpace(checkoutSession.Customer.ID) == "" {
-		return ErrStripeCustomerMissing
-	}
 
-	_, err := s.repo.UpsertStripeCustomer(ctx, userID, checkoutSession.Customer.ID)
-	if errors.Is(err, ErrBillingAccountDeleted) {
-		s.logger.Info("acknowledged checkout event for deleted account", "user_id", userID, "stripe_customer_id", checkoutSession.Customer.ID)
-		return nil
-	}
+	_, err := s.repo.UpsertStripeCustomer(ctx, userID, strings.TrimSpace(checkoutSession.Customer.ID))
 	return err
 }
 
@@ -482,9 +496,6 @@ func subscriptionSnapshot(subscription stripe.Subscription) StripeSubscriptionSn
 func validateSnapshot(snapshot StripeSubscriptionSnapshot) error {
 	if strings.TrimSpace(snapshot.StripeSubscriptionID) == "" {
 		return fmt.Errorf("stripe subscription id is required")
-	}
-	if strings.TrimSpace(snapshot.UserID) == "" {
-		return ErrStripeUserMissing
 	}
 	if strings.TrimSpace(snapshot.StripeCustomerID) == "" {
 		return ErrStripeCustomerMissing

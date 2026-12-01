@@ -154,8 +154,10 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, webhook.ErrNotSigned), errors.Is(err, webhook.ErrInvalidHeader), errors.Is(err, webhook.ErrNoValidSignature):
 			// Preserve the existing redacted 400 for these signature failures.
 			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "unauthorized", err)
+		case errors.Is(err, errInvalidWebhook):
+			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "failed to process stripe webhook", err)
 		default:
-			h.writeServiceError(w, r, err, http.StatusBadRequest, "failed to process stripe webhook")
+			response.ErrorJSON(w, r, h.logger, http.StatusInternalServerError, "failed to process stripe webhook", err)
 		}
 		return
 	}
