@@ -8,9 +8,9 @@ Source: `C:\Users\lenny\Desktop\fittrack-findings.txt` (FitTrack audit).
 
 The original F/G/D identifiers are retained **only as implementation guidance**, not as additional tracking entries. Multiple findings may share guidance; one finding may require multiple work packages. Completing one package does not automatically close every mapped finding.
 
-Forty-two findings are accepted after independent review and appropriate verification: A001–A007, A009–A011, A025–A029 (A029 superseded by removal), A039–A041, A044, A047–A053, A055, A077, A087, A089–A094, A097–A100, A102–A104. Other findings are not complete unless their individual entries say Done. The audit's remaining claims have not all been independently reproduced.
+Forty-two findings are accepted after independent review and appropriate verification: A001–A007, A009–A011, A025–A029 (A029 superseded by removal), A039–A041, A044, A047–A053, A055, A077, A087, A089–A094, A097–A100, A102–A104. A017 was already fixed and is counted separately. Other findings are not complete unless their individual entries say Done. The audit's remaining claims have not all been independently reproduced.
 
-Initial checkpoint: [PR #360](https://github.com/Andrewy-gh/fittrack/pull/360), squash-merged as `da6ec516` and verified in production (Fly release v455). Guardrail follow-up [PR #361](https://github.com/Andrewy-gh/fittrack/pull/361) shipped as `c6cee948` (Fly v456). A027 shipped in [PR #362](https://github.com/Andrewy-gh/fittrack/pull/362), squash `f3a83b7`, verified on Fly v457. See [user decision worksheet](audit-review-decisions.md) and [orchestration log](audit-orchestration.md). Wave 1, the approved cleanup and A005–A007 passed independent review. A011 fabricated card charts is also complete. A025/A026/A028 are accepted. A039–A041 and A044 are accepted; A047–A053 documentation/Bun-hook work is accepted; A055/A099/A100 test-configuration cleanup is accepted. The user authorized a separate lint/static-analysis guardrail batch and its release workflow. This adds prevention for accepted findings, not new finding closures: scoped mutable-cache lint (A005/A006), Vite-only config typechecking (A055), and missing config-import/executable checks alongside existing Knip coverage (A055/A099/A100). See [guardrail scope and blind spots](../client/docs/audit-static-guardrails.md). The subsequent authorized continuation completed A027 after live production verification; A097/A098/A102 subsequently shipped in [PR #364](https://github.com/Andrewy-gh/fittrack/pull/364), squash `0cc3c79`, verified on Fly v459. A092/A093 subsequently shipped in [PR #365](https://github.com/Andrewy-gh/fittrack/pull/365), squash `5ddac00`, verified on Fly v460. A087/A089/A090/A091 subsequently shipped in [PR #366](https://github.com/Andrewy-gh/fittrack/pull/366), squash `9a86a5b`, verified on Fly v461. The current authorized CI batch accepts A077 after coverage-equivalence checks and independent assessment; final code+docs autoreview, CI and release remain publication gates. The remaining 64 findings stay outside this batch (2 Ready, 13 Gated, 49 Deferred). The requested continuation past 45 needs additional decisions beyond the remaining Ready work; proposed message-only A038/A066 corrections are not yet approved. No new lint rule has been implemented. A018 investigation is complete and newly gated on explicit limits/budget decisions. A088 remains unchanged pending the user's decision. See individual entries for evidence.
+Initial checkpoint: [PR #360](https://github.com/Andrewy-gh/fittrack/pull/360), squash-merged as `da6ec516` and verified in production (Fly release v455). Guardrail follow-up [PR #361](https://github.com/Andrewy-gh/fittrack/pull/361) shipped as `c6cee948` (Fly v456). A027 shipped in [PR #362](https://github.com/Andrewy-gh/fittrack/pull/362), squash `f3a83b7`, verified on Fly v457. See [user decision worksheet](audit-review-decisions.md) and [orchestration log](audit-orchestration.md). Wave 1, the approved cleanup and A005–A007 passed independent review. A011 fabricated card charts is also complete. A025/A026/A028 are accepted. A039–A041 and A044 are accepted; A047–A053 documentation/Bun-hook work is accepted; A055/A099/A100 test-configuration cleanup is accepted. The user authorized a separate lint/static-analysis guardrail batch and its release workflow. This adds prevention for accepted findings, not new finding closures: scoped mutable-cache lint (A005/A006), Vite-only config typechecking (A055), and missing config-import/executable checks alongside existing Knip coverage (A055/A099/A100). See [guardrail scope and blind spots](../client/docs/audit-static-guardrails.md). The subsequent authorized continuation completed A027 after live production verification; A097/A098/A102 subsequently shipped in [PR #364](https://github.com/Andrewy-gh/fittrack/pull/364), squash `0cc3c79`, verified on Fly v459. A092/A093 subsequently shipped in [PR #365](https://github.com/Andrewy-gh/fittrack/pull/365), squash `5ddac00`, verified on Fly v460. A087/A089/A090/A091 subsequently shipped in [PR #366](https://github.com/Andrewy-gh/fittrack/pull/366), squash `9a86a5b`, verified on Fly v461. The current authorized CI batch accepts A077 after coverage-equivalence checks and independent assessment; final code+docs autoreview, CI and release remain publication gates. The remaining 63 findings stay outside this batch (2 Ready, 13 Gated, 48 Deferred). The requested continuation past 45 needs additional decisions beyond the remaining Ready work; proposed message-only A038/A066 corrections are not yet approved. No new lint rule has been implemented. A018 investigation is complete and newly gated on explicit limits/budget decisions. A088 remains unchanged pending the user's decision. See individual entries for evidence.
 
 ## Progress summary
 
@@ -20,7 +20,8 @@ Initial checkpoint: [PR #360](https://github.com/Andrewy-gh/fittrack/pull/360), 
 | User-approved cleanup | M | 2 | 2 |
 | Gated on evidence, design or approval | H | 13 | 0 |
 | Deferred for user review | M | 31 | 0 |
-| Deferred for user review | L | 18 | 0 |
+| Deferred for user review | L | 17 | 0 |
+| Already fixed | L | 1 | 0 |
 | **Total** | **55 H / 33 M / 18 L** | **106** | **42** |
 
 A073 contains both ready logging cleanup and a gated insertion optimization. It counts once, under Gated, and cannot be closed by completing only its logging work.
@@ -248,11 +249,11 @@ Keep batches in focused changes, not one giant refactor. Fix behavior before res
 
 > L The first-run exercise name has no length limit or trim, unlike the 256 limit elsewhere.
 
-- **Disposition:** Deferred
-- **Status:** Not started
-- **Plan:** `D07` — User review
-- **Evidence / commit / PR:** —
-- **Decision / blocker:** Awaiting user review; see the mapped decision guidance.
+- **Disposition:** Already fixed
+- **Status:** Already fixed
+- **Plan:** `D07` — Keep the existing trimmed 256-code-point rule.
+- **Evidence / commit / PR:** The new-workout route uses `AddExerciseScreen` even with an empty exercise library. The picker trims custom names and rejects whitespace-only input; [PR #324](https://github.com/Andrewy-gh/fittrack/pull/324) added the shared 256-code-point check. The [first-run Vitest cases](../client/src/features/workouts/components/form/__tests__/add-exercise-screen.test.tsx) cover blank names, trimming, 256/257 code points, and Unicode.
+- **Decision / blocker:** No production code change needed.
 
 ### Broken / AI chat
 
