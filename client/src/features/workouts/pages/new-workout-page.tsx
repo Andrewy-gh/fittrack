@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from "react";
-import { Navigate } from "@tanstack/react-router";
+import { Link, Navigate } from "@tanstack/react-router";
+import type { LunaEditorState } from "@/features/workouts/hooks/use-luna-workout-editor";
 import { type WorkoutFocus } from "@/features/workouts/api/workouts";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -70,10 +71,8 @@ function WorkoutExerciseSection({
   form,
   formatVolume,
   renderExerciseGoalSummary,
-  saveDisabled,
 }: {
   field: WorkoutExerciseArrayField;
-  saveDisabled?: boolean;
   form: WorkoutFormSectionApi<WorkoutCreateWorkoutRequest>;
   formatVolume: (value: number) => string;
   renderExerciseGoalSummary: (exercise: { name: string }) => ReactNode;
@@ -105,9 +104,76 @@ function WorkoutExerciseSection({
       <WorkoutFormActions
         form={form}
         isReorderMode={exerciseReorder.isReorderMode}
-        saveDisabled={saveDisabled}
       />
     </>
+  );
+}
+
+const lunaEditorMessages = {
+  saving: "Saving workout…",
+  saved: "Workout saved. To change it, edit it in History.",
+  alreadyLogged:
+    "This draft was already logged. This attempt didn’t change your workout history. To make changes, go to History.",
+  unavailable:
+    "This Luna draft is no longer available to log. You can still copy the values below.",
+  conflict:
+    "This Luna draft changed in another tab. Copy any unsaved changes below before leaving.",
+};
+
+function ReadOnlyLunaDraft({
+  state,
+  values,
+}: {
+  state: Exclude<LunaEditorState, "editing">;
+  values: WorkoutCreateWorkoutRequest;
+}) {
+  return (
+    <main className="mx-auto max-w-md space-y-4 px-4 pb-8 pt-6">
+      <h1 className="text-2xl font-bold tracking-tight">Luna Workout Draft</h1>
+      <p role="status">{lunaEditorMessages[state]}</p>
+      {state !== "saving" && (
+        <Link
+          to="/workouts"
+          className="underline"
+        >
+          Back to Workouts
+        </Link>
+      )}
+      <Card className="space-y-4 p-4 wrap-anywhere">
+        <dl>
+          <dt className="font-medium">Date</dt>
+          <dd>{values.date}</dd>
+          {values.workoutFocus && (
+            <>
+              <dt className="font-medium">Focus</dt>
+              <dd>{values.workoutFocus}</dd>
+            </>
+          )}
+          {values.notes && (
+            <>
+              <dt className="font-medium">Notes</dt>
+              <dd className="whitespace-pre-wrap">{values.notes}</dd>
+            </>
+          )}
+        </dl>
+        <ol className="list-decimal space-y-2 pl-5">
+          {values.exercises.map((exercise, index) => (
+            <li key={`${index}:${exercise.name}`}>
+              <p className="font-medium">{exercise.name}</p>
+              <ul>
+                {exercise.sets.map((set, setIndex) => (
+                  <li key={setIndex}>
+                    {set.setType === "warmup" ? "Warm-up" : "Working"}:{" "}
+                    {set.reps} {set.reps === 1 ? "rep" : "reps"}
+                    {set.weight == null ? "" : ` · ${set.weight} lb`}
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ol>
+      </Card>
+    </main>
   );
 }
 
@@ -161,6 +227,22 @@ export function NewWorkoutPage({
       </p>
     );
   };
+
+  // Don't mount any edit controls while locked, including exercise sub-screens
+  // and their portaled dialogs, which a disabled fieldset would not cover.
+  const { lunaEditorState } = workoutForm;
+  if (lunaEditorState !== "editing") {
+    return (
+      <form.Subscribe selector={(state) => state.values}>
+        {(values) => (
+          <ReadOnlyLunaDraft
+            state={lunaEditorState}
+            values={values}
+          />
+        )}
+      </form.Subscribe>
+    );
+  }
 
   // MARK: Screens
   if (addExercise) {
@@ -334,16 +416,6 @@ export function NewWorkoutPage({
               Edits in this tab aren’t saved to In Progress.
             </p>
           )}
-          {workoutForm.lunaSaveState && (
-            <p
-              role="status"
-              className="mb-4 text-sm"
-            >
-              {workoutForm.lunaSaveState === "alreadyLogged"
-                ? "This draft was already logged. This attempt didn’t change your workout history."
-                : "Workout saved. Any later edits here weren’t logged."}
-            </p>
-          )}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -455,7 +527,6 @@ export function NewWorkoutPage({
                     form={form}
                     formatVolume={formatWeight}
                     renderExerciseGoalSummary={renderExerciseGoalSummary}
-                    saveDisabled={Boolean(workoutForm.lunaSaveState)}
                   />
                 );
               }}

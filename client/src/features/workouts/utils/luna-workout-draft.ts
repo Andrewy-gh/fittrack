@@ -47,6 +47,19 @@ export function loadLunaDraft(userId: string): LunaWorkoutDraft | null {
   }
 }
 
+/** Listen for changes to this account’s shared Luna slot from another tab. */
+export function subscribeToLunaDraftChanges(
+  userId: string,
+  onChange: () => void,
+): () => void {
+  const key = storageKey(userId);
+  function handleStorage(event: StorageEvent) {
+    if (event.key === key || event.key === null) onChange();
+  }
+  window.addEventListener("storage", handleStorage);
+  return () => window.removeEventListener("storage", handleStorage);
+}
+
 /** Check server identity before resuming a draft instead of replacing it. */
 export function sameLunaSource(
   a: LunaDraftSource,

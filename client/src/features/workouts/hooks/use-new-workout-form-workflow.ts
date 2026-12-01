@@ -273,7 +273,7 @@ export function useNewWorkoutFormWorkflow({
   };
 
   return {
-    lunaSaveState: lunaEditor.saveState,
+    lunaEditorState: lunaEditor.editorState,
     lunaAutosaveFailed: lunaEditor.autosaveFailed,
     recordRecommendation,
     originalContext,

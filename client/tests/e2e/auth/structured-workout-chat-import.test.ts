@@ -154,59 +154,94 @@ test.describe("Authenticated - Structured workout chat import", () => {
     await expect(dialog).toBeHidden();
     await expect(eligible).toBeVisible();
 
-    // Reopen only after the stale tab has tried to submit an older revision.
-    await peer.getByRole("button", { name: "Save", exact: true }).click();
+    // The idle tab should stop accepting edits when the other tab writes a revision.
     await expect(
       peer.getByText("This Luna draft changed in another tab.", {
         exact: false,
       }),
     ).toBeVisible();
+    await expect(
+      peer.getByRole("button", { name: "Save", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      peer.getByRole("button", { name: "Clear", exact: true }),
+    ).toHaveCount(0);
     await peer.reload();
     await expect(
       peer.getByText(/original recommendation context will be saved/i),
     ).toBeVisible();
     const logPath = `/api/ai/conversations/${seeded.conversation_id}/latest-workout-draft/log`;
-    // Start both requests before releasing either to the server: the test
-    // must exercise the server's idempotency, not the local revision guard.
-    let arrivals = 0;
-    let release: (() => void) | undefined;
-    const bothArrived = new Promise<void>((resolve) => {
-      release = resolve;
+    // Both editors submit while they still own the same revision. Hold the
+    // peer request until the winner has saved and cleared the shared slot.
+    let releasePeer: (() => void) | undefined;
+    const winnerCleared = new Promise<void>((resolve) => {
+      releasePeer = resolve;
     });
-    await page.context().route(`**${logPath}`, async (route) => {
-      if (++arrivals === 2) release?.();
-      await bothArrived;
+    let markPeerArrived: (() => void) | undefined;
+    const peerArrived = new Promise<void>((resolve) => {
+      markPeerArrived = resolve;
+    });
+    await peer.route(`**${logPath}`, async (route) => {
+      markPeerArrived?.();
+      await winnerCleared;
       await route.continue();
     });
-    const importSave = page.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname === logPath &&
-        response.request().method() === "POST",
-    );
-    const peerSave = peer.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname === logPath &&
-        response.request().method() === "POST",
-    );
-    await Promise.all([
-      page.getByRole("button", { name: "Save", exact: true }).click(),
-      peer.getByRole("button", { name: "Save", exact: true }).click(),
-    ]);
-    const savedResponses = await Promise.all([importSave, peerSave]);
-    expect(savedResponses.every((response) => response.ok())).toBeTruthy();
-    const [first, second]: AichatSaveLatestWorkoutDraftResponse[] =
-      await Promise.all(savedResponses.map((response) => response.json()));
-    const duplicateTab = first?.already_logged ? page : peer;
-    await expect(
-      duplicateTab.getByText(
-        "This draft was already logged. This attempt didn’t change your workout history.",
-      ),
-    ).toBeVisible();
-    expect(first?.workout_id).toBeGreaterThan(0);
-    expect(second?.workout_id).toBe(first?.workout_id);
-    expect(
-      [Boolean(first?.already_logged), Boolean(second?.already_logged)].sort(),
-    ).toEqual([false, true]);
+    const waitForSave = (tab: typeof page) =>
+      tab.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === logPath &&
+          response.request().method() === "POST",
+      );
+    const exerciseControls = (tab: typeof page) => [
+      tab.getByRole("button", { name: "Notes", exact: true }),
+      tab.getByRole("button", { name: "Clear", exact: true }),
+      tab.getByRole("link", { name: "Add Exercise", exact: true }),
+    ];
+    try {
+      await peer.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(
+        peer.getByText("Saving workout…", { exact: true }),
+      ).toBeVisible();
+      await peerArrived;
+      const [response] = await Promise.all([
+        waitForSave(page),
+        page.getByRole("button", { name: "Save", exact: true }).click(),
+      ]);
+      expect(response.ok()).toBeTruthy();
+      const first: AichatSaveLatestWorkoutDraftResponse = await response.json();
+      expect(first.workout_id).toBeGreaterThan(0);
+      expect(first.already_logged).toBeFalsy();
+      await expect(page).toHaveURL(/\/workouts$/);
+      await expect(page.getByRole("link", { name: "Luna Draft" })).toHaveCount(
+        0,
+      );
+      for (const control of exerciseControls(peer))
+        await expect(control).toHaveCount(0);
+      await expect(
+        peer.getByText("Keep rest short", { exact: true }),
+      ).toBeVisible();
+
+      const [duplicate] = await Promise.all([
+        waitForSave(peer),
+        Promise.resolve().then(() => releasePeer?.()),
+      ]);
+      expect(duplicate.ok()).toBeTruthy();
+      const second: AichatSaveLatestWorkoutDraftResponse =
+        await duplicate.json();
+      expect(second.workout_id).toBe(first.workout_id);
+      expect(second.already_logged).toBe(true);
+      await expect(
+        peer.getByText("This draft was already logged.", { exact: false }),
+      ).toBeVisible();
+      for (const control of exerciseControls(peer))
+        await expect(control).toHaveCount(0);
+      await peer.reload();
+      await expect(
+        peer.getByRole("heading", { name: "Couldn’t open that Luna draft" }),
+      ).toBeVisible();
+    } finally {
+      releasePeer?.();
+    }
 
     const list = await page.request.get("/api/workouts", { headers });
     expect(list.ok()).toBeTruthy();

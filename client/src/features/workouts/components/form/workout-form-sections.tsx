@@ -139,7 +139,6 @@ type WorkoutFormActionsProps<
 > = {
   form: WorkoutFormSectionApi<TFormValues>;
   isReorderMode: boolean;
-  saveDisabled?: boolean;
 };
 
 function getExerciseVolume(exercise: WorkoutExerciseCard): number {
@@ -533,7 +532,7 @@ function SortableWorkoutExerciseCard({
 
 export function WorkoutFormActions<
   TFormValues extends WorkoutFormValues = WorkoutFormValues,
->({ form, isReorderMode, saveDisabled }: WorkoutFormActionsProps<TFormValues>) {
+>({ form, isReorderMode }: WorkoutFormActionsProps<TFormValues>) {
   return (
     <>
       <div className="py-6">
@@ -587,8 +586,7 @@ export function WorkoutFormActions<
                     !state.canSubmit ||
                     state.isSubmitting ||
                     isReorderMode ||
-                    Boolean(textError) ||
-                    saveDisabled
+                    Boolean(textError)
                   }
                   size="action"
                   className="w-full"
