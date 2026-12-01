@@ -26,19 +26,42 @@ jobs:
         uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
           path: ~/go/bin
-          key: ${{ runner.os }}-go-tools-goose-v3.24.3
+          key: ${{ runner.os }}-go-tools-goose-${{ hashFiles('scripts/ensure-goose.sh') }}
           restore-keys: |
             ${{ runner.os }}-go-tools-
-      - name: Install Goose
-        run: |
-          if ! command -v goose &> /dev/null; then
-            go install github.com/pressly/goose/v3/cmd/goose@v3.24.3
-          fi
+      - name: Install and verify Goose
+        run: bash scripts/ensure-goose.sh
       - name: Run database migrations
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
-          # Disable prepared statements (simple protocol) for goose
-          GOOSE_DB_URL="${{ secrets.DATABASE_URL }}?default_query_exec_mode=simple_protocol"
-          goose -dir server/migrations postgres "$GOOSE_DB_URL" up
+          python3 - <<'PY'
+          import os
+          import subprocess
+          from urllib.parse import parse_qsl, urlencode, urlsplit
+
+          try:
+              url = urlsplit(os.environ["DATABASE_URL"])
+              if url.scheme not in ("postgres", "postgresql") or not url.netloc:
+                  raise ValueError
+              params = [
+                  (key, value)
+                  for key, value in parse_qsl(url.query, keep_blank_values=True, errors="strict")
+                  if key != "default_query_exec_mode"
+              ]
+              # Disable prepared statements without dropping SSL or other options.
+              params.append(("default_query_exec_mode", "simple_protocol"))
+              dsn = url._replace(query=urlencode(params)).geturl()
+          except (KeyError, ValueError):
+              raise SystemExit("DATABASE_URL must be a valid PostgreSQL URL") from None
+
+          env = dict(os.environ, GOOSE_DRIVER="postgres", GOOSE_DBSTRING=dsn)
+          # Driver errors may contain connection details; don't send them to CI logs.
+          result = subprocess.run(["goose", "-dir", "server/migrations", "up"],
+                                  env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+          if result.returncode:
+              raise SystemExit(f"Goose migration failed (exit status {result.returncode})")
+          PY
       - name: Build and deploy to Fly.io
         run: |
           # Set client env vars for Docker build

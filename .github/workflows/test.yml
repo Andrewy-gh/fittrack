@@ -84,15 +84,12 @@ jobs:
           path: |
             ~/.cache/go-build
             ~/go/bin
-          key: ${{ runner.os }}-go-tools-goose-v3.24.3-govulncheck-v1.3.0
+          key: ${{ runner.os }}-go-tools-goose-${{ hashFiles('scripts/ensure-goose.sh') }}-govulncheck-v1.3.0
           restore-keys: |
             ${{ runner.os }}-go-tools-
 
-      - name: Install Goose
-        run: |
-          if ! command -v goose &> /dev/null; then
-            go install github.com/pressly/goose/v3/cmd/goose@v3.24.3
-          fi
+      - name: Install and verify Goose
+        run: bash scripts/ensure-goose.sh
 
       - name: Install govulncheck
         run: |
