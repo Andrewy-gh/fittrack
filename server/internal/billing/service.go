@@ -2,6 +2,7 @@ package billing
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -34,6 +35,8 @@ type Service struct {
 	trialPromptCap        int32
 	createCustomer        func(*stripe.CustomerParams) (*stripe.Customer, error)
 	createCheckoutSession func(*stripe.CheckoutSessionParams) (*stripe.CheckoutSession, error)
+	listCheckoutSessions  func(*stripe.CheckoutSessionListParams) *session.Iter
+	listSubscriptions     func(*stripe.SubscriptionListParams) *stripesubscription.Iter
 	createPortalSession   func(*stripe.BillingPortalSessionParams) (*stripe.BillingPortalSession, error)
 	cancelSubscription    func(string, *stripe.SubscriptionCancelParams) (*stripe.Subscription, error)
 	constructEvent        func([]byte, string, string) (stripe.Event, error)
@@ -65,6 +68,8 @@ func NewService(logger *slog.Logger, repo Repository, stripeSecretKey string, we
 		trialPromptCap:        int32(trialPromptCap),
 		createCustomer:        customers.New,
 		createCheckoutSession: checkoutSessions.New,
+		listCheckoutSessions:  checkoutSessions.List,
+		listSubscriptions:     subscriptions.List,
 		createPortalSession:   portalSessions.New,
 		cancelSubscription:    subscriptions.Cancel,
 		constructEvent: func(payload []byte, header string, secret string) (stripe.Event, error) {
@@ -85,12 +90,51 @@ func (s *Service) CreateCheckoutSession(ctx context.Context) (*CheckoutSessionRe
 		return nil, err
 	}
 
-	customerID, err := s.ensureStripeCustomer(ctx, userID)
+	var checkout *CheckoutSessionResponse
+	err = s.repo.WithCheckoutLock(ctx, userID, func(ctx context.Context, store checkoutStore) error {
+		var err error
+		checkout, err = s.createCheckout(ctx, store, userID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return checkout, nil
+}
+
+func (s *Service) createCheckout(ctx context.Context, store checkoutStore, userID string) (*CheckoutSessionResponse, error) {
+	customerID, err := s.ensureStripeCustomer(ctx, store, userID)
 	if err != nil {
 		return nil, err
 	}
 
+	// The local table retains canceled subscriptions and covers account history
+	// even if the Stripe customer mapping has changed.
+	_, err = store.GetCurrentSubscriptionByUserID(ctx, userID)
+	eligible := false
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		open, err := s.findOpenCheckout(ctx, customerID, userID)
+		if err != nil {
+			return nil, err
+		}
+		// Check Stripe after looking for an open checkout: a session that just
+		// completed might no longer be open but will have a subscription, even
+		// if its webhook has not arrived. Listing all statuses includes canceled.
+		hasHistory, err := s.customerHasSubscriptionHistory(ctx, customerID)
+		if err != nil {
+			return nil, err
+		}
+		eligible = !hasHistory
+		if eligible && open != nil {
+			return &CheckoutSessionResponse{URL: open.URL}, nil
+		}
+	case err != nil:
+		return nil, fmt.Errorf("get account subscription history: %w", err)
+	}
+
 	params := &stripe.CheckoutSessionParams{
+		Params:                  stripe.Params{Context: ctx},
 		Mode:                    stripe.String(string(stripe.CheckoutSessionModeSubscription)),
 		Customer:                stripe.String(customerID),
 		ClientReferenceID:       stripe.String(userID),
@@ -104,7 +148,6 @@ func (s *Service) CreateCheckoutSession(ctx context.Context) (*CheckoutSessionRe
 			},
 		},
 		SubscriptionData: &stripe.CheckoutSessionSubscriptionDataParams{
-			TrialPeriodDays: stripe.Int64(7),
 			Metadata: map[string]string{
 				"fittrack_user_id": userID,
 				"feature_key":      FeatureKeyAIChatbot,
@@ -116,6 +159,9 @@ func (s *Service) CreateCheckoutSession(ctx context.Context) (*CheckoutSessionRe
 		},
 	}
 
+	if eligible {
+		params.SubscriptionData.TrialPeriodDays = stripe.Int64(7)
+	}
 	checkoutSession, err := s.createCheckoutSession(params)
 	if err != nil {
 		return nil, fmt.Errorf("create stripe checkout session: %w", err)
@@ -125,6 +171,41 @@ func (s *Service) CreateCheckoutSession(ctx context.Context) (*CheckoutSessionRe
 	}
 
 	return &CheckoutSessionResponse{URL: checkoutSession.URL}, nil
+}
+
+func (s *Service) findOpenCheckout(ctx context.Context, customerID, userID string) (*stripe.CheckoutSession, error) {
+	sessions := s.listCheckoutSessions(&stripe.CheckoutSessionListParams{
+		ListParams: stripe.ListParams{Context: ctx},
+		Customer:   stripe.String(customerID),
+		Status:     stripe.String(string(stripe.CheckoutSessionStatusOpen)),
+	})
+	for sessions.Next() {
+		checkout := sessions.CheckoutSession()
+		if checkout.Mode == stripe.CheckoutSessionModeSubscription &&
+			checkout.ClientReferenceID == userID && checkout.Metadata["feature_key"] == FeatureKeyAIChatbot {
+			if strings.TrimSpace(checkout.URL) == "" {
+				return nil, errors.New("open stripe checkout session did not include a hosted url")
+			}
+			return checkout, nil
+		}
+	}
+	if err := sessions.Err(); err != nil {
+		return nil, fmt.Errorf("list open stripe checkout sessions: %w", err)
+	}
+	return nil, nil
+}
+
+func (s *Service) customerHasSubscriptionHistory(ctx context.Context, customerID string) (bool, error) {
+	subscriptions := s.listSubscriptions(&stripe.SubscriptionListParams{
+		ListParams: stripe.ListParams{Context: ctx, Limit: stripe.Int64(1)},
+		Customer:   stripe.String(customerID),
+		Status:     stripe.String("all"),
+	})
+	hasHistory := subscriptions.Next()
+	if err := subscriptions.Err(); err != nil {
+		return false, fmt.Errorf("list stripe customer subscriptions: %w", err)
+	}
+	return hasHistory, nil
 }
 
 func (s *Service) CreateCustomerPortalSession(ctx context.Context, destination PortalReturnDestination) (*CustomerPortalSessionResponse, error) {
@@ -377,8 +458,8 @@ func recordCheckoutCustomer(ctx context.Context, writes webhookWrites, checkoutS
 	return err
 }
 
-func (s *Service) ensureStripeCustomer(ctx context.Context, userID string) (string, error) {
-	row, err := s.repo.GetStripeCustomerByUserID(ctx, userID)
+func (s *Service) ensureStripeCustomer(ctx context.Context, store checkoutStore, userID string) (string, error) {
+	row, err := store.GetStripeCustomerByUserID(ctx, userID)
 	switch {
 	case err == nil:
 		return row.StripeCustomerID, nil
@@ -387,11 +468,16 @@ func (s *Service) ensureStripeCustomer(ctx context.Context, userID string) (stri
 		return "", fmt.Errorf("get stripe customer: %w", err)
 	}
 
-	customer, err := s.createCustomer(&stripe.CustomerParams{
+	params := &stripe.CustomerParams{
+		Params: stripe.Params{Context: ctx},
 		Metadata: map[string]string{
 			"fittrack_user_id": userID,
 		},
-	})
+	}
+	// Retry against the same Stripe customer if checkout fails before the
+	// transaction can commit the mapping.
+	params.SetIdempotencyKey(fmt.Sprintf("fittrack-customer-%x", sha256.Sum256([]byte(userID))))
+	customer, err := s.createCustomer(params)
 	if err != nil {
 		return "", fmt.Errorf("create stripe customer: %w", err)
 	}
@@ -399,7 +485,7 @@ func (s *Service) ensureStripeCustomer(ctx context.Context, userID string) (stri
 		return "", fmt.Errorf("stripe customer did not include an id")
 	}
 
-	if _, err := s.repo.UpsertStripeCustomer(ctx, userID, customer.ID); err != nil {
+	if _, err := store.UpsertStripeCustomer(ctx, userID, customer.ID); err != nil {
 		return "", fmt.Errorf("save stripe customer: %w", err)
 	}
 

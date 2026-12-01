@@ -26,6 +26,7 @@ type stripeTransportRepo struct {
 	Repository
 	id      string
 	created atomic.Bool
+	active  bool
 	ready   *sync.WaitGroup
 }
 
@@ -41,7 +42,13 @@ func (r *stripeTransportRepo) UpsertStripeCustomer(_ context.Context, _, id stri
 	r.created.Store(true)
 	return db.StripeCustomers{StripeCustomerID: id}, nil
 }
+func (r *stripeTransportRepo) WithCheckoutLock(ctx context.Context, _ string, create func(context.Context, checkoutStore) error) error {
+	return create(ctx, r)
+}
 func (r *stripeTransportRepo) GetCurrentSubscriptionByUserID(context.Context, string) (db.StripeSubscriptions, error) {
+	if !r.active {
+		return db.StripeSubscriptions{}, pgx.ErrNoRows
+	}
 	return db.StripeSubscriptions{StripeSubscriptionID: "sub_" + r.id, StripePriceID: textToPg("price_premium"), Status: subscriptionStatusActive}, nil
 }
 
@@ -53,7 +60,7 @@ func TestBillingDoesNotMutateGlobalStripeKey(t *testing.T) {
 	stripe.Key = sentinel
 	t.Cleanup(func() { stripe.Key = previous })
 
-	repo := &stripeTransportRepo{id: "a"}
+	repo := &stripeTransportRepo{id: "a", active: true}
 	repo.created.Store(true)
 	s := NewService(slog.New(slog.NewTextHandler(io.Discard, nil)), repo, "synthetic_service", "", "price_premium", "https://example.invalid", 30)
 	if stripe.Key != sentinel {
@@ -103,7 +110,10 @@ func TestStripeRequestsAreScopedToEachService(t *testing.T) {
 		switch r.URL.Path {
 		case "/v1/customers":
 			id = form.Get("metadata[fittrack_user_id]")
-		case "/v1/checkout/sessions", "/v1/billing_portal/sessions":
+		case "/v1/checkout/sessions", "/v1/subscriptions", "/v1/billing_portal/sessions":
+			if r.Method == http.MethodGet {
+				form = r.URL.Query()
+			}
 			id = strings.TrimPrefix(form.Get("customer"), "cus_")
 		default:
 			id = strings.TrimPrefix(r.URL.Path, "/v1/subscriptions/sub_")
@@ -116,7 +126,7 @@ func TestStripeRequestsAreScopedToEachService(t *testing.T) {
 		if r.Method == http.MethodPost && r.Header.Get("Idempotency-Key") == "" {
 			failures = append(failures, "missing SDK idempotency key for "+r.URL.Path)
 		}
-		if r.URL.Path == "/v1/checkout/sessions" && (r.Method != http.MethodPost || form.Get("mode") != "subscription" || form.Get("line_items[0][price]") != "price_premium" || form.Get("subscription_data[trial_period_days]") != "7" || form.Get("client_reference_id") != id) {
+		if r.URL.Path == "/v1/checkout/sessions" && r.Method == http.MethodPost && (form.Get("mode") != "subscription" || form.Get("line_items[0][price]") != "price_premium" || form.Get("subscription_data[trial_period_days]") != "7" || form.Get("client_reference_id") != id) {
 			failures = append(failures, "incorrect checkout request")
 		}
 		if r.URL.Path == "/v1/billing_portal/sessions" && form.Get("flow_data[type]") != "" && (form.Get("flow_data[type]") != "subscription_cancel" || form.Get("flow_data[subscription_cancel][subscription]") != "sub_"+id) {
@@ -125,8 +135,14 @@ func TestStripeRequestsAreScopedToEachService(t *testing.T) {
 		if strings.HasPrefix(r.URL.Path, "/v1/subscriptions/") && r.Method != http.MethodDelete {
 			failures = append(failures, "incorrect immediate cancellation method")
 		}
+		if r.Method == http.MethodGet && ((r.URL.Path == "/v1/checkout/sessions" && form.Get("status") != "open") || (r.URL.Path == "/v1/subscriptions" && form.Get("status") != "all")) {
+			failures = append(failures, "incorrect Stripe list status filter")
+		}
 		mu.Unlock()
 		response := `{"id":"cus_` + id + `","url":"https://example.invalid/session"}`
+		if r.Method == http.MethodGet {
+			response = `{"object":"list","data":[],"has_more":false}`
+		}
 		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(response)), Request: r}, nil
 	})}
 	old := stripe.GetBackend(stripe.APIBackend)
@@ -144,6 +160,7 @@ func TestStripeRequestsAreScopedToEachService(t *testing.T) {
 			s := NewService(slog.New(slog.NewTextHandler(io.Discard, nil)), repo, "synthetic_"+id, "", "price_premium", "https://example.invalid", 30)
 			ctx := user.WithContext(context.Background(), id)
 			_, err := s.CreateCheckoutSession(ctx)
+			repo.active = true
 			if err == nil {
 				_, err = s.CreateCustomerPortalSession(ctx, PortalReturnChat)
 			}
@@ -164,7 +181,7 @@ func TestStripeRequestsAreScopedToEachService(t *testing.T) {
 	for _, failure := range failures {
 		t.Error(failure)
 	}
-	if requests != 10 {
-		t.Errorf("got %d requests, want 10", requests)
+	if requests != 14 {
+		t.Errorf("got %d requests, want 14", requests)
 	}
 }

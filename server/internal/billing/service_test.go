@@ -21,6 +21,10 @@ type mockRepository struct {
 	mock.Mock
 }
 
+func (m *mockRepository) WithCheckoutLock(ctx context.Context, _ string, create func(context.Context, checkoutStore) error) error {
+	return create(ctx, m)
+}
+
 func (m *mockRepository) GetStripeCustomerByUserID(ctx context.Context, userID string) (db.StripeCustomers, error) {
 	args := m.Called(ctx, userID)
 	row, _ := args.Get(0).(db.StripeCustomers)

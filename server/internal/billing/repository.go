@@ -14,12 +14,18 @@ import (
 )
 
 type Repository interface {
-	GetStripeCustomerByUserID(ctx context.Context, userID string) (db.StripeCustomers, error)
+	checkoutStore
 	webhookWrites
-	GetCurrentSubscriptionByUserID(ctx context.Context, userID string) (db.StripeSubscriptions, error)
+	WithCheckoutLock(ctx context.Context, userID string, create func(context.Context, checkoutStore) error) error
 	GetTrialPromptUsage(ctx context.Context, userID string, stripeSubscriptionID string) (db.AiChatTrialPromptUsage, error)
 	// ProcessWebhookEvent reports whether this delivery claimed and committed the event.
 	ProcessWebhookEvent(ctx context.Context, eventID, eventType string, apply func(context.Context, webhookWrites) error) (bool, error)
+}
+
+type checkoutStore interface {
+	GetStripeCustomerByUserID(ctx context.Context, userID string) (db.StripeCustomers, error)
+	UpsertStripeCustomer(ctx context.Context, userID string, stripeCustomerID string) (db.StripeCustomers, error)
+	GetCurrentSubscriptionByUserID(ctx context.Context, userID string) (db.StripeSubscriptions, error)
 }
 
 type webhookWrites interface {
@@ -51,6 +57,35 @@ func (r *repository) beginBillingWrite(ctx context.Context) (pgx.Tx, error) {
 		return r.tx.Begin(ctx)
 	}
 	return r.pool.BeginTx(ctx, pgx.TxOptions{})
+}
+
+// WithCheckoutLock keeps two requests for one account from issuing competing
+// trial URLs, including across API instances. Stripe owns the open session, so
+// this lock need not live beyond the request or require another table.
+func (r *repository) WithCheckoutLock(ctx context.Context, userID string, create func(context.Context, checkoutStore) error) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		return fmt.Errorf("begin stripe checkout transaction: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('fittrack.stripe.checkout:' || $1::text, 0))", userID); err != nil {
+		return fmt.Errorf("lock stripe checkout: %w", err)
+	}
+	if err := setCurrentUser(ctx, tx, userID); err != nil {
+		return err
+	}
+
+	scoped := &repository{logger: r.logger, queries: r.queries.WithTx(tx), pool: r.pool, tx: tx}
+	if err := create(ctx, scoped); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit stripe checkout transaction: %w", err)
+	}
+	return nil
 }
 
 func (r *repository) GetStripeCustomerByUserID(ctx context.Context, userID string) (db.StripeCustomers, error) {
