@@ -285,7 +285,8 @@ func disallowedInjuryTerms(injuries string) []string {
 	if hasAnyQualityTerm(injuries, "shoulder", "rotator cuff") {
 		terms = append(terms, "overhead press", "shoulder press", "upright row", "dip", "snatch")
 	}
-	if hasAnyQualityTerm(injuries, "back", "low back", "lower back", "spine") {
+	// Only exempt the standalone idiom; extra context may describe a fracture.
+	if strings.Trim(injuries, " .,;:!?") != "coming back from a break" && hasAnyQualityTerm(injuries, "back", "low back", "lower back", "spine") {
 		terms = append(terms, "deadlift", "good morning", "back squat", "barbell row")
 	}
 	if hasAnyQualityTerm(injuries, "wrist", "elbow") {

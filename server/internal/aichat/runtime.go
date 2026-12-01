@@ -206,6 +206,14 @@ func (r *GenkitRuntime) streamModel(ctx context.Context, prompt string, history 
 			if errors.Is(err, context.DeadlineExceeded) || errors.Is(streamCtx.Err(), context.DeadlineExceeded) {
 				return nil, fmt.Errorf("%w: %v", ErrGenerationTimeout, err)
 			}
+			if streamCtx.Err() == nil && errors.Is(err, errWorkoutDraftRepairExhausted) {
+				// Complete with text only. A nil draft keeps the previous editable
+				// draft and its source run intact, and exposes no rejected output.
+				return &StreamDone{
+					Model: r.modelName,
+					Text:  "I couldn't finalize a workout draft that fits your request. Ask me to try again, or tell me what you'd like to change.",
+				}, nil
+			}
 			return nil, fmt.Errorf("stream ai chat response: %w", err)
 		}
 		if !isEmptyChatModelResponse(resp, builder.String()) {
