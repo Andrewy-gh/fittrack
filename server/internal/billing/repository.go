@@ -14,12 +14,19 @@ import (
 )
 
 type Repository interface {
-	GetStripeCustomerByUserID(ctx context.Context, userID string) (db.StripeCustomers, error)
+	checkoutStore
 	webhookWrites
-	GetCurrentSubscriptionByUserID(ctx context.Context, userID string) (db.StripeSubscriptions, error)
+	WithCheckoutLock(ctx context.Context, userID string, create func(context.Context, checkoutStore) error) error
 	GetTrialPromptUsage(ctx context.Context, userID string, stripeSubscriptionID string) (db.AiChatTrialPromptUsage, error)
+	NeedsStripeTrialHistory(ctx context.Context, eventID string, snapshot StripeSubscriptionSnapshot) (bool, error)
 	// ProcessWebhookEvent reports whether this delivery claimed and committed the event.
 	ProcessWebhookEvent(ctx context.Context, eventID, eventType string, apply func(context.Context, webhookWrites) error) (bool, error)
+}
+
+type checkoutStore interface {
+	GetStripeCustomerByUserID(ctx context.Context, userID string) (db.StripeCustomers, error)
+	UpsertStripeCustomer(ctx context.Context, userID string, stripeCustomerID string) (db.StripeCustomers, error)
+	GetCurrentSubscriptionByUserID(ctx context.Context, userID string) (db.StripeSubscriptions, error)
 }
 
 type webhookWrites interface {
@@ -51,6 +58,35 @@ func (r *repository) beginBillingWrite(ctx context.Context) (pgx.Tx, error) {
 		return r.tx.Begin(ctx)
 	}
 	return r.pool.BeginTx(ctx, pgx.TxOptions{})
+}
+
+// WithCheckoutLock keeps two requests for one account from issuing competing
+// trial URLs, including across API instances. Stripe owns the open session, so
+// this lock need not live beyond the request or require another table.
+func (r *repository) WithCheckoutLock(ctx context.Context, userID string, create func(context.Context, checkoutStore) error) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		return fmt.Errorf("begin stripe checkout transaction: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('fittrack.stripe.checkout:' || $1::text, 0))", userID); err != nil {
+		return fmt.Errorf("lock stripe checkout: %w", err)
+	}
+	if err := setCurrentUser(ctx, tx, userID); err != nil {
+		return err
+	}
+
+	scoped := &repository{logger: r.logger, queries: r.queries.WithTx(tx), pool: r.pool, tx: tx}
+	if err := create(ctx, scoped); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit stripe checkout transaction: %w", err)
+	}
+	return nil
 }
 
 func (r *repository) GetStripeCustomerByUserID(ctx context.Context, userID string) (db.StripeCustomers, error) {
@@ -120,6 +156,54 @@ func (r *repository) GetCurrentSubscriptionByUserID(ctx context.Context, userID 
 	return r.queries.GetCurrentStripeSubscriptionByUserID(ctx, userID)
 }
 
+// NeedsStripeTrialHistory ends its read transaction before the caller contacts
+// Stripe. The webhook write path rechecks local history under the user lock.
+func (r *repository) NeedsStripeTrialHistory(ctx context.Context, eventID string, snapshot StripeSubscriptionSnapshot) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	processed, err := r.queries.HasProcessedStripeWebhookEvent(ctx, eventID)
+	if err != nil {
+		return false, fmt.Errorf("check stripe webhook receipt before trial history lookup: %w", err)
+	}
+	if processed {
+		return false, nil
+	}
+
+	userID := snapshot.UserID
+	if userID == "" {
+		userID, err = r.GetStripeCustomerUserIDByCustomerID(ctx, snapshot.StripeCustomerID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			// Mapping may appear before the write transaction. Check Stripe so
+			// that even then we do not admit an unverified trial.
+			return true, nil
+		}
+		if err != nil {
+			return false, fmt.Errorf("find user for stripe trial history: %w", err)
+		}
+	}
+
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return false, fmt.Errorf("begin stripe trial history read: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	if err := setCurrentUser(ctx, tx, userID); err != nil {
+		return false, err
+	}
+	history, err := r.queries.WithTx(tx).GetStripeTrialHistory(ctx, db.GetStripeTrialHistoryParams{
+		UserID: userID, StripeSubscriptionID: snapshot.StripeSubscriptionID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Let the write path acknowledge the deleted account without Stripe.
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read local stripe trial history: %w", err)
+	}
+	return !history.HasOtherSubscription && !history.KnownTrial, nil
+}
+
 func (r *repository) UpsertSubscriptionFromWebhook(ctx context.Context, snapshot StripeSubscriptionSnapshot) (db.StripeSubscriptions, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -151,6 +235,22 @@ func (r *repository) UpsertSubscriptionFromWebhook(ctx context.Context, snapshot
 		return db.StripeSubscriptions{}, fmt.Errorf("upsert stripe customer from subscription: %w", err)
 	}
 
+	// Check under the account's row lock, before storing this snapshot. A
+	// legacy checkout may still start a Stripe trial, but its new subscription
+	// ID must not open another prompt budget. Updates to the original trial
+	// must not exhaust its remaining allowance.
+	var repeatTrial bool
+	if statusConsumesTrialPrompts(snapshot.Status) {
+		history, err := qtx.GetStripeTrialHistory(ctx, db.GetStripeTrialHistoryParams{
+			UserID:               snapshot.UserID,
+			StripeSubscriptionID: snapshot.StripeSubscriptionID,
+		})
+		if err != nil {
+			return db.StripeSubscriptions{}, fmt.Errorf("check repeat stripe trial: %w", err)
+		}
+		repeatTrial = !history.KnownTrial && (history.HasOtherSubscription || snapshot.PriorTrialUsed)
+	}
+
 	row, err := qtx.UpsertStripeSubscription(ctx, db.UpsertStripeSubscriptionParams{
 		StripeSubscriptionID: snapshot.StripeSubscriptionID,
 		UserID:               snapshot.UserID,
@@ -171,6 +271,15 @@ func (r *repository) UpsertSubscriptionFromWebhook(ctx context.Context, snapshot
 	}
 	if err != nil {
 		return db.StripeSubscriptions{}, fmt.Errorf("upsert stripe subscription: %w", err)
+	}
+
+	if repeatTrial {
+		if err := qtx.ExhaustAIChatTrialPromptAllowance(ctx, db.ExhaustAIChatTrialPromptAllowanceParams{
+			UserID:               snapshot.UserID,
+			StripeSubscriptionID: snapshot.StripeSubscriptionID,
+		}); err != nil {
+			return db.StripeSubscriptions{}, fmt.Errorf("exhaust repeat trial prompt allowance: %w", err)
+		}
 	}
 
 	if err := qtx.RevokeStripeFeatureAccess(ctx, db.RevokeStripeFeatureAccessParams{

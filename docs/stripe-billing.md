@@ -5,10 +5,11 @@ FitTrack uses Stripe subscriptions to grant premium access to the AI chat featur
 ## Product Behavior
 
 - The paid feature key is `ai_chatbot`.
-- Checkout creates a Stripe subscription with a 7-day trial.
+- The first subscription gets a 7-day trial. Prior subscription history on the FitTrack account or its Stripe customer (including canceled subscriptions) makes subsequent checkouts paid immediately.
+- While eligible, retrying checkout reuses an open FitTrack subscription checkout. An abandoned session does not consume eligibility; once that session expires, the next checkout can still offer the trial.
 - `trialing` and `active` subscriptions grant access when the subscription is for `STRIPE_PREMIUM_PRICE_ID` and the current billing period has not ended.
 - Scheduled cancellation keeps access until the subscription's `cancel_at` or current period end timestamp.
-- Trialing subscriptions consume AI chat prompts against `AI_CHAT_TRIAL_PROMPT_CAP`.
+- The trial consumes AI chat prompts against `AI_CHAT_TRIAL_PROMPT_CAP`. Paid resubscriptions do not receive a new trial allowance.
 - `past_due`, `unpaid`, `canceled`, `incomplete`, and `incomplete_expired` subscriptions do not grant access.
 - Checkout redirects users back to `/chat?checkout=success` or `/chat?checkout=cancelled`.
 - The chat UI gates composer access on the same active `ai_chatbot` feature grant that the AI chat backend enforces.
@@ -89,6 +90,9 @@ curl -H "x-stack-access-token: $STACK_ACCESS_TOKEN" \
 
 ## Operational Notes
 
+- Checkout checks the account's stored subscription history and, if no local subscription is recorded, lists the customer's Checkout Sessions and all Stripe Subscription statuses. Restricted Stripe keys must allow both reads. Failure to check history stops checkout rather than offering an unverified trial or silently charging a potentially eligible user.
+- Trial checkout retries use the same Stripe idempotency key while the latest matching Checkout Session is unchanged, so a timeout does not mint a second trial URL. An expired session allows a new attempt.
+- Trial URLs already issued before deployment retain their original Stripe expiration. If one starts a repeat Stripe trial, the subscription webhook records its prompt allowance as exhausted in the same transaction as the subscription snapshot. When local history is inconclusive, the webhook checks Stripe for any other subscription on the customer before opening the write transaction. A Stripe lookup failure returns a retryable error without claiming the event.
 - Webhook subscription payloads must include `fittrack_user_id` metadata, or FitTrack must already know the Stripe customer from checkout.
 - Subscription events older than the stored `stripe_event_created_at` are ignored so stale Stripe retries cannot roll back newer access state.
 - Access is only granted for the configured premium price ID; subscriptions for another price are stored but do not unlock AI chat.
