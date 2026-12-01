@@ -251,6 +251,12 @@ func TestValidateWorkoutDraftQualityBackBreakIdiom(t *testing.T) {
 		conflict       bool
 	}{
 		{"standalone idiom", "Coming back from a break.", false},
+		{"first person idiom", "I'm coming back from a break", false},
+		{"curly quotes and apostrophe", "“I’m coming back from a break.”", false},
+		{"explicit first person", "I am coming back from a break", false},
+		{"just the idiom", `"just coming back from a break"`, false},
+		{"first person with fracture context", "I'm coming back from a break in my L4 vertebra", true},
+		{"quoted idiom with added injury", `"just coming back from a break"; still dealing with a slipped disc`, true},
 		{"explicitly negated back pain", "coming back from a break, no back pain", false},
 		{"back pain", "back pain", true},
 		{"active and negated cues", "coming back from a break; no back pain but back stiffness", true},

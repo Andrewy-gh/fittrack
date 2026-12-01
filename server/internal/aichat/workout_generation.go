@@ -147,12 +147,19 @@ func generateWorkoutDraftData(
 	systemPrompt string,
 	userPrompt string,
 ) (*workout.CreateWorkoutRequest, error) {
-	output, _, err := genkit.GenerateData[generatedWorkoutDraft](ctx, g,
+	output, response, err := genkit.GenerateData[generatedWorkoutDraft](ctx, g,
 		ai.WithModelName(modelName),
 		ai.WithSystem(systemPrompt),
 		ai.WithPrompt(userPrompt),
 	)
 	if err != nil {
+		// Genkit can accept the schema and still fail decoding into Go types
+		// (e.g. an integer outside int range). Provider failures populate
+		// response.Error; only classify a decode failure on a successful response.
+		var decodeErr *json.UnmarshalTypeError
+		if response != nil && response.Error == nil && errors.As(err, &decodeErr) {
+			return nil, status.Errorf(status.ErrInvalidOutput, "decode workout draft: %w", err)
+		}
 		return nil, err
 	}
 
