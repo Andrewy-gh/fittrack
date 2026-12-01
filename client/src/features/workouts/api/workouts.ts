@@ -33,27 +33,37 @@ export type WorkoutFocus = {
 type WorkoutMutationUser = ApplicationUser | null;
 
 // MARK: Get all
-export function workoutsQueryOptions() {
-  return getWorkoutsQueryOptions();
+export function workoutsQueryOptions(userId?: string) {
+  return getWorkoutsQueryOptions(
+    userId ? { headers: { "x-fittrack-expected-user": userId } } : undefined,
+  );
 }
 
 // MARK: Get one
-export function workoutQueryOptions(id: number) {
-  return getWorkoutsByIdQueryOptions({ path: { id } });
+export function workoutQueryOptions(id: number, userId?: string) {
+  return getWorkoutsByIdQueryOptions({
+    path: { id },
+    headers: userId ? { "x-fittrack-expected-user": userId } : undefined,
+  });
 }
 
-export function newWorkoutContextQueryOptions() {
-  return getWorkoutsNewWorkoutContextQueryOptions();
+export function newWorkoutContextQueryOptions(userId?: string) {
+  return getWorkoutsNewWorkoutContextQueryOptions(
+    userId ? { headers: { "x-fittrack-expected-user": userId } } : undefined,
+  );
 }
 
 // MARK: Get focus values
-export function workoutsFocusValuesQueryOptions() {
-  return getWorkoutsFocusValuesQueryOptions();
+export function workoutsFocusValuesQueryOptions(userId?: string) {
+  return getWorkoutsFocusValuesQueryOptions(
+    userId ? { headers: { "x-fittrack-expected-user": userId } } : undefined,
+  );
 }
 
 // MARK: Get contribution data
-export function contributionDataQueryOptions() {
+export function contributionDataQueryOptions(userId?: string) {
   return getWorkoutsContributionDataQueryOptions({
+    headers: userId ? { "x-fittrack-expected-user": userId } : undefined,
     query: {
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
     },
@@ -63,7 +73,9 @@ export function contributionDataQueryOptions() {
 // MARK: Create
 export function useSaveWorkoutMutation(userId: string) {
   return useMutation({
-    ...postWorkoutsMutation(),
+    ...postWorkoutsMutation({
+      headers: { "x-fittrack-expected-user": userId },
+    }),
     onMutate: () => userId,
     onSuccess: (_, _variables, mutationUserId) =>
       invalidateTrainingData(mutationUserId),
@@ -80,7 +92,9 @@ export function useSaveWorkoutForUserMutation(user: WorkoutMutationUser) {
 // MARK: Update
 export function useUpdateWorkoutMutation(userId: string) {
   return useMutation({
-    ...putWorkoutsByIdMutation(),
+    ...putWorkoutsByIdMutation({
+      headers: { "x-fittrack-expected-user": userId },
+    }),
     onMutate: () => userId,
     onSuccess: (_, _variables, mutationUserId) =>
       invalidateTrainingData(mutationUserId),
@@ -98,7 +112,9 @@ export function useUpdateWorkoutForUserMutation(user: WorkoutMutationUser) {
 // Delete mutation without automatic error toasts (for manual error handling)
 export function useDeleteWorkoutMutation(userId: string) {
   return useMutation({
-    ...deleteWorkoutsByIdMutation(),
+    ...deleteWorkoutsByIdMutation({
+      headers: { "x-fittrack-expected-user": userId },
+    }),
     onMutate: () => userId,
     meta: { skipGlobalErrorHandler: true },
     onSuccess: (_, { path: { id } }, mutationUserId) => {

@@ -19,12 +19,20 @@ const {
   mockFetchQuery,
   mockNavigate,
   mockToastSuccess,
+  mockToastError,
+  session,
 } = vi.hoisted(() => ({
   mockApiMutateAsync: vi.fn(),
   mockDemoMutateAsync: vi.fn(),
   mockFetchQuery: vi.fn(),
   mockNavigate: vi.fn(),
   mockToastSuccess: vi.fn(),
+  mockToastError: vi.fn(),
+  session: { id: "user-1" },
+}));
+
+vi.mock("@/stack", () => ({
+  stackClientApp: { getUser: async () => ({ id: session.id }) },
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -52,6 +60,7 @@ vi.mock("@/features/workouts/api/workout-query-options", () => ({
 vi.mock("sonner", () => ({
   toast: {
     success: mockToastSuccess,
+    error: mockToastError,
   },
 }));
 
@@ -291,15 +300,23 @@ describe("useNewWorkoutFormWorkflow", () => {
     await act(async () => {
       await result.current.replaceDraftWithPendingTemplate();
     });
-    expect(result.current.form.state.values.recommendations).toBeUndefined();
+    expect(result.current.form.state.values.recommendations).toMatchObject([
+      { recommendation: { readiness: "sluggish" } },
+    ]);
+    expect(result.current.form.state.values.exercises).toEqual(actualSets);
+    expect(mockToastError).toHaveBeenCalledWith(
+      "This workout has no exercises to repeat.",
+    );
   });
   beforeEach(() => {
     featureFlags.trainingGuidance = false;
+    session.id = "user-1";
     mockApiMutateAsync.mockReset();
     mockDemoMutateAsync.mockReset();
     mockFetchQuery.mockReset();
     mockNavigate.mockReset();
     mockToastSuccess.mockReset();
+    mockToastError.mockReset();
   });
 
   it.each([false, true])(
@@ -360,6 +377,13 @@ describe("useNewWorkoutFormWorkflow", () => {
           action: { label: "View assessment", onClick: expect.any(Function) },
         },
       );
+      session.id = "other-user";
+      await act(async () => {
+        await mockToastSuccess.mock.calls[0][1].action.onClick();
+      });
+      expect(mockFetchQuery).not.toHaveBeenCalled();
+      expect(mockToastError).toHaveBeenCalled();
+      session.id = "user-1";
       await act(async () => {
         await mockToastSuccess.mock.calls[0][1].action.onClick();
       });

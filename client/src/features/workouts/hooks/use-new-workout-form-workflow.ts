@@ -13,10 +13,8 @@ import type {
   WorkoutCreateWorkoutHttpBody,
   WorkoutNewWorkoutContextResponse,
 } from "@/client";
-import {
-  exercisesQueryOptions,
-  type DbExercise,
-} from "@/features/exercises/api/exercises";
+import type { DbExercise } from "@/features/exercises/api/exercises";
+import { getExerciseListQueryOptions } from "@/features/exercises/api/exercise-query-options";
 import {
   formatExerciseGoalSummary,
   getExerciseGoal,
@@ -31,6 +29,8 @@ import { buildWorkoutDraftFromHistory } from "@/features/workouts/utils/workout-
 import { buildNewWorkoutRequest } from "@/features/workouts/utils/recommendation-context";
 import { useAppForm } from "@/hooks/form";
 import { queryClient } from "@/lib/api/api";
+import { stackClientApp } from "@/stack";
+import { getLocalDevAuthHeaderValue } from "@/lib/local-dev-auth";
 import { getWorkoutByIdQueryOptions } from "@/features/workouts/api/workout-query-options";
 import {
   type WorkoutDraftStorage,
@@ -138,10 +138,19 @@ export function useNewWorkoutFormWorkflow({
                   label: "View assessment",
                   onClick: async () => {
                     try {
+                      const currentUserId = async () =>
+                        (await stackClientApp?.getUser())?.id ??
+                        getLocalDevAuthHeaderValue();
+                      if ((await currentUserId()) !== user.id) {
+                        throw new Error("Session changed");
+                      }
                       const savedExercises = await queryClient.fetchQuery({
-                        ...exercisesQueryOptions(),
+                        ...getExerciseListQueryOptions(user),
                         staleTime: 0,
                       });
+                      if ((await currentUserId()) !== user.id) {
+                        throw new Error("Session changed");
+                      }
                       const savedExercise = savedExercises.find(
                         (exercise) => exercise.name === savedExerciseName,
                       );
@@ -317,9 +326,14 @@ export function useNewWorkoutFormWorkflow({
   };
 
   const loadWorkoutTemplate = async (workoutId: number) => {
-    const workoutToRepeat = await queryClient.fetchQuery(
-      getWorkoutByIdQueryOptions(user, workoutId),
-    );
+    const workoutToRepeat = await queryClient.fetchQuery({
+      ...getWorkoutByIdQueryOptions(user, workoutId),
+      staleTime: 0,
+    });
+    if (workoutToRepeat.sets.length === 0) {
+      toast.error("This workout has no exercises to repeat.");
+      return;
+    }
     const nextDraft = buildWorkoutDraftFromHistory(workoutToRepeat.sets);
 
     resetDraft(nextDraft);

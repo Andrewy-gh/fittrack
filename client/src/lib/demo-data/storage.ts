@@ -355,7 +355,10 @@ export function getAllWorkouts(): WorkoutWorkoutResponse[] {
   const workouts = getStoredWorkouts();
 
   return workouts
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .sort(
+      (a, b) =>
+        new Date(b.date).getTime() - new Date(a.date).getTime() || b.id - a.id,
+    )
     .map((workout) => ({
       id: workout.id,
       date: workout.date,
@@ -397,7 +400,7 @@ export function getWorkoutById(id: number): WorkoutWorkoutDetailResponse {
   const exercises = getStoredExercises();
 
   const workout = workouts.find((w) => w.id === id);
-  if (!workout) return { sets: [], recommendations: [] };
+  if (!workout) throw new Error("Workout not found");
 
   const workoutSets = sets
     .filter((set) => set.workout_id === id)
@@ -409,6 +412,15 @@ export function getWorkoutById(id: number): WorkoutWorkoutDetailResponse {
     });
 
   return {
+    summary:
+      workoutSets.length === 0
+        ? {
+            id: workout.id,
+            date: workout.date,
+            notes: workout.notes,
+            workout_focus: workout.workout_focus,
+          }
+        : undefined,
     dateIntent: workout.dateIntent,
     recommendations: [],
     sets: workoutSets.map((set) => {

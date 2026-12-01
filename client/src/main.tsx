@@ -1,35 +1,19 @@
 import { StrictMode } from "react";
 import ReactDOM from "react-dom/client";
-import { createRouter } from "@tanstack/react-router";
-import { queryClient } from "./lib/api/api.ts";
 import { StackProvider, StackTheme, useUser } from "@stackframe/react";
 import { stackClientApp } from "./stack.ts";
 import { ThemeProvider } from "./components/theme-provider.tsx";
 import { getLocalDevRouteUser } from "./lib/local-dev-auth.ts";
-// Import the generated route tree
-import { routeTree } from "./routeTree.gen";
+import { createAppRouter } from "./router";
 
 import "./styles.css";
 
 import { App } from "./app.tsx";
 
-// Create a new router instance
-export const router = createRouter({
-  routeTree,
-  context: {
-    queryClient,
-    user: null,
-  },
-  defaultPreload: "intent",
-  scrollRestoration: true,
-  defaultStructuralSharing: true,
-  defaultPreloadStaleTime: 0,
-});
-
 // Register the router instance for type safety
 declare module "@tanstack/react-router" {
   interface Register {
-    router: typeof router;
+    router: ReturnType<typeof createAppRouter>;
   }
 }
 

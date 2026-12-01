@@ -156,7 +156,11 @@ export const getDemoNewWorkoutContextQueryOptions = () => {
 
       for (const workout of workouts) {
         const focus = workout.workout_focus?.trim();
-        if (!focus || focusTemplates.has(focus.toLowerCase())) {
+        if (
+          !focus ||
+          focusTemplates.has(focus.toLowerCase()) ||
+          getWorkoutById(workout.id).sets.length === 0
+        ) {
           continue;
         }
 

@@ -308,6 +308,7 @@ export {
   type WorkoutStrengthAssessment,
   type WorkoutUpdateWorkoutRequest,
   type WorkoutWorkoutDetailResponse,
+  type WorkoutWorkoutHeader,
   type WorkoutWorkoutResponse,
   type WorkoutWorkoutSummary,
   type WorkoutWorkoutWithSetsResponse,

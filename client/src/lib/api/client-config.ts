@@ -16,8 +16,17 @@ client.setConfig({
 });
 
 client.interceptors.request.use(async (request) => {
+  // This is an internal request constraint, never an API header.
+  const expectedUser = request.headers.get("x-fittrack-expected-user");
+  request.headers.delete("x-fittrack-expected-user");
+  const assertUser = (actual: string | null) => {
+    if (expectedUser !== null && actual !== expectedUser) {
+      throw { message: AUTH_SESSION_UNAVAILABLE_MESSAGE } satisfies ApiError;
+    }
+  };
   if (!stackClientApp) {
     applyLocalDevAuthHeader(request.headers);
+    assertUser(request.headers.get("x-fittrack-dev-e2e-user"));
     return request;
   }
 
@@ -25,13 +34,18 @@ client.interceptors.request.use(async (request) => {
     const user = await stackClientApp.getUser();
     if (!user) {
       applyLocalDevAuthHeader(request.headers);
+      assertUser(request.headers.get("x-fittrack-dev-e2e-user"));
       return request;
     }
 
+    assertUser(user.id);
     const { accessToken } = await user.getAuthJson();
     if (accessToken) {
       request.headers.set("x-stack-access-token", accessToken);
       return request;
+    }
+    if (expectedUser !== null) {
+      throw { message: AUTH_SESSION_UNAVAILABLE_MESSAGE } satisfies ApiError;
     }
   } catch (err) {
     console.error("Failed to verify Stack Auth session.", err);

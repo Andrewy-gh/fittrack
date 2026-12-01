@@ -28,7 +28,7 @@ import {
   filterWorkoutsByFocus,
   getFocusAreas,
   paginateWorkouts,
-  sortWorkoutsByCreatedAt,
+  sortWorkoutsByDate,
 } from "@/features/workouts/utils/workouts-filters";
 
 export type WorkoutsSearch = {
@@ -68,7 +68,7 @@ export function WorkoutsPage({
     [normalizedFocusArea, workouts],
   );
   const sortedWorkouts = useMemo(
-    () => sortWorkoutsByCreatedAt(filteredWorkouts, normalizedSortOrder),
+    () => sortWorkoutsByDate(filteredWorkouts, normalizedSortOrder),
     [filteredWorkouts, normalizedSortOrder],
   );
   const { pagedWorkouts, totalPages, currentPage } = useMemo(

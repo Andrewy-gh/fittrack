@@ -73,8 +73,17 @@ type WorkoutWithSetsResponse struct {
 	Volume        float64   `json:"volume" validate:"required" example:"2250.5"`
 }
 
+// WorkoutHeader identifies an owned workout even when it has no sets.
+type WorkoutHeader struct {
+	ID           int32     `json:"id" validate:"required"`
+	Date         time.Time `json:"date" validate:"required"`
+	Notes        string    `json:"notes,omitempty"`
+	WorkoutFocus string    `json:"workout_focus,omitempty"`
+}
+
 // WorkoutDetailResponse returns logged sets and the suggestions saved with the workout.
 type WorkoutDetailResponse struct {
+	Summary         *WorkoutHeader            `json:"summary,omitempty"`
 	DateIntent      *DateIntent               `json:"dateIntent" extensions:"x-nullable"`
 	Sets            []WorkoutWithSetsResponse `json:"sets" validate:"required"`
 	Recommendations []recommendation.Snapshot `json:"recommendations" validate:"required"`
