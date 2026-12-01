@@ -528,6 +528,16 @@ func (r *repository) CompleteRun(ctx context.Context, prepared *PreparedMessageS
 }
 
 func (r *repository) FailRun(ctx context.Context, prepared *PreparedMessageStream, partialText string, failure error, completedAt time.Time) error {
+	return r.failRun(ctx, prepared, partialText, failure, completedAt, nil)
+}
+
+// FailRunAfterStartError only retires the untouched initial run or the claim
+// made by this starter. A claim can commit even when its response is lost.
+func (r *repository) FailRunAfterStartError(ctx context.Context, prepared *PreparedMessageStream, owner runOwner, completedAt time.Time) error {
+	return r.failRun(ctx, prepared, "", ErrGenerationStartFailed, completedAt, &owner)
+}
+
+func (r *repository) failRun(ctx context.Context, prepared *PreparedMessageStream, partialText string, failure error, completedAt time.Time, startOwner *runOwner) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
@@ -540,12 +550,24 @@ func (r *repository) FailRun(ctx context.Context, prepared *PreparedMessageStrea
 	qtx := r.queries.WithTx(tx)
 	completedTS := pgtype.Timestamptz{Time: completedAt.UTC(), Valid: true}
 	errorText := truncateForStorage(strings.TrimSpace(failure.Error()), 512)
-	if _, err := qtx.GetAIChatRunForUpdate(ctx, db.GetAIChatRunForUpdateParams{
+	lockedRow, err := qtx.GetAIChatRunForUpdate(ctx, db.GetAIChatRunForUpdateParams{
 		ID:             prepared.Run.ID,
 		ConversationID: prepared.Conversation.ID,
 		UserID:         prepared.Run.UserID,
-	}); err != nil {
+	})
+	if err != nil {
 		return fmt.Errorf("lock ai chat run before failure: %w", err)
+	}
+	generationOwner := textValue(prepared.Run.GenerationOwner)
+	if startOwner != nil {
+		// Decide using current ownership under the row lock, not the snapshot
+		// from before the failed claim.
+		untouched := lockedRow.GenerationStatus == generationStatusQueued && !lockedRow.GenerationOwner.Valid && lockedRow.GenerationAttempt == 0
+		ours := lockedRow.GenerationStatus == generationStatusGenerating && lockedRow.GenerationOwner.Valid && lockedRow.GenerationOwner.String == startOwner.Value() && lockedRow.GenerationAttempt == 1
+		if lockedRow.Status != statusStreaming || (!untouched && !ours) {
+			return pgx.ErrNoRows
+		}
+		generationOwner = lockedRow.GenerationOwner.String
 	}
 
 	if _, err := qtx.UpdateAIChatMessageFailed(ctx, db.UpdateAIChatMessageFailedParams{
@@ -563,7 +585,7 @@ func (r *repository) FailRun(ctx context.Context, prepared *PreparedMessageStrea
 		UserID:       prepared.Run.UserID,
 		ErrorMessage: textToPg(errorText),
 		CompletedAt:  completedTS,
-		Column5:      textValue(prepared.Run.GenerationOwner),
+		Column5:      generationOwner,
 	}); err != nil {
 		return fmt.Errorf("fail ai chat run: %w", err)
 	}

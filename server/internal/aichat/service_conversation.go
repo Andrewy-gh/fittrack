@@ -128,17 +128,7 @@ func (s *Service) DeleteAllConversations(ctx context.Context) (result *DeleteAll
 		return nil, err
 	}
 
-	s.cancelMu.Lock()
-	cancels := make([]context.CancelFunc, 0, len(result.StoppedRunIDs))
-	for _, runID := range result.StoppedRunIDs {
-		if registration := s.runCancels[runID]; registration.cancel != nil {
-			cancels = append(cancels, registration.cancel)
-		}
-	}
-	s.cancelMu.Unlock()
-	for _, cancel := range cancels {
-		cancel()
-	}
+	s.cancelRegisteredRuns(result.StoppedRunIDs...)
 
 	s.logDeleteAllConversations(ctx, userID, "succeeded", startedAt, result)
 	return result, nil

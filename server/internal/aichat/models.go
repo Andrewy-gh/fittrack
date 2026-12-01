@@ -29,6 +29,7 @@ var (
 	ErrGenerationTimeout             = errors.New("ai chat generation timed out")
 	ErrStreamDisconnected            = errors.New("ai chat stream disconnected before completion")
 	ErrStreamNotStarted              = errors.New("ai chat stream failed before delivery started")
+	ErrGenerationStartFailed         = errors.New("ai chat generation failed to start")
 	ErrStreamAwaitingRecovery        = errors.New("ai chat stream interrupted and awaiting recovery")
 	ErrLatestWorkoutDraftUnavailable = errors.New("latest ai workout draft is unavailable")
 	ErrLatestWorkoutDraftSuperseded  = errors.New("latest ai workout draft changed before it could be marked saved")
