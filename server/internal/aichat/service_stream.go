@@ -46,6 +46,7 @@ func (s *Service) StartMessageGeneration(ctx context.Context, prepared *Prepared
 	if err := s.repo.ClaimRunGeneration(claimCtx, prepared.Run, owner, now); err != nil {
 		s.unregisterRunCancellation(prepared.Run.ID, owner)
 		claimCancel()
+		s.retireFailedStart(ctx, prepared, owner)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrConversationBusy
 		}
@@ -59,6 +60,29 @@ func (s *Service) StartMessageGeneration(ctx context.Context, prepared *Prepared
 
 	go s.runOwnedGeneration(generationCtx, prepared, owner, cancel)
 	return nil
+}
+
+func (s *Service) retireFailedStart(ctx context.Context, prepared *PreparedMessageStream, owner runOwner) {
+	const maxAttempts = 3
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	failedAt := time.Now().UTC()
+
+	// A database error can leave the outcome ambiguous. The repository checks
+	// the same run and owner under lock on every attempt, even after a commit.
+	for attempt := 1; attempt <= maxAttempts && ctx.Err() == nil; attempt++ {
+		err := s.repo.FailRunAfterStartError(ctx, prepared, owner, failedAt)
+		if err == nil || errors.Is(err, pgx.ErrNoRows) {
+			return
+		}
+		if attempt < maxAttempts {
+			select {
+			case <-ctx.Done():
+			case <-time.After(50 * time.Millisecond << (attempt - 1)):
+			}
+		}
+	}
+	s.logger.Error("failed to clean up ai chat generation start", "conversation_id", prepared.Conversation.ID, "run_id", prepared.Run.ID, "error_present", true)
 }
 
 func (s *Service) PrepareResumeMessageStream(ctx context.Context, conversationID int32, runID int32, afterSequence int32) (*PreparedResumeStream, error) {
@@ -175,7 +199,11 @@ func (s *Service) executeOwnedRun(generationCtx context.Context, prepared *Prepa
 func (s *Service) registerRunCancellation(ctx context.Context, runID int32, owner runOwner) (context.Context, context.CancelFunc) {
 	generationCtx, cancel := context.WithCancel(ctx)
 	s.cancelMu.Lock()
-	s.runCancels[runID] = runCancellation{owner: owner.Value(), cancel: cancel}
+	// Multiple attempts may register before the database decides ownership.
+	if s.runCancels[runID] == nil {
+		s.runCancels[runID] = make(map[runOwner]context.CancelFunc)
+	}
+	s.runCancels[runID][owner] = cancel
 	s.cancelMu.Unlock()
 	return generationCtx, cancel
 }
@@ -183,8 +211,19 @@ func (s *Service) registerRunCancellation(ctx context.Context, runID int32, owne
 func (s *Service) unregisterRunCancellation(runID int32, owner runOwner) {
 	s.cancelMu.Lock()
 	defer s.cancelMu.Unlock()
-	if registration, ok := s.runCancels[runID]; ok && registration.owner == owner.Value() {
+	delete(s.runCancels[runID], owner)
+	if len(s.runCancels[runID]) == 0 {
 		delete(s.runCancels, runID)
+	}
+}
+
+func (s *Service) cancelRegisteredRuns(runIDs ...int32) {
+	s.cancelMu.Lock()
+	defer s.cancelMu.Unlock()
+	for _, runID := range runIDs {
+		for _, cancel := range s.runCancels[runID] {
+			cancel()
+		}
 	}
 }
 
