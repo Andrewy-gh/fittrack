@@ -145,15 +145,18 @@ bun run test:e2e -- tests/e2e/auth/structured-workout-chat-import.test.ts
 
 ## PWA
 
+`vite.config.js` owns the app manifest. The production build generates and links
+`/manifest.json`, preserving the existing install URL, app identity and icon
+variants. Keep manual favicon and Apple touch-icon links in `index.html`.
+Run `bun run test:pwa` to build and check the delivered manifest, icon assets,
+and service worker.
+
 The production build uses `vite-plugin-pwa` with prompt-based service-worker
 updates. Workbox precaches matching built JS, CSS, HTML, ICO, PNG, and SVG files,
 plus the configured icon assets. Cached app-shell assets can be available offline;
 this does not make authenticated API-backed features work offline.
 
 In `vite.config.js`, navigation fallback excludes `/api/` and `/handler/`.
-The only runtime cache rule is `NetworkFirst` for URLs matching
-`/^https:\/\/api\./`, with a 10-second network timeout and cacheable response
-statuses 0 and 200 in `api-cache`. Normal same-origin `/api` requests (including
-those proxied by Vite) do not match that rule. An explicitly configured HTTPS
-`api.*` host can match it; there is no general API cache, offline API guarantee,
-or offline mutation queue.
+The service worker does not runtime-cache API responses or queue offline
+mutations. Existing `api-cache` entries from older builds are not migrated or
+purged by this change.
