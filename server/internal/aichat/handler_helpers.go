@@ -128,6 +128,8 @@ func (h *Handler) writeServiceError(w http.ResponseWriter, r *http.Request, err 
 		response.ErrorJSON(w, r, h.logger, http.StatusNotFound, errNotFound.Error(), nil)
 	case errors.Is(err, errPromptRequired):
 		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, errPromptRequired.Error(), nil)
+	case errors.Is(err, errContextBudget):
+		response.ErrorJSON(w, r, h.logger, http.StatusRequestEntityTooLarge, errContextBudget.Error(), nil)
 	case errors.Is(err, errPromptTooLarge):
 		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, errPromptTooLarge.Error(), nil)
 	case errors.Is(err, ErrFeatureDisabled):

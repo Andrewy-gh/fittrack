@@ -66,7 +66,7 @@ func TestConfiguredAPIKeyEnvVar(t *testing.T) {
 func TestRuntimeModelSelectionWithoutCredentials(t *testing.T) {
 	for _, tc := range []struct{ name, primary, fallback, gemini, want string }{
 		{"default", "", "", "", defaultModelName},
-		{"override", "unknown", "gemini", " custom/model ", "custom/model"},
+		{"override", "unknown", "gemini", " custom/model ", "unknown"},
 		{"luna", " openai/gpt-6-luna ", "gemini", "custom/model", lunaModel},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -130,7 +130,7 @@ func TestNewGenkitRuntimeSkipsAvailabilityWhenGenkitPanics(t *testing.T) {
 
 func TestNewGenkitRuntimePanicDiagnosticIsProviderNeutralAndSecretFree(t *testing.T) {
 	const (
-		geminiModel  = "googleai/gemini-test"
+		geminiModel  = defaultModelName
 		openAIKey    = "synthetic-openai-secret"
 		geminiKey    = "synthetic-gemini-secret"
 		panicMarker  = "synthetic-panic-secret"

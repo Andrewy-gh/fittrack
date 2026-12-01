@@ -141,7 +141,7 @@ func TestGeneratedAndLegacyDraftSaveBoundary(t *testing.T) {
 
 			conversation, err := repo.CreateConversation(ctx, userID)
 			require.NoError(t, err)
-			prepared, err := repo.PrepareMessageStream(ctx, conversation.ID, userID, "Draft a workout", "synthetic", "draft-boundary")
+			prepared, err := repo.PrepareMessageStream(ctx, conversation.ID, userID, "Draft a workout", defaultModelName, "draft-boundary")
 			require.NoError(t, err)
 			_, _, err = repo.CompleteRun(ctx, prepared, workoutDraftSummaryMessage, draft, time.Now())
 			require.NoError(t, err)

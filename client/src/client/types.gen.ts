@@ -966,6 +966,10 @@ export type PostAiConversationsByIdMessagesStreamErrors = {
    */
   409: ResponseError;
   /**
+   * Request body or conversation context exceeds its budget
+   */
+  413: ResponseError;
+  /**
    * Internal Server Error
    */
   500: ResponseError;

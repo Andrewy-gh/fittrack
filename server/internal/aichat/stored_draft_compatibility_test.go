@@ -70,7 +70,7 @@ func TestPersistedDraftReadAndSaveCompatibility(t *testing.T) {
 
 	conversation, err := repo.CreateConversation(ctx, userID)
 	require.NoError(t, err)
-	prepared, err := repo.PrepareMessageStream(ctx, conversation.ID, userID, "Draft a workout", "synthetic", "stored-draft-compatibility")
+	prepared, err := repo.PrepareMessageStream(ctx, conversation.ID, userID, "Draft a workout", defaultModelName, "stored-draft-compatibility")
 	require.NoError(t, err)
 	// Finish a real run without a draft, then inject raw JSONB independently of
 	// today's draft writer, like rows from an earlier release.

@@ -1599,6 +1599,10 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/response.Error'
+        "413":
+          description: Request body or conversation context exceeds its budget
+          schema:
+            $ref: '#/definitions/response.Error'
         "500":
           description: Internal Server Error
           schema:

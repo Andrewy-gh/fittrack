@@ -868,11 +868,13 @@ describe("ChatRouteComponent", () => {
     expect(mockShowErrorToast).not.toHaveBeenCalled();
   });
 
-  it("does not treat preflight api failures as transport interruptions", async () => {
+  it("restores the prompt and shows new-conversation guidance on budget rejection", async () => {
+    const message =
+      "This conversation is too long. Start a new conversation to send your message.";
     const user = userEvent.setup();
     mockGetConversation.mockResolvedValue(conversationDetail([]));
     mockStreamMessage.mockRejectedValue({
-      message: "ai chat runtime is not configured",
+      message,
       request_id: "req-123",
     });
 
@@ -887,7 +889,7 @@ describe("ChatRouteComponent", () => {
     await waitFor(() => {
       expect(mockShowErrorToast).toHaveBeenCalledWith(
         expect.objectContaining({
-          message: "ai chat runtime is not configured",
+          message,
         }),
         "Failed to stream AI chat response",
       );

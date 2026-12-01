@@ -339,6 +339,7 @@ func (h *Handler) RecoverMessage(w http.ResponseWriter, r *http.Request) {
 // @Failure 403 {object} response.Error
 // @Failure 404 {object} response.Error
 // @Failure 409 {object} response.Error
+// @Failure 413 {object} response.Error "Request body or conversation context exceeds its budget"
 // @Failure 503 {object} response.Error
 // @Failure 500 {object} response.Error
 // @Router /ai/conversations/{id}/messages/stream [post]

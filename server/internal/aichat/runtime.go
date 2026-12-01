@@ -67,6 +67,10 @@ func newModelRuntime(ctx context.Context, reader ChatDataReader, modelName strin
 		dataReader: reader,
 	}
 
+	if _, ok := config.ChatContextBudget(modelName); !ok {
+		return runtime
+	}
+
 	if (modelName == lunaModel && strings.TrimSpace(os.Getenv("OPENAI_API_KEY")) == "") || (modelName != lunaModel && configuredAPIKeyEnvVar() == "") {
 		return runtime
 	}
@@ -112,7 +116,7 @@ func activateGenkitRuntime(ctx context.Context, modelName string, reader ChatDat
 		updateProfileTool = defineUpdateTrainingProfileTool(g, reader)
 	}
 
-	return g, workoutDraftTool, getWorkoutsTool, getExerciseStatsTool, updateProfileTool, true
+	return g, workoutDraftTool, getWorkoutsTool, getExerciseStatsTool, updateProfileTool, schemasFitAllowance(workoutDraftTool, getWorkoutsTool, getExerciseStatsTool, updateProfileTool)
 }
 
 func (r *GenkitRuntime) ModelName() string {
@@ -156,6 +160,7 @@ func (r *GenkitRuntime) streamModel(ctx context.Context, prompt string, history 
 	snapshot, profile := r.trainingContextForChat(ctx)
 	opts := []ai.GenerateOption{
 		ai.WithModelName(r.modelName),
+		ai.WithUse(requestBudgetGuard(r.modelName)),
 		ai.WithTools(r.chatTools()...),
 		ai.WithMaxTurns(chatMaxTurns),
 		ai.WithMessages(buildChatMessages(history, snapshot, profile, r.dataReader != nil)...),

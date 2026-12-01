@@ -112,6 +112,10 @@ func (r *repository) PrepareMessageStream(ctx context.Context, conversationID in
 		return nil, fmt.Errorf("list ai chat history: %w", err)
 	}
 
+	if err := checkAdmissionEnvelope(ctx, qtx, userID, model, prompt, historyRows); err != nil {
+		return nil, err
+	}
+
 	completedAt := pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}
 	userMessageRow, err := qtx.CreateAIChatMessage(ctx, db.CreateAIChatMessageParams{
 		ConversationID: conversationID,

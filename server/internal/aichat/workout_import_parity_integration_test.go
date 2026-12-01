@@ -47,7 +47,7 @@ func TestStoredDraftAndWorkoutCreatePreserveContext(t *testing.T) {
 	workouts := workout.NewService(logger, workout.NewRepository(logger, queries, pool, exerciseRepo))
 	conversation, err := chatRepo.CreateConversation(ctx, owner)
 	require.NoError(t, err)
-	prepared, err := chatRepo.PrepareMessageStream(ctx, conversation.ID, owner, "Synthetic draft", "synthetic", "a059-parity")
+	prepared, err := chatRepo.PrepareMessageStream(ctx, conversation.ID, owner, "Synthetic draft", defaultModelName, "a059-parity")
 	require.NoError(t, err)
 	conflictingCatalog := "Dumbbell_Bench_Press"
 	zero := 0.0
