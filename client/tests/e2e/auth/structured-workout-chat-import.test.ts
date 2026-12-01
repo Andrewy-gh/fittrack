@@ -251,32 +251,95 @@ test.describe("Authenticated - Structured workout chat import", () => {
       await expect(
         peer.getByRole("heading", { name: "Couldn’t open that Luna draft" }),
       ).toBeVisible();
-      await remoteEditor
-        .getByRole("button", { name: "Save", exact: true })
-        .click();
-      await expect(
-        remoteEditor.getByText("This draft was already logged.", {
-          exact: false,
-        }),
-      ).toBeVisible();
-      await expect(
-        remoteEditor.getByText("Keep rest short", { exact: true }),
-      ).toBeVisible();
-      await remoteEditor
-        .getByRole("link", { name: "Back to Workouts" })
-        .click();
-      await expect(
-        remoteEditor.getByRole("link", { name: "In Progress", exact: true }),
-      ).toBeVisible();
-      await expect(
-        remoteEditor.getByRole("link", { name: "Luna Draft", exact: true }),
-      ).toHaveCount(0);
-      await remoteEditor.goto(lunaEditorURL);
-      await expect(
-        remoteEditor.getByRole("heading", {
-          name: "Couldn’t open that Luna draft",
-        }),
-      ).toBeVisible();
+      await remoteEditor.goto("/workouts");
+      const resume = remoteEditor.getByRole("link", {
+        name: "Luna Draft",
+        exact: true,
+      });
+      await resume.click();
+      const editingPeer = await otherDevice.newPage();
+      await editingPeer.goto(lunaEditorURL);
+      const pendingRequest = remoteEditor.waitForRequest(
+        (request) =>
+          new URL(request.url()).pathname === logPath &&
+          request.method() === "POST",
+      );
+      let releaseRemote: (() => void) | undefined;
+      const remoteHeld = new Promise<void>((resolve) => {
+        releaseRemote = resolve;
+      });
+      await remoteEditor.route(`**${logPath}`, async (route) => {
+        await remoteHeld;
+        await route.continue();
+      });
+      try {
+        await Promise.all([
+          pendingRequest,
+          remoteEditor
+            .getByRole("button", { name: "Save", exact: true })
+            .click(),
+        ]);
+        // Remount within the same document while the original request is held.
+        await remoteEditor.goBack();
+        await expect(resume).toBeVisible();
+        await remoteEditor.goForward();
+        await expect(
+          remoteEditor.getByText("Saving workout…", { exact: true }),
+        ).toBeVisible();
+        for (const control of exerciseControls(remoteEditor))
+          await expect(control).toHaveCount(0);
+
+        // A tab on this device writes a newer revision before the server answers.
+        await editingPeer
+          .getByRole("button", { name: "Notes", exact: true })
+          .click();
+        const peerNotes = editingPeer
+          .getByRole("dialog", { name: "Notes" })
+          .getByRole("textbox", { name: "Notes" });
+        await peerNotes.fill("Keep these newer notes to copy");
+        await peerNotes.press("Escape");
+        await editingPeer.reload();
+        await expect(
+          editingPeer.getByText("Keep these newer notes to copy", {
+            exact: true,
+          }),
+        ).toBeVisible();
+
+        const [duplicate] = await Promise.all([
+          waitForSave(remoteEditor),
+          Promise.resolve().then(() => releaseRemote?.()),
+        ]);
+        const result: AichatSaveLatestWorkoutDraftResponse =
+          await duplicate.json();
+        expect(result.already_logged).toBe(true);
+        await expect(
+          remoteEditor.getByText("This draft was already logged.", {
+            exact: false,
+          }),
+        ).toBeVisible();
+        await remoteEditor
+          .getByRole("link", { name: "Back to Workouts" })
+          .click();
+        await expect(
+          remoteEditor.getByRole("link", { name: "In Progress", exact: true }),
+        ).toBeVisible();
+        await resume.click();
+        await expect(
+          remoteEditor.getByText("This draft was already logged.", {
+            exact: false,
+          }),
+        ).toBeVisible();
+        await expect(
+          remoteEditor.getByText("Keep these newer notes to copy", {
+            exact: true,
+          }),
+        ).toBeVisible();
+        await expect(
+          remoteEditor.getByRole("button", { name: "Save", exact: true }),
+        ).toHaveCount(0);
+      } finally {
+        releaseRemote?.();
+      }
     } finally {
       releasePeer?.();
       await otherDevice.close();

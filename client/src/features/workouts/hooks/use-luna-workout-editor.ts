@@ -8,8 +8,13 @@ import { showErrorToast } from "@/lib/errors";
 import type { StoredWorkoutDraft } from "@/lib/local-storage";
 import { toast } from "sonner";
 import {
+  type LunaDraftOutcome,
   type LunaWorkoutDraft,
+  beginLunaSave,
+  isLunaSavePending,
   loadLunaDraft,
+  lunaDraftOutcome,
+  retireLunaDraft,
   subscribeToLunaDraftChanges,
   updateLunaDraft,
 } from "../utils/luna-workout-draft";
@@ -29,7 +34,8 @@ function ownsCurrentDraft(userId: string, owned: LunaWorkoutDraft | undefined) {
     owned &&
     current &&
     current.id === owned.id &&
-    current.revision === owned.revision,
+    current.revision === owned.revision &&
+    !current.terminal,
   );
 }
 
@@ -43,8 +49,15 @@ export function useLunaWorkoutEditor(
   const editVersion = useRef(0);
   const queue = useRef(Promise.resolve());
   const mounted = useRef(true);
-  const phase = useRef<LunaEditorState>("editing");
-  const [editorState, setEditorState] = useState<LunaEditorState>("editing");
+  const [editorState, setEditorState] = useState<LunaEditorState>(
+    () =>
+      (userId && draft ? lunaDraftOutcome(userId, draft.source) : undefined) ??
+      "editing",
+  );
+  const phase = useRef(editorState);
+  const [pending, setPending] = useState(() =>
+    Boolean(userId && draft && isLunaSavePending(userId, draft.source)),
+  );
   const [autosaveFailed, setAutosaveFailed] = useState(false);
 
   function transition(next: LunaEditorState) {
@@ -56,13 +69,14 @@ export function useLunaWorkoutEditor(
     mounted.current = true;
     if (!userId || !draft) return;
     const checkCurrentDraft = () => {
-      // Let the server answer an in-flight save before deciding its outcome.
-      if (
-        phase.current === "editing" &&
-        !ownsCurrentDraft(userId, owned.current)
-      ) {
-        phase.current = "conflict";
-        setEditorState("conflict");
+      setPending(isLunaSavePending(userId, draft.source));
+      // The submitting editor applies its own response; remounts and peers
+      // observe shared retirement before they can become editable again.
+      if (phase.current !== "editing" && phase.current !== "conflict") return;
+      const outcome = lunaDraftOutcome(userId, draft.source);
+      if (outcome || !ownsCurrentDraft(userId, owned.current)) {
+        phase.current = outcome ?? "conflict";
+        setEditorState(phase.current);
       }
     };
     const unsubscribe = subscribeToLunaDraftChanges(userId, checkCurrentDraft);
@@ -74,7 +88,13 @@ export function useLunaWorkoutEditor(
   }, [userId, draft]);
 
   function persist(workout: StoredWorkoutDraft) {
-    if (!userId || !draft || phase.current !== "editing") return;
+    if (
+      !userId ||
+      !draft ||
+      phase.current !== "editing" ||
+      isLunaSavePending(userId, draft.source)
+    )
+      return;
     editVersion.current += 1;
     queue.current = queue.current.then(async () => {
       const previous = owned.current;
@@ -94,7 +114,13 @@ export function useLunaWorkoutEditor(
   }
 
   async function clear() {
-    if (!userId || !draft || phase.current !== "editing") return;
+    if (
+      !userId ||
+      !draft ||
+      phase.current !== "editing" ||
+      isLunaSavePending(userId, draft.source)
+    )
+      return;
     const version = editVersion.current;
     await queue.current;
     const previous = owned.current;
@@ -106,7 +132,8 @@ export function useLunaWorkoutEditor(
       () =>
         mounted.current &&
         phase.current === "editing" &&
-        editVersion.current === version,
+        editVersion.current === version &&
+        !isLunaSavePending(userId, draft.source),
     );
     if (!mounted.current) return;
     if (!cleared) {
@@ -122,11 +149,11 @@ export function useLunaWorkoutEditor(
   async function retireDraft(
     userId: string,
     submittedDraft: LunaWorkoutDraft,
-    outcome: "saved" | "alreadyLogged" | "unavailable",
+    outcome: LunaDraftOutcome,
   ) {
     // Finish retirement before enabling navigation from the outcome screen.
     // Even if the editor unmounted, the lock protects any newer revision.
-    const cleared = await updateLunaDraft(userId, submittedDraft, null);
+    const cleared = await retireLunaDraft(userId, submittedDraft, outcome);
     if (cleared) owned.current = undefined;
     transition(outcome);
     if (cleared && mounted.current && outcome === "saved") {
@@ -145,6 +172,8 @@ export function useLunaWorkoutEditor(
 
   async function submit(workout: WorkoutCreateWorkoutRequest) {
     if (!userId || !draft || phase.current !== "editing") return;
+    const finishPending = beginLunaSave(userId, draft.source);
+    if (!finishPending) return;
     transition("saving");
     try {
       await queue.current;
@@ -180,8 +209,16 @@ export function useLunaWorkoutEditor(
       if (mounted.current) showErrorToast(error, "Could not save workout.");
     } finally {
       finishSaveAttempt(userId);
+      finishPending();
     }
   }
 
-  return { persist, clear, submit, editorState, autosaveFailed };
+  return {
+    persist,
+    clear,
+    submit,
+    autosaveFailed,
+    editorState:
+      pending && editorState === "editing" ? ("saving" as const) : editorState,
+  };
 }
