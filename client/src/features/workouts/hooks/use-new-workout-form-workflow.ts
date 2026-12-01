@@ -10,7 +10,7 @@ import { isApiError, showErrorToast } from "@/lib/errors";
 import { invalidateTrainingData } from "@/features/workouts/api/training-data-cache";
 import type {
   RecommendationResult,
-  WorkoutCreateWorkoutRequest,
+  WorkoutCreateWorkoutHttpBody,
   WorkoutNewWorkoutContextResponse,
 } from "@/client";
 import {
@@ -69,7 +69,7 @@ export function useNewWorkoutFormWorkflow({
   } = initialDraft;
   const [originalContext, setOriginalContext] = useState(importedContext);
   const [initialValues, setInitialValues] =
-    useState<WorkoutCreateWorkoutRequest>(initialFormValues);
+    useState<WorkoutCreateWorkoutHttpBody>(initialFormValues);
   const form = useAppForm({
     defaultValues: initialValues,
     listeners: {
@@ -112,8 +112,15 @@ export function useNewWorkoutFormWorkflow({
       // Snapshot saved context before resetting the draft. Newly created exercise IDs
       // are resolved from the refreshed owned list when the action is clicked.
       const savedExerciseName = body.exercises[0]?.name;
+      const calendarDay =
+        body.dateIntent?.kind === "calendar" ? body.dateIntent.date : undefined;
       const assessmentWeek = format(
-        startOfWeek(new Date(body.date), { weekStartsOn: 1 }),
+        startOfWeek(
+          new Date(calendarDay ? `${calendarDay}T00:00:00` : body.date),
+          {
+            weekStartsOn: 1,
+          },
+        ),
         "yyyy-MM-dd",
       );
 
@@ -175,7 +182,7 @@ export function useNewWorkoutFormWorkflow({
 
   async function logLunaWorkout(
     editor: NonNullable<typeof lunaEditor>,
-    body: WorkoutCreateWorkoutRequest,
+    body: WorkoutCreateWorkoutHttpBody,
   ) {
     const { draft, userId } = editor;
     let alreadyLogged: boolean;
@@ -216,7 +223,7 @@ export function useNewWorkoutFormWorkflow({
     });
   }
 
-  function resetDraft(values: WorkoutCreateWorkoutRequest) {
+  function resetDraft(values: WorkoutCreateWorkoutHttpBody) {
     // TanStack updates options on rerender; keep the React defaults aligned with
     // reset so an untouched replacement draft is not reverted to the old one.
     setOriginalContext(undefined);

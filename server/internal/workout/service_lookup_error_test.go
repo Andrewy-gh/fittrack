@@ -31,7 +31,11 @@ func TestWorkoutService_GetWorkoutWithSets_LookupErrorClassification(t *testing.
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			mockRepo := new(MockWorkoutRepository)
-			mockRepo.On("GetWorkout", mock.Anything, workoutID, userID).Return(db.Workout{}, test.lookupError)
+			var lookupErr error
+			if !test.notFound {
+				lookupErr = test.lookupError
+			}
+			mockRepo.On("GetWorkoutWithSets", mock.Anything, workoutID, userID).Return([]db.GetWorkoutWithSetsRow(nil), lookupErr)
 			service := NewService(slog.New(slog.NewTextHandler(io.Discard, nil)), mockRepo)
 			ctx := context.WithValue(context.Background(), user.UserIDKey, userID)
 

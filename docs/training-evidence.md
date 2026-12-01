@@ -21,7 +21,7 @@ The request requires both:
 
 The period is exactly seven **local calendar days**, `[start local midnight, start + 7 local calendar days midnight)`. It is not a 168-hour interval, so its UTC duration changes across daylight-saving transitions. The response records the requested `StartDate` and derived exclusive `EndDate`, timezone, `StartAt`, `EndAt`, one captured `ObservedAt`, and `Partial`.
 
-The injected server clock is captured exactly once per call. A period whose local start instant is after `ObservedAt` is rejected. When `EndAt > ObservedAt`, `Partial` is true and SQL includes only workouts at or before `ObservedAt`. The SQL interval is otherwise inclusive at `StartAt` and exclusive at `EndAt`.
+The injected server clock is captured exactly once per call. A period whose local start instant is after `ObservedAt` is rejected. When `EndAt > ObservedAt`, `Partial` is true and SQL includes only workouts whose stored timestamp is at or before `ObservedAt`. Calendar-intent workouts are selected and counted by their explicit calendar date, in the inclusive start/exclusive end date interval. Instant-intent and unmarked workouts retain the existing inclusive `StartAt` / exclusive `EndAt` timestamp interval and requested-zone day conversion. The observation cutoff remains timestamp-based for every row, including calendar-intent rows; this preserves the existing future-exclusion rule and does not infer a time of day from a date-only value.
 
 ## Counts and retrieval
 

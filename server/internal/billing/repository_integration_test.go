@@ -3,8 +3,10 @@ package billing
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"sync"
 	"testing"
@@ -67,18 +69,17 @@ func TestRepositoryWebhookEventFunctionsAreRestrictedAndIdempotent(t *testing.T)
 	requireStripeWebhookEventSecurity(t, pool)
 
 	repo := NewRepository(slog.New(slog.NewTextHandler(io.Discard, nil)), db.New(pool), pool)
-	processed, err := repo.HasProcessedWebhookEvent(ctx, eventID)
+	committed, err := repo.ProcessWebhookEvent(ctx, eventID, "customer.subscription.updated", func(context.Context, webhookWrites) error { return nil })
 	require.NoError(t, err)
-	assert.False(t, processed)
+	assert.True(t, committed)
 
-	require.NoError(t, repo.MarkWebhookEventProcessed(ctx, eventID, "customer.subscription.updated"))
-	processed, err = repo.HasProcessedWebhookEvent(ctx, eventID)
+	// A replay with a different type must retain the first record.
+	committed, err = repo.ProcessWebhookEvent(ctx, eventID, "checkout.session.completed", func(context.Context, webhookWrites) error {
+		t.Fatal("replay must not apply billing changes")
+		return nil
+	})
 	require.NoError(t, err)
-	assert.True(t, processed)
-
-	// A replay with a different type must retain the first record, matching the
-	// original ON CONFLICT DO NOTHING idempotency behavior.
-	require.NoError(t, repo.MarkWebhookEventProcessed(ctx, eventID, "checkout.session.completed"))
+	assert.False(t, committed)
 	assert.Equal(t, int64(1), processedStripeWebhookEventCount(t, pool, eventID))
 
 	var eventType string
@@ -468,7 +469,7 @@ func TestRepositoryUpsertSubscriptionFromWebhook_DoesNotGrantWithoutPremiumPrice
 	}
 }
 
-func TestServiceHandleWebhook_ConcurrentSameEventLeavesOneActiveStripeGrant(t *testing.T) {
+func TestServiceHandleWebhook_RollbackThenConcurrentRetryCommitsOnce(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping integration test in short mode")
 	}
@@ -493,12 +494,7 @@ func TestServiceHandleWebhook_ConcurrentSameEventLeavesOneActiveStripeGrant(t *t
 	seedBillingUser(t, pool, userID)
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	repo := &concurrentWebhookRepository{
-		Repository: NewRepository(logger, db.New(pool), pool),
-		targetID:   eventID,
-		ready:      make(chan struct{}, 2),
-		release:    make(chan struct{}),
-	}
+	repo := NewRepository(logger, db.New(pool), pool)
 	service := NewService(logger, repo, "sk_test_123", "whsec_123", "price_premium", "http://localhost:5173", 30)
 
 	periodStart := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
@@ -523,24 +519,42 @@ func TestServiceHandleWebhook_ConcurrentSameEventLeavesOneActiveStripeGrant(t *t
 		}, nil
 	}
 
+	applyFailure := errors.New("injected processing failure after billing writes")
+	committed, err := repo.ProcessWebhookEvent(ctx, eventID, "customer.subscription.updated", func(ctx context.Context, writes webhookWrites) error {
+		_, err := writes.UpsertSubscriptionFromWebhook(ctx, StripeSubscriptionSnapshot{
+			StripeSubscriptionID: subscriptionID,
+			UserID:               userID,
+			StripeCustomerID:     customerID,
+			StripePriceID:        "price_premium",
+			StripeEventCreatedAt: &eventCreatedAt,
+			Status:               subscriptionStatusActive,
+			CurrentPeriodEnd:     &periodEnd,
+			GrantAIChatAccess:    true,
+		})
+		if err != nil {
+			return err
+		}
+		return applyFailure
+	})
+	require.ErrorIs(t, err, applyFailure)
+	require.False(t, committed)
+	require.Zero(t, processedStripeWebhookEventCount(t, pool, eventID))
+	require.Zero(t, activeStripeGrantCount(t, pool, userID, subscriptionID))
+	_, err = repo.GetStripeCustomerUserIDByCustomerID(ctx, customerID)
+	require.ErrorIs(t, err, pgx.ErrNoRows)
+
 	var wg sync.WaitGroup
 	errs := make(chan error, 2)
+	start := make(chan struct{})
 	for range 2 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			<-start
 			errs <- service.HandleWebhook(ctx, []byte("payload"), "sig")
 		}()
 	}
-
-	for range 2 {
-		select {
-		case <-repo.ready:
-		case <-time.After(5 * time.Second):
-			t.Fatal("timed out waiting for concurrent webhook checks")
-		}
-	}
-	close(repo.release)
+	close(start)
 	wg.Wait()
 	close(errs)
 
@@ -548,7 +562,72 @@ func TestServiceHandleWebhook_ConcurrentSameEventLeavesOneActiveStripeGrant(t *t
 		require.NoError(t, err)
 	}
 	assert.Equal(t, int64(1), activeStripeGrantCount(t, pool, userID, subscriptionID))
+	assert.Zero(t, revokedStripeGrantCount(t, pool, userID, subscriptionID), "a duplicate must not revoke and re-grant access")
 	assert.Equal(t, int64(1), processedStripeWebhookEventCount(t, pool, eventID))
+}
+
+func TestWebhookSecondTrialCannotConsumeFreshPrompts(t *testing.T) {
+	if testing.Short() || os.Getenv("DATABASE_URL") == "" {
+		t.Skip("Requires a migrated billing test database")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
+	require.NoError(t, err)
+	defer pool.Close()
+
+	const userID = "billing-repeat-trial-user"
+	const customerID = "cus_repeat_trial"
+	const first = "sub_first_trial"
+	const repeat = "sub_repeat_trial"
+	cleanup := func() {
+		cleanupBillingSourceScopeTest(t, pool, userID, repeat, customerID)
+		cleanupBillingSourceScopeTest(t, pool, userID, first, customerID)
+		for _, suffix := range []string{"created", "canceled", "repeat", "updated"} {
+			cleanupStripeWebhookEvent(t, pool, "evt_repeat_trial_"+suffix)
+		}
+	}
+	cleanup()
+	defer cleanup()
+	seedBillingUser(t, pool, userID)
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	stripeReads := 0
+	service := newTrialTestService(t, NewRepository(logger, db.New(pool), pool), func(r *http.Request) (int, string) {
+		stripeReads++
+		require.Equal(t, "/v1/subscriptions", r.URL.Path)
+		return 200, `{"object":"list","data":[{"id":"sub_first_trial"}]}`
+	})
+	start := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	eventTime := start
+	deliver := func(suffix, eventType, subscriptionID, status string) {
+		t.Helper()
+		eventTime = eventTime.Add(time.Minute)
+		raw := subscriptionEventPayloadForUser(t, subscriptionID, status, false, start, start.Add(24*time.Hour), userID, customerID)
+		service.constructEvent = func([]byte, string, string) (stripe.Event, error) {
+			return stripe.Event{ID: "evt_repeat_trial_" + suffix, Type: stripe.EventType(eventType), Created: eventTime.Unix(), Data: &stripe.EventData{Raw: raw}}, nil
+		}
+		require.NoError(t, service.HandleWebhook(ctx, nil, "sig"))
+	}
+	canConsume := func(cap int32) bool {
+		t.Helper()
+		var allowed bool
+		withBillingTestUser(t, pool, userID, func(tx pgx.Tx) {
+			result, err := db.New(tx).ConsumeAIChatTrialPromptForCurrentSubscription(ctx, db.ConsumeAIChatTrialPromptForCurrentSubscriptionParams{UserID: userID, PromptCap: cap})
+			require.NoError(t, err)
+			require.True(t, result.Valid)
+			allowed = result.Bool
+		})
+		return allowed
+	}
+
+	deliver("created", "customer.subscription.created", first, "trialing")
+	require.True(t, canConsume(30), "the first trial must still have a prompt allowance")
+	deliver("canceled", "customer.subscription.deleted", first, "canceled")
+	deliver("repeat", "customer.subscription.created", repeat, "trialing")
+	require.False(t, canConsume(30), "the second Stripe trial must not open another allowance")
+	deliver("updated", "customer.subscription.updated", repeat, "trialing")
+	require.False(t, canConsume(60), "a replayed subscription update or increased cap must not reopen it")
+	require.Equal(t, 1, stripeReads, "later deliveries should use the history already in PostgreSQL")
 }
 
 func seedLocalE2EFeatureAccess(t *testing.T, pool *pgxpool.Pool, userID string) {
@@ -872,24 +951,6 @@ func cleanupStripeWebhookEvent(t *testing.T, pool *pgxpool.Pool, eventID string)
 		WHERE stripe_event_id = $1
 	`, eventID)
 	require.NoError(t, err)
-}
-
-type concurrentWebhookRepository struct {
-	Repository
-	targetID string
-	ready    chan struct{}
-	release  chan struct{}
-}
-
-func (r *concurrentWebhookRepository) HasProcessedWebhookEvent(ctx context.Context, stripeEventID string) (bool, error) {
-	processed, err := r.Repository.HasProcessedWebhookEvent(ctx, stripeEventID)
-	if stripeEventID != r.targetID || err != nil {
-		return processed, err
-	}
-
-	r.ready <- struct{}{}
-	<-r.release
-	return processed, nil
 }
 
 func withBillingTestUser(t *testing.T, pool *pgxpool.Pool, userID string, fn func(tx pgx.Tx)) {

@@ -139,9 +139,11 @@ func TestWorkoutHandler_GetNewWorkoutContext(t *testing.T) {
 					},
 				}, nil)
 				m.On("GetLatestWorkoutNote", mock.Anything, userID).Return(db.GetLatestWorkoutNoteRow{
-					WorkoutID: 12,
-					Date:      pgtype.Timestamptz{Time: noteDate, Valid: true},
-					Notes:     pgtype.Text{String: "Keep shoulders warm.", Valid: true},
+					WorkoutID:    12,
+					DateIntent:   pgtype.Text{String: "calendar", Valid: true},
+					CalendarDate: pgtype.Date{Time: noteDate, Valid: true},
+					Date:         pgtype.Timestamptz{Time: noteDate, Valid: true},
+					Notes:        pgtype.Text{String: "Keep shoulders warm.", Valid: true},
 				}, nil)
 			},
 			ctx:          context.WithValue(context.Background(), user.UserIDKey, userID),
@@ -153,6 +155,7 @@ func TestWorkoutHandler_GetNewWorkoutContext(t *testing.T) {
 					Date:      templateDate,
 				}}, result.FocusTemplates)
 				if assert.NotNil(t, result.LatestWorkoutNote) {
+					assert.Equal(t, &DateIntent{Kind: "calendar", Date: new(noteDate.Format("2006-01-02"))}, result.LatestWorkoutNote.DateIntent)
 					assert.Equal(t, int32(12), result.LatestWorkoutNote.WorkoutID)
 					assert.Equal(t, "Keep shoulders warm.", result.LatestWorkoutNote.Note)
 				}

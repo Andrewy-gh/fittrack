@@ -153,7 +153,7 @@ export function EditWorkoutRouteComposition({
   );
 
   const workoutFormValues: WorkoutUpdateWorkoutRequest =
-    transformToWorkoutFormValues(workout.sets);
+    transformToWorkoutFormValues(workout.sets, workout.dateIntent);
 
   return (
     <EditWorkoutPage

@@ -304,7 +304,11 @@ const getExerciseMetricsHistoryRawAll = `-- name: GetExerciseMetricsHistoryRawAl
 WITH working_sets AS (
     SELECT
         w.id AS workout_id,
-        w.date::date AS workout_day,
+        CASE WHEN NOT $3::boolean THEN w.date::date
+             WHEN w.date_intent = 'calendar' THEN w.calendar_date
+             -- A leading colon selects tzdata rules, bypassing PostgreSQL abbreviation lookup.
+            WHEN w.date_intent = 'instant' AND $4::text IS NOT NULL THEN (w.date AT TIME ZONE (':' || $4::text))::date
+             ELSE w.date::date END AS workout_day,
         COALESCE(s.weight, 0)::numeric AS weight,
         s.reps AS reps,
         (COALESCE(s.weight, 0)::numeric * s.reps::numeric) AS volume,
@@ -346,8 +350,10 @@ ORDER BY workout_day ASC, workout_id ASC
 `
 
 type GetExerciseMetricsHistoryRawAllParams struct {
-	ExerciseID int32  `json:"exercise_id"`
-	UserID     string `json:"user_id"`
+	ExerciseID    int32       `json:"exercise_id"`
+	UserID        string      `json:"user_id"`
+	UseDateIntent bool        `json:"use_date_intent"`
+	Timezone      pgtype.Text `json:"timezone"`
 }
 
 type GetExerciseMetricsHistoryRawAllRow struct {
@@ -361,7 +367,12 @@ type GetExerciseMetricsHistoryRawAllRow struct {
 }
 
 func (q *Queries) GetExerciseMetricsHistoryRawAll(ctx context.Context, arg GetExerciseMetricsHistoryRawAllParams) ([]GetExerciseMetricsHistoryRawAllRow, error) {
-	rows, err := q.db.Query(ctx, getExerciseMetricsHistoryRawAll, arg.ExerciseID, arg.UserID)
+	rows, err := q.db.Query(ctx, getExerciseMetricsHistoryRawAll,
+		arg.ExerciseID,
+		arg.UserID,
+		arg.UseDateIntent,
+		arg.Timezone,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -489,6 +500,7 @@ const getExerciseWithSets = `-- name: GetExerciseWithSets :many
 SELECT 
     s.workout_id,
     w.date as workout_date,
+    w.date_intent, w.calendar_date,
     w.notes as workout_notes,
     w.workout_focus as workout_focus,
     s.id as set_id,
@@ -515,6 +527,8 @@ type GetExerciseWithSetsParams struct {
 type GetExerciseWithSetsRow struct {
 	WorkoutID     int32              `json:"workout_id"`
 	WorkoutDate   pgtype.Timestamptz `json:"workout_date"`
+	DateIntent    pgtype.Text        `json:"date_intent"`
+	CalendarDate  pgtype.Date        `json:"calendar_date"`
 	WorkoutNotes  pgtype.Text        `json:"workout_notes"`
 	WorkoutFocus  pgtype.Text        `json:"workout_focus"`
 	SetID         int32              `json:"set_id"`
@@ -540,6 +554,8 @@ func (q *Queries) GetExerciseWithSets(ctx context.Context, arg GetExerciseWithSe
 		if err := rows.Scan(
 			&i.WorkoutID,
 			&i.WorkoutDate,
+			&i.DateIntent,
+			&i.CalendarDate,
 			&i.WorkoutNotes,
 			&i.WorkoutFocus,
 			&i.SetID,
@@ -621,6 +637,7 @@ SELECT
     s.id AS set_id,
     w.id AS workout_id,
     w.date AS workout_date,
+    w.date_intent, w.calendar_date,
     w.workout_focus AS workout_focus,
     s.weight,
     s.reps,
@@ -643,6 +660,8 @@ type GetRecentSetsForExerciseRow struct {
 	SetID         int32              `json:"set_id"`
 	WorkoutID     int32              `json:"workout_id"`
 	WorkoutDate   pgtype.Timestamptz `json:"workout_date"`
+	DateIntent    pgtype.Text        `json:"date_intent"`
+	CalendarDate  pgtype.Date        `json:"calendar_date"`
 	WorkoutFocus  pgtype.Text        `json:"workout_focus"`
 	Weight        pgtype.Numeric     `json:"weight"`
 	Reps          int32              `json:"reps"`
@@ -665,6 +684,8 @@ func (q *Queries) GetRecentSetsForExercise(ctx context.Context, arg GetRecentSet
 			&i.SetID,
 			&i.WorkoutID,
 			&i.WorkoutDate,
+			&i.DateIntent,
+			&i.CalendarDate,
 			&i.WorkoutFocus,
 			&i.Weight,
 			&i.Reps,

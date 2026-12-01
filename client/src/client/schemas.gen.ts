@@ -227,7 +227,7 @@ export const aichat_SaveEditedWorkoutDraftInputSchema = {
       "x-nullable": true,
     },
     workout: {
-      $ref: "#/definitions/workout.CreateWorkoutRequest",
+      $ref: "#/definitions/workout.CreateWorkoutHTTPBody",
     },
   },
 } as const;
@@ -633,6 +633,9 @@ export const exercise_ExerciseWithSetsResponseSchema = {
     "workout_id",
   ],
   properties: {
+    dateIntent: {
+      $ref: "#/definitions/workout.DateIntent",
+    },
     exercise_id: {
       type: "integer",
       example: 1,
@@ -707,6 +710,9 @@ export const exercise_RecentSetsResponseSchema = {
     created_at: {
       type: "string",
       example: "2023-01-01T15:04:05Z",
+    },
+    dateIntent: {
+      $ref: "#/definitions/workout.DateIntent",
     },
     exercise_order: {
       type: "integer",
@@ -1053,6 +1059,9 @@ export const workout_AssessmentSessionSchema = {
     invalidWorkingSets: {
       type: "integer",
     },
+    localDate: {
+      type: "string",
+    },
     reason: {
       type: "string",
     },
@@ -1140,6 +1149,48 @@ export const workout_ContributionExerciseSchema = {
   },
 } as const;
 
+export const workout_CreateWorkoutHTTPBodySchema = {
+  type: "object",
+  required: ["date", "exercises"],
+  properties: {
+    date: {
+      type: "string",
+    },
+    dateIntent: {
+      allOf: [
+        {
+          $ref: "#/definitions/workout.DateIntent",
+        },
+      ],
+      "x-nullable": true,
+    },
+    exercises: {
+      type: "array",
+      minItems: 1,
+      items: {
+        $ref: "#/definitions/workout.ExerciseInput",
+      },
+    },
+    notes: {
+      type: "string",
+      maxLength: 256,
+      "x-nullable": true,
+    },
+    recommendations: {
+      type: "array",
+      maxItems: 100,
+      items: {
+        $ref: "#/definitions/recommendation.Snapshot",
+      },
+    },
+    workoutFocus: {
+      type: "string",
+      maxLength: 256,
+      "x-nullable": true,
+    },
+  },
+} as const;
+
 export const workout_CreateWorkoutRequestSchema = {
   type: "object",
   required: ["date", "exercises"],
@@ -1170,6 +1221,23 @@ export const workout_CreateWorkoutRequestSchema = {
       type: "string",
       maxLength: 256,
       "x-nullable": true,
+    },
+  },
+} as const;
+
+export const workout_DateIntentSchema = {
+  type: "object",
+  required: ["kind"],
+  properties: {
+    date: {
+      description:
+        "Date is required for calendar intent (YYYY-MM-DD) and omitted for instant intent.",
+      type: "string",
+      format: "date",
+    },
+    kind: {
+      type: "string",
+      enum: ["calendar", "instant"],
     },
   },
 } as const;
@@ -1258,6 +1326,9 @@ export const workout_LatestWorkoutNoteResponseSchema = {
     date: {
       type: "string",
       example: "2023-01-01T15:04:05Z",
+    },
+    dateIntent: {
+      $ref: "#/definitions/workout.DateIntent",
     },
     note: {
       type: "string",
@@ -1457,6 +1528,14 @@ export const workout_UpdateWorkoutRequestSchema = {
     date: {
       type: "string",
     },
+    dateIntent: {
+      allOf: [
+        {
+          $ref: "#/definitions/workout.DateIntent",
+        },
+      ],
+      "x-nullable": true,
+    },
     exercises: {
       type: "array",
       minItems: 1,
@@ -1481,6 +1560,14 @@ export const workout_WorkoutDetailResponseSchema = {
   type: "object",
   required: ["recommendations", "sets"],
   properties: {
+    dateIntent: {
+      allOf: [
+        {
+          $ref: "#/definitions/workout.DateIntent",
+        },
+      ],
+      "x-nullable": true,
+    },
     recommendations: {
       type: "array",
       items: {
@@ -1508,6 +1595,14 @@ export const workout_WorkoutResponseSchema = {
     date: {
       type: "string",
       example: "2023-01-01T15:04:05Z",
+    },
+    dateIntent: {
+      allOf: [
+        {
+          $ref: "#/definitions/workout.DateIntent",
+        },
+      ],
+      "x-nullable": true,
     },
     id: {
       type: "integer",

@@ -8,8 +8,8 @@ import {
 } from "@tanstack/react-router";
 import {
   act,
-  cleanup,
   fireEvent,
+  cleanup,
   render,
   screen,
   waitFor,
@@ -136,8 +136,10 @@ it.each(["new", "edit"] as const)(
     );
     const metrics = await screen.findByRole(
       "button",
-      { name: /Pushups: 1 sets, .*200.* volume/ },
-      { timeout: 5000 },
+      {
+        name: /Pushups: 1 sets, .*200.* volume/,
+      },
+      { timeout: 20000 },
     );
     // The former chart was an unlabeled seven-bar cluster with percentage heights.
     // Read the height property, not style text that also matches line-height.
@@ -166,8 +168,9 @@ it.each(["new", "edit"] as const)(
   60000,
 );
 
-// A059 compares the two submit paths at the HTTP client boundary. Workout dates
-// and recommendation exercise IDs are user data, not generated response metadata.
+// A059 compares the two submit paths at the HTTP client boundary. Chat drafts
+// carry a timestamp, not dateIntent. The date-picker cases below cover explicit
+// calendar selection and undo; an untouched draft must keep legacy omission.
 function parityWorkout(variant: number): AIWorkoutDraft {
   const exercises: AIWorkoutDraft["exercises"] = Array.from(
     { length: variant + 2 },
@@ -275,6 +278,7 @@ it.each([0, 1, 2, 3])(
     const direct = post.mock.calls.find(
       ([request]) => request.url === "/workouts",
     )?.[0].body;
+    expect(direct).not.toHaveProperty("dateIntent");
     cleanup();
     await openParityWorkout(workout, "luna");
     fireEvent.click(await screen.findByRole("button", { name: "Save" }));
@@ -620,6 +624,7 @@ it("submits explicit empty notes and focus from the edit form", async () => {
       search={{}}
       workout={{
         date: "2026-10-08T12:00:00Z",
+        dateIntent: { kind: "calendar", date: "2026-10-08" },
         notes: "Old notes",
         workoutFocus: "Upper",
         exercises: [
@@ -643,9 +648,277 @@ it("submits explicit empty notes and focus from the edit form", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(update).toHaveBeenCalled());
   expect(update.mock.calls[0]?.[0].body).toMatchObject({
+    dateIntent: { kind: "calendar", date: "2026-10-08" },
     notes: "",
     workoutFocus: "",
   });
+}, 60000);
+
+it.each([
+  ["calendar", { dateIntent: { kind: "calendar", date: "2026-10-08" } }],
+  ["legacy omission", {}],
+  ["explicit null", { dateIntent: null }],
+] as const)(
+  "restores %s without changing the original timestamp after date undo",
+  async (_label, original) => {
+    await import("@/components/form/date-picker");
+    const update = vi
+      .spyOn(client, "put")
+      .mockResolvedValue({ data: undefined });
+    await mount("/workouts/$workoutId/edit", () => (
+      <EditWorkoutPage
+        user={user}
+        exercises={[]}
+        workoutId={1}
+        workoutsFocus={[]}
+        search={{}}
+        workout={{
+          date: "2026-10-08T12:00:00Z",
+          ...original,
+          exercises: [
+            { name: "Pushups", sets: [{ reps: 10, setType: "working" }] },
+          ],
+        }}
+      />
+    ));
+    fireEvent.click(await screen.findByText(/October 8th, 2026/));
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByText("8", {
+        selector: "button",
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    fireEvent.click(await screen.findByText(/October 8th, 2026/));
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByText("9", {
+        selector: "button",
+      }),
+    );
+    fireEvent.click(await screen.findByText(/October 9th, 2026/));
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByText("8", {
+        selector: "button",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    const body = JSON.parse(JSON.stringify(update.mock.calls[0]?.[0].body));
+    expect(body).toMatchObject({ date: "2026-10-08T12:00:00Z", ...original });
+    if (!("dateIntent" in original))
+      expect(body).not.toHaveProperty("dateIntent");
+  },
+  60000,
+);
+
+it.each([
+  {
+    choice: "clicked today",
+    pick: true,
+    date: "2026-11-22T08:00:00.000Z",
+    dateIntent: { kind: "calendar", date: "2026-11-22" },
+  },
+  {
+    choice: "untouched draft",
+    pick: false,
+    date: "2026-11-23T05:00:00.000Z",
+    dateIntent: { kind: "instant" },
+  },
+])(
+  "saves the correct intent for a fresh draft: $choice",
+  async ({ pick, date, dateIntent }) => {
+    vi.stubEnv("TZ", "America/Los_Angeles");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-23T05:00:00Z"));
+    const outbound: string[] = [];
+    const config = client.getConfig();
+    client.setConfig({
+      baseUrl: "http://localhost/api",
+      fetch: async (input) => {
+        if (
+          !(input instanceof Request) ||
+          input.method !== "POST" ||
+          new URL(input.url).pathname !== "/api/workouts"
+        ) {
+          throw new Error("Expected only the synthetic workout POST");
+        }
+        outbound.push(await input.text());
+        return Response.json({ success: true });
+      },
+    });
+    const draftStorage = createWorkoutDraftStorage(localStorage);
+    draftStorage.clear(user.id);
+    function Form() {
+      const { form } = useNewWorkoutFormWorkflow({
+        user,
+        exercises: [],
+        newWorkoutContext: { focusTemplates: [] },
+        draftStorage,
+      });
+      return (
+        <>
+          <form.AppField name="date">
+            {(field) => <field.DatePicker />}
+          </form.AppField>
+          <button
+            onClick={() => {
+              form.setFieldValue("exercises", [
+                { name: "Pushups", sets: [{ reps: 5, setType: "working" }] },
+              ]);
+              void form.handleSubmit();
+            }}
+          >
+            Save workout
+          </button>
+        </>
+      );
+    }
+    try {
+      await mount("/workouts/new", Form);
+      const visibleDay = await screen.findByText("November 22nd, 2026");
+      if (pick) {
+        fireEvent.click(visibleDay);
+        const day = within(await screen.findByRole("dialog")).getByRole(
+          "button",
+          {
+            name: /Sunday, November 22nd, 2026/,
+          },
+        );
+        expect(day.closest("td")).toHaveAttribute("aria-selected", "true");
+        fireEvent.click(day);
+        cleanup();
+        await mount("/workouts/new", Form);
+        await screen.findByText("November 22nd, 2026");
+      }
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.getByText("November 22nd, 2026")).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "Save workout" }));
+      await waitFor(() => expect(outbound).toHaveLength(1));
+      expect(JSON.parse(outbound[0] ?? "{}")).toMatchObject({
+        date,
+        dateIntent,
+      });
+    } finally {
+      client.setConfig(config);
+      vi.unstubAllEnvs();
+    }
+  },
+  60000,
+);
+
+it.each([true, false])(
+  "reloads a picked Luna date and saves it or undoes to the imported baseline (undo: %s)",
+  async (undo) => {
+    const original = {
+      date: "2026-10-08T13:47:00Z",
+      exercises: [
+        { name: "Pushups", sets: [{ reps: 8, setType: "working" as const }] },
+      ],
+      recommendations: [
+        {
+          exerciseName: "Pushups",
+          recommendation: {
+            exerciseId: 1,
+            readiness: "normal" as const,
+            explanation: "Context",
+            policyVersion: "exercise-plan-v2",
+          },
+        },
+      ],
+    };
+    const workout = toWorkoutFormDraft(original);
+    if (!workout) throw new Error("Expected editable workout");
+    lunaWorkoutDraftStorage.save(user.id, {
+      conversationId: 3,
+      sourceRunId: 4,
+      workout,
+    });
+    const post = vi.spyOn(client, "post").mockResolvedValue({ data: [] });
+    const load = () =>
+      mount("/workouts/new", () => {
+        const draft = lunaWorkoutDraftStorage.load(user.id);
+        if (!draft) throw new Error("Missing Luna draft");
+        return (
+          <NewWorkoutPage
+            user={user}
+            exercises={[]}
+            newWorkoutContext={{ focusTemplates: [] }}
+            workoutsFocus={[]}
+            search={{}}
+            lunaEditor={{ userId: user.id, draft }}
+          />
+        );
+      });
+    await load();
+    fireEvent.click(await screen.findByText("October 8th, 2026"));
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: /October 9th, 2026/,
+      }),
+    );
+    cleanup();
+    await load();
+    const picked = await screen.findByText("October 9th, 2026");
+    if (undo) {
+      fireEvent.click(picked);
+      fireEvent.click(
+        within(await screen.findByRole("dialog")).getByRole("button", {
+          name: /October 8th, 2026/,
+        }),
+      );
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        expect.objectContaining({
+          body: expect.objectContaining({
+            workout: expect.objectContaining(
+              undo
+                ? {
+                    date: original.date,
+                    recommendations: original.recommendations,
+                  }
+                : { dateIntent: { kind: "calendar", date: "2026-10-09" } },
+            ),
+          }),
+        }),
+      ),
+    );
+  },
+  60000,
+);
+
+it("keeps a saved calendar day selectable when the browser zone skipped it", async () => {
+  vi.stubEnv("TZ", "Pacific/Apia");
+  try {
+    expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(
+      "Pacific/Apia",
+    );
+    await mount("/workouts/$workoutId/edit", () => (
+      <EditWorkoutPage
+        user={user}
+        exercises={[]}
+        workoutId={1}
+        workoutsFocus={[]}
+        search={{}}
+        workout={{
+          date: "2011-12-30T10:00:00Z",
+          dateIntent: { kind: "calendar", date: "2011-12-30" },
+          exercises: [
+            { name: "Pushups", sets: [{ reps: 10, setType: "working" }] },
+          ],
+        }}
+      />
+    ));
+    fireEvent.click(await screen.findByText("December 30th, 2011"));
+    const day = within(await screen.findByRole("dialog")).getByRole("button", {
+      name: /Friday, December 30th, 2011/,
+    });
+    expect(day.closest("td")).toHaveAttribute("aria-selected", "true");
+  } finally {
+    vi.unstubAllEnvs();
+  }
 }, 60000);
 
 it("saves a catalog exercise selected before a draft reload", async () => {

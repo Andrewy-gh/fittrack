@@ -1,5 +1,5 @@
 import type {
-  WorkoutCreateWorkoutRequest,
+  WorkoutCreateWorkoutHttpBody,
   WorkoutUpdateWorkoutRequest,
 } from "@/client";
 import {
@@ -9,7 +9,7 @@ import {
 } from "@/lib/local-storage";
 
 export const MOCK_VALUES:
-  | WorkoutCreateWorkoutRequest
+  | WorkoutCreateWorkoutHttpBody
   | WorkoutUpdateWorkoutRequest = {
   date: "", // Type witness for composed fields; new drafts use fresh defaults below.
   notes: "",
@@ -18,8 +18,9 @@ export const MOCK_VALUES:
 };
 
 /** Create a fresh, empty workout at the moment a draft is started. */
-export const createNewWorkoutValues = (): WorkoutCreateWorkoutRequest => ({
+export const createNewWorkoutValues = (): WorkoutCreateWorkoutHttpBody => ({
   date: new Date().toISOString(),
+  dateIntent: { kind: "instant" },
   notes: "",
   exercises: [],
   workoutFocus: "",

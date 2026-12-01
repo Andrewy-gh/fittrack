@@ -184,6 +184,27 @@ INSERT INTO user_feature_access (
 )
 VALUES ($1, $2, 'stripe', $3, 'stripe_webhook', $4, CURRENT_TIMESTAMP, $5);
 
+-- name: GetStripeTrialHistory :one
+SELECT EXISTS (
+    SELECT 1 FROM stripe_subscriptions AS prior
+    WHERE prior.user_id = sqlc.arg(user_id) AND prior.stripe_subscription_id <> sqlc.arg(stripe_subscription_id)
+)::boolean AS has_other_subscription,
+EXISTS (
+    SELECT 1 FROM stripe_subscriptions AS existing
+    WHERE existing.user_id = sqlc.arg(user_id) AND existing.stripe_subscription_id = sqlc.arg(stripe_subscription_id)
+      AND (existing.trial_start IS NOT NULL OR existing.status = 'trialing')
+)::boolean AS known_trial
+FROM users
+WHERE users.user_id = sqlc.arg(user_id);
+
+-- name: ExhaustAIChatTrialPromptAllowance :exec
+-- Use the maximum integer count to block every configured integer cap, even
+-- if the cap changes. The normal prompt consumer never increments this row.
+INSERT INTO ai_chat_trial_prompt_usage (user_id, stripe_subscription_id, prompt_count)
+VALUES ($1, $2, 2147483647)
+ON CONFLICT (user_id, stripe_subscription_id) DO UPDATE
+SET prompt_count = EXCLUDED.prompt_count, updated_at = CURRENT_TIMESTAMP;
+
 -- name: GetAIChatTrialPromptUsage :one
 SELECT user_id, stripe_subscription_id, prompt_count, created_at, updated_at
 FROM ai_chat_trial_prompt_usage

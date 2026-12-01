@@ -29,6 +29,7 @@ SELECT id, name, catalog_id, created_at, updated_at FROM exercise WHERE user_id 
 SELECT 
     s.workout_id,
     w.date as workout_date,
+    w.date_intent, w.calendar_date,
     w.notes as workout_notes,
     w.workout_focus as workout_focus,
     s.id as set_id,
@@ -156,7 +157,11 @@ ORDER BY workout_day ASC, workout_id ASC;
 WITH working_sets AS (
     SELECT
         w.id AS workout_id,
-        w.date::date AS workout_day,
+        CASE WHEN NOT sqlc.arg(use_date_intent)::boolean THEN w.date::date
+             WHEN w.date_intent = 'calendar' THEN w.calendar_date
+             -- A leading colon selects tzdata rules, bypassing PostgreSQL abbreviation lookup.
+            WHEN w.date_intent = 'instant' AND sqlc.narg(timezone)::text IS NOT NULL THEN (w.date AT TIME ZONE (':' || sqlc.narg(timezone)::text))::date
+             ELSE w.date::date END AS workout_day,
         COALESCE(s.weight, 0)::numeric AS weight,
         s.reps AS reps,
         (COALESCE(s.weight, 0)::numeric * s.reps::numeric) AS volume,
@@ -301,6 +306,7 @@ SELECT
     s.id AS set_id,
     w.id AS workout_id,
     w.date AS workout_date,
+    w.date_intent, w.calendar_date,
     w.workout_focus AS workout_focus,
     s.weight,
     s.reps,

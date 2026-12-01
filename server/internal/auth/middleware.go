@@ -19,7 +19,8 @@ import (
 )
 
 const (
-	jwksUrlTemplate           = "https://api.stack-auth.com/api/v1/projects/%s/.well-known/jwks.json"
+	stackIssuerTemplate       = "https://api.stack-auth.com/api/v1/projects/%s"
+	hexclaveIssuerTemplate    = "https://api.hexclave.com/api/v1/projects/%s"
 	stackAccessTokenClockSkew = time.Minute
 )
 
@@ -146,9 +147,10 @@ func (a *Authenticator) resolveLocalE2EUserID(r *http.Request) (string, bool, er
 }
 
 type JWKSCache struct {
-	keySet  jwk.Set
-	cache   *jwk.Cache
-	jwksURL string
+	keySet    jwk.Set
+	cache     *jwk.Cache
+	jwksURL   string
+	projectID string
 }
 
 func NewJWKSCache(ctx context.Context, projectID string) (*JWKSCache, error) {
@@ -157,7 +159,7 @@ func NewJWKSCache(ctx context.Context, projectID string) (*JWKSCache, error) {
 		return nil, fmt.Errorf("failed to create JWKS cache: %w", err)
 	}
 
-	jwksURL := fmt.Sprintf(jwksUrlTemplate, projectID)
+	jwksURL := fmt.Sprintf(stackIssuerTemplate, projectID) + "/.well-known/jwks.json"
 	if err := cache.Register(ctx, jwksURL,
 		jwk.WithMinInterval(15*time.Minute),
 		jwk.WithMaxInterval(24*time.Hour),
@@ -170,7 +172,7 @@ func NewJWKSCache(ctx context.Context, projectID string) (*JWKSCache, error) {
 		return nil, fmt.Errorf("failed to get cached key set: %w", err)
 	}
 
-	return &JWKSCache{keySet: cachedSet, cache: cache, jwksURL: jwksURL}, nil
+	return &JWKSCache{keySet: cachedSet, cache: cache, jwksURL: jwksURL, projectID: projectID}, nil
 }
 
 func (j *JWKSCache) GetUserIDFromToken(tokenString string) (string, error) {
@@ -179,9 +181,18 @@ func (j *JWKSCache) GetUserIDFromToken(tokenString string) (string, error) {
 		jwt.WithKeySet(j.keySet),
 		jwt.WithValidate(true),
 		jwt.WithAcceptableSkew(stackAccessTokenClockSkew),
+		jwt.WithAudience(j.projectID),
 	)
 	if err != nil {
 		return "", fmt.Errorf("failed to parse/validate token: %w", err)
+	}
+
+	// The provider uses the canonical issuer for whichever brand the SDK targets.
+	issuer, _ := token.Issuer()
+	switch issuer {
+	case fmt.Sprintf(stackIssuerTemplate, j.projectID), fmt.Sprintf(hexclaveIssuerTemplate, j.projectID):
+	default:
+		return "", fmt.Errorf("token has missing or invalid 'iss' claim")
 	}
 
 	userID, ok := token.Subject()
