@@ -202,6 +202,6 @@ for (const [name, call, status] of [
       baseUrl: "http://localhost/api",
       fetch: async () => Response.json(error, { status }),
     });
-    await expect(call()).rejects.toEqual(error);
+    await expect(call()).rejects.toEqual({ ...error, status });
   });
 }

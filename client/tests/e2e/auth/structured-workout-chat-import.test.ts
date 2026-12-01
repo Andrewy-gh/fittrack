@@ -21,7 +21,7 @@ test.describe("Authenticated - Structured workout chat import", () => {
     );
   });
 
-  test("preserves stored chat text and recommendations through import, edit, reload and undo", async ({
+  test("keeps Luna edits separate from the manual draft and logs once on Save", async ({
     page,
     baseURL,
   }, testInfo) => {
@@ -83,6 +83,16 @@ test.describe("Authenticated - Structured workout chat import", () => {
       latest_workout_draft: draft,
     });
 
+    await page.goto("/workouts");
+    await page.evaluate(
+      ({ userId, date }) => {
+        localStorage.setItem(
+          `workout-entry-form-data-${userId}`,
+          JSON.stringify({ date, notes: "My manual draft", exercises: [] }),
+        );
+      },
+      { userId: headers["x-fittrack-dev-e2e-user"], date: draft.date },
+    );
     await page.goto(`/chat?conversationId=${seeded.conversation_id}`);
 
     await expect(
@@ -92,21 +102,29 @@ test.describe("Authenticated - Structured workout chat import", () => {
       page.getByText("Latest structured workout draft"),
     ).toBeVisible();
 
-    const directSave = page.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname ===
-          `/api/ai/conversations/${seeded.conversation_id}/latest-workout-draft/save` &&
-        response.request().method() === "POST",
-    );
-    await page.getByRole("button", { name: "Save now", exact: true }).click();
-    const directResponse = await directSave;
-    expect(directResponse.ok()).toBeTruthy();
-    const { workout_id: directId }: AichatSaveLatestWorkoutDraftResponse =
-      await directResponse.json();
-    expect(directId).toBeGreaterThan(0);
+    await page.getByRole("button", { name: "Open workout draft" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Luna workout draft" }),
+    ).toBeVisible();
 
-    await page.getByRole("button", { name: "Edit in workout form" }).click();
-    await expect(page).toHaveURL(/\/workouts\/new$/);
+    async function loggedWorkouts() {
+      const list = await page.request.get("/api/workouts", { headers });
+      expect(list.ok()).toBeTruthy();
+      const rows: WorkoutWorkoutResponse[] = await list.json();
+      return rows.filter((row) => row.workout_focus === focus);
+    }
+    expect(await loggedWorkouts()).toHaveLength(0);
+    await page
+      .getByRole("button", { name: `Edit ${name}`, exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Luna workout draft" }),
+    ).toBeVisible();
+
     const eligible = page.getByText(
       /original recommendation context will be saved/i,
     );
@@ -118,92 +136,84 @@ test.describe("Authenticated - Structured workout chat import", () => {
     const notesInput = dialog.getByRole("textbox", { name: "Notes" });
     await expect(eligible).toBeVisible();
     await notesCard.click();
-    // Playwright text matchers normalize whitespace; read the actual value.
     expect(await notesInput.inputValue()).toBe(notes);
-    await notesInput.fill("Keep rest short");
+    const editedNotes = "Rest 90 seconds";
+    await notesInput.fill(editedNotes);
     await notesInput.press("Escape");
-    await expect(dialog).toBeHidden();
     await expect(edited).toBeVisible();
 
     await page.reload();
     await expect(edited).toBeVisible();
+    await page.goto("/workouts");
+    await page.getByRole("link", { name: "In Progress", exact: true }).click();
     await notesCard.click();
-    expect(await notesInput.inputValue()).toBe("Keep rest short");
-    await notesInput.fill(notes);
-    await notesInput.press("Escape");
-    await expect(dialog).toBeHidden();
-    await expect(eligible).toBeVisible();
+    expect(await notesInput.inputValue()).toBe("My manual draft");
 
-    const importSave = page.waitForResponse(
+    await page.goto("/workouts");
+    await page.getByRole("link", { name: "Resume Luna workout draft" }).click();
+    await notesCard.click();
+    expect(await notesInput.inputValue()).toBe(editedNotes);
+    await notesInput.press("Escape");
+
+    const logPath = `/api/ai/conversations/${seeded.conversation_id}/latest-workout-draft/log`;
+    const save = page.waitForResponse(
       (response) =>
-        new URL(response.url()).pathname === "/api/workouts" &&
+        new URL(response.url()).pathname === logPath &&
         response.request().method() === "POST",
     );
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    expect((await importSave).ok()).toBeTruthy();
+    const logged = await save;
+    expect(logged.ok()).toBeTruthy();
+    const { workout_id: workoutId }: AichatSaveLatestWorkoutDraftResponse =
+      await logged.json();
+    expect(workoutId).toBeGreaterThan(0);
+    await expect(
+      page.getByRole("button", { name: "Open saved workout" }),
+    ).toBeVisible();
 
-    const list = await page.request.get("/api/workouts", { headers });
-    expect(list.ok()).toBeTruthy();
-    const rows: WorkoutWorkoutResponse[] = await list.json();
-    const imported = rows.filter(
-      (row) => row.workout_focus === focus && row.id !== directId,
-    );
-    expect(imported).toHaveLength(1);
-
-    async function readWorkout(id: number | undefined) {
-      const response = await page.request.get(`/api/workouts/${id}`, {
-        headers,
-      });
-      expect(response.ok()).toBeTruthy();
-      const { recommendations, sets }: WorkoutWorkoutDetailResponse =
-        await response.json();
-      return {
-        recommendations,
-        sets: sets.map(
-          ({
-            exercise_id,
-            workout_date,
-            workout_notes,
-            workout_focus,
-            set_type,
-            reps,
-            weight,
-          }) => ({
-            exercise_id,
-            workout_date: Date.parse(workout_date),
-            workout_notes,
-            workout_focus,
-            set_type,
-            reps,
-            weight,
-          }),
-        ),
-      };
-    }
-    const direct = await readWorkout(directId);
-    expect(direct).toEqual({
-      recommendations: draft.recommendations,
-      sets: [
-        {
-          exercise_id: exerciseId,
-          workout_date: Date.parse(draft.date),
-          workout_notes: notes,
-          workout_focus: focus,
-          set_type: "warmup",
-          reps: 5,
-          weight: undefined,
-        },
-        {
-          exercise_id: exerciseId,
-          workout_date: Date.parse(draft.date),
-          workout_notes: notes,
-          workout_focus: focus,
-          set_type: "working",
-          reps: 8,
-          weight: 0,
-        },
-      ],
+    const replay = await page.request.post(logPath, {
+      headers,
+      data: { sourceRunId: null, workout: draft },
     });
-    expect(await readWorkout(imported[0]?.id)).toEqual(direct);
+    expect(replay.ok()).toBeTruthy();
+    expect(await replay.json()).toMatchObject({
+      already_logged: true,
+      workout_id: workoutId,
+    });
+    expect((await loggedWorkouts()).map((row) => row.id)).toEqual([workoutId]);
+
+    await page.getByRole("button", { name: "Open saved workout" }).click();
+    await expect(page).toHaveURL(new RegExp(`/workouts/${workoutId}$`));
+    const response = await page.request.get(`/api/workouts/${workoutId}`, {
+      headers,
+    });
+    expect(response.ok()).toBeTruthy();
+    const { recommendations, sets }: WorkoutWorkoutDetailResponse =
+      await response.json();
+    expect(recommendations ?? []).toEqual([]);
+    expect(sets).toMatchObject([
+      {
+        exercise_id: exerciseId,
+        workout_notes: editedNotes,
+        set_type: "warmup",
+        reps: 5,
+      },
+      {
+        exercise_id: exerciseId,
+        workout_notes: editedNotes,
+        set_type: "working",
+        reps: 8,
+        weight: 0,
+      },
+    ]);
+    expect(sets[0]?.weight).toBeUndefined();
+
+    await page.goto("/workouts");
+    await expect(
+      page.getByRole("link", { name: "Resume Luna workout draft" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("link", { name: "In Progress", exact: true }),
+    ).toBeVisible();
   });
 });

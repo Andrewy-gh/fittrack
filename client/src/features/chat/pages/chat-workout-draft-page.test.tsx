@@ -2,7 +2,10 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AIWorkoutDraft } from "@/features/chat/api/ai-chat";
-import { workoutDraftStorage } from "@/lib/local-storage";
+import {
+  lunaWorkoutDraftStorage,
+  workoutDraftStorage,
+} from "@/lib/local-storage";
 import {
   ChatRouteComponent,
   conversationDetail,
@@ -33,9 +36,18 @@ describe("ChatRouteComponent", () => {
     };
 
     mockGetConversation.mockResolvedValue(
-      conversationDetail([], undefined, latestWorkoutDraft),
+      conversationDetail([], undefined, latestWorkoutDraft, {
+        source_run_id: 23,
+        is_saved: false,
+      }),
     );
 
+    const manual = {
+      date: latestWorkoutDraft.date,
+      notes: "Manual draft",
+      exercises: [],
+    };
+    workoutDraftStorage.save(manual, "user-123");
     render(<ChatRouteComponent />);
 
     expect(
@@ -45,25 +57,28 @@ describe("ChatRouteComponent", () => {
     expect(screen.getByText("Keep rest short")).toBeInTheDocument();
 
     await user.click(
-      screen.getByRole("button", { name: "Edit in workout form" }),
+      screen.getByRole("button", { name: "Open workout draft" }),
     );
 
     expect(confirmSpy).not.toHaveBeenCalled();
-    await waitFor(() => {
-      expect(workoutDraftStorage.load("user-123")).toMatchObject(
-        latestWorkoutDraft,
-      );
+    expect(lunaWorkoutDraftStorage.load("user-123")).toMatchObject({
+      conversationId: 41,
+      sourceRunId: 23,
+      workout: latestWorkoutDraft,
     });
-    expect(mockNavigate).toHaveBeenCalledWith({ to: "/workouts/new" });
+    expect(lunaWorkoutDraftStorage.load("user-456")).toBeNull();
+    expect(workoutDraftStorage.load("user-123")).toMatchObject(manual);
+    expect(mockNavigate).toHaveBeenCalledWith({
+      to: "/workouts/new",
+      search: { lunaDraft: "41:23" },
+    });
     expect(mockSaveLatestWorkoutDraft).not.toHaveBeenCalled();
-    expect(mockToastSuccess).toHaveBeenCalledWith(
-      "Workout draft loaded into the form",
-    );
   });
 
-  it("saves the latest workout draft directly without overwriting unrelated form draft state", async () => {
+  it("logs a legacy draft as shown without overwriting unrelated form draft state", async () => {
     const user = userEvent.setup();
     const latestWorkoutDraft: AIWorkoutDraft = {
+      unsupportedRecommendations: true,
       date: "2026-04-21T12:00:00Z",
       notes: "  Keep rest short  ",
       workoutFocus: "  pull  ",
@@ -106,9 +121,16 @@ describe("ChatRouteComponent", () => {
 
     render(<ChatRouteComponent />);
 
-    await user.click(await screen.findByRole("button", { name: "Save now" }));
+    expect(
+      screen.queryByRole("button", { name: "Open workout draft" }),
+    ).not.toBeInTheDocument();
+    await user.click(
+      await screen.findByRole("button", { name: "Log as shown" }),
+    );
 
-    expect(mockSaveLatestWorkoutDraft).toHaveBeenCalledWith(41);
+    expect(mockSaveLatestWorkoutDraft).toHaveBeenCalledWith(41, {
+      sourceRunId: 0,
+    });
     expect(
       window.localStorage.getItem("workout-entry-form-data-user-123"),
     ).toBe(
@@ -165,7 +187,7 @@ describe("ChatRouteComponent", () => {
     const savedButton = await screen.findByRole("button", { name: "Saved" });
     expect(savedButton).toBeDisabled();
     expect(
-      screen.queryByRole("button", { name: "Save now" }),
+      screen.queryByRole("button", { name: "Open workout draft" }),
     ).not.toBeInTheDocument();
     expect(mockSaveLatestWorkoutDraft).not.toHaveBeenCalled();
 
@@ -280,17 +302,17 @@ describe("ChatRouteComponent", () => {
     await user.click(screen.getByRole("button", { name: "Send" }));
 
     await user.click(
-      await screen.findByRole("button", { name: "Edit in workout form" }),
+      await screen.findByRole("button", { name: "Open workout draft" }),
     );
 
     expect(screen.getByText(/Chest Supported Row/)).toBeInTheDocument();
     expect(screen.queryByText(/Bench Press/)).not.toBeInTheDocument();
     expect(
-      screen.queryAllByRole("button", { name: "Edit in workout form" }),
+      screen.queryAllByRole("button", { name: "Open workout draft" }),
     ).toHaveLength(1);
 
     await waitFor(() => {
-      expect(workoutDraftStorage.load("user-123")).toMatchObject(
+      expect(lunaWorkoutDraftStorage.load("user-123")?.workout).toMatchObject(
         regeneratedDraft,
       );
     });

@@ -162,11 +162,21 @@ func (s *Service) logDeleteAllConversations(ctx context.Context, userID, outcome
 	)
 }
 
-func (s *Service) SaveLatestWorkoutDraft(ctx context.Context, conversationID int32) (*SaveLatestWorkoutDraftResponse, error) {
+func (s *Service) SaveLatestWorkoutDraft(ctx context.Context, conversationID int32, expectedRunID *int32) (*SaveLatestWorkoutDraftResponse, error) {
 	if err := s.ensureFeatureAccess(ctx); err != nil {
 		return nil, err
 	}
 
+	return s.saveLatestWorkout(ctx, conversationID, expectedRunID, nil)
+}
+
+func (s *Service) SaveEditedWorkoutDraft(ctx context.Context, conversationID int32, input SaveEditedWorkoutDraftInput) (*SaveLatestWorkoutDraftResponse, error) {
+	// Editing and logging a previously imported draft is a normal workout
+	// operation; it must still work after AI access expires.
+	return s.saveLatestWorkout(ctx, conversationID, nil, &input)
+}
+
+func (s *Service) saveLatestWorkout(ctx context.Context, conversationID int32, expectedRunID *int32, edited *SaveEditedWorkoutDraftInput) (*SaveLatestWorkoutDraftResponse, error) {
 	userID, err := currentUserID(ctx)
 	if err != nil {
 		return nil, err
@@ -177,6 +187,8 @@ func (s *Service) SaveLatestWorkoutDraft(ctx context.Context, conversationID int
 		UserID:         userID,
 		SavedAt:        time.Now().UTC(),
 		SaveWorkout:    s.saveWorkoutDraftTx,
+		ExpectedRunID:  expectedRunID,
+		Edited:         edited,
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -186,8 +198,9 @@ func (s *Service) SaveLatestWorkoutDraft(ctx context.Context, conversationID int
 	}
 
 	return &SaveLatestWorkoutDraftResponse{
-		Conversation: saved.Conversation,
-		WorkoutID:    saved.WorkoutID,
+		Conversation:  saved.Conversation,
+		WorkoutID:     saved.WorkoutID,
+		AlreadyLogged: saved.AlreadyLogged,
 	}, nil
 }
 

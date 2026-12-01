@@ -7,6 +7,7 @@ import { X } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import type { ApplicationUser } from "@/lib/application-user";
 import {
+  type LunaWorkoutDraft,
   type WorkoutDraftStorage,
   workoutDraftStorage,
 } from "@/lib/local-storage";
@@ -113,19 +114,23 @@ export type WorkoutFormSearch = {
   newExercise?: boolean;
 };
 
+export type NewWorkoutFormSearch = WorkoutFormSearch & { lunaDraft?: string };
+
 export function NewWorkoutPage({
   user,
   exercises,
   newWorkoutContext,
   workoutsFocus,
   search,
+  lunaEditor,
   draftStorage = workoutDraftStorage,
 }: {
   user: ApplicationUser | null; // need user for localStorage
   exercises: DbExercise[];
   newWorkoutContext: WorkoutNewWorkoutContextResponse;
   workoutsFocus: WorkoutFocus[];
-  search: WorkoutFormSearch;
+  search: NewWorkoutFormSearch;
+  lunaEditor?: { userId: string; draft: LunaWorkoutDraft };
   draftStorage?: WorkoutDraftStorage;
 }) {
   const { addExercise, exerciseIndex, newExercise } = search;
@@ -134,6 +139,7 @@ export function NewWorkoutPage({
     exercises,
     newWorkoutContext,
     draftStorage,
+    lunaEditor,
   });
   const { form, focusAreaTemplates, latestWorkoutNote, originalContext } =
     workoutForm;
@@ -193,7 +199,7 @@ export function NewWorkoutPage({
       return (
         <Navigate
           to="/workouts/new"
-          search={{}}
+          search={{ lunaDraft: search.lunaDraft }}
         />
       );
     }
@@ -303,7 +309,7 @@ export function NewWorkoutPage({
           <div className="flex items-center justify-between pt-6 pb-2">
             <div>
               <h1 className="font-bold text-2xl tracking-tight text-foreground">
-                Today's Training
+                {lunaEditor ? "Luna workout draft" : "Today's Training"}
               </h1>
             </div>
             <div>
@@ -322,7 +328,7 @@ export function NewWorkoutPage({
             onSubmit={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              form.handleSubmit();
+              if (!form.state.isSubmitting) void form.handleSubmit();
             }}
           >
             {originalContext?.recommendations !== undefined && (
@@ -350,7 +356,7 @@ export function NewWorkoutPage({
               }
             >
               {(showRecentFocusAreaCard) =>
-                showRecentFocusAreaCard ? (
+                !lunaEditor && showRecentFocusAreaCard ? (
                   <Card className="mb-4 p-4">
                     <div className="space-y-3">
                       <div className="space-y-2">

@@ -92,6 +92,9 @@ import type {
   PostAiChatTelemetryData,
   PostAiChatTelemetryErrors,
   PostAiChatTelemetryResponses,
+  PostAiConversationsByIdLatestWorkoutDraftLogData,
+  PostAiConversationsByIdLatestWorkoutDraftLogErrors,
+  PostAiConversationsByIdLatestWorkoutDraftLogResponses,
   PostAiConversationsByIdLatestWorkoutDraftSaveData,
   PostAiConversationsByIdLatestWorkoutDraftSaveErrors,
   PostAiConversationsByIdLatestWorkoutDraftSaveResponses,
@@ -310,9 +313,40 @@ export const getAiConversationsById = <ThrowOnError extends boolean = false>(
   });
 
 /**
+ * Log a workout from the form and link it back to the chat draft
+ *
+ * Saves the submitted workout for the matching latest chat draft. An already logged draft returns already_logged without applying the new submission. The workout ID is omitted if the workout was deleted.
+ */
+export const postAiConversationsByIdLatestWorkoutDraftLog = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    PostAiConversationsByIdLatestWorkoutDraftLogData,
+    ThrowOnError
+  >,
+): RequestResult<
+  PostAiConversationsByIdLatestWorkoutDraftLogResponses,
+  PostAiConversationsByIdLatestWorkoutDraftLogErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    PostAiConversationsByIdLatestWorkoutDraftLogResponses,
+    PostAiConversationsByIdLatestWorkoutDraftLogErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/ai/conversations/{id}/latest-workout-draft/log",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
  * Save the latest AI chat workout draft
  *
- * Creates a workout from the conversation's latest structured workout draft and marks that draft as saved.
+ * Creates a workout from the conversation's latest structured workout draft and marks that draft as saved. Pass sourceRunId to save only the displayed draft.
  */
 export const postAiConversationsByIdLatestWorkoutDraftSave = <
   ThrowOnError extends boolean = false,

@@ -24,7 +24,7 @@ import { EditWorkoutPage } from "./edit-workout-page";
 import { NewWorkoutPage } from "./new-workout-page";
 import { useNewWorkoutFormWorkflow } from "../hooks/use-new-workout-form-workflow";
 import { createWorkoutDraftStorage } from "@/lib/local-storage";
-import { saveAIWorkoutDraftToWorkoutForm } from "@/features/chat/utils/ai-workout-draft";
+import { toWorkoutFormDraft } from "@/features/chat/utils/ai-workout-draft";
 import type { ApplicationUser } from "@/lib/application-user";
 import { featureFlags } from "@/lib/feature-flags";
 import { getRecentExerciseSetsQueryOptions } from "@/features/exercises/api/exercise-query-options";
@@ -121,9 +121,11 @@ it.each(["new", "edit"] as const)(
           />
         ),
     );
-    const metrics = await screen.findByRole("button", {
-      name: /Pushups: 1 sets, .*200.* volume/,
-    });
+    const metrics = await screen.findByRole(
+      "button",
+      { name: /Pushups: 1 sets, .*200.* volume/ },
+      { timeout: 5000 },
+    );
     // The former chart was an unlabeled seven-bar cluster with percentage heights.
     // Read the height property, not style text that also matches line-height.
     const fabricatedBars = Array.from(
@@ -185,39 +187,37 @@ it("previews logged weights in workout order and only copies matching blanks on 
       entries.delete(key);
     },
   });
-  saveAIWorkoutDraftToWorkoutForm(
-    {
-      date: "2026-10-08T12:00:00Z",
-      exercises: [
-        {
-          name: "Barbell Curl",
-          sets: [
-            { reps: 8, setType: "working" },
-            { reps: 8, setType: "warmup" },
-            { reps: 8, setType: "working", weight: 0 },
-            { reps: 8, setType: "working", weight: 55 },
-          ],
+  const imported = toWorkoutFormDraft({
+    date: "2026-10-08T12:00:00Z",
+    exercises: [
+      {
+        name: "Barbell Curl",
+        sets: [
+          { reps: 8, setType: "working" },
+          { reps: 8, setType: "warmup" },
+          { reps: 8, setType: "working", weight: 0 },
+          { reps: 8, setType: "working", weight: 55 },
+        ],
+      },
+      {
+        name: "Dumbbell Bench Press",
+        sets: [{ reps: 10, setType: "working" }],
+      },
+    ],
+    recommendations: [
+      {
+        exerciseName: "Barbell Curl",
+        recommendation: {
+          exerciseId: 11,
+          readiness: "normal",
+          explanation: "Keep the effort easy",
+          policyVersion: "exercise-plan-v2",
         },
-        {
-          name: "Dumbbell Bench Press",
-          sets: [{ reps: 10, setType: "working" }],
-        },
-      ],
-      recommendations: [
-        {
-          exerciseName: "Barbell Curl",
-          recommendation: {
-            exerciseId: 11,
-            readiness: "normal",
-            explanation: "Keep the effort easy",
-            policyVersion: "exercise-plan-v2",
-          },
-        },
-      ],
-    },
-    user.id,
-    storage,
-  );
+      },
+    ],
+  });
+  if (!imported) throw new Error("Expected an editable fixture");
+  storage.save(imported, user.id);
   const router = await mount("/workouts/new", () => (
     <NewWorkoutPage
       user={user}
@@ -318,28 +318,24 @@ it("explains imported context eligibility and restores it when an edit is undone
       entries.delete(key);
     },
   });
-  saveAIWorkoutDraftToWorkoutForm(
-    {
-      date: "2026-10-08T12:00:00Z",
-      notes: "Original",
-      exercises: [
-        { name: "Pushups", sets: [{ reps: 10, setType: "working" }] },
-      ],
-      recommendations: [
-        {
-          exerciseName: "Pushups",
-          recommendation: {
-            exerciseId: 1,
-            readiness: "normal",
-            explanation: "Context",
-            policyVersion: "exercise-plan-v2",
-          },
+  const imported = toWorkoutFormDraft({
+    date: "2026-10-08T12:00:00Z",
+    notes: "Original",
+    exercises: [{ name: "Pushups", sets: [{ reps: 10, setType: "working" }] }],
+    recommendations: [
+      {
+        exerciseName: "Pushups",
+        recommendation: {
+          exerciseId: 1,
+          readiness: "normal",
+          explanation: "Context",
+          policyVersion: "exercise-plan-v2",
         },
-      ],
-    },
-    user.id,
-    storage,
-  );
+      },
+    ],
+  });
+  if (!imported) throw new Error("Expected an editable fixture");
+  storage.save(imported, user.id);
   await mount("/workouts/new", () => (
     <NewWorkoutPage
       user={user}
@@ -386,17 +382,15 @@ it("offers live set suggestions when the imported chat has no historical snapsho
         entries.delete(key);
       },
     });
-    saveAIWorkoutDraftToWorkoutForm(
-      {
-        date: "2026-10-08T12:00:00Z",
-        notes: "\uFEFFOriginal\uFEFF",
-        exercises: [
-          { name: "Pushups", sets: [{ reps: 10, setType: "working" }] },
-        ],
-      },
-      user.id,
-      storage,
-    );
+    const imported = toWorkoutFormDraft({
+      date: "2026-10-08T12:00:00Z",
+      notes: "\uFEFFOriginal\uFEFF",
+      exercises: [
+        { name: "Pushups", sets: [{ reps: 10, setType: "working" }] },
+      ],
+    });
+    if (!imported) throw new Error("Expected an editable fixture");
+    storage.save(imported, user.id);
     queryClient.setQueryData(
       getRecentExerciseSetsQueryOptions(user, 17).queryKey,
       [],

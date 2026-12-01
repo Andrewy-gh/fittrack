@@ -5,6 +5,9 @@ import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
 import type { ApplicationUser } from "@/lib/application-user";
 import { toast } from "sonner";
+import { postAiConversationsByIdLatestWorkoutDraftLog } from "@/client";
+import { isApiError, showErrorToast } from "@/lib/errors";
+import { invalidateTrainingData } from "@/features/workouts/api/training-data-cache";
 import type {
   RecommendationResult,
   WorkoutCreateWorkoutRequest,
@@ -31,6 +34,9 @@ import { queryClient } from "@/lib/api/api";
 import { getWorkoutByIdQueryOptions } from "@/features/workouts/api/workout-query-options";
 import {
   type WorkoutDraftStorage,
+  type LunaWorkoutDraft,
+  lunaDraftId,
+  lunaWorkoutDraftStorage,
   workoutDraftStorage,
 } from "@/lib/local-storage";
 
@@ -39,11 +45,13 @@ export function useNewWorkoutFormWorkflow({
   exercises,
   newWorkoutContext,
   draftStorage = workoutDraftStorage,
+  lunaEditor,
 }: {
   user: ApplicationUser | null;
   exercises: DbExercise[];
   newWorkoutContext: WorkoutNewWorkoutContextResponse;
   draftStorage?: WorkoutDraftStorage;
+  lunaEditor?: { userId: string; draft: LunaWorkoutDraft };
 }) {
   const navigate = useNavigate({ from: "/workouts/new" });
   const [isClearDialogOpen, setIsClearDialogOpen] = useState(false);
@@ -52,8 +60,8 @@ export function useNewWorkoutFormWorkflow({
   >(null);
 
   const saveWorkout = useSaveWorkoutForUserMutation(user);
-  const [initialDraft] = useState(() =>
-    getInitialValues(user?.id, draftStorage),
+  const [initialDraft] = useState(
+    () => lunaEditor?.draft.workout ?? getInitialValues(user?.id, draftStorage),
   );
   const {
     importedRecommendationContext: importedContext,
@@ -66,15 +74,26 @@ export function useNewWorkoutFormWorkflow({
     defaultValues: initialValues,
     listeners: {
       onChange: ({ formApi }) => {
-        draftStorage.save(
-          {
-            ...formApi.state.values,
-            ...(originalContext && {
-              importedRecommendationContext: originalContext,
-            }),
-          },
-          user?.id,
-        );
+        const workout = {
+          ...formApi.state.values,
+          ...(originalContext && {
+            importedRecommendationContext: originalContext,
+          }),
+        };
+        if (lunaEditor) {
+          if (
+            !lunaWorkoutDraftStorage.save(lunaEditor.userId, {
+              ...lunaEditor.draft,
+              workout,
+            })
+          ) {
+            toast.error(
+              "Could not store changes to this draft on this device.",
+            );
+          }
+        } else {
+          draftStorage.save(workout, user?.id);
+        }
       },
     },
     onSubmit: async ({ value }) => {
@@ -82,6 +101,11 @@ export function useNewWorkoutFormWorkflow({
       const textError = workoutTextError(body, { trim: false });
       if (textError) {
         toast.error(textError);
+        return;
+      }
+
+      if (lunaEditor) {
+        await logLunaWorkout(lunaEditor, body);
         return;
       }
 
@@ -142,6 +166,56 @@ export function useNewWorkoutFormWorkflow({
     },
   });
 
+  function clearLunaDraft({ userId, draft }: NonNullable<typeof lunaEditor>) {
+    const stored = lunaWorkoutDraftStorage.load(userId);
+    if (stored && lunaDraftId(stored) === lunaDraftId(draft)) {
+      lunaWorkoutDraftStorage.clear(userId);
+    }
+  }
+
+  async function logLunaWorkout(
+    editor: NonNullable<typeof lunaEditor>,
+    body: WorkoutCreateWorkoutRequest,
+  ) {
+    const { draft, userId } = editor;
+    let alreadyLogged: boolean;
+    try {
+      const { data } = await postAiConversationsByIdLatestWorkoutDraftLog({
+        path: { id: draft.conversationId },
+        body: { sourceRunId: draft.sourceRunId, workout: body },
+        throwOnError: true,
+      });
+      alreadyLogged = data.already_logged === true;
+    } catch (error) {
+      if (isApiError(error) && (error.status === 404 || error.status === 409)) {
+        clearLunaDraft(editor);
+        toast.error(
+          "This Luna draft is no longer available. Open the latest draft from chat.",
+        );
+        await navigate({ to: "/workouts", replace: true });
+      } else {
+        showErrorToast(
+          error,
+          "Could not save the Luna workout. Your draft is still here.",
+        );
+      }
+      return;
+    }
+
+    clearLunaDraft(editor);
+    toast.success(
+      alreadyLogged
+        ? "This Luna workout was already logged."
+        : "Workout saved successfully",
+    );
+    await invalidateTrainingData(userId);
+    await navigate({
+      to: "/chat",
+      search: { conversationId: String(draft.conversationId) },
+      replace: true,
+    });
+  }
+
   function resetDraft(values: WorkoutCreateWorkoutRequest) {
     // TanStack updates options on rerender; keep the React defaults aligned with
     // reset so an untouched replacement draft is not reverted to the old one.
@@ -185,13 +259,21 @@ export function useNewWorkoutFormWorkflow({
     );
   }
 
+  const draftSearch = lunaEditor
+    ? { lunaDraft: lunaDraftId(lunaEditor.draft) }
+    : {};
+
   function clearSearch() {
-    navigate({ search: {} });
+    navigate({ search: draftSearch });
   }
 
   const openExercise = (index: number, isNewExercise?: boolean) => {
     navigate({
-      search: { exerciseIndex: index, newExercise: isNewExercise },
+      search: {
+        ...draftSearch,
+        exerciseIndex: index,
+        newExercise: isNewExercise,
+      },
     });
   };
 
@@ -245,6 +327,12 @@ export function useNewWorkoutFormWorkflow({
   };
 
   const clearForm = () => {
+    if (form.state.isSubmitting) return;
+    if (lunaEditor) {
+      clearLunaDraft(lunaEditor);
+      void navigate({ to: "/workouts", replace: true });
+      return;
+    }
     draftStorage.clear(user?.id);
     resetDraft(createNewWorkoutValues());
     clearSearch();

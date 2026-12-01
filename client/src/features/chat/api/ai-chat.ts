@@ -99,7 +99,7 @@ export async function stopAIChatRun(
 
 export type AISaveLatestWorkoutDraftResponse = {
   conversation: AIChatConversation;
-  workout_id: number;
+  workout_id?: number;
 };
 
 // Parsed chat drafts share the workout request shape. The chat parser narrows
@@ -341,10 +341,11 @@ export async function requestAIChatMessageRecovery(
 
 export async function saveAIChatLatestWorkoutDraft(
   conversationId: number,
-  options: ConversationRequestOptions = {},
+  options: ConversationRequestOptions & { sourceRunId?: number } = {},
 ): Promise<AIChatConversation> {
   const response = await postAiConversationsByIdLatestWorkoutDraftSave({
     path: { id: conversationId },
+    query: { sourceRunId: options.sourceRunId },
     signal: options.signal,
     throwOnError: true,
   });
@@ -691,7 +692,9 @@ function parseAISaveLatestWorkoutDraftResponse(
   const response = parseRecord(value, "AI chat saved workout draft response");
   return {
     conversation: parseAIChatConversation(response.conversation),
-    workout_id: parseRequiredNumber(response, "workout_id"),
+    ...(response.already_logged === true
+      ? parseOptionalNumberProperty(response, "workout_id")
+      : { workout_id: parseRequiredNumber(response, "workout_id") }),
   };
 }
 

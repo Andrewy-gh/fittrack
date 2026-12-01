@@ -1,4 +1,6 @@
 import { useSuspenseQuery, type QueryClient } from "@tanstack/react-query";
+import { Navigate } from "@tanstack/react-router";
+import { lunaDraftId, lunaWorkoutDraftStorage } from "@/lib/local-storage";
 import type { ApplicationUser } from "@/lib/application-user";
 import type { WorkoutUpdateWorkoutRequest } from "@/client";
 import type { DbExercise } from "@/features/exercises/api/exercises";
@@ -16,6 +18,7 @@ import { initializeDemoData } from "@/lib/demo-data/storage";
 import { EditWorkoutPage } from "@/features/workouts/pages/edit-workout-page";
 import {
   NewWorkoutPage,
+  type NewWorkoutFormSearch,
   type WorkoutFormSearch,
 } from "@/features/workouts/pages/new-workout-page";
 
@@ -84,7 +87,7 @@ export function NewWorkoutRouteComposition({
   search,
 }: {
   user: WorkoutRouteUser;
-  search: WorkoutFormSearch;
+  search: NewWorkoutFormSearch;
 }) {
   const { data: exercisesResponse } = useSuspenseQuery(
     getExerciseListQueryOptions(user),
@@ -101,8 +104,26 @@ export function NewWorkoutRouteComposition({
     name: exercise.name,
   }));
 
+  const lunaDraft =
+    search.lunaDraft && user ? lunaWorkoutDraftStorage.load(user.id) : null;
+  if (
+    search.lunaDraft &&
+    (!lunaDraft || lunaDraftId(lunaDraft) !== search.lunaDraft)
+  ) {
+    return (
+      <Navigate
+        to="/workouts"
+        replace
+      />
+    );
+  }
+
   return (
     <NewWorkoutPage
+      key={`${user?.id ?? "demo"}:${search.lunaDraft ?? "manual"}`}
+      lunaEditor={
+        user && lunaDraft ? { userId: user.id, draft: lunaDraft } : undefined
+      }
       user={user}
       exercises={exercises}
       newWorkoutContext={newWorkoutContext}

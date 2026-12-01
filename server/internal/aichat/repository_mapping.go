@@ -297,7 +297,7 @@ func draftStatusFromConversationRow(row db.AiChatConversation) (*LatestWorkoutDr
 	}
 	return &LatestWorkoutDraftStatus{
 		SourceRunID:    sourceRunID,
-		IsSaved:        savedWorkoutID != nil,
+		IsSaved:        savedAt != nil || savedWorkoutID != nil,
 		SavedWorkoutID: savedWorkoutID,
 		SavedAt:        savedAt,
 	}, nil

@@ -87,7 +87,7 @@ client.interceptors.response.use(async (response) => {
     }
 
     // Throw the structured error for mutation handlers to catch
-    throw error;
+    throw { ...error, status: response.status };
   } catch (err) {
     // If JSON parsing fails or error already thrown, re-throw
     if (isApiError(err)) {
@@ -96,6 +96,7 @@ client.interceptors.response.use(async (response) => {
 
     // Fallback error if response body isn't valid JSON
     throw {
+      status: response.status,
       message: `${response.status} ${response.statusText}`,
     };
   }

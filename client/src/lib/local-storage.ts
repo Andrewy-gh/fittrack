@@ -152,6 +152,65 @@ function getBrowserStorage(): StorageLike | undefined {
 export const workoutDraftStorage =
   createWorkoutDraftStorage(getBrowserStorage());
 
+/** A workout form tied to the exact Luna conversation draft it came from. */
+export type LunaWorkoutDraft = {
+  conversationId: number;
+  sourceRunId: number | null;
+  workout: StoredWorkoutDraft;
+};
+
+/** Stable route identity; an old URL must never open a replacement draft. */
+export function lunaDraftId(draft: Omit<LunaWorkoutDraft, "workout">): string {
+  return `${draft.conversationId}:${draft.sourceRunId ?? 0}`;
+}
+
+/** Separate from manual and demo drafts; only authenticated users have this slot. */
+export const lunaWorkoutDraftStorage = {
+  load(userId: string): LunaWorkoutDraft | null {
+    try {
+      const raw = getBrowserStorage()?.getItem(
+        `luna-workout-form-data-${userId}`,
+      );
+      if (!raw) return null;
+      const parsed = v.safeParse(
+        v.object({
+          conversationId: v.pipe(v.number(), v.integer(), v.minValue(1)),
+          sourceRunId: v.nullable(
+            v.pipe(v.number(), v.integer(), v.minValue(1)),
+          ),
+          workout: v.unknown(),
+        }),
+        JSON.parse(raw),
+      );
+      if (!parsed.success) return null;
+      const workout = parseWorkoutDraft(parsed.output.workout);
+      return workout ? { ...parsed.output, workout } : null;
+    } catch {
+      return null;
+    }
+  },
+  save(userId: string, draft: LunaWorkoutDraft): boolean {
+    try {
+      const storage = getBrowserStorage();
+      if (!storage) return false;
+      storage.setItem(
+        `luna-workout-form-data-${userId}`,
+        JSON.stringify(draft),
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  clear(userId: string): void {
+    try {
+      getBrowserStorage()?.removeItem(`luna-workout-form-data-${userId}`);
+    } catch (error) {
+      console.warn("Failed to clear Luna workout draft:", error);
+    }
+  },
+};
+
 export const clearLocalStorage = (
   userId?: string,
   draftStorage: WorkoutDraftStorage = workoutDraftStorage,

@@ -138,7 +138,7 @@ func TestGeneratedAndLegacyDraftSaveBoundary(t *testing.T) {
 			NewHandler(logger, service).SaveLatestWorkoutDraft(rec, req)
 			if tc.wantLoggedError != "" {
 				require.Equal(t, http.StatusInternalServerError, rec.Code, rec.Body.String())
-				_, err := service.SaveLatestWorkoutDraft(ctx, conversation.ID)
+				_, err := service.SaveLatestWorkoutDraft(ctx, conversation.ID, nil)
 				require.ErrorContains(t, err, tc.wantLoggedError)
 				var workouts, exercises, sets int
 				require.NoError(t, pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM workout WHERE user_id = $1), (SELECT count(*) FROM exercise WHERE user_id = $1), (SELECT count(*) FROM "set" WHERE user_id = $1)`, userID).Scan(&workouts, &exercises, &sets))
