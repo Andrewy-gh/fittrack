@@ -26,7 +26,11 @@ vi.mock("./storage", () => ({
   getExerciseDetail: vi.fn(),
   getExerciseRecentSets: vi.fn(() => []),
   getAllWorkouts: vi.fn(() => []),
-  getWorkoutById: vi.fn((id) => [{ id }]),
+  getWorkoutById: vi.fn((id) => ({
+    sets: [{ id }],
+    recommendations: [],
+    dateIntent: { kind: "calendar", date: "2026-03-16" },
+  })),
   createWorkout: vi.fn(),
   updateWorkout: vi.fn(() => ({ success: true })),
   deleteWorkout: vi.fn(() => true),
@@ -88,7 +92,11 @@ describe("demo workout mutation cache invalidation", () => {
     });
     expect(setQueryData).toHaveBeenCalledWith(
       [{ _id: "demo_getWorkoutsById", path: { id: 42 } }],
-      { sets: [{ id: 42 }], recommendations: [] },
+      {
+        sets: [{ id: 42 }],
+        recommendations: [],
+        dateIntent: { kind: "calendar", date: "2026-03-16" },
+      },
     );
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: [{ _id: "demo_getWorkoutsContributionData" }],

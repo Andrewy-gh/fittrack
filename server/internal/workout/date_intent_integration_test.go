@@ -73,6 +73,23 @@ func TestWorkoutDateIntentReadProjectionHTTP(t *testing.T) {
 		require.NotContains(t, object, "calendar_date")
 		require.JSONEq(t, expected, string(object["dateIntent"]))
 	}
+	var exerciseID int32
+	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM exercise WHERE name='Read intent' AND user_id='test-user-a'`).Scan(&exerciseID))
+	exercises := exercise.NewService(logger, exercise.NewRepository(logger, queries, pool))
+	history, err := exercises.GetExerciseWithSets(ctx, exerciseID)
+	require.NoError(t, err)
+	recent, err := exercises.GetRecentSetsForExercise(ctx, exerciseID)
+	require.NoError(t, err)
+	var detailIntents, recentIntents []*DateIntent
+	for _, row := range history.Sets {
+		detailIntents = append(detailIntents, row.DateIntent)
+	}
+	for _, row := range recent {
+		recentIntents = append(recentIntents, row.DateIntent)
+	}
+	want := []*DateIntent{nil, {Kind: "calendar", Date: new("2026-01-01")}, {Kind: "instant"}}
+	require.ElementsMatch(t, want, detailIntents)
+	require.ElementsMatch(t, want, recentIntents)
 	other := httptest.NewRecorder()
 	handler.ListWorkouts(other, httptest.NewRequest(http.MethodGet, "/api/workouts", nil).WithContext(user.WithContext(context.Background(), "test-user-b")))
 	require.Equal(t, http.StatusOK, other.Code)

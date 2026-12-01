@@ -9,6 +9,7 @@ import {
 import {
   act,
   fireEvent,
+  cleanup,
   render,
   screen,
   waitFor,
@@ -23,7 +24,10 @@ import { AddExerciseScreen } from "../components/form/add-exercise-screen";
 import { EditWorkoutPage } from "./edit-workout-page";
 import { NewWorkoutPage } from "./new-workout-page";
 import { useNewWorkoutFormWorkflow } from "../hooks/use-new-workout-form-workflow";
-import { createWorkoutDraftStorage } from "@/lib/local-storage";
+import {
+  createWorkoutDraftStorage,
+  lunaWorkoutDraftStorage,
+} from "@/lib/local-storage";
 import { toWorkoutFormDraft } from "@/features/chat/utils/ai-workout-draft";
 import type { ApplicationUser } from "@/lib/application-user";
 import { featureFlags } from "@/lib/feature-flags";
@@ -568,11 +572,8 @@ it.each([
         return Response.json({ success: true });
       },
     });
-    const draftStorage = createWorkoutDraftStorage({
-      getItem: () => null,
-      setItem: () => {},
-      removeItem: () => {},
-    });
+    const draftStorage = createWorkoutDraftStorage(localStorage);
+    draftStorage.clear(user.id);
     function Form() {
       const { form } = useNewWorkoutFormWorkflow({
         user,
@@ -611,6 +612,9 @@ it.each([
         );
         expect(day.closest("td")).toHaveAttribute("aria-selected", "true");
         fireEvent.click(day);
+        cleanup();
+        await mount("/workouts/new", Form);
+        await screen.findByText("November 22nd, 2026");
       }
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(screen.getByText("November 22nd, 2026")).toBeVisible();
@@ -624,6 +628,88 @@ it.each([
       client.setConfig(config);
       vi.unstubAllEnvs();
     }
+  },
+  60000,
+);
+
+it.each([true, false])(
+  "reloads a picked Luna date and saves it or undoes to the imported baseline (undo: %s)",
+  async (undo) => {
+    const original = {
+      date: "2026-10-08T13:47:00Z",
+      exercises: [
+        { name: "Pushups", sets: [{ reps: 8, setType: "working" as const }] },
+      ],
+      recommendations: [
+        {
+          exerciseName: "Pushups",
+          recommendation: {
+            exerciseId: 1,
+            readiness: "normal" as const,
+            explanation: "Context",
+            policyVersion: "exercise-plan-v2",
+          },
+        },
+      ],
+    };
+    const workout = toWorkoutFormDraft(original);
+    if (!workout) throw new Error("Expected editable workout");
+    lunaWorkoutDraftStorage.save(user.id, {
+      conversationId: 3,
+      sourceRunId: 4,
+      workout,
+    });
+    const post = vi.spyOn(client, "post").mockResolvedValue({ data: [] });
+    const load = () =>
+      mount("/workouts/new", () => {
+        const draft = lunaWorkoutDraftStorage.load(user.id);
+        if (!draft) throw new Error("Missing Luna draft");
+        return (
+          <NewWorkoutPage
+            user={user}
+            exercises={[]}
+            newWorkoutContext={{ focusTemplates: [] }}
+            workoutsFocus={[]}
+            search={{}}
+            lunaEditor={{ userId: user.id, draft }}
+          />
+        );
+      });
+    await load();
+    fireEvent.click(await screen.findByText("October 8th, 2026"));
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: /October 9th, 2026/,
+      }),
+    );
+    cleanup();
+    await load();
+    const picked = await screen.findByText("October 9th, 2026");
+    if (undo) {
+      fireEvent.click(picked);
+      fireEvent.click(
+        within(await screen.findByRole("dialog")).getByRole("button", {
+          name: /October 8th, 2026/,
+        }),
+      );
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        expect.objectContaining({
+          body: expect.objectContaining({
+            workout: expect.objectContaining(
+              undo
+                ? {
+                    date: original.date,
+                    recommendations: original.recommendations,
+                  }
+                : { dateIntent: { kind: "calendar", date: "2026-10-09" } },
+            ),
+          }),
+        }),
+      ),
+    );
   },
   60000,
 );

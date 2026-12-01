@@ -1,3 +1,4 @@
+import { WorkoutDateIntentSchema } from "@/features/workouts/utils/workout-day";
 import type { WorkoutCreateWorkoutHttpBody } from "../client/types.gen";
 import * as v from "valibot";
 import { recommendationSnapshotSchema } from "@/features/workouts/utils/recommendation-context";
@@ -36,24 +37,6 @@ const WorkoutExerciseSchema = v.object({
   name: v.string(),
   sets: v.array(WorkoutSetSchema),
 });
-
-const WorkoutDateIntentSchema = v.variant("kind", [
-  v.strictObject({ kind: v.literal("instant") }),
-  v.strictObject({
-    kind: v.literal("calendar"),
-    date: v.pipe(
-      v.string(),
-      v.regex(/^\d{4}-\d{2}-\d{2}$/),
-      v.check((value) => {
-        const parsed = new Date(`${value}T00:00:00Z`);
-        return (
-          !Number.isNaN(parsed.valueOf()) &&
-          parsed.toISOString().slice(0, 10) === value
-        );
-      }),
-    ),
-  }),
-]);
 
 const WorkoutValuesSchema = v.object({
   dateIntent: v.optional(v.nullable(WorkoutDateIntentSchema)),

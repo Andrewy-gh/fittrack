@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Andrewy-gh/fittrack/server/internal/workoutday"
 	"log/slog"
 	"sort"
 	"sync"
@@ -129,7 +130,7 @@ func (ws *WorkoutService) GetWorkoutWithSets(ctx context.Context, id int32) (*Wo
 	}
 	header := rows[0]
 	detail := &WorkoutDetailResponse{
-		DateIntent:      DateIntentFromStorage(header.DateIntent, header.CalendarDate),
+		DateIntent:      workoutday.FromStorage(header.DateIntent, header.CalendarDate),
 		Sets:            []WorkoutWithSetsResponse{},
 		Recommendations: []recommendation.Snapshot{},
 	}

@@ -73,14 +73,14 @@ export default function DatePicker({
             ? format(originalInstant, "yyyy-MM-dd")
             : undefined;
       if (originalDate !== undefined && selectedDay === originalDay) {
-        field.handleChange(originalDate);
         field.form.setFieldValue("dateIntent", originalDateIntent);
+        field.handleChange(originalDate);
       } else {
-        field.handleChange(new Date(`${selectedDay}T00:00:00`).toISOString());
         field.form.setFieldValue("dateIntent", {
           kind: "calendar",
           date: selectedDay,
         });
+        field.handleChange(new Date(`${selectedDay}T00:00:00`).toISOString());
       }
       setOpen(false);
     }

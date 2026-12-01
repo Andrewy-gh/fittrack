@@ -2,6 +2,7 @@ package workout
 
 import (
 	"errors"
+	"github.com/Andrewy-gh/fittrack/server/internal/workoutday"
 	"log/slog"
 	"net/http"
 
@@ -56,7 +57,7 @@ func (h *WorkoutHandler) ListWorkouts(w http.ResponseWriter, r *http.Request) {
 			ID: workout.ID, Date: workout.Date, Notes: workout.Notes, WorkoutFocus: workout.WorkoutFocus,
 			RecommendationContext: workout.RecommendationContext, CreatedAt: workout.CreatedAt,
 			UpdatedAt: workout.UpdatedAt, UserID: workout.UserID,
-			DateIntent: DateIntentFromStorage(workout.DateIntent, workout.CalendarDate),
+			DateIntent: workoutday.FromStorage(workout.DateIntent, workout.CalendarDate),
 		})
 	}
 	if err := response.JSON(w, http.StatusOK, items); err != nil {

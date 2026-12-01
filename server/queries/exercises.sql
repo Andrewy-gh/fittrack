@@ -29,6 +29,7 @@ SELECT id, name, catalog_id, created_at, updated_at FROM exercise WHERE user_id 
 SELECT 
     s.workout_id,
     w.date as workout_date,
+    w.date_intent, w.calendar_date,
     w.notes as workout_notes,
     w.workout_focus as workout_focus,
     s.id as set_id,
@@ -305,6 +306,7 @@ SELECT
     s.id AS set_id,
     w.id AS workout_id,
     w.date AS workout_date,
+    w.date_intent, w.calendar_date,
     w.workout_focus AS workout_focus,
     s.weight,
     s.reps,

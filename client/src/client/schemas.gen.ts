@@ -633,6 +633,9 @@ export const exercise_ExerciseWithSetsResponseSchema = {
     "workout_id",
   ],
   properties: {
+    dateIntent: {
+      $ref: "#/definitions/workout.DateIntent",
+    },
     exercise_id: {
       type: "integer",
       example: 1,
@@ -707,6 +710,9 @@ export const exercise_RecentSetsResponseSchema = {
     created_at: {
       type: "string",
       example: "2023-01-01T15:04:05Z",
+    },
+    dateIntent: {
+      $ref: "#/definitions/workout.DateIntent",
     },
     exercise_order: {
       type: "integer",

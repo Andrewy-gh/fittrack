@@ -1,6 +1,26 @@
 import type { WorkoutDateIntent } from "@/client";
 import { formatDate } from "@/lib/utils";
 
+import * as v from "valibot";
+
+export const WorkoutDateIntentSchema = v.variant("kind", [
+  v.strictObject({ kind: v.literal("instant") }),
+  v.strictObject({
+    kind: v.literal("calendar"),
+    date: v.pipe(
+      v.string(),
+      v.regex(/^\d{4}-\d{2}-\d{2}$/),
+      v.check((value) => {
+        const parsed = new Date(`${value}T00:00:00Z`);
+        return (
+          !Number.isNaN(parsed.valueOf()) &&
+          parsed.toISOString().slice(0, 10) === value
+        );
+      }),
+    ),
+  }),
+]);
+
 const calendarDayFormat = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
   weekday: "short",

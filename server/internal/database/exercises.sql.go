@@ -500,6 +500,7 @@ const getExerciseWithSets = `-- name: GetExerciseWithSets :many
 SELECT 
     s.workout_id,
     w.date as workout_date,
+    w.date_intent, w.calendar_date,
     w.notes as workout_notes,
     w.workout_focus as workout_focus,
     s.id as set_id,
@@ -526,6 +527,8 @@ type GetExerciseWithSetsParams struct {
 type GetExerciseWithSetsRow struct {
 	WorkoutID     int32              `json:"workout_id"`
 	WorkoutDate   pgtype.Timestamptz `json:"workout_date"`
+	DateIntent    pgtype.Text        `json:"date_intent"`
+	CalendarDate  pgtype.Date        `json:"calendar_date"`
 	WorkoutNotes  pgtype.Text        `json:"workout_notes"`
 	WorkoutFocus  pgtype.Text        `json:"workout_focus"`
 	SetID         int32              `json:"set_id"`
@@ -551,6 +554,8 @@ func (q *Queries) GetExerciseWithSets(ctx context.Context, arg GetExerciseWithSe
 		if err := rows.Scan(
 			&i.WorkoutID,
 			&i.WorkoutDate,
+			&i.DateIntent,
+			&i.CalendarDate,
 			&i.WorkoutNotes,
 			&i.WorkoutFocus,
 			&i.SetID,
@@ -632,6 +637,7 @@ SELECT
     s.id AS set_id,
     w.id AS workout_id,
     w.date AS workout_date,
+    w.date_intent, w.calendar_date,
     w.workout_focus AS workout_focus,
     s.weight,
     s.reps,
@@ -654,6 +660,8 @@ type GetRecentSetsForExerciseRow struct {
 	SetID         int32              `json:"set_id"`
 	WorkoutID     int32              `json:"workout_id"`
 	WorkoutDate   pgtype.Timestamptz `json:"workout_date"`
+	DateIntent    pgtype.Text        `json:"date_intent"`
+	CalendarDate  pgtype.Date        `json:"calendar_date"`
 	WorkoutFocus  pgtype.Text        `json:"workout_focus"`
 	Weight        pgtype.Numeric     `json:"weight"`
 	Reps          int32              `json:"reps"`
@@ -676,6 +684,8 @@ func (q *Queries) GetRecentSetsForExercise(ctx context.Context, arg GetRecentSet
 			&i.SetID,
 			&i.WorkoutID,
 			&i.WorkoutDate,
+			&i.DateIntent,
+			&i.CalendarDate,
 			&i.WorkoutFocus,
 			&i.Weight,
 			&i.Reps,

@@ -8,7 +8,7 @@ import type {
   ExerciseExerciseResponse,
   ExerciseExerciseDetailResponse,
   ExerciseRecentSetsResponse,
-  WorkoutCreateWorkoutRequest,
+  WorkoutCreateWorkoutHttpBody,
   WorkoutUpdateWorkoutRequest,
   ResponseSuccessResponse,
 } from "./types";
@@ -128,7 +128,7 @@ export const getDemoWorkoutsByIdQueryOptions = (id: number) => {
     queryKey: getDemoWorkoutsByIdQueryKey(id),
     queryFn: async (): Promise<WorkoutWorkoutDetailResponse> => {
       await new Promise((resolve) => setTimeout(resolve, 100));
-      return { sets: getWorkoutById(id), recommendations: [] };
+      return getWorkoutById(id);
     },
   });
 };
@@ -260,7 +260,7 @@ export const deleteDemoExercisesByIdMutationWithMeta = (): UseMutationOptions<
 export const postDemoWorkoutsMutation = (): UseMutationOptions<
   ResponseSuccessResponse,
   Error,
-  { body: WorkoutCreateWorkoutRequest }
+  { body: WorkoutCreateWorkoutHttpBody }
 > => ({
   mutationFn: async ({ body }) => {
     await new Promise((resolve) => setTimeout(resolve, 200));
@@ -293,10 +293,10 @@ export const putDemoWorkoutsByIdMutation = (): UseMutationOptions<
     queryClient.invalidateQueries({
       queryKey: getDemoWorkoutsQueryKey(),
     });
-    queryClient.setQueryData(getDemoWorkoutsByIdQueryKey(id), {
-      sets: getWorkoutById(id),
-      recommendations: [],
-    });
+    queryClient.setQueryData(
+      getDemoWorkoutsByIdQueryKey(id),
+      getWorkoutById(id),
+    );
     invalidateDemoWorkoutAnalyticsQueries();
   },
 });

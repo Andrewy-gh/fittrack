@@ -3,7 +3,7 @@ import type {
   StoredSet,
   StoredWorkout,
   WorkoutWorkoutResponse,
-  WorkoutWorkoutWithSetsResponse,
+  WorkoutWorkoutDetailResponse,
   ExerciseExerciseResponse,
   ExerciseExerciseDetailExerciseResponse,
   ExerciseExerciseDetailResponse,
@@ -11,6 +11,7 @@ import type {
   ExerciseRecentSetsResponse,
 } from "./types";
 import { STORAGE_KEYS, DEMO_USER_ID } from "./types";
+import { WorkoutDateIntentSchema } from "@/features/workouts/utils/workout-day";
 import * as v from "valibot";
 import {
   INITIAL_EXERCISES,
@@ -46,6 +47,7 @@ const StoredExerciseSchema = v.object({
 const StoredWorkoutSchema = v.object({
   id: v.number(),
   date: v.string(),
+  dateIntent: v.nullish(WorkoutDateIntentSchema),
   notes: v.optional(v.string()),
   workout_focus: v.optional(v.string()),
   user_id: v.string(),
@@ -254,6 +256,7 @@ export function getExerciseWithSets(
       exercise_name: exercise?.name || "Unknown",
       workout_id: set.workout_id,
       workout_date: workout?.date || "",
+      dateIntent: workout?.dateIntent ?? undefined,
       workout_notes: workout?.notes,
       reps: set.reps,
       weight: set.weight,
@@ -333,6 +336,7 @@ export function getExerciseRecentSets(
       set_id: set.id,
       workout_id: set.workout_id,
       workout_date: workout?.date || "",
+      dateIntent: workout?.dateIntent ?? undefined,
       workout_focus: workout?.workout_focus ?? null,
       reps: set.reps,
       weight: set.weight ?? null,
@@ -355,6 +359,7 @@ export function getAllWorkouts(): WorkoutWorkoutResponse[] {
     .map((workout) => ({
       id: workout.id,
       date: workout.date,
+      dateIntent: workout.dateIntent,
       notes: workout.notes,
       workout_focus: workout.workout_focus,
       user_id: workout.user_id,
@@ -385,13 +390,13 @@ export function getAllWorkoutsForContribution(): DemoContributionWorkout[] {
   });
 }
 
-export function getWorkoutById(id: number): WorkoutWorkoutWithSetsResponse[] {
+export function getWorkoutById(id: number): WorkoutWorkoutDetailResponse {
   const sets = getStoredSets();
   const workouts = getStoredWorkouts();
   const exercises = getStoredExercises();
 
   const workout = workouts.find((w) => w.id === id);
-  if (!workout) return [];
+  if (!workout) return { sets: [], recommendations: [] };
 
   const workoutSets = sets
     .filter((set) => set.workout_id === id)
@@ -402,29 +407,34 @@ export function getWorkoutById(id: number): WorkoutWorkoutWithSetsResponse[] {
       return (a.set_order || 0) - (b.set_order || 0);
     });
 
-  return workoutSets.map((set) => {
-    const exercise = exercises.find((e) => e.id === set.exercise_id);
+  return {
+    dateIntent: workout.dateIntent,
+    recommendations: [],
+    sets: workoutSets.map((set) => {
+      const exercise = exercises.find((e) => e.id === set.exercise_id);
 
-    return {
-      workout_id: workout.id,
-      workout_date: workout.date,
-      workout_notes: workout.notes,
-      workout_focus: workout.workout_focus,
-      set_id: set.id,
-      exercise_id: set.exercise_id,
-      exercise_name: exercise?.name || "Unknown",
-      exercise_order: set.exercise_order,
-      set_order: set.set_order,
-      reps: set.reps,
-      weight: set.weight,
-      set_type: set.set_type,
-      volume: (set.weight || 0) * set.reps,
-    };
-  });
+      return {
+        workout_id: workout.id,
+        workout_date: workout.date,
+        workout_notes: workout.notes,
+        workout_focus: workout.workout_focus,
+        set_id: set.id,
+        exercise_id: set.exercise_id,
+        exercise_name: exercise?.name || "Unknown",
+        exercise_order: set.exercise_order,
+        set_order: set.set_order,
+        reps: set.reps,
+        weight: set.weight,
+        set_type: set.set_type,
+        volume: (set.weight || 0) * set.reps,
+      };
+    }),
+  };
 }
 
 interface CreateWorkoutInput {
   date: string;
+  dateIntent?: StoredWorkout["dateIntent"];
   notes?: string | null;
   workoutFocus?: string | null;
   exercises: Array<{
@@ -450,6 +460,7 @@ export function createWorkout(input: CreateWorkoutInput): DemoMutationResult {
   const newWorkout: StoredWorkout = {
     id: getNextId(workouts),
     date: input.date,
+    dateIntent: input.dateIntent,
     notes: input.notes ?? undefined,
     workout_focus: input.workoutFocus ?? undefined,
     user_id: DEMO_USER_ID,
@@ -516,6 +527,13 @@ export function updateWorkout(
   workouts[workoutIndex] = {
     ...workouts[workoutIndex],
     date: input.date,
+    dateIntent:
+      input.dateIntent !== undefined
+        ? input.dateIntent
+        : new Date(input.date).getTime() ===
+            new Date(workouts[workoutIndex].date).getTime()
+          ? workouts[workoutIndex].dateIntent
+          : undefined,
     notes: input.notes ?? undefined,
     workout_focus: input.workoutFocus ?? undefined,
     updated_at: new Date().toISOString(),

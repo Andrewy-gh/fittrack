@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-router";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/lib/api/api";
+import { ExerciseWorkoutCards } from "@/features/exercises/components/exercise-workout-cards";
 import { RecentWorkoutsList } from "./recent-workouts-list";
 import { WorkoutDetailEditable } from "./workout-detail";
 import type {
@@ -65,7 +66,23 @@ it("keeps a Los Angeles calendar workout on Nov 22 in Honolulu but keeps timesta
     const list = createRoute({
       getParentRoute: () => layout,
       path: "/workouts",
-      component: () => <RecentWorkoutsList workouts={workouts} />,
+      component: () => (
+        <>
+          <RecentWorkoutsList workouts={workouts} />
+          <section aria-label="Exercise history">
+            <ExerciseWorkoutCards
+              workouts={[
+                {
+                  workoutId: 1,
+                  date: timestamp,
+                  notes: null,
+                  sets: [{ ...detail.sets[0], dateIntent: calendar }],
+                },
+              ]}
+            />
+          </section>
+        </>
+      ),
     });
     const route = createRoute({
       getParentRoute: () => layout,
@@ -102,6 +119,11 @@ it("keeps a Los Angeles calendar workout on Nov 22 in Honolulu but keeps timesta
     expect
       .soft(within(calendarLink).queryByText("Sun 11/22/2026"))
       .toBeVisible();
+    expect(
+      within(
+        screen.getByRole("region", { name: "Exercise history" }),
+      ).getByText("Sun 11/22/2026"),
+    ).toBeVisible();
     for (const name of [/legacy fixture/i, /instant fixture/i]) {
       expect(
         within(screen.getByRole("link", { name })).getByText("Sat 11/21/2026"),

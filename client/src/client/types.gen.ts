@@ -217,6 +217,7 @@ export type ExerciseExerciseResponse = {
 };
 
 export type ExerciseExerciseWithSetsResponse = {
+  dateIntent?: WorkoutDateIntent;
   exercise_id: number;
   exercise_name: string;
   exercise_order?: number;
@@ -243,6 +244,7 @@ export type ExerciseMetricsHistoryBucket =
 
 export type ExerciseRecentSetsResponse = {
   created_at: string;
+  dateIntent?: WorkoutDateIntent;
   exercise_order: number;
   reps: number;
   set_id: number;

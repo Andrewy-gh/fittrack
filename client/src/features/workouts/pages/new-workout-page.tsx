@@ -404,6 +404,10 @@ export function NewWorkoutPage({
             )}
 
             <WorkoutMetadataFields
+              originalDate={lunaEditor && originalContext?.baseline.date}
+              originalDateIntent={
+                lunaEditor && originalContext?.baseline.dateIntent
+              }
               form={form}
               workoutsFocus={workoutsFocus}
             />

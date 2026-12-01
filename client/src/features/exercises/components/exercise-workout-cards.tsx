@@ -1,5 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatDate, formatTime, formatWeight } from "@/lib/utils";
+import { formatWorkoutDay } from "@/features/workouts/utils/workout-day";
+import { formatTime, formatWeight } from "@/lib/utils";
 import type { ExerciseExerciseWithSetsResponse } from "@/client";
 
 export type ExerciseWorkoutEntry = {
@@ -44,13 +45,18 @@ export function ExerciseWorkoutCards({ workouts }: ExerciseWorkoutCardsProps) {
               <div className="flex items-center justify-between">
                 <div>
                   <CardTitle className="text-lg font-semibold">
-                    {formatDate(workout.date)}
+                    {formatWorkoutDay(
+                      workout.date,
+                      workout.sets[0]?.dateIntent,
+                    )}
                   </CardTitle>
-                  <div className="flex items-center gap-2 mt-1">
-                    <p className="text-sm text-muted-foreground">
-                      {formatTime(workout.date)}
-                    </p>
-                  </div>
+                  {workout.sets[0]?.dateIntent?.kind !== "calendar" && (
+                    <div className="flex items-center gap-2 mt-1">
+                      <p className="text-sm text-muted-foreground">
+                        {formatTime(workout.date)}
+                      </p>
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center gap-4 text-sm text-muted-foreground">
                   <span>{exerciseReps} reps</span>

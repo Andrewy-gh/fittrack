@@ -30,6 +30,7 @@ function getInitialExercise(name: string) {
 it("round-trips nullable generated workout inputs without losing demo sets", () => {
   const workout = {
     date: "2026-03-15T10:00:00Z",
+    dateIntent: { kind: "calendar", date: "2026-03-16" },
     notes: null,
     workoutFocus: null,
     exercises: [
@@ -42,12 +43,17 @@ it("round-trips nullable generated workout inputs without losing demo sets", () 
         ],
       },
     ],
-  } satisfies import("@/client/types.gen").WorkoutCreateWorkoutRequest;
+  } satisfies import("@/client/types.gen").WorkoutCreateWorkoutHttpBody;
   expect(createWorkout(workout)).toEqual({ success: true });
   const saved = getAllWorkouts()[0];
   const exercise = getAllExercises()[0];
   if (!saved || !exercise) throw new Error("Missing saved demo workout");
-  expect(getWorkoutById(saved.id).map((set) => set.weight)).toEqual([
+  expect(saved.dateIntent).toEqual(workout.dateIntent);
+  expect(getWorkoutById(saved.id).dateIntent).toEqual(workout.dateIntent);
+  expect(getExerciseRecentSets(exercise.id)[0].dateIntent).toEqual(
+    workout.dateIntent,
+  );
+  expect(getWorkoutById(saved.id).sets.map((set) => set.weight)).toEqual([
     undefined,
     0,
     12.5,
@@ -59,9 +65,15 @@ it("round-trips nullable generated workout inputs without losing demo sets", () 
   expect(recentWeights).toHaveLength(3);
   expect(recentWeights).toEqual(expect.arrayContaining([null, 0, 12.5]));
   expect(
-    updateWorkout(saved.id, { ...workout, notes: "", workoutFocus: "" }),
+    updateWorkout(saved.id, {
+      ...workout,
+      dateIntent: { kind: "instant" },
+      notes: "",
+      workoutFocus: "",
+    }),
   ).toEqual({ success: true });
-  expect(getWorkoutById(saved.id).map((set) => set.weight)).toEqual([
+  expect(getWorkoutById(saved.id).dateIntent).toEqual({ kind: "instant" });
+  expect(getWorkoutById(saved.id).sets.map((set) => set.weight)).toEqual([
     undefined,
     0,
     12.5,
@@ -188,7 +200,7 @@ describe("updateExercise", () => {
         updated_at: "2026-03-16T10:00:00.000Z",
       },
     ]);
-    expect(getWorkoutById(2)).toEqual([
+    expect(getWorkoutById(2).sets).toEqual([
       {
         workout_id: 2,
         workout_date: "2026-03-16",
@@ -223,7 +235,7 @@ describe("updateExercise", () => {
 
     expect(getAllExercises()).toEqual([]);
     expect(getAllWorkouts()).toEqual([]);
-    expect(getWorkoutById(2)).toEqual([]);
+    expect(getWorkoutById(2).sets).toEqual([]);
   });
 
   it("defaults malformed historical 1rm map storage when reading exercise detail", () => {

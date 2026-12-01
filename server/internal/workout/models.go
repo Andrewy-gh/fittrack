@@ -4,15 +4,12 @@ import (
 	"time"
 
 	"github.com/Andrewy-gh/fittrack/server/internal/recommendation"
+	"github.com/Andrewy-gh/fittrack/server/internal/workoutday"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // Request/Response types
-type DateIntent struct {
-	Kind string `json:"kind" binding:"required" enums:"calendar,instant"`
-	// Date is required for calendar intent (YYYY-MM-DD) and omitted for instant intent.
-	Date *string `json:"date,omitempty" format:"date"`
-}
+type DateIntent = workoutday.Intent
 
 type CreateWorkoutRequest struct {
 	// FormDateIntent is populated only when logging an edited Luna form, never from stored chat JSON.

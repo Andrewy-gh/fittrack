@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChevronRight } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import type { ExerciseRecentSetsResponse } from "@/client";
-import { formatDate } from "@/lib/utils";
+import { formatWorkoutDay } from "@/features/workouts/utils/workout-day";
 import { sortByExerciseAndSetOrder } from "@/lib/utils";
 import type { ApplicationUser } from "@/lib/application-user";
 import { getRecentExerciseSetsQueryOptions } from "@/features/exercises/api/exercise-query-options";
@@ -33,7 +33,7 @@ function RecentSetsDisplay({ exerciseId, user }: RecentSetsDisplayProps) {
   const groupedSets = sortedRecentSets.reduce<
     Record<string, { date: string; sets: ExerciseRecentSetsResponse[] }>
   >((acc, set) => {
-    const dateKey = set.workout_date;
+    const dateKey = `workout:${set.workout_id}`;
     if (!acc[dateKey]) {
       acc[dateKey] = {
         date: set.workout_date,
@@ -63,7 +63,7 @@ function RecentSetsDisplay({ exerciseId, user }: RecentSetsDisplayProps) {
                   params={{ workoutId: group.sets[0].workout_id }}
                   className="flex cursor-pointer items-center justify-between"
                 >
-                  {formatDate(group.date)}
+                  {formatWorkoutDay(group.date, group.sets[0].dateIntent)}
                   <ChevronRight className="w-5 h-5 text-muted-foreground" />
                 </Link>
               </CardTitle>
