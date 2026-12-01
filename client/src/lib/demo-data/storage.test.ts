@@ -10,6 +10,8 @@ import {
   getWorkoutById,
   initializeDemoData,
 } from "./storage";
+import { QueryClient } from "@tanstack/react-query";
+import { getDemoWorkoutsByIdQueryOptions } from "./query-options";
 import { recomputeDemoExerciseHistorical1Rm } from "./historical-1rm";
 import { STORAGE_KEYS } from "./types";
 
@@ -26,6 +28,16 @@ function getInitialExercise(name: string) {
   if (!exercise) throw new Error(`Missing initial demo exercise: ${name}`);
   return exercise;
 }
+
+it("loads a seeded workout when workout detail is the first demo request", async () => {
+  localStorage.clear();
+  const workout = await new QueryClient().fetchQuery(
+    getDemoWorkoutsByIdQueryOptions(1),
+  );
+  expect(workout.sets).toContainEqual(
+    expect.objectContaining({ workout_id: 1 }),
+  );
+});
 
 it("offers a retryable explanation when demo storage is denied", () => {
   const denied = vi

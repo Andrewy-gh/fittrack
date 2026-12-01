@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   beginExerciseGoalEdit,
   getExerciseGoalSummary,
@@ -57,6 +57,36 @@ describe("exercise goal persistence", () => {
       "225 lb • 5 reps • 2x / week",
     );
     expect(localStorage.getItem("fittrack-exercise-goals-v1")).toBe(legacy);
+  });
+
+  it("keeps the previous goal and preferred unit when the second storage write fails", () => {
+    save(a, exercise, "20", "kg");
+    const edit = beginExerciseGoalEdit(a, exercise, "lb");
+    if (!edit) throw new Error("editor unavailable");
+    const write = Storage.prototype.setItem;
+    const spy = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementationOnce(function (this: Storage, key, value) {
+        write.call(this, key, value);
+      })
+      .mockImplementationOnce(() => {
+        throw new DOMException("full", "QuotaExceededError");
+      });
+    try {
+      expect(
+        saveExerciseGoalEdit(a, exercise, edit, {
+          weight: "60",
+          reps: "",
+          frequency: "",
+        }),
+      ).toBe("storage-error");
+    } finally {
+      spy.mockRestore();
+    }
+    expect(beginExerciseGoalEdit(a, { exerciseId: 13 })?.unit).toBe("kg");
+    expect(getExerciseGoalSummary(a, exercise)).toBe(
+      "20 kg • 5 reps • 2x / week",
+    );
   });
 
   it("converts only the preview, preserving the exact original when another field changes", () => {

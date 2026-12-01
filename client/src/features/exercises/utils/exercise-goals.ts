@@ -187,11 +187,21 @@ export function saveExerciseGoalEdit(
       reps: fields.reps.trim() ? Number(fields.reps) : undefined,
       frequency: fields.frequency.trim() ? Number(fields.frequency) : undefined,
     };
-    if (scope.kind === "account")
-      localStorage.setItem(accountUnitKey(scope.id), edit.unit);
-    if (Object.values(goal).some((value) => value !== undefined))
-      localStorage.setItem(edit.key, JSON.stringify(goal));
-    else localStorage.removeItem(edit.key);
+    const unitKey = scope.kind === "account" ? accountUnitKey(scope.id) : null;
+    const previousUnit = unitKey ? localStorage.getItem(unitKey) : null;
+    const changeUnit = unitKey !== null && previousUnit !== edit.unit;
+    if (changeUnit) localStorage.setItem(unitKey, edit.unit);
+    try {
+      if (Object.values(goal).some((value) => value !== undefined))
+        localStorage.setItem(edit.key, JSON.stringify(goal));
+      else localStorage.removeItem(edit.key);
+    } catch {
+      if (changeUnit) {
+        if (previousUnit === null) localStorage.removeItem(unitKey);
+        else localStorage.setItem(unitKey, previousUnit);
+      }
+      return "storage-error";
+    }
     return "ok";
   } catch {
     return "storage-error";

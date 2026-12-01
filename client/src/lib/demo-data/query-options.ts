@@ -57,6 +57,12 @@ export const getDemoNewWorkoutContextQueryKey = () =>
 export const getDemoContributionDataQueryKey = () =>
   [{ _id: "demo_getWorkoutsContributionData" }] as const;
 
+// Initialize on use, not on module import: signed-in queries should never seed demo storage.
+async function startDemoRequest(delayMs: number) {
+  initializeDemoData();
+  await new Promise((resolve) => setTimeout(resolve, delayMs));
+}
+
 function invalidateDemoWorkoutAnalyticsQueries() {
   queryClient.invalidateQueries({
     queryKey: getDemoContributionDataQueryKey(),
@@ -79,9 +85,7 @@ export const getDemoExercisesQueryOptions = () => {
     queryFn: async (): Promise<
       (ExerciseExerciseResponse & { goal_id?: string })[]
     > => {
-      initializeDemoData();
-      // Simulate API delay
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await startDemoRequest(100);
       return getAllExercises();
     },
   });
@@ -93,8 +97,7 @@ export const getDemoExercisesByIdQueryOptions = (id: number) => {
     queryFn: async (): Promise<
       ExerciseExerciseDetailResponse & { exercise: { goal_id?: string } }
     > => {
-      initializeDemoData();
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await startDemoRequest(100);
       return getExerciseDetail(id);
     },
   });
@@ -104,7 +107,7 @@ export const getDemoExercisesByIdRecentSetsQueryOptions = (id: number) => {
   return queryOptions({
     queryKey: getDemoExercisesByIdRecentSetsQueryKey(id),
     queryFn: async (): Promise<ExerciseRecentSetsResponse[]> => {
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await startDemoRequest(100);
       return getExerciseRecentSets(id);
     },
   });
@@ -118,7 +121,7 @@ export const getDemoWorkoutsQueryOptions = () => {
   return queryOptions({
     queryKey: getDemoWorkoutsQueryKey(),
     queryFn: async (): Promise<WorkoutWorkoutResponse[]> => {
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await startDemoRequest(100);
       return getAllWorkouts();
     },
   });
@@ -128,7 +131,7 @@ export const getDemoWorkoutsByIdQueryOptions = (id: number) => {
   return queryOptions({
     queryKey: getDemoWorkoutsByIdQueryKey(id),
     queryFn: async (): Promise<WorkoutWorkoutDetailResponse> => {
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await startDemoRequest(100);
       return getWorkoutById(id);
     },
   });
@@ -138,7 +141,7 @@ export const getDemoWorkoutsFocusValuesQueryOptions = () => {
   return queryOptions({
     queryKey: getDemoWorkoutsFocusValuesQueryKey(),
     queryFn: async (): Promise<string[]> => {
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await startDemoRequest(50);
       return getWorkoutFocusValues();
     },
   });
@@ -148,7 +151,7 @@ export const getDemoNewWorkoutContextQueryOptions = () => {
   return queryOptions({
     queryKey: getDemoNewWorkoutContextQueryKey(),
     queryFn: async (): Promise<WorkoutNewWorkoutContextResponse> => {
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await startDemoRequest(100);
       const workouts = getAllWorkouts();
       const focusTemplates = new Map<
         string,
@@ -195,7 +198,7 @@ export const getDemoContributionDataQueryOptions = () => {
   return queryOptions({
     queryKey: getDemoContributionDataQueryKey(),
     queryFn: async (): Promise<WorkoutContributionDataResponse> => {
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await startDemoRequest(50);
       return buildDemoContributionData(getAllWorkoutsForContribution());
     },
   });
@@ -211,7 +214,7 @@ export const patchDemoExercisesByIdMutation = (): UseMutationOptions<
   { path: { id: number }; body: { name: string } }
 > => ({
   mutationFn: async ({ path: { id }, body }) => {
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await startDemoRequest(100);
     const success = updateExercise(id, body.name);
     if (!success) {
       throw new Error("Exercise not found");
@@ -233,7 +236,7 @@ export const deleteDemoExercisesByIdMutation = (): UseMutationOptions<
   { path: { id: number } }
 > => ({
   mutationFn: async ({ path: { id } }) => {
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await startDemoRequest(100);
     const success = deleteExercise(id);
     if (!success) {
       throw new Error("Exercise not found");
@@ -269,7 +272,7 @@ export const postDemoWorkoutsMutation = (): UseMutationOptions<
   { body: WorkoutCreateWorkoutHttpBody }
 > => ({
   mutationFn: async ({ body }) => {
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await startDemoRequest(200);
     return createWorkout(body);
   },
   onSuccess: () => {
@@ -289,7 +292,7 @@ export const putDemoWorkoutsByIdMutation = (): UseMutationOptions<
   { path: { id: number }; body: WorkoutUpdateWorkoutRequest }
 > => ({
   mutationFn: async ({ path: { id }, body }) => {
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await startDemoRequest(200);
     const result = updateWorkout(id, body);
     if (!result.success) {
       throw new Error("Workout not found");
@@ -313,7 +316,7 @@ export const deleteDemoWorkoutsByIdMutation = (): UseMutationOptions<
   { path: { id: number } }
 > => ({
   mutationFn: async ({ path: { id } }) => {
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await startDemoRequest(100);
     const success = deleteWorkout(id);
     if (!success) {
       throw new Error("Workout not found");
