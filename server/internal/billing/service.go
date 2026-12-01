@@ -285,43 +285,37 @@ func (s *Service) HandleWebhook(ctx context.Context, payload []byte, signatureHe
 		return fmt.Errorf("%w: event id, type and data object are required", errInvalidWebhook)
 	}
 
-	processed, err := s.repo.HasProcessedWebhookEvent(ctx, event.ID)
-	if err != nil {
-		return fmt.Errorf("check stripe webhook idempotency: %w", err)
-	}
-	if processed {
-		return nil
-	}
-
 	var terminalReason string
-	switch err := s.applyWebhookEvent(ctx, event); {
-	case err == nil:
-	case errors.Is(err, ErrBillingAccountDeleted):
-		terminalReason = "account_deleted"
-	case errors.Is(err, ErrStripeUserMissing):
-		terminalReason = "checkout_user_missing"
-	default:
+	committed, err := s.repo.ProcessWebhookEvent(ctx, event.ID, string(event.Type), func(ctx context.Context, writes webhookWrites) error {
+		switch err := s.applyWebhookEvent(ctx, writes, event); {
+		case err == nil:
+		case errors.Is(err, ErrBillingAccountDeleted):
+			terminalReason = "account_deleted"
+		case errors.Is(err, ErrStripeUserMissing):
+			terminalReason = "checkout_user_missing"
+		default:
+			return err
+		}
+		return nil
+	})
+	if err != nil {
 		return err
 	}
-
-	if err := s.repo.MarkWebhookEventProcessed(ctx, event.ID, string(event.Type)); err != nil {
-		return fmt.Errorf("mark stripe webhook processed: %w", err)
-	}
-	if terminalReason != "" {
+	if committed && terminalReason != "" {
 		s.logger.WarnContext(ctx, "acknowledged terminal stripe webhook",
 			"event_id", event.ID, "event_type", string(event.Type), "reason", terminalReason)
 	}
 	return nil
 }
 
-func (s *Service) applyWebhookEvent(ctx context.Context, event stripe.Event) error {
+func (s *Service) applyWebhookEvent(ctx context.Context, writes webhookWrites, event stripe.Event) error {
 	switch event.Type {
 	case "checkout.session.completed":
 		var checkoutSession stripe.CheckoutSession
 		if err := json.Unmarshal(event.Data.Raw, &checkoutSession); err != nil {
 			return fmt.Errorf("%w: decode stripe checkout session: %w", errInvalidWebhook, err)
 		}
-		return s.recordCheckoutCustomer(ctx, checkoutSession)
+		return recordCheckoutCustomer(ctx, writes, checkoutSession)
 	case "customer.subscription.created",
 		"customer.subscription.updated",
 		"customer.subscription.deleted":
@@ -329,14 +323,14 @@ func (s *Service) applyWebhookEvent(ctx context.Context, event stripe.Event) err
 		if err := json.Unmarshal(event.Data.Raw, &subscription); err != nil {
 			return fmt.Errorf("%w: decode stripe subscription: %w", errInvalidWebhook, err)
 		}
-		return s.applySubscriptionEvent(ctx, subscription, unixPtr(event.Created))
+		return s.applySubscriptionEvent(ctx, writes, subscription, unixPtr(event.Created))
 	default:
 		s.logger.Debug("ignoring unsupported stripe webhook event", "event_type", event.Type, "event_id", event.ID)
 		return nil
 	}
 }
 
-func (s *Service) applySubscriptionEvent(ctx context.Context, subscription stripe.Subscription, eventCreatedAt *time.Time) error {
+func (s *Service) applySubscriptionEvent(ctx context.Context, writes webhookWrites, subscription stripe.Subscription, eventCreatedAt *time.Time) error {
 	if subscription.Items != nil && len(subscription.Items.Data) > 0 && subscription.Items.Data[0] == nil {
 		return fmt.Errorf("%w: subscription item must not be null", errInvalidWebhook)
 	}
@@ -348,7 +342,7 @@ func (s *Service) applySubscriptionEvent(ctx context.Context, subscription strip
 	if snapshot.UserID == "" {
 		// A missing mapping is not proof of deletion. Even a subscription.deleted
 		// event can arrive before checkout has recorded the customer.
-		customerUserID, err := s.repo.GetStripeCustomerUserIDByCustomerID(ctx, snapshot.StripeCustomerID)
+		customerUserID, err := writes.GetStripeCustomerUserIDByCustomerID(ctx, snapshot.StripeCustomerID)
 		if err != nil {
 			return fmt.Errorf("find user for stripe customer: %w", err)
 		}
@@ -358,16 +352,13 @@ func (s *Service) applySubscriptionEvent(ctx context.Context, subscription strip
 		}
 	}
 	snapshot.GrantAIChatAccess = s.snapshotGrantsAccess(snapshot)
-	_, err := s.repo.UpsertSubscriptionFromWebhook(ctx, snapshot)
+	_, err := writes.UpsertSubscriptionFromWebhook(ctx, snapshot)
 	return err
 }
 
-func (s *Service) recordCheckoutCustomer(ctx context.Context, checkoutSession stripe.CheckoutSession) error {
+func recordCheckoutCustomer(ctx context.Context, writes webhookWrites, checkoutSession stripe.CheckoutSession) error {
 	if strings.TrimSpace(checkoutSession.ID) == "" {
 		return fmt.Errorf("%w: checkout session id is required", errInvalidWebhook)
-	}
-	if checkoutSession.Customer == nil || strings.TrimSpace(checkoutSession.Customer.ID) == "" {
-		return fmt.Errorf("%w: %w", errInvalidWebhook, ErrStripeCustomerMissing)
 	}
 	userID := strings.TrimSpace(checkoutSession.ClientReferenceID)
 	if userID == "" {
@@ -379,7 +370,10 @@ func (s *Service) recordCheckoutCustomer(ctx context.Context, checkoutSession st
 		return ErrStripeUserMissing
 	}
 
-	_, err := s.repo.UpsertStripeCustomer(ctx, userID, strings.TrimSpace(checkoutSession.Customer.ID))
+	if checkoutSession.Customer == nil || strings.TrimSpace(checkoutSession.Customer.ID) == "" {
+		return fmt.Errorf("%w: %w", errInvalidWebhook, ErrStripeCustomerMissing)
+	}
+	_, err := writes.UpsertStripeCustomer(ctx, userID, strings.TrimSpace(checkoutSession.Customer.ID))
 	return err
 }
 

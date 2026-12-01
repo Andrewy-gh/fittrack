@@ -85,23 +85,24 @@ func TestHandlerWebhook_RejectsInvalidDeliveries(t *testing.T) {
 		name, secret, message string
 		payload               []byte
 		age                   time.Duration
-		validEnvelope         bool
+		eventType             string
 	}{
-		{"wrong signing secret", "wrong_secret", "unauthorized", valid, 0, false},
-		{"stale timestamp", webhookTestSecret, "failed to process stripe webhook", valid, 10 * time.Minute, false},
-		{"invalid JSON", webhookTestSecret, "failed to process stripe webhook", []byte(`{"private":"billing-data"`), 0, false},
-		{"missing event ID", webhookTestSecret, "failed to process stripe webhook", webhookPayload(t, "", checkout, json.RawMessage(`{}`)), 0, false},
-		{"missing data", webhookTestSecret, "failed to process stripe webhook", []byte(`{"object":"event","id":"evt_valid","type":"checkout.session.completed"}`), 0, false},
-		{"invalid object fields", webhookTestSecret, "failed to process stripe webhook", webhookPayload(t, "evt_valid", checkout, json.RawMessage(`{"customer":123,"private":"billing-data"}`)), 0, true},
-		{"missing subscription status", webhookTestSecret, "failed to process stripe webhook", webhookPayload(t, "evt_valid", "customer.subscription.updated", json.RawMessage(`{"id":"sub_123","customer":"cus_123"}`)), 0, true},
-		{"null subscription item", webhookTestSecret, "failed to process stripe webhook", webhookPayload(t, "evt_valid", "customer.subscription.updated", json.RawMessage(`{"id":"sub_123","customer":"cus_123","status":"active","items":{"data":[null]}}`)), 0, true},
+		{"wrong signing secret", "wrong_secret", "unauthorized", valid, 0, ""},
+		{"stale timestamp", webhookTestSecret, "failed to process stripe webhook", valid, 10 * time.Minute, ""},
+		{"invalid JSON", webhookTestSecret, "failed to process stripe webhook", []byte(`{"private":"billing-data"`), 0, ""},
+		{"missing event ID", webhookTestSecret, "failed to process stripe webhook", webhookPayload(t, "", checkout, json.RawMessage(`{}`)), 0, ""},
+		{"missing data", webhookTestSecret, "failed to process stripe webhook", []byte(`{"object":"event","id":"evt_valid","type":"checkout.session.completed"}`), 0, ""},
+		{"linked checkout missing customer", webhookTestSecret, "failed to process stripe webhook", webhookPayload(t, "evt_valid", checkout, json.RawMessage(`{"id":"cs_123","client_reference_id":"user-123","customer":null}`)), 0, checkout},
+		{"invalid object fields", webhookTestSecret, "failed to process stripe webhook", webhookPayload(t, "evt_valid", checkout, json.RawMessage(`{"customer":123,"private":"billing-data"}`)), 0, checkout},
+		{"missing subscription status", webhookTestSecret, "failed to process stripe webhook", webhookPayload(t, "evt_valid", "customer.subscription.updated", json.RawMessage(`{"id":"sub_123","customer":"cus_123"}`)), 0, "customer.subscription.updated"},
+		{"null subscription item", webhookTestSecret, "failed to process stripe webhook", webhookPayload(t, "evt_valid", "customer.subscription.updated", json.RawMessage(`{"id":"sub_123","customer":"cus_123","status":"active","items":{"data":[null]}}`)), 0, "customer.subscription.updated"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var logs bytes.Buffer
 			logger := slog.New(slog.NewJSONHandler(&logs, nil))
 			repo := new(mockRepository)
-			if tc.validEnvelope {
-				repo.On("HasProcessedWebhookEvent", mock.Anything, "evt_valid").Return(false, nil).Once()
+			if tc.eventType != "" {
+				repo.On("ProcessWebhookEvent", mock.Anything, "evt_valid", tc.eventType).Return(true, nil).Once()
 			}
 			handler := NewHandler(logger, NewService(logger, repo, "", webhookTestSecret, "price_premium", "", 30))
 			rec := postWebhook(handler, tc.payload, tc.secret, time.Now().Add(-tc.age))
@@ -113,7 +114,7 @@ func TestHandlerWebhook_RejectsInvalidDeliveries(t *testing.T) {
 	}
 }
 
-func TestHandlerWebhook_OutOfOrderAndDuplicateDelivery(t *testing.T) {
+func TestHandlerWebhook_RetriesOutOfOrderDelivery(t *testing.T) {
 	const subscription = "customer.subscription.deleted"
 	const checkout = "checkout.session.completed"
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -125,7 +126,7 @@ func TestHandlerWebhook_OutOfOrderAndDuplicateDelivery(t *testing.T) {
 	sub := webhookPayload(t, "evt_sub", subscription, json.RawMessage(`{"id":"sub_123","customer":"cus_123","status":"canceled"}`))
 	co := webhookPayload(t, "evt_checkout", checkout, json.RawMessage(`{"id":"cs_123","client_reference_id":"user-123","customer":"cus_123"}`))
 
-	repo.On("HasProcessedWebhookEvent", mock.Anything, "evt_sub").Return(false, nil).Times(3)
+	repo.On("ProcessWebhookEvent", mock.Anything, "evt_sub", subscription).Return(true, nil).Times(3)
 	repo.On("GetStripeCustomerUserIDByCustomerID", mock.Anything, "cus_123").Return("", errors.New("database unavailable")).Once()
 	repo.On("GetStripeCustomerUserIDByCustomerID", mock.Anything, "cus_123").Return("", pgx.ErrNoRows).Once()
 	failed := post(sub)
@@ -133,19 +134,14 @@ func TestHandlerWebhook_OutOfOrderAndDuplicateDelivery(t *testing.T) {
 	require.JSONEq(t, `{"message":"failed to process stripe webhook"}`, failed.Body.String())
 	require.Equal(t, http.StatusInternalServerError, post(sub).Code, "unmapped customer can arrive later")
 
-	repo.On("HasProcessedWebhookEvent", mock.Anything, "evt_checkout").Return(false, nil).Once()
+	repo.On("ProcessWebhookEvent", mock.Anything, "evt_checkout", checkout).Return(true, nil).Once()
 	repo.On("UpsertStripeCustomer", mock.Anything, "user-123", "cus_123").Return(db.StripeCustomers{}, nil).Once()
-	repo.On("MarkWebhookEventProcessed", mock.Anything, "evt_checkout", checkout).Return(nil).Once()
 	require.Equal(t, http.StatusOK, post(co).Code)
 
 	repo.On("GetStripeCustomerUserIDByCustomerID", mock.Anything, "cus_123").Return("user-123", nil).Once()
 	repo.On("UpsertSubscriptionFromWebhook", mock.Anything, mock.MatchedBy(func(snapshot StripeSubscriptionSnapshot) bool {
 		return snapshot.UserID == "user-123" && snapshot.StripeSubscriptionID == "sub_123" && snapshot.Status == "canceled"
 	})).Return(db.StripeSubscriptions{}, nil).Once()
-	repo.On("MarkWebhookEventProcessed", mock.Anything, "evt_sub", subscription).Return(nil).Once()
-	require.Equal(t, http.StatusOK, post(sub).Code)
-
-	repo.On("HasProcessedWebhookEvent", mock.Anything, "evt_sub").Return(true, nil).Once()
 	require.Equal(t, http.StatusOK, post(sub).Code)
 	repo.AssertExpectations(t)
 }
@@ -162,13 +158,12 @@ func TestHandlerWebhook_AcknowledgesTerminalDeliveryOnce(t *testing.T) {
 			repo := new(mockRepository)
 			handler := NewHandler(logger, NewService(logger, repo, "", webhookTestSecret, "price_premium", "", 30))
 			payload := webhookPayload(t, "evt_terminal", checkout, json.RawMessage(tc.object))
-			repo.On("HasProcessedWebhookEvent", mock.Anything, "evt_terminal").Return(false, nil).Once()
+			repo.On("ProcessWebhookEvent", mock.Anything, "evt_terminal", checkout).Return(true, nil).Once()
 			if tc.reason == "account_deleted" {
 				repo.On("UpsertStripeCustomer", mock.Anything, "user-123", "cus_123").Return(db.StripeCustomers{}, ErrBillingAccountDeleted).Once()
 			}
-			repo.On("MarkWebhookEventProcessed", mock.Anything, "evt_terminal", checkout).Return(nil).Once()
 			require.Equal(t, http.StatusOK, postWebhook(handler, payload, webhookTestSecret, time.Now()).Code)
-			repo.On("HasProcessedWebhookEvent", mock.Anything, "evt_terminal").Return(true, nil).Once()
+			repo.On("ProcessWebhookEvent", mock.Anything, "evt_terminal", checkout).Return(false, nil).Once()
 			require.Equal(t, http.StatusOK, postWebhook(handler, payload, webhookTestSecret, time.Now()).Code)
 			var entry map[string]any
 			require.NoError(t, json.Unmarshal(logs.Bytes(), &entry), "one warning across both deliveries")
