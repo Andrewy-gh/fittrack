@@ -119,6 +119,22 @@ export function useLunaWorkoutEditor(
     leaveEditor();
   }
 
+  async function retireDraft(
+    userId: string,
+    submittedDraft: LunaWorkoutDraft,
+    outcome: "saved" | "alreadyLogged" | "unavailable",
+  ) {
+    // Finish retirement before enabling navigation from the outcome screen.
+    // Even if the editor unmounted, the lock protects any newer revision.
+    const cleared = await updateLunaDraft(userId, submittedDraft, null);
+    if (cleared) owned.current = undefined;
+    transition(outcome);
+    if (cleared && mounted.current && outcome === "saved") {
+      toast.success("Workout saved successfully");
+      leaveEditor();
+    }
+  }
+
   function finishSaveAttempt(userId: string) {
     if (mounted.current && phase.current === "saving") {
       transition(
@@ -147,32 +163,19 @@ export function useLunaWorkoutEditor(
         !saved.data ||
         (!saved.data.already_logged && !saved.data.workout_id)
       ) {
-        if (!mounted.current) return;
         if (saved.response?.status === 404 || saved.response?.status === 409) {
-          transition("unavailable");
-        } else {
+          await retireDraft(userId, submittedDraft, "unavailable");
+        } else if (mounted.current) {
           showErrorToast(saved.error, "Could not save workout.");
         }
         return;
       }
       void invalidateTrainingData(userId);
-      if (!mounted.current) return;
-      if (saved.data.already_logged) {
-        transition("alreadyLogged");
-        return;
-      }
-      transition("saved");
-      const cleared = await updateLunaDraft(
+      await retireDraft(
         userId,
         submittedDraft,
-        null,
-        () => mounted.current,
+        saved.data.already_logged ? "alreadyLogged" : "saved",
       );
-      if (cleared && mounted.current) {
-        owned.current = undefined;
-        toast.success("Workout saved successfully");
-        leaveEditor();
-      }
     } catch (error) {
       if (mounted.current) showErrorToast(error, "Could not save workout.");
     } finally {

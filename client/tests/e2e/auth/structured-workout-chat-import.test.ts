@@ -23,6 +23,7 @@ test.describe("Authenticated - Structured workout chat import", () => {
 
   test("preserves stored chat text and recommendations through import, edit, reload and undo", async ({
     page,
+    browser,
     baseURL,
   }, testInfo) => {
     test.skip(
@@ -171,6 +172,12 @@ test.describe("Authenticated - Structured workout chat import", () => {
       peer.getByText(/original recommendation context will be saved/i),
     ).toBeVisible();
     const logPath = `/api/ai/conversations/${seeded.conversation_id}/latest-workout-draft/log`;
+    // This context starts with the same draft but no longer shares browser
+    // storage, like a second device signed in to the same account.
+    const otherDevice = await browser.newContext({
+      baseURL,
+      storageState: await page.context().storageState(),
+    });
     // Both editors submit while they still own the same revision. Hold the
     // peer request until the winner has saved and cleared the shared slot.
     let releasePeer: (() => void) | undefined;
@@ -198,6 +205,11 @@ test.describe("Authenticated - Structured workout chat import", () => {
       tab.getByRole("link", { name: "Add Exercise", exact: true }),
     ];
     try {
+      const remoteEditor = await otherDevice.newPage();
+      await remoteEditor.goto(lunaEditorURL);
+      await expect(
+        remoteEditor.getByRole("button", { name: "Save", exact: true }),
+      ).toBeEnabled();
       await peer.getByRole("button", { name: "Save", exact: true }).click();
       await expect(
         peer.getByText("Saving workout…", { exact: true }),
@@ -239,8 +251,35 @@ test.describe("Authenticated - Structured workout chat import", () => {
       await expect(
         peer.getByRole("heading", { name: "Couldn’t open that Luna draft" }),
       ).toBeVisible();
+      await remoteEditor
+        .getByRole("button", { name: "Save", exact: true })
+        .click();
+      await expect(
+        remoteEditor.getByText("This draft was already logged.", {
+          exact: false,
+        }),
+      ).toBeVisible();
+      await expect(
+        remoteEditor.getByText("Keep rest short", { exact: true }),
+      ).toBeVisible();
+      await remoteEditor
+        .getByRole("link", { name: "Back to Workouts" })
+        .click();
+      await expect(
+        remoteEditor.getByRole("link", { name: "In Progress", exact: true }),
+      ).toBeVisible();
+      await expect(
+        remoteEditor.getByRole("link", { name: "Luna Draft", exact: true }),
+      ).toHaveCount(0);
+      await remoteEditor.goto(lunaEditorURL);
+      await expect(
+        remoteEditor.getByRole("heading", {
+          name: "Couldn’t open that Luna draft",
+        }),
+      ).toBeVisible();
     } finally {
       releasePeer?.();
+      await otherDevice.close();
     }
 
     const list = await page.request.get("/api/workouts", { headers });
