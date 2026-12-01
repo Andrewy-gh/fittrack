@@ -25,8 +25,10 @@ export type ExerciseOption = {
   name: string;
 };
 
-export function exercisesQueryOptions() {
-  return getExercisesQueryOptions();
+export function exercisesQueryOptions(userId?: string) {
+  return getExercisesQueryOptions(
+    userId ? { headers: { "x-fittrack-expected-user": userId } } : undefined,
+  );
 }
 
 export function exerciseByIdQueryOptions(id: number) {
@@ -80,7 +82,9 @@ function invalidateExerciseDetail(id: number) {
 
 export function useDeleteExerciseMutation(userId: string) {
   return useMutation({
-    ...deleteExercisesByIdMutation(),
+    ...deleteExercisesByIdMutation({
+      headers: { "x-fittrack-expected-user": userId },
+    }),
     onMutate: () => userId,
     meta: { skipGlobalErrorHandler: true },
     onSuccess: (_, { path: { id } }, mutationUserId) => {

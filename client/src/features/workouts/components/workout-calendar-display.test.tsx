@@ -94,6 +94,7 @@ it("keeps a Los Angeles calendar workout on Nov 22 in Honolulu but keeps timesta
         const id = Number(pathname.split("/").filter(Boolean).at(-1));
         return (
           <WorkoutDetailEditable
+            workoutId={id}
             workout={detail.sets.map((set) => ({ ...set, workout_id: id }))}
             recommendations={detail.recommendations}
             dateIntent={

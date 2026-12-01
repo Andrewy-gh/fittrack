@@ -31,6 +31,9 @@ import { buildWorkoutDraftFromHistory } from "@/features/workouts/utils/workout-
 import { buildNewWorkoutRequest } from "@/features/workouts/utils/recommendation-context";
 import { useAppForm } from "@/hooks/form";
 import { queryClient } from "@/lib/api/api";
+import { stackClientApp } from "@/stack";
+import { getLocalDevAuthHeaderValue } from "@/lib/local-dev-auth";
+import { normalizeQueryOptions } from "@/lib/query-option-adapter";
 import { getWorkoutByIdQueryOptions } from "@/features/workouts/api/workout-query-options";
 import {
   type WorkoutDraftStorage,
@@ -134,10 +137,22 @@ export function useNewWorkoutFormWorkflow({
                   label: "View assessment",
                   onClick: async () => {
                     try {
+                      const currentUserId = async () =>
+                        (await stackClientApp?.getUser())?.id ??
+                        getLocalDevAuthHeaderValue();
+                      if ((await currentUserId()) !== user.id) {
+                        throw new Error("Session changed");
+                      }
                       const savedExercises = await queryClient.fetchQuery({
-                        ...exercisesQueryOptions(),
+                        ...normalizeQueryOptions(
+                          exercisesQueryOptions(user.id),
+                          user.id,
+                        ),
                         staleTime: 0,
                       });
+                      if ((await currentUserId()) !== user.id) {
+                        throw new Error("Session changed");
+                      }
                       const savedExercise = savedExercises.find(
                         (exercise) => exercise.name === savedExerciseName,
                       );
@@ -300,9 +315,14 @@ export function useNewWorkoutFormWorkflow({
   };
 
   const loadWorkoutTemplate = async (workoutId: number) => {
-    const workoutToRepeat = await queryClient.fetchQuery(
-      getWorkoutByIdQueryOptions(user, workoutId),
-    );
+    const workoutToRepeat = await queryClient.fetchQuery({
+      ...getWorkoutByIdQueryOptions(user, workoutId),
+      staleTime: 0,
+    });
+    if (workoutToRepeat.sets.length === 0) {
+      toast.error("This workout has no exercises to repeat.");
+      return;
+    }
     const nextDraft = buildWorkoutDraftFromHistory(workoutToRepeat.sets);
 
     resetDraft(nextDraft);

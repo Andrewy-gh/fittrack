@@ -34,6 +34,15 @@ import { featureFlags } from "@/lib/feature-flags";
 import { getRecentExerciseSetsQueryOptions } from "@/features/exercises/api/exercise-query-options";
 import { recommendationApi } from "@/features/workouts/api/recommendations";
 
+vi.mock("@/stack", () => ({
+  stackClientApp: {
+    getUser: async () => ({
+      id: "owner",
+      getAuthJson: async () => ({ accessToken: "owner" }),
+    }),
+  },
+}));
+
 const user: ApplicationUser = {
   id: "owner",
   displayName: "Owner",

@@ -2,7 +2,7 @@
 SELECT id, date, notes, workout_focus, created_at, updated_at, date_intent, calendar_date FROM workout WHERE id = $1 AND user_id = $2;
 
 -- name: ListWorkouts :many
-SELECT id, date, notes, workout_focus, created_at, updated_at, date_intent, calendar_date FROM workout WHERE user_id = $1 ORDER BY date DESC;
+SELECT id, date, notes, workout_focus, created_at, updated_at, date_intent, calendar_date FROM workout WHERE user_id = $1 ORDER BY date DESC, id DESC;
 
 -- name: ListWorkoutFocusTemplates :many
 WITH ranked_focus_workouts AS (
@@ -15,9 +15,13 @@ WITH ranked_focus_workouts AS (
             ORDER BY date DESC, id DESC
         ) AS rank
     FROM workout
-    WHERE user_id = $1
+    WHERE workout.user_id = $1
       AND workout_focus IS NOT NULL
       AND BTRIM(workout_focus) <> ''
+      AND EXISTS (
+          SELECT 1 FROM "set" s
+          WHERE s.workout_id = workout.id AND s.user_id = workout.user_id
+      )
 )
 SELECT workout_id, date, workout_focus
 FROM ranked_focus_workouts

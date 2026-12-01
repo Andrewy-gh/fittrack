@@ -13,6 +13,21 @@ import { routeTree } from "@/routeTree.gen";
 import { queryClient } from "@/lib/api/api";
 import { normalizeQueryOptions } from "@/lib/query-option-adapter";
 import {
+  getWorkoutByIdQueryOptions,
+  getWorkoutListQueryOptions,
+  getWorkoutContributionQueryOptions,
+  getNewWorkoutContextQueryOptions,
+} from "./workout-query-options";
+
+vi.mock("@/stack", () => ({
+  stackClientApp: {
+    getUser: async () => ({
+      id: "owner",
+      getAuthJson: async () => ({ accessToken: "owner" }),
+    }),
+  },
+}));
+import {
   exerciseByIdQueryOptions,
   exercisesQueryOptions,
   exerciseMetricsHistoryQueryOptions,
@@ -78,7 +93,7 @@ function responseFor(path: string) {
     return { focusTemplates: [{ focus: `focus-${revision}` }] };
   if (path === "/api/workouts/42")
     return {
-      sets: [{ workout_notes: `note-${revision}` }],
+      sets: [{ workout_id: 42, workout_notes: `note-${revision}` }],
       recommendations: [],
     };
   if (path === "/api/exercises/7")
@@ -170,6 +185,18 @@ function mountMutations() {
     },
   );
 }
+it("refuses an exercise delete captured under a different owner", async () => {
+  const hooks = mountMutations();
+  hooks.rerender({ userId: "previous-owner" });
+  await act(async () => {
+    await expect(
+      hooks.result.current.deleteExercise.mutateAsync({ path: { id: 7 } }),
+    ).rejects.toMatchObject({ message: expect.stringMatching(/session/i) });
+  });
+  expect(deletedExercise).toBe(false);
+  expect(revision).toBe(0);
+});
+
 function chatState() {
   let saved: AIChatConversation | null = conversation;
   let saving = false;
@@ -378,12 +405,12 @@ describe("training mutations followed by authoritative reads", () => {
   for (const destination of [
     {
       href: "/workouts",
-      queryKey: workoutsQueryOptions().queryKey,
+      queryKey: getWorkoutListQueryOptions(user).queryKey,
       expected: [{ id: 42, notes: "note-1" }],
     },
     {
       href: "/analytics",
-      queryKey: contributionDataQueryOptions().queryKey,
+      queryKey: getWorkoutContributionQueryOptions(user).queryKey,
       expected: { days: [{ count: 1 }] },
     },
     {
@@ -401,8 +428,11 @@ describe("training mutations followed by authoritative reads", () => {
     },
     {
       href: "/workouts/42",
-      queryKey: workoutQueryOptions(42).queryKey,
-      expected: { sets: [{ workout_notes: "note-1" }], recommendations: [] },
+      queryKey: getWorkoutByIdQueryOptions(user, 42).queryKey,
+      expected: {
+        sets: [{ workout_id: 42, workout_notes: "note-1" }],
+        recommendations: [],
+      },
     },
   ])
     it(`revisiting production route ${destination.href} reads changed state after chat save`, async () => {
@@ -467,13 +497,15 @@ describe("training mutations followed by authoritative reads", () => {
         queryClient.getQueryData(exercisesQueryOptions().queryKey),
       ).toEqual([{ id: 7, name: "exercise-1" }]);
       expect(
-        queryClient.getQueryData(workoutQueryOptions(42).queryKey),
+        queryClient.getQueryData(getWorkoutByIdQueryOptions(user, 42).queryKey),
       ).toEqual({
-        sets: [{ workout_notes: "note-1" }],
+        sets: [{ workout_id: 42, workout_notes: "note-1" }],
         recommendations: [],
       });
       expect(
-        queryClient.getQueryData(newWorkoutContextQueryOptions().queryKey),
+        queryClient.getQueryData(
+          getNewWorkoutContextQueryOptions(user).queryKey,
+        ),
       ).toEqual({ focusTemplates: [{ focus: "focus-1" }] });
     });
   });

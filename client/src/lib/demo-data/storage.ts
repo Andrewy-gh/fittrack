@@ -355,7 +355,10 @@ export function getAllWorkouts(): WorkoutWorkoutResponse[] {
   const workouts = getStoredWorkouts();
 
   return workouts
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .sort(
+      (a, b) =>
+        new Date(b.date).getTime() - new Date(a.date).getTime() || b.id - a.id,
+    )
     .map((workout) => ({
       id: workout.id,
       date: workout.date,

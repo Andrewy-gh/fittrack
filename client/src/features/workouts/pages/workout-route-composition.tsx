@@ -61,9 +61,9 @@ export async function preloadEditWorkoutRouteData({
   if (!user) initializeDemoData();
 
   await Promise.all([
-    queryClient.query({
+    queryClient.fetchQuery({
       ...getWorkoutByIdQueryOptions(user, workoutId),
-      staleTime: Infinity,
+      staleTime: 0,
     }),
     queryClient.query({
       ...getExerciseListQueryOptions(user),
@@ -151,6 +151,19 @@ export function EditWorkoutRouteComposition({
   const { data: workoutsFocusValues } = useSuspenseQuery(
     getWorkoutsFocusQueryOptions(user),
   );
+
+  if (workout.sets.some((row) => row.workout_id !== workoutId)) {
+    throw new Error("Workout not found");
+  }
+  if (workout.sets.length === 0) {
+    return (
+      <Navigate
+        to="/workouts/$workoutId"
+        params={{ workoutId }}
+        replace
+      />
+    );
+  }
 
   const workoutFormValues: WorkoutUpdateWorkoutRequest =
     transformToWorkoutFormValues(workout.sets, workout.dateIntent);
