@@ -178,6 +178,10 @@ func (m *mockRepository) ClaimRunGeneration(ctx context.Context, run *ChatRun, o
 	return args.Error(0)
 }
 
+func (m *mockRepository) FailRunAfterStartError(ctx context.Context, prepared *PreparedMessageStream, owner runOwner, completedAt time.Time) error {
+	return m.Called(ctx, prepared, owner, completedAt).Error(0)
+}
+
 func (m *mockRepository) HeartbeatRunGeneration(ctx context.Context, run *ChatRun, owner runOwner, now time.Time) (bool, error) {
 	args := m.Called(ctx, run, owner, now)
 	return args.Bool(0), args.Error(1)
@@ -356,8 +360,8 @@ func TestServiceDeleteAllConversations(t *testing.T) {
 		repo := new(mockRepository)
 		service := NewService(logger, featureAccess, new(mockRuntime), repo, nil)
 		ctx := user.WithContext(context.Background(), "former-subscriber")
-		wasCanceled := false
-		service.runCancels[91] = runCancellation{cancel: func() { wasCanceled = true }}
+		generationCtx, cancel := service.registerRunCancellation(ctx, 91, newRunOwner(runOwnerKindAPI, "generation"))
+		defer cancel()
 
 		repo.On("DeleteAllConversations", mock.Anything, "former-subscriber", mock.AnythingOfType("time.Time")).Return(&DeleteAllConversationsResult{
 			ConversationsDeleted: 73,
@@ -368,7 +372,7 @@ func TestServiceDeleteAllConversations(t *testing.T) {
 
 		require.NoError(t, err)
 		assert.Equal(t, int64(73), result.ConversationsDeleted)
-		assert.True(t, wasCanceled)
+		assert.ErrorIs(t, generationCtx.Err(), context.Canceled)
 		featureAccess.AssertNotCalled(t, "HasCurrentUserFeatureAccess", mock.Anything, mock.Anything)
 		repo.AssertExpectations(t)
 	})
@@ -1155,6 +1159,7 @@ func TestServiceStartMessageGeneration_StopDuringClaimCancelsBeforeRuntimeStarts
 		close(claimStarted)
 		<-releaseClaim
 	}).Return(context.Canceled).Once()
+	repo.On("FailRunAfterStartError", mock.Anything, prepared, mock.Anything, mock.AnythingOfType("time.Time")).Return(pgx.ErrNoRows).Once()
 	featureAccess.On("HasCurrentUserFeatureAccess", mock.Anything, featureKeyAIChatbot).Return(true, nil).Once()
 	repo.On("StopRun", mock.Anything, int32(41), int32(51), "user-123", mock.AnythingOfType("time.Time")).Return(&StopRunResponse{
 		ConversationID: 41,
@@ -1172,6 +1177,27 @@ func TestServiceStartMessageGeneration_StopDuringClaimCancelsBeforeRuntimeStarts
 	require.NoError(t, err)
 	close(releaseClaim)
 	require.ErrorIs(t, <-startResult, context.Canceled)
+	runtime.AssertNotCalled(t, "StreamChat", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	repo.AssertExpectations(t)
+}
+
+func TestServiceStartMessageGeneration_RetriesFailedStartCleanup(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	runtime := new(mockRuntime)
+	repo := new(mockRepository)
+	service := NewService(logger, nil, runtime, repo, nil)
+	prepared := preparedStreamFixture()
+	claimErr := errors.New("claim connection lost")
+	cleanupErr := errors.New("cleanup connection briefly unavailable")
+	var owner runOwner
+	repo.On("ClaimRunGeneration", mock.Anything, prepared.Run, mock.Anything, mock.AnythingOfType("time.Time")).Run(func(args mock.Arguments) {
+		owner = args.Get(2).(runOwner)
+	}).Return(claimErr).Once()
+	cleanupOwner := mock.MatchedBy(func(got runOwner) bool { return got == owner })
+	retry := repo.On("FailRunAfterStartError", mock.Anything, prepared, cleanupOwner, mock.AnythingOfType("time.Time")).Return(cleanupErr).Once()
+	repo.On("FailRunAfterStartError", mock.Anything, prepared, cleanupOwner, mock.AnythingOfType("time.Time")).NotBefore(retry).Return(nil).Once()
+
+	require.ErrorIs(t, service.StartMessageGeneration(context.Background(), prepared), claimErr)
 	runtime.AssertNotCalled(t, "StreamChat", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	repo.AssertExpectations(t)
 }

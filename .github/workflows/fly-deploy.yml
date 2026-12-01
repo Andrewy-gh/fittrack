@@ -5,13 +5,28 @@ on:
       - main
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+permissions:
+  contents: read
 jobs:
+  # Same-repository calls use the caller's commit and push context, not a PR result.
+  test:
+    uses: ./.github/workflows/test.yml
+
+  authenticated-e2e:
+    uses: ./.github/workflows/authenticated-e2e.yml
+
   deploy:
     name: Deploy app
+    needs: [test, authenticated-e2e]
     runs-on: ubuntu-latest
-    concurrency: deploy-group # optional: ensure only one action runs at a time
+    concurrency:
+      group: deploy-group
+      queue: max
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - name: Install flyctl
         run: |
           curl -fsSL https://fly.io/install.sh | sh -s -- --non-interactive
@@ -26,19 +41,53 @@ jobs:
         uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
           path: ~/go/bin
-          key: ${{ runner.os }}-go-tools-goose-v3.24.3
+          key: ${{ runner.os }}-go-tools-goose-${{ hashFiles('scripts/ensure-goose.sh') }}
           restore-keys: |
             ${{ runner.os }}-go-tools-
-      - name: Install Goose
+      - name: Install and verify Goose
+        run: bash scripts/ensure-goose.sh
+      # Check only after taking the deploy lock and just before the first production write.
+      - name: Require this commit to be current main
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if ! command -v goose &> /dev/null; then
-            go install github.com/pressly/goose/v3/cmd/goose@v3.24.3
+          current_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [[ ! "$current_sha" =~ ^[0-9a-f]{40}$ || "$current_sha" != "$GITHUB_SHA" ]]; then
+            echo "Refusing deployment: main does not match this workflow's commit." >&2
+            exit 1
           fi
       - name: Run database migrations
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
-          # Disable prepared statements (simple protocol) for goose
-          GOOSE_DB_URL="${{ secrets.DATABASE_URL }}?default_query_exec_mode=simple_protocol"
-          goose -dir server/migrations postgres "$GOOSE_DB_URL" up
+          python3 - <<'PY'
+          import os
+          import subprocess
+          from urllib.parse import parse_qsl, urlencode, urlsplit
+
+          try:
+              url = urlsplit(os.environ["DATABASE_URL"])
+              if url.scheme not in ("postgres", "postgresql") or not url.netloc:
+                  raise ValueError
+              params = [
+                  (key, value)
+                  for key, value in parse_qsl(url.query, keep_blank_values=True, errors="strict")
+                  if key != "default_query_exec_mode"
+              ]
+              # Disable prepared statements without dropping SSL or other options.
+              params.append(("default_query_exec_mode", "simple_protocol"))
+              dsn = url._replace(query=urlencode(params)).geturl()
+          except (KeyError, ValueError):
+              raise SystemExit("DATABASE_URL must be a valid PostgreSQL URL") from None
+
+          env = dict(os.environ, GOOSE_DRIVER="postgres", GOOSE_DBSTRING=dsn)
+          # Driver errors may contain connection details; don't send them to CI logs.
+          result = subprocess.run(["goose", "-dir", "server/migrations", "up"],
+                                  env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+          if result.returncode:
+              raise SystemExit(f"Goose migration failed (exit status {result.returncode})")
+          PY
       - name: Build and deploy to Fly.io
         run: |
           # Set client env vars for Docker build

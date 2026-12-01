@@ -15,6 +15,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: "prompt",
+      manifestFilename: "manifest.json",
       includeAssets: [
         "favicon.svg",
         "favicon.ico",
@@ -25,12 +26,39 @@ export default defineConfig({
         "apple-touch-icon-152.png",
       ],
       manifest: {
-        name: "FitTrack",
+        name: "FitTrack - Track Your Workouts",
         short_name: "FitTrack",
-        description: "Track your workouts",
+        start_url: ".",
+        scope: "/",
+        display: "standalone",
         theme_color: "#f9f9f9",
         background_color: "#f9f9f9",
         icons: [
+          {
+            src: "favicon.svg",
+            sizes: "any",
+            type: "image/svg+xml",
+          },
+          {
+            src: "apple-touch-icon.png",
+            sizes: "180x180",
+            type: "image/png",
+          },
+          {
+            src: "apple-touch-icon-167.png",
+            sizes: "167x167",
+            type: "image/png",
+          },
+          {
+            src: "apple-touch-icon-152.png",
+            sizes: "152x152",
+            type: "image/png",
+          },
+          {
+            src: "favicon.ico",
+            sizes: "64x64 32x32 24x24 16x16",
+            type: "image/x-icon",
+          },
           {
             src: "logo192.png",
             sizes: "192x192",
@@ -46,19 +74,6 @@ export default defineConfig({
       workbox: {
         navigateFallbackDenylist: [/^\/handler\//, /^\/api\//],
         globPatterns: ["**/*.{js,css,html,ico,png,svg}"],
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/api\./,
-            handler: "NetworkFirst",
-            options: {
-              cacheName: "api-cache",
-              networkTimeoutSeconds: 10,
-              cacheableResponse: {
-                statuses: [0, 200],
-              },
-            },
-          },
-        ],
       },
     }),
   ],
