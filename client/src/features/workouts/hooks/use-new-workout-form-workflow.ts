@@ -202,7 +202,6 @@ export function useNewWorkoutFormWorkflow({
       return;
     }
 
-    clearLunaDraft(editor);
     toast.success(
       alreadyLogged
         ? "This Luna workout was already logged."
@@ -214,6 +213,9 @@ export function useNewWorkoutFormWorkflow({
       search: { conversationId: String(draft.conversationId) },
       replace: true,
     });
+    // Refetches can rerender the editor before chat commits. Clearing storage
+    // while it is mounted would make its missing-draft guard redirect to /workouts.
+    clearLunaDraft(editor);
   }
 
   function resetDraft(values: WorkoutCreateWorkoutRequest) {

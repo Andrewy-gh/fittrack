@@ -167,6 +167,9 @@ test.describe("Authenticated - Structured workout chat import", () => {
     const { workout_id: workoutId }: AichatSaveLatestWorkoutDraftResponse =
       await logged.json();
     expect(workoutId).toBeGreaterThan(0);
+    await expect(page).toHaveURL(
+      `/chat?conversationId=${seeded.conversation_id}`,
+    );
     await expect(
       page.getByRole("button", { name: "Open saved workout" }),
     ).toBeVisible();
