@@ -34,19 +34,34 @@ func TestJWKSCache_VerifiesIndependentWireTokens(t *testing.T) {
 	if err := keys.AddKey(public); err != nil {
 		t.Fatal(err)
 	}
-	cache := &JWKSCache{keySet: keys}
+	cache := &JWKSCache{keySet: keys, projectID: "wire-project"}
+	const (
+		stackIssuer     = `"iss":"https://api.stack-auth.com/api/v1/projects/wire-project",`
+		hexclaveIssuer  = `"iss":"https://api.hexclave.com/api/v1/projects/wire-project",`
+		projectAudience = `"aud":"wire-project",`
+		validClaims     = stackIssuer + projectAudience
+	)
 	now := time.Now().Unix()
+	validSession := fmt.Sprintf(`"sub":"wire-user","exp":%d}`, now+300)
 	for _, tc := range []struct {
 		name, claims   string
 		tamper, reject bool
 	}{
-		{"integer dates", fmt.Sprintf(`{"sub":"wire-user","iat":%d,"exp":%d}`, now-30, now+300), false, false},
-		{"decimal dates", fmt.Sprintf(`{"sub":"wire-user","iat":%d.125,"exp":%d.875}`, now-30, now+300), false, false},
-		{"negative issued at", fmt.Sprintf(`{"sub":"wire-user","iat":-1,"exp":%d}`, now+300), false, false},
-		{"expired", fmt.Sprintf(`{"sub":"wire-user","exp":%d}`, now-300), false, true},
-		{"future issued at", fmt.Sprintf(`{"sub":"wire-user","iat":%d,"exp":%d}`, now+300, now+600), false, true},
-		{"invalid signature", fmt.Sprintf(`{"sub":"wire-user","exp":%d}`, now+300), true, true},
-		{"missing subject", fmt.Sprintf(`{"exp":%d}`, now+300), false, true},
+		{"Stack issuer and integer dates", fmt.Sprintf(`{`+validClaims+`"sub":"wire-user","iat":%d,"exp":%d}`, now-30, now+300), false, false},
+		{"Hexclave issuer", `{` + hexclaveIssuer + projectAudience + validSession, false, false},
+		{"audience array includes project", `{` + stackIssuer + `"aud":["other-project","wire-project"],` + validSession, false, false},
+		{"decimal dates", fmt.Sprintf(`{`+validClaims+`"sub":"wire-user","iat":%d.125,"exp":%d.875}`, now-30, now+300), false, false},
+		{"negative issued at", fmt.Sprintf(`{`+validClaims+`"sub":"wire-user","iat":-1,"exp":%d}`, now+300), false, false},
+		{"wrong issuer host", `{` + `"iss":"https://example.test/api/v1/projects/wire-project",` + projectAudience + validSession, false, true},
+		{"wrong issuer project", `{` + `"iss":"https://api.stack-auth.com/api/v1/projects/other-project",` + projectAudience + validSession, false, true},
+		{"missing issuer", `{` + projectAudience + validSession, false, true},
+		{"pre-migration issuer", `{` + `"iss":"https://access-token.jwt-signature.stack-auth.com",` + projectAudience + validSession, false, true},
+		{"wrong audience", `{` + stackIssuer + `"aud":"wire-project:restricted",` + validSession, false, true},
+		{"missing audience", `{` + stackIssuer + validSession, false, true},
+		{"expired", fmt.Sprintf(`{`+validClaims+`"sub":"wire-user","exp":%d}`, now-300), false, true},
+		{"future issued at", fmt.Sprintf(`{`+validClaims+`"sub":"wire-user","iat":%d,"exp":%d}`, now+300, now+600), false, true},
+		{"invalid signature", `{` + validClaims + validSession, true, true},
+		{"missing subject", fmt.Sprintf(`{`+validClaims+`"exp":%d}`, now+300), false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			encode := base64.RawURLEncoding.EncodeToString
