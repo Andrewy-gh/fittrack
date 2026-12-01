@@ -373,6 +373,8 @@ func newTestJWKSCacheAndToken(t *testing.T, issuedAt time.Time) (*JWKSCache, str
 	assert.NoError(t, keySet.AddKey(publicKey))
 
 	token, err := jwt.NewBuilder().
+		Issuer("https://api.stack-auth.com/api/v1/projects/test-project").
+		Audience([]string{"test-project"}).
 		Subject("user-123").
 		IssuedAt(issuedAt).
 		Expiration(time.Now().Add(5 * time.Minute)).
@@ -385,5 +387,5 @@ func newTestJWKSCacheAndToken(t *testing.T, issuedAt time.Time) (*JWKSCache, str
 	signedToken, err := jwt.Sign(token, jwt.WithKey(alg, key, jws.WithProtectedHeaders(headers)))
 	assert.NoError(t, err)
 
-	return &JWKSCache{keySet: keySet}, string(signedToken)
+	return &JWKSCache{keySet: keySet, projectID: "test-project"}, string(signedToken)
 }
