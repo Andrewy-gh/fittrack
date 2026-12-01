@@ -19,7 +19,11 @@ import type {
 import { useAppForm } from "@/hooks/form";
 import { AddExerciseScreen } from "../add-exercise-screen";
 
-function AddExerciseScreenHarness() {
+function AddExerciseScreenHarness({
+  firstRun = false,
+}: {
+  firstRun?: boolean;
+}) {
   const [closed, setClosed] = useState(false);
   const [queryClient] = useState(() => {
     const client = new QueryClient({
@@ -51,7 +55,7 @@ function AddExerciseScreenHarness() {
       />
       <AddExerciseScreen
         form={form}
-        exercises={[{ id: 1, name: "Incline Hammer Curl" }]}
+        exercises={firstRun ? [] : [{ id: 1, name: "Incline Hammer Curl" }]}
         onAddExercise={vi.fn()}
         onBack={() => setClosed(true)}
       />
@@ -81,6 +85,50 @@ describe("AddExerciseScreen", () => {
     expect(
       screen.queryByRole("button", { name: "Add" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("first exercise in an empty library", () => {
+  it("does not offer to create a whitespace-only name", () => {
+    render(<AddExerciseScreenHarness firstRun />);
+    fireEvent.change(screen.getByLabelText("Search exercises"), {
+      target: { value: " \u00a0  " },
+    });
+
+    expect(
+      screen.queryByRole("button", { name: "Add" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("draft")).toHaveTextContent("[]");
+  });
+
+  it.each([
+    ["ASCII", "x".repeat(256)],
+    [
+      "Unicode with combining marks and an emoji",
+      "e\u0301".repeat(127) + "肩🏋",
+    ],
+  ])("limits %s names after trimming", (_alphabet, boundary) => {
+    render(<AddExerciseScreenHarness firstRun />);
+    const search = screen.getByLabelText("Search exercises");
+    const tooLong = `  ${boundary}x  `;
+    fireEvent.change(search, { target: { value: tooLong } });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Exercise name must be 256 characters or less.",
+    );
+    const add = screen.getByRole("button", { name: "Add" });
+    expect(add).toBeDisabled();
+    expect(search).toHaveValue(tooLong);
+    fireEvent.click(add);
+    expect(screen.getByTestId("draft")).toHaveTextContent("[]");
+
+    fireEvent.change(search, { target: { value: `  ${boundary}  ` } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(add).toBeEnabled();
+    fireEvent.click(add);
+    expect(JSON.parse(screen.getByTestId("draft").textContent ?? "[]")).toEqual(
+      [{ name: boundary, sets: [] }],
+    );
   });
 });
 
