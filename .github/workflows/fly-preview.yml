@@ -54,14 +54,11 @@ jobs:
         uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
           path: ~/go/bin
-          key: ${{ runner.os }}-go-tools-goose-v3.24.3
+          key: ${{ runner.os }}-go-tools-goose-${{ hashFiles('scripts/ensure-goose.sh') }}
 
-      - name: Install Goose
+      - name: Install and verify Goose
         if: github.event.action != 'closed'
-        run: |
-          if ! command -v goose &> /dev/null || ! goose -version 2>&1 | grep -qx 'goose version: v3.24.3'; then
-            go install github.com/pressly/goose/v3/cmd/goose@v3.24.3
-          fi
+        run: bash scripts/ensure-goose.sh
 
       - name: Run database migrations for preview
         if: github.event.action != 'closed'
