@@ -15,6 +15,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { client } from "@/client/client.gen";
@@ -176,6 +177,88 @@ it.each(["new", "edit"] as const)(
   },
   60000,
 );
+
+it("keeps the pending reorder on Cancel but discards it and restores the saved date intent on confirmation", async () => {
+  const editor = userEvent.setup();
+  const original = {
+    date: "2026-10-08T12:00:00Z",
+    dateIntent: { kind: "instant" as const },
+    exercises: [
+      { name: "Pushups", sets: [{ reps: 10, setType: "working" as const }] },
+      { name: "Squats", sets: [{ reps: 8, setType: "working" as const }] },
+    ],
+  };
+  const update = vi.spyOn(client, "put").mockResolvedValue({ data: undefined });
+  await mount("/workouts/$workoutId/edit", () => (
+    <EditWorkoutPage
+      user={user}
+      exercises={[]}
+      workout={original}
+      workoutId={1}
+      workoutsFocus={[]}
+      search={{}}
+    />
+  ));
+
+  await editor.click(
+    await screen.findByText("October 8th, 2026", {}, { timeout: 20000 }),
+  );
+  await editor.click(
+    within(await screen.findByRole("dialog")).getByRole("button", {
+      name: /October 9th, 2026/,
+    }),
+  );
+  await editor.click(screen.getByRole("button", { name: "Edit order" }));
+
+  // jsdom has no layout; give the actual keyboard sensor two measurable cards.
+  const handles = screen.getAllByRole("button", { name: /^Reorder / });
+  for (const [index, handle] of handles.entries()) {
+    const sortableCard = handle.closest('[data-slot="card"]')?.parentElement;
+    if (!sortableCard) throw new Error("Expected a sortable exercise card");
+    vi.spyOn(sortableCard, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, index * 120, 300, 100),
+    );
+  }
+  screen.getByRole("button", { name: "Reorder Pushups" }).focus();
+  await editor.keyboard(" ");
+  await editor.keyboard("{ArrowDown}");
+  await editor.keyboard(" ");
+  const expectPendingOrder = () =>
+    expect(screen.getAllByRole("button", { name: /^Reorder / })).toEqual([
+      screen.getByRole("button", { name: "Reorder Squats" }),
+      screen.getByRole("button", { name: "Reorder Pushups" }),
+    ]);
+  expectPendingOrder();
+
+  const clear = screen.getByRole("button", { name: "Clear" });
+  await editor.click(clear);
+  await editor.click(
+    within(screen.getByRole("alertdialog")).getByRole("button", {
+      name: "Cancel",
+    }),
+  );
+  expectPendingOrder();
+  expect(screen.getByText("October 9th, 2026")).toBeInTheDocument();
+
+  await editor.click(clear);
+  await editor.click(
+    within(screen.getByRole("alertdialog")).getByRole("button", {
+      name: "Discard edits",
+    }),
+  );
+  expect(
+    await screen.findByRole("button", { name: "Edit order" }),
+  ).toBeEnabled();
+  expect(
+    screen.getAllByRole("button", { name: /^Edit (Pushups|Squats)$/ }),
+  ).toEqual([
+    screen.getByRole("button", { name: "Edit Pushups" }),
+    screen.getByRole("button", { name: "Edit Squats" }),
+  ]);
+  await editor.click(screen.getByRole("button", { name: "Save" }));
+  await screen.findByText("Saved workout");
+  expect(update.mock.calls[0]?.[0].body).toMatchObject(original);
+}, 60000);
 
 // A059 compares the two submit paths at the HTTP client boundary. Chat drafts
 // carry a timestamp, not dateIntent. The date-picker cases below cover explicit

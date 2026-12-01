@@ -6,7 +6,7 @@ import {
   type WorkoutFocus,
 } from "@/features/workouts/api/workouts";
 import type { ApplicationUser } from "@/lib/application-user";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { useAppForm } from "@/hooks/form";
 import { Button } from "@/components/ui/button";
 import {
@@ -107,6 +107,7 @@ export function EditWorkoutPage({
 }) {
   const { addExercise, exerciseIndex, newExercise } = search;
   const navigate = useNavigate({ from: "/workouts/$workoutId/edit" });
+  const [exerciseSectionVersion, setExerciseSectionVersion] = useState(0);
 
   const updateWorkoutMutation = useUpdateWorkoutForUserMutation(user);
 
@@ -148,6 +149,8 @@ export function EditWorkoutPage({
 
   const handleDiscardEdits = () => {
     form.reset();
+    // The pending exercise order is local to the section, not part of the form.
+    setExerciseSectionVersion((version) => version + 1);
     navigate({ search: {} });
   };
 
@@ -326,6 +329,7 @@ export function EditWorkoutPage({
               children={(field) => {
                 return (
                   <WorkoutExerciseSection
+                    key={exerciseSectionVersion}
                     field={field}
                     form={form}
                   />
