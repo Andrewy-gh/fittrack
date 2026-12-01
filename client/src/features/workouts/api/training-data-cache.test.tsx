@@ -1,11 +1,19 @@
 import { transferableAbortController } from "node:util";
 import { QueryClientProvider, QueryObserver } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import {
   createMemoryHistory,
   createRootRoute,
   createRoute,
   createRouter,
+  RouterProvider,
 } from "@tanstack/react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { client } from "@/client/client.gen";
@@ -25,9 +33,12 @@ import { saveLatestWorkoutDraft } from "@/features/chat/utils/chat-session-worko
 import type { AIChatConversation } from "@/features/chat/api/ai-chat";
 import type { ChatSessionState } from "@/features/chat/utils/chat-session-types";
 import {
+  NewWorkoutRouteComposition,
   preloadEditWorkoutRouteData,
   preloadNewWorkoutRouteData,
 } from "@/features/workouts/pages/workout-route-composition";
+import { lunaDraftId, lunaWorkoutDraftStorage } from "@/lib/local-storage";
+import { newWorkoutSearchValidator } from "@/lib/route-search-validation";
 import {
   getDemoWorkoutsQueryOptions,
   getDemoNewWorkoutContextQueryOptions,
@@ -426,6 +437,101 @@ describe("training mutations followed by authoritative reads", () => {
         ),
       );
     });
+
+  it("retires a saved Luna draft and retries interrupted chat navigation without logging again", async () => {
+    const draft = { conversationId: 41, sourceRunId: null, workout: body };
+    lunaWorkoutDraftStorage.save(user.id, draft);
+    const search = { lunaDraft: lunaDraftId(draft) };
+    const root = createRootRoute();
+    const editor = createRoute({
+      getParentRoute: () => root,
+      path: "/workouts/new",
+      validateSearch: newWorkoutSearchValidator,
+      loader: () => preloadNewWorkoutRouteData({ queryClient, user }),
+      component: () => (
+        <NewWorkoutRouteComposition
+          user={user}
+          search={editor.useSearch()}
+        />
+      ),
+    });
+    const workouts = createRoute({
+      getParentRoute: () => root,
+      path: "/workouts",
+      component: () => <h1>Workouts</h1>,
+    });
+    let releaseChat = () => {};
+    const blockedChat = new Promise<void>((resolve) => {
+      releaseChat = resolve;
+    });
+    let startChat = () => {};
+    const chatStarted = new Promise<void>((resolve) => {
+      startChat = resolve;
+    });
+    const chat = createRoute({
+      getParentRoute: () => root,
+      path: "/chat",
+      loader: () => {
+        startChat();
+        return blockedChat;
+      },
+      component: () => <h1>Luna chat</h1>,
+    });
+    const router = createRouter({
+      routeTree: root.addChildren([editor, workouts, chat]),
+      history: createMemoryHistory({
+        initialEntries: [
+          `/workouts/new?lunaDraft=${encodeURIComponent(search.lunaDraft)}`,
+        ],
+      }),
+    });
+    try {
+      render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+      fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+      await chatStarted;
+      expect(lunaWorkoutDraftStorage.load(user.id)).toBeNull();
+
+      // Keep the editor active, but supersede the pending chat navigation.
+      await act(async () => {
+        const interrupt = router.navigate({
+          to: "/workouts/new",
+          search,
+          hash: "draft",
+        });
+        releaseChat();
+        await interrupt;
+      });
+      const retry = await screen.findByRole("button", {
+        name: "Return to chat",
+      });
+      await waitFor(() => expect(retry).toBeEnabled());
+      expect(
+        screen.queryByRole("button", { name: "Save" }),
+      ).not.toBeInTheDocument();
+      fireEvent.click(retry);
+      expect(
+        await screen.findByRole("heading", { name: "Luna chat" }),
+      ).toBeInTheDocument();
+      expect(router.state.location.search).toMatchObject({
+        conversationId: "41",
+      });
+      expect(revision).toBe(1);
+
+      await act(async () => {
+        await router.navigate({ to: "/workouts/new", search });
+      });
+      expect(
+        await screen.findByRole("heading", { name: "Workouts" }),
+      ).toBeInTheDocument();
+    } finally {
+      releaseChat();
+      lunaWorkoutDraftStorage.clear(user.id);
+    }
+  });
 
   it("new/edit route navigation refreshes invalidated inactive data", async () => {
     const hooks = mountMutations();
