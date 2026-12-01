@@ -184,15 +184,18 @@ INSERT INTO user_feature_access (
 )
 VALUES ($1, $2, 'stripe', $3, 'stripe_webhook', $4, CURRENT_TIMESTAMP, $5);
 
--- name: IsRepeatStripeTrial :one
-SELECT (EXISTS (
+-- name: GetStripeTrialHistory :one
+SELECT EXISTS (
     SELECT 1 FROM stripe_subscriptions AS prior
     WHERE prior.user_id = sqlc.arg(user_id) AND prior.stripe_subscription_id <> sqlc.arg(stripe_subscription_id)
-) AND NOT EXISTS (
+)::boolean AS has_other_subscription,
+EXISTS (
     SELECT 1 FROM stripe_subscriptions AS existing
     WHERE existing.user_id = sqlc.arg(user_id) AND existing.stripe_subscription_id = sqlc.arg(stripe_subscription_id)
       AND (existing.trial_start IS NOT NULL OR existing.status = 'trialing')
-))::boolean AS repeat_trial;
+)::boolean AS known_trial
+FROM users
+WHERE users.user_id = sqlc.arg(user_id);
 
 -- name: ExhaustAIChatTrialPromptAllowance :exec
 -- Use the maximum integer count to block every configured integer cap, even

@@ -197,6 +197,37 @@ func (q *Queries) GetStripeCustomerUserIDByCustomerID(ctx context.Context, dolla
 	return user_id, err
 }
 
+const getStripeTrialHistory = `-- name: GetStripeTrialHistory :one
+SELECT EXISTS (
+    SELECT 1 FROM stripe_subscriptions AS prior
+    WHERE prior.user_id = $1 AND prior.stripe_subscription_id <> $2
+)::boolean AS has_other_subscription,
+EXISTS (
+    SELECT 1 FROM stripe_subscriptions AS existing
+    WHERE existing.user_id = $1 AND existing.stripe_subscription_id = $2
+      AND (existing.trial_start IS NOT NULL OR existing.status = 'trialing')
+)::boolean AS known_trial
+FROM users
+WHERE users.user_id = $1
+`
+
+type GetStripeTrialHistoryParams struct {
+	UserID               string `json:"user_id"`
+	StripeSubscriptionID string `json:"stripe_subscription_id"`
+}
+
+type GetStripeTrialHistoryRow struct {
+	HasOtherSubscription bool `json:"has_other_subscription"`
+	KnownTrial           bool `json:"known_trial"`
+}
+
+func (q *Queries) GetStripeTrialHistory(ctx context.Context, arg GetStripeTrialHistoryParams) (GetStripeTrialHistoryRow, error) {
+	row := q.db.QueryRow(ctx, getStripeTrialHistory, arg.UserID, arg.StripeSubscriptionID)
+	var i GetStripeTrialHistoryRow
+	err := row.Scan(&i.HasOtherSubscription, &i.KnownTrial)
+	return i, err
+}
+
 const grantStripeFeatureAccess = `-- name: GrantStripeFeatureAccess :exec
 INSERT INTO user_feature_access (
     user_id,
@@ -268,29 +299,6 @@ func (q *Queries) HasProcessedStripeWebhookEvent(ctx context.Context, stripeEven
 	var webhook_event_processed bool
 	err := row.Scan(&webhook_event_processed)
 	return webhook_event_processed, err
-}
-
-const isRepeatStripeTrial = `-- name: IsRepeatStripeTrial :one
-SELECT (EXISTS (
-    SELECT 1 FROM stripe_subscriptions AS prior
-    WHERE prior.user_id = $1 AND prior.stripe_subscription_id <> $2
-) AND NOT EXISTS (
-    SELECT 1 FROM stripe_subscriptions AS existing
-    WHERE existing.user_id = $1 AND existing.stripe_subscription_id = $2
-      AND (existing.trial_start IS NOT NULL OR existing.status = 'trialing')
-))::boolean AS repeat_trial
-`
-
-type IsRepeatStripeTrialParams struct {
-	UserID               string `json:"user_id"`
-	StripeSubscriptionID string `json:"stripe_subscription_id"`
-}
-
-func (q *Queries) IsRepeatStripeTrial(ctx context.Context, arg IsRepeatStripeTrialParams) (bool, error) {
-	row := q.db.QueryRow(ctx, isRepeatStripeTrial, arg.UserID, arg.StripeSubscriptionID)
-	var repeat_trial bool
-	err := row.Scan(&repeat_trial)
-	return repeat_trial, err
 }
 
 const listActiveFeatureAccess = `-- name: ListActiveFeatureAccess :many

@@ -122,7 +122,7 @@ func (s *Service) createCheckout(ctx context.Context, store checkoutStore, userI
 		// Check Stripe after looking for an open checkout: a session that just
 		// completed might no longer be open but will have a subscription, even
 		// if its webhook has not arrived. Listing all statuses includes canceled.
-		hasHistory, err := s.customerHasSubscriptionHistory(ctx, customerID)
+		hasHistory, err := s.customerHasSubscriptionHistory(ctx, customerID, "")
 		if err != nil {
 			return nil, err
 		}
@@ -208,17 +208,25 @@ func (s *Service) findLatestCheckout(ctx context.Context, customerID, userID str
 	return nil, nil
 }
 
-func (s *Service) customerHasSubscriptionHistory(ctx context.Context, customerID string) (bool, error) {
+func (s *Service) customerHasSubscriptionHistory(ctx context.Context, customerID, excludeSubscriptionID string) (bool, error) {
+	limit := int64(1)
+	if excludeSubscriptionID != "" {
+		limit = 2 // A webhook can see its own subscription in the list.
+	}
 	subscriptions := s.listSubscriptions(&stripe.SubscriptionListParams{
-		ListParams: stripe.ListParams{Context: ctx, Limit: stripe.Int64(1)},
+		ListParams: stripe.ListParams{Context: ctx, Limit: stripe.Int64(limit)},
 		Customer:   stripe.String(customerID),
 		Status:     stripe.String("all"),
 	})
-	hasHistory := subscriptions.Next()
+	for subscriptions.Next() {
+		if excludeSubscriptionID == "" || subscriptions.Subscription().ID != excludeSubscriptionID {
+			return true, nil
+		}
+	}
 	if err := subscriptions.Err(); err != nil {
 		return false, fmt.Errorf("list stripe customer subscriptions: %w", err)
 	}
-	return hasHistory, nil
+	return false, nil
 }
 
 func (s *Service) CreateCustomerPortalSession(ctx context.Context, destination PortalReturnDestination) (*CustomerPortalSessionResponse, error) {
@@ -379,9 +387,28 @@ func (s *Service) HandleWebhook(ctx context.Context, payload []byte, signatureHe
 		return fmt.Errorf("%w: event id, type and data object are required", errInvalidWebhook)
 	}
 
+	snapshot, decodeErr := decodeSubscriptionEvent(event)
+	if snapshot != nil && statusConsumesTrialPrompts(snapshot.Status) {
+		needsHistory, err := s.repo.NeedsStripeTrialHistory(ctx, event.ID, *snapshot)
+		if err != nil {
+			return err
+		}
+		if needsHistory {
+			// Stripe may already know about a prior subscription whose webhook
+			// has not arrived. Check before claiming the event so failures are retryable.
+			snapshot.PriorTrialUsed, err = s.customerHasSubscriptionHistory(ctx, snapshot.StripeCustomerID, snapshot.StripeSubscriptionID)
+			if err != nil {
+				return err
+			}
+		}
+	}
+
 	var terminalReason string
 	committed, err := s.repo.ProcessWebhookEvent(ctx, event.ID, string(event.Type), func(ctx context.Context, writes webhookWrites) error {
-		switch err := s.applyWebhookEvent(ctx, writes, event); {
+		if decodeErr != nil {
+			return decodeErr
+		}
+		switch err := s.applyWebhookEvent(ctx, writes, event, snapshot); {
 		case err == nil:
 		case errors.Is(err, ErrBillingAccountDeleted):
 			terminalReason = "account_deleted"
@@ -402,7 +429,10 @@ func (s *Service) HandleWebhook(ctx context.Context, payload []byte, signatureHe
 	return nil
 }
 
-func (s *Service) applyWebhookEvent(ctx context.Context, writes webhookWrites, event stripe.Event) error {
+func (s *Service) applyWebhookEvent(ctx context.Context, writes webhookWrites, event stripe.Event, snapshot *StripeSubscriptionSnapshot) error {
+	if snapshot != nil {
+		return s.applySubscriptionEvent(ctx, writes, *snapshot)
+	}
 	switch event.Type {
 	case "checkout.session.completed":
 		var checkoutSession stripe.CheckoutSession
@@ -410,29 +440,34 @@ func (s *Service) applyWebhookEvent(ctx context.Context, writes webhookWrites, e
 			return fmt.Errorf("%w: decode stripe checkout session: %w", errInvalidWebhook, err)
 		}
 		return recordCheckoutCustomer(ctx, writes, checkoutSession)
-	case "customer.subscription.created",
-		"customer.subscription.updated",
-		"customer.subscription.deleted":
-		var subscription stripe.Subscription
-		if err := json.Unmarshal(event.Data.Raw, &subscription); err != nil {
-			return fmt.Errorf("%w: decode stripe subscription: %w", errInvalidWebhook, err)
-		}
-		return s.applySubscriptionEvent(ctx, writes, subscription, unixPtr(event.Created))
 	default:
 		s.logger.Debug("ignoring unsupported stripe webhook event", "event_type", event.Type, "event_id", event.ID)
 		return nil
 	}
 }
 
-func (s *Service) applySubscriptionEvent(ctx context.Context, writes webhookWrites, subscription stripe.Subscription, eventCreatedAt *time.Time) error {
+func decodeSubscriptionEvent(event stripe.Event) (*StripeSubscriptionSnapshot, error) {
+	switch event.Type {
+	case "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted":
+	default:
+		return nil, nil
+	}
+	var subscription stripe.Subscription
+	if err := json.Unmarshal(event.Data.Raw, &subscription); err != nil {
+		return nil, fmt.Errorf("%w: decode stripe subscription: %w", errInvalidWebhook, err)
+	}
 	if subscription.Items != nil && len(subscription.Items.Data) > 0 && subscription.Items.Data[0] == nil {
-		return fmt.Errorf("%w: subscription item must not be null", errInvalidWebhook)
+		return nil, fmt.Errorf("%w: subscription item must not be null", errInvalidWebhook)
 	}
 	snapshot := subscriptionSnapshot(subscription)
-	snapshot.StripeEventCreatedAt = eventCreatedAt
+	snapshot.StripeEventCreatedAt = unixPtr(event.Created)
 	if err := validateSnapshot(snapshot); err != nil {
-		return fmt.Errorf("%w: %w", errInvalidWebhook, err)
+		return nil, fmt.Errorf("%w: %w", errInvalidWebhook, err)
 	}
+	return &snapshot, nil
+}
+
+func (s *Service) applySubscriptionEvent(ctx context.Context, writes webhookWrites, snapshot StripeSubscriptionSnapshot) error {
 	if snapshot.UserID == "" {
 		// A missing mapping is not proof of deletion. Even a subscription.deleted
 		// event can arrive before checkout has recorded the customer.

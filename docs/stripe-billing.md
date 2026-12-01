@@ -92,7 +92,7 @@ curl -H "x-stack-access-token: $STACK_ACCESS_TOKEN" \
 
 - Checkout checks the account's stored subscription history and, if no local subscription is recorded, lists the customer's Checkout Sessions and all Stripe Subscription statuses. Restricted Stripe keys must allow both reads. Failure to check history stops checkout rather than offering an unverified trial or silently charging a potentially eligible user.
 - Trial checkout retries use the same Stripe idempotency key while the latest matching Checkout Session is unchanged, so a timeout does not mint a second trial URL. An expired session allows a new attempt.
-- Trial URLs already issued before deployment retain their original Stripe expiration. If one starts a repeat Stripe trial, the subscription webhook records its prompt allowance as exhausted in the same transaction as the subscription snapshot.
+- Trial URLs already issued before deployment retain their original Stripe expiration. If one starts a repeat Stripe trial, the subscription webhook records its prompt allowance as exhausted in the same transaction as the subscription snapshot. When local history is inconclusive, the webhook checks Stripe for any other subscription on the customer before opening the write transaction. A Stripe lookup failure returns a retryable error without claiming the event.
 - Webhook subscription payloads must include `fittrack_user_id` metadata, or FitTrack must already know the Stripe customer from checkout.
 - Subscription events older than the stored `stripe_event_created_at` are ignored so stale Stripe retries cannot roll back newer access state.
 - Access is only granted for the configured premium price ID; subscriptions for another price are stored but do not unlock AI chat.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"sync"
 	"testing"
@@ -590,7 +591,12 @@ func TestWebhookSecondTrialCannotConsumeFreshPrompts(t *testing.T) {
 	seedBillingUser(t, pool, userID)
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	service := NewService(logger, NewRepository(logger, db.New(pool), pool), "sk_test_123", "whsec_123", "price_premium", "http://localhost:5173", 30)
+	stripeReads := 0
+	service := newTrialTestService(t, NewRepository(logger, db.New(pool), pool), func(r *http.Request) (int, string) {
+		stripeReads++
+		require.Equal(t, "/v1/subscriptions", r.URL.Path)
+		return 200, `{"object":"list","data":[{"id":"sub_first_trial"}]}`
+	})
 	start := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
 	eventTime := start
 	deliver := func(suffix, eventType, subscriptionID, status string) {
@@ -621,6 +627,7 @@ func TestWebhookSecondTrialCannotConsumeFreshPrompts(t *testing.T) {
 	require.False(t, canConsume(30), "the second Stripe trial must not open another allowance")
 	deliver("updated", "customer.subscription.updated", repeat, "trialing")
 	require.False(t, canConsume(60), "a replayed subscription update or increased cap must not reopen it")
+	require.Equal(t, 1, stripeReads, "later deliveries should use the history already in PostgreSQL")
 }
 
 func seedLocalE2EFeatureAccess(t *testing.T, pool *pgxpool.Pool, userID string) {

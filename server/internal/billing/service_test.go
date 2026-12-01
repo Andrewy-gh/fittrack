@@ -54,6 +54,11 @@ func (m *mockRepository) UpsertSubscriptionFromWebhook(ctx context.Context, snap
 	return row, args.Error(1)
 }
 
+func (m *mockRepository) NeedsStripeTrialHistory(ctx context.Context, eventID string, snapshot StripeSubscriptionSnapshot) (bool, error) {
+	args := m.Called(ctx, eventID, snapshot)
+	return args.Bool(0), args.Error(1)
+}
+
 func (m *mockRepository) ProcessWebhookEvent(ctx context.Context, eventID, eventType string, apply func(context.Context, webhookWrites) error) (bool, error) {
 	args := m.Called(ctx, eventID, eventType)
 	if err := args.Error(1); err != nil || !args.Bool(0) {
@@ -105,6 +110,7 @@ func TestServiceHandleWebhook_SubscriptionUpdatedPersistsSnapshotAndEventID(t *t
 		GrantAIChatAccess:    true,
 	}
 
+	repo.On("NeedsStripeTrialHistory", mock.Anything, "evt_123", mock.Anything).Return(false, nil).Once()
 	repo.On("ProcessWebhookEvent", mock.Anything, "evt_123", "customer.subscription.updated").Return(true, nil).Once()
 	repo.On("UpsertSubscriptionFromWebhook", mock.Anything, expectedSnapshot).Return(db.StripeSubscriptions{}, nil).Once()
 

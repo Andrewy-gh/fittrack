@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -227,6 +228,10 @@ func (r *trialLifecycleRepo) GetTrialPromptUsage(context.Context, string, string
 	return db.AiChatTrialPromptUsage{}, pgx.ErrNoRows
 }
 
+func (r *trialLifecycleRepo) NeedsStripeTrialHistory(context.Context, string, StripeSubscriptionSnapshot) (bool, error) {
+	return r.current.StripeSubscriptionID == "", nil
+}
+
 func (r *trialLifecycleRepo) ProcessWebhookEvent(ctx context.Context, _, _ string, apply func(context.Context, webhookWrites) error) (bool, error) {
 	err := apply(ctx, r)
 	return err == nil, err
@@ -241,6 +246,57 @@ func (r *trialLifecycleRepo) UpsertSubscriptionFromWebhook(_ context.Context, sn
 		CurrentPeriodEnd:     timePtrToPg(snapshot.CurrentPeriodEnd),
 	}
 	return r.current, nil
+}
+
+func TestTrialWebhookChecksStripeHistoryBeforeOpeningWriteTransaction(t *testing.T) {
+	const incomingID = "sub_second"
+	for _, tc := range []struct {
+		name      string
+		status    int
+		body      string
+		wantPrior bool
+	}{
+		{"out-of-order second trial", 200, `{"object":"list","data":[{"id":"sub_second"},{"id":"sub_first","status":"canceled"}]}`, true},
+		{"incoming subscription alone is not history", 200, `{"object":"list","data":[{"id":"sub_second"}]}`, false},
+		{"Stripe lookup failure is retryable", 503, `{"error":{"message":"Stripe unavailable"}}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := new(mockRepository)
+			readHistory := repo.On("NeedsStripeTrialHistory", mock.Anything, "evt_trial", mock.Anything).Return(true, nil).Once()
+			stripeRead := false
+			if tc.status == 200 {
+				repo.On("ProcessWebhookEvent", mock.Anything, "evt_trial", "customer.subscription.created").NotBefore(readHistory).Run(func(mock.Arguments) {
+					require.True(t, stripeRead, "Stripe must be checked before the webhook transaction")
+				}).Return(true, nil).Once()
+				repo.On("UpsertSubscriptionFromWebhook", mock.Anything, mock.MatchedBy(func(snapshot StripeSubscriptionSnapshot) bool {
+					return snapshot.StripeSubscriptionID == incomingID && snapshot.PriorTrialUsed == tc.wantPrior
+				})).Return(db.StripeSubscriptions{}, nil).Once()
+			}
+			service := newTrialTestService(t, repo, func(r *http.Request) (int, string) {
+				require.Equal(t, http.MethodGet, r.Method)
+				require.Equal(t, "/v1/subscriptions", r.URL.Path)
+				require.Equal(t, "cus_123", r.URL.Query().Get("customer"))
+				require.Equal(t, "all", r.URL.Query().Get("status"))
+				stripeRead = true
+				return tc.status, tc.body
+			})
+			now := time.Now().UTC().Truncate(time.Second)
+			raw := subscriptionEventPayload(t, incomingID, "trialing", false, now, now.Add(time.Hour))
+			service.constructEvent = func([]byte, string, string) (stripe.Event, error) {
+				return stripe.Event{ID: "evt_trial", Type: "customer.subscription.created", Created: now.Unix(), Data: &stripe.EventData{Raw: raw}}, nil
+			}
+			recorder := httptest.NewRecorder()
+			NewHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), service).Webhook(recorder, httptest.NewRequest(http.MethodPost, "/stripe/webhook", nil))
+			if tc.status == 200 {
+				require.Equal(t, http.StatusOK, recorder.Code)
+			} else {
+				require.Equal(t, http.StatusInternalServerError, recorder.Code)
+				repo.AssertNotCalled(t, "ProcessWebhookEvent", mock.Anything, mock.Anything, mock.Anything)
+			}
+			require.True(t, stripeRead)
+			repo.AssertExpectations(t)
+		})
+	}
 }
 
 func TestCheckoutWithAccountSubscriptionHistoryIsPaid(t *testing.T) {
