@@ -94,7 +94,11 @@ export function useLunaWorkoutEditor(
         path: { id: draft.source.conversationId },
         body: { sourceRunId: draft.source.runId, workout },
       });
-      if (!saved.data?.workout_id || saved.error) {
+      if (
+        saved.error ||
+        !saved.data ||
+        (!saved.data.already_logged && !saved.data.workout_id)
+      ) {
         if (!mounted.current) return;
         if (saved.response?.status === 404 || saved.response?.status === 409) {
           toast.error(

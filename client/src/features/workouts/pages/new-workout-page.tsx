@@ -340,7 +340,7 @@ export function NewWorkoutPage({
               className="mb-4 text-sm"
             >
               {workoutForm.lunaSaveState === "alreadyLogged"
-                ? "This workout was already logged. Your current edits weren’t saved."
+                ? "This draft was already logged. This attempt didn’t change your workout history."
                 : "Workout saved. Any later edits here weren’t logged."}
             </p>
           )}

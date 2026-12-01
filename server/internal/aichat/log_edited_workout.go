@@ -19,7 +19,7 @@ type SaveEditedWorkoutDraftInput struct {
 
 // SaveEditedWorkoutDraft godoc
 // @Summary Log a workout from the form and link it back to the chat draft
-// @Description Saves the submitted workout for the matching latest chat draft. An already logged draft returns its existing workout with already_logged set; the new submission is not applied.
+// @Description Saves the submitted workout for the matching latest chat draft. An already logged draft returns already_logged without applying the new submission. The workout ID is omitted if the workout was deleted.
 // @Tags ai-chat
 // @Accept json
 // @Produce json

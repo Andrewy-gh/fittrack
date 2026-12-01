@@ -191,15 +191,16 @@ func (r *repository) SaveLatestWorkoutDraft(ctx context.Context, request SaveLat
 	if request.Edited != nil && !sameDraftRun(sourceRunID, request.Edited.SourceRunID) {
 		return nil, ErrLatestWorkoutDraftSuperseded
 	}
-	if status := conversation.LatestWorkoutDraftStatus; status != nil && status.IsSaved && status.SavedWorkoutID != nil {
+	if status := conversation.LatestWorkoutDraftStatus; status != nil && status.IsSaved {
+		// Deleting a workout clears the foreign key but not the saved timestamp.
+		result := &SavedLatestWorkoutDraft{Conversation: conversation, AlreadyLogged: true}
+		if status.SavedWorkoutID != nil {
+			result.WorkoutID = *status.SavedWorkoutID
+		}
 		if err := tx.Commit(ctx); err != nil {
 			return nil, fmt.Errorf("commit ai chat latest workout draft save transaction: %w", err)
 		}
-		return &SavedLatestWorkoutDraft{
-			Conversation:  conversation,
-			WorkoutID:     *status.SavedWorkoutID,
-			AlreadyLogged: true,
-		}, nil
+		return result, nil
 	}
 
 	draft := *conversation.LatestWorkoutDraft

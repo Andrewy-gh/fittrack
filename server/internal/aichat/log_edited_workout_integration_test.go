@@ -105,4 +105,22 @@ func TestLogEditedChatWorkout(t *testing.T) {
 	require.Equal(t, 45.0, weight)
 	require.NoError(t, pool.QueryRow(ctx, `SELECT COUNT(*) FROM workout WHERE user_id=$1`, owner).Scan(&count))
 	require.Equal(t, 1, count)
+
+	// Deleting the history row removes the link, not the fact that this
+	// suggestion was logged. A still-open editor must not recreate it.
+	workouts := workout.NewService(logger, workout.NewRepository(logger, queries, pool, exercise.NewRepository(logger, queries, pool)))
+	require.NoError(t, workouts.DeleteWorkout(user.WithContext(ctx, owner), saved.WorkoutID))
+	withoutLink, err := service.SaveEditedWorkoutDraft(user.WithContext(ctx, owner), conversation.ID, input)
+	require.NoError(t, err)
+	require.True(t, withoutLink.AlreadyLogged)
+	require.Zero(t, withoutLink.WorkoutID)
+	require.True(t, withoutLink.Conversation.LatestWorkoutDraftStatus.IsSaved)
+	require.Nil(t, withoutLink.Conversation.LatestWorkoutDraftStatus.SavedWorkoutID)
+	require.NotNil(t, withoutLink.Conversation.LatestWorkoutDraftStatus.SavedAt)
+	legacyReplay := logAsShown(fmt.Sprintf("sourceRunId=%d", run.ID))
+	require.Equal(t, http.StatusOK, legacyReplay.Code)
+	require.Contains(t, legacyReplay.Body.String(), `"already_logged":true`)
+	require.NotContains(t, legacyReplay.Body.String(), `"workout_id":`)
+	require.NoError(t, pool.QueryRow(ctx, `SELECT COUNT(*) FROM workout WHERE user_id=$1`, owner).Scan(&count))
+	require.Zero(t, count)
 }

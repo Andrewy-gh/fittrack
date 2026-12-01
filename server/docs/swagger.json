@@ -357,7 +357,7 @@
                         "StackAuth": []
                     }
                 ],
-                "description": "Saves the submitted workout for the matching latest chat draft. An already logged draft returns its existing workout with already_logged set; the new submission is not applied.",
+                "description": "Saves the submitted workout for the matching latest chat draft. An already logged draft returns already_logged without applying the new submission. The workout ID is omitted if the workout was deleted.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2680,6 +2680,7 @@
                     "$ref": "#/definitions/aichat.Conversation"
                 },
                 "workout_id": {
+                    "description": "Absent when the saved workout was deleted.",
                     "type": "integer"
                 }
             }

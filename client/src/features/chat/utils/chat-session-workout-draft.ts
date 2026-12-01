@@ -24,18 +24,19 @@ export async function saveLatestWorkoutDraft({
     state.setIsSavingWorkoutDraft(true);
     const runId =
       conversation.latest_workout_draft_status?.source_run_id ?? null;
-    const updatedConversation = await saveAIChatLatestWorkoutDraft(
-      conversation.id,
-      runId,
-    );
+    const saved = await saveAIChatLatestWorkoutDraft(conversation.id, runId);
     state.setConversation((current) =>
       current?.id === conversation.id &&
       (current.latest_workout_draft_status?.source_run_id ?? null) === runId
-        ? updatedConversation
+        ? saved.conversation
         : current,
     );
     await invalidateTrainingData(userId);
-    toast.success("Workout saved successfully");
+    if (saved.already_logged) {
+      toast.info("This draft was already logged. No new workout was created.");
+    } else {
+      toast.success("Workout saved successfully");
+    }
   } catch (error) {
     showErrorToast(error, "Failed to save workout");
   } finally {

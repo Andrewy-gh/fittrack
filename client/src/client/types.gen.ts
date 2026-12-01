@@ -92,6 +92,9 @@ export type AichatSaveEditedWorkoutDraftInput = {
 export type AichatSaveLatestWorkoutDraftResponse = {
   already_logged?: boolean;
   conversation?: AichatConversation;
+  /**
+   * Absent when the saved workout was deleted.
+   */
   workout_id?: number;
 };
 

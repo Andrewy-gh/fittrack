@@ -196,6 +196,12 @@ test.describe("Authenticated - Structured workout chat import", () => {
     expect(savedResponses.every((response) => response.ok())).toBeTruthy();
     const [first, second]: AichatSaveLatestWorkoutDraftResponse[] =
       await Promise.all(savedResponses.map((response) => response.json()));
+    const duplicateTab = first?.already_logged ? page : peer;
+    await expect(
+      duplicateTab.getByText(
+        "This draft was already logged. This attempt didn’t change your workout history.",
+      ),
+    ).toBeVisible();
     expect(first?.workout_id).toBeGreaterThan(0);
     expect(second?.workout_id).toBe(first?.workout_id);
     expect(
@@ -263,6 +269,19 @@ test.describe("Authenticated - Structured workout chat import", () => {
     await peer.close();
     await page.goto(`/chat?conversationId=${seeded.conversation_id}`);
     await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Open workout draft" }),
+    ).toHaveCount(0);
+    const deletion = await page.request.delete(
+      `/api/workouts/${imported[0]?.id}`,
+      { headers },
+    );
+    expect(deletion.ok()).toBeTruthy();
+    await page.reload();
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Open saved workout" }),
+    ).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Open workout draft" }),
     ).toHaveCount(0);

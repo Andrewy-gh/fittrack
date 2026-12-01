@@ -121,7 +121,7 @@ type ConversationDetail struct {
 
 type SaveLatestWorkoutDraftResponse struct {
 	Conversation  *Conversation `json:"conversation"`
-	WorkoutID     int32         `json:"workout_id"`
+	WorkoutID     int32         `json:"workout_id,omitempty"` // Absent when the saved workout was deleted.
 	AlreadyLogged bool          `json:"already_logged,omitempty"`
 }
 

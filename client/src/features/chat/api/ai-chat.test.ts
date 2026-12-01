@@ -666,13 +666,36 @@ describe("ai chat api wrapper", () => {
         { status: 200, headers: { "Content-Type": "application/json" } },
       ),
     );
-    const conversation = await saveAIChatLatestWorkoutDraft(41, null);
+    const { conversation } = await saveAIChatLatestWorkoutDraft(41, null);
     expect(conversation.latest_workout_draft).toMatchObject({
       unsupportedRecommendations: true,
       exercises: [
         { name: "Pushups", sets: [{ reps: 10, setType: "working" }] },
       ],
     });
+  });
+
+  it("accepts an already-logged response after the workout link is deleted", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({
+        already_logged: true,
+        conversation: {
+          id: 41,
+          created_at: "2026-03-26T17:00:00Z",
+          updated_at: "2026-04-21T12:30:00Z",
+          latest_workout_draft_status: {
+            is_saved: true,
+            saved_at: "2026-04-21T12:30:00Z",
+          },
+        },
+      }),
+    );
+    const result = await saveAIChatLatestWorkoutDraft(41, null);
+    expect(result.already_logged).toBe(true);
+    expect(result.workout_id).toBeUndefined();
+    expect(result.conversation.latest_workout_draft_status?.is_saved).toBe(
+      true,
+    );
   });
 
   it("saves the latest workout draft through the ai chat endpoint", async () => {
@@ -721,7 +744,7 @@ describe("ai chat api wrapper", () => {
       ),
     );
 
-    const conversation = await saveAIChatLatestWorkoutDraft(41, 71);
+    const { conversation } = await saveAIChatLatestWorkoutDraft(41, 71);
 
     expect(fetch).toHaveBeenCalledWith(expect.any(Request));
     expect(latestRequest().url).toContain(

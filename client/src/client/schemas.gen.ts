@@ -242,6 +242,7 @@ export const aichat_SaveLatestWorkoutDraftResponseSchema = {
       $ref: "#/definitions/aichat.Conversation",
     },
     workout_id: {
+      description: "Absent when the saved workout was deleted.",
       type: "integer",
     },
   },
