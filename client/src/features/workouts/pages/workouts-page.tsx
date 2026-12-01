@@ -16,7 +16,11 @@ import {
 import { PaginationControl } from "@/components/ui/pagination-control";
 import { ArrowDownAz, ArrowUpAz, Clock, Plus } from "lucide-react";
 import { getWorkoutListQueryOptions } from "@/features/workouts/api/workout-query-options";
-import { workoutDraftStorage } from "@/lib/local-storage";
+import {
+  lunaDraftId,
+  lunaWorkoutDraftStorage,
+  workoutDraftStorage,
+} from "@/lib/local-storage";
 import { WorkoutSummaryCards } from "@/features/workouts/components/workout-summary-cards";
 import { RecentWorkoutsList } from "@/features/workouts/components/recent-workouts-list";
 import { WorkoutDistributionCard } from "@/features/workouts/components/workout-distribution-card";
@@ -48,6 +52,8 @@ export function WorkoutsPage({
 
   // Check for workout in progress (pass user.id if authenticated, undefined for demo)
   const hasWorkoutInProgress = workoutDraftStorage.load(user?.id) !== null;
+
+  const lunaDraft = user ? lunaWorkoutDraftStorage.load(user.id) : null;
 
   const newWorkoutLink = "/workouts/new";
   const normalizedFocusArea = focusArea ?? "all";
@@ -92,6 +98,32 @@ export function WorkoutsPage({
             </Link>
           </Button>
         </div>
+
+        {lunaDraft && (
+          <section
+            aria-labelledby="luna-in-progress-heading"
+            className="space-y-2"
+          >
+            <h2
+              id="luna-in-progress-heading"
+              className="text-sm font-semibold"
+            >
+              In Progress
+            </h2>
+            <Button
+              asChild
+              variant="outline"
+            >
+              <Link
+                to="/workouts/new"
+                search={{ lunaDraft: lunaDraftId(lunaDraft) }}
+              >
+                <Clock className="w-4 h-4 mr-2" />
+                Resume Luna workout draft
+              </Link>
+            </Button>
+          </section>
+        )}
 
         {/* Summary Cards */}
         <WorkoutSummaryCards workouts={workouts} />

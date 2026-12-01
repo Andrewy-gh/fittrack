@@ -907,6 +907,8 @@ func cleanupAIChatRepositoryTestUsers(t *testing.T, pool *pgxpool.Pool) {
 		"aichat-complete-run-null-byte-draft-user",
 		"aichat-interrupt-snapshot-user",
 		"aichat-save-draft-race-user",
+		"chat-edited-workout-owner",
+		"chat-edited-workout-other",
 		"aichat-list-conversations-user",
 		"aichat-list-conversations-other-user",
 		"aichat-list-conversations-limit-user",

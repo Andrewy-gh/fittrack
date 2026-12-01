@@ -3,10 +3,10 @@ import {
   NewWorkoutRouteComposition,
   preloadNewWorkoutRouteData,
 } from "@/features/workouts/pages/workout-route-composition";
-import { workoutEditorSearchValidator } from "@/lib/route-search-validation";
+import { newWorkoutSearchValidator } from "@/lib/route-search-validation";
 
 export const Route = createFileRoute("/_layout/workouts/new")({
-  validateSearch: workoutEditorSearchValidator,
+  validateSearch: newWorkoutSearchValidator,
   loader: async ({ context }) => {
     await preloadNewWorkoutRouteData(context);
   },

@@ -235,7 +235,10 @@ export function WorkoutExerciseCards({
             exerciseIndex={exerciseIndex}
             formatVolume={formatVolume}
             onOpenExercise={() => {
-              router.navigate({ to: ".", search: { exerciseIndex } });
+              void router.navigate({
+                to: ".",
+                search: (prev) => ({ ...prev, exerciseIndex }),
+              });
             }}
             onRemoveExercise={onRemoveExercise}
             renderNameSupplement={renderNameSupplement}
@@ -557,7 +560,7 @@ export function WorkoutFormActions<
           >
             <Link
               to="."
-              search={{ addExercise: true }}
+              search={(prev) => ({ ...prev, addExercise: true })}
             >
               <Plus className="mr-2 h-5 w-5" />
               Add Exercise
@@ -583,7 +586,10 @@ export function WorkoutFormActions<
                 <Button
                   type="submit"
                   disabled={
-                    !state.canSubmit || isReorderMode || Boolean(textError)
+                    state.isSubmitting ||
+                    !state.canSubmit ||
+                    isReorderMode ||
+                    Boolean(textError)
                   }
                   size="action"
                   className="w-full"

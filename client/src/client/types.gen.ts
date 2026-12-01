@@ -81,8 +81,20 @@ export type AichatRecoverMessageResponse = {
   status?: string;
 };
 
+export type AichatSaveEditedWorkoutDraftInput = {
+  /**
+   * Null identifies a legacy draft without a source run.
+   */
+  sourceRunId?: number | null;
+  workout: WorkoutCreateWorkoutRequest;
+};
+
 export type AichatSaveLatestWorkoutDraftResponse = {
+  already_logged?: boolean;
   conversation?: AichatConversation;
+  /**
+   * Absent when the saved workout was deleted.
+   */
   workout_id?: number;
 };
 
@@ -753,6 +765,61 @@ export type GetAiConversationsByIdResponses = {
 export type GetAiConversationsByIdResponse =
   GetAiConversationsByIdResponses[keyof GetAiConversationsByIdResponses];
 
+export type PostAiConversationsByIdLatestWorkoutDraftLogData = {
+  /**
+   * Source run and workout form values
+   */
+  body: AichatSaveEditedWorkoutDraftInput;
+  path: {
+    /**
+     * Conversation ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/ai/conversations/{id}/latest-workout-draft/log";
+};
+
+export type PostAiConversationsByIdLatestWorkoutDraftLogErrors = {
+  /**
+   * Bad Request
+   */
+  400: ResponseError;
+  /**
+   * Unauthorized
+   */
+  401: ResponseError;
+  /**
+   * Not Found
+   */
+  404: ResponseError;
+  /**
+   * Conflict
+   */
+  409: ResponseError;
+  /**
+   * Request Entity Too Large
+   */
+  413: ResponseError;
+  /**
+   * Internal Server Error
+   */
+  500: ResponseError;
+};
+
+export type PostAiConversationsByIdLatestWorkoutDraftLogError =
+  PostAiConversationsByIdLatestWorkoutDraftLogErrors[keyof PostAiConversationsByIdLatestWorkoutDraftLogErrors];
+
+export type PostAiConversationsByIdLatestWorkoutDraftLogResponses = {
+  /**
+   * OK
+   */
+  200: AichatSaveLatestWorkoutDraftResponse;
+};
+
+export type PostAiConversationsByIdLatestWorkoutDraftLogResponse =
+  PostAiConversationsByIdLatestWorkoutDraftLogResponses[keyof PostAiConversationsByIdLatestWorkoutDraftLogResponses];
+
 export type PostAiConversationsByIdLatestWorkoutDraftSaveData = {
   body?: never;
   path: {
@@ -761,7 +828,12 @@ export type PostAiConversationsByIdLatestWorkoutDraftSaveData = {
      */
     id: number;
   };
-  query?: never;
+  query?: {
+    /**
+     * Expected source run ID; 0 means a legacy draft without a run
+     */
+    sourceRunId?: number;
+  };
   url: "/ai/conversations/{id}/latest-workout-draft/save";
 };
 

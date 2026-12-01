@@ -9,9 +9,9 @@ import {
   type AIChatMessage,
   type AIWorkoutDraft,
 } from "@/features/chat/api/ai-chat";
-import { saveAIWorkoutDraftToWorkoutForm } from "@/features/chat/utils/ai-workout-draft";
+import { toWorkoutFormDraft } from "@/features/chat/utils/ai-workout-draft";
 import { showErrorToast } from "@/lib/errors";
-import { workoutDraftStorage } from "@/lib/local-storage";
+import { lunaDraftId, lunaWorkoutDraftStorage } from "@/lib/local-storage";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
@@ -282,29 +282,31 @@ export function ChatPage({
   }
 
   function handleEditInWorkoutForm(draft: AIWorkoutDraft) {
-    const hasDraft = workoutDraftStorage.load(currentUserId) !== null;
-    if (
-      hasDraft &&
-      !window.confirm(
-        "Replace your current workout draft with the latest AI workout draft?",
-      )
-    ) {
-      return;
-    }
+    if (!conversation) return;
+    const workout = toWorkoutFormDraft(draft);
+    if (!workout) return;
 
-    const imported = saveAIWorkoutDraftToWorkoutForm(
-      draft,
-      currentUserId,
-      workoutDraftStorage,
-    );
-    if (!imported) {
-      toast.error(
-        "This draft has unsupported recommendation context and cannot be imported without losing it. The original chat draft is unchanged.",
-      );
-      return;
+    const next = {
+      conversationId: conversation.id,
+      sourceRunId:
+        conversation.latest_workout_draft_status?.source_run_id ?? null,
+      workout,
+    };
+    const id = lunaDraftId(next);
+    const current = lunaWorkoutDraftStorage.load(currentUserId);
+    if (!current || lunaDraftId(current) !== id) {
+      if (
+        current &&
+        !window.confirm("Replace your in-progress Luna workout draft?")
+      ) {
+        return;
+      }
+      if (!lunaWorkoutDraftStorage.save(currentUserId, next)) {
+        toast.error("Could not store the Luna workout draft on this device.");
+        return;
+      }
     }
-    toast.success("Workout draft loaded into the form");
-    void navigate({ to: "/workouts/new" });
+    void navigate({ to: "/workouts/new", search: { lunaDraft: id } });
   }
 
   async function handleSaveWorkoutDraft() {

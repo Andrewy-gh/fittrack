@@ -177,24 +177,39 @@ func (r *repository) SaveLatestWorkoutDraft(ctx context.Context, request SaveLat
 		return nil, ErrLatestWorkoutDraftUnavailable
 	}
 
-	if status := conversation.LatestWorkoutDraftStatus; status != nil && status.IsSaved && status.SavedWorkoutID != nil {
-		if err := tx.Commit(ctx); err != nil {
-			return nil, fmt.Errorf("commit ai chat latest workout draft save transaction: %w", err)
-		}
-		return &SavedLatestWorkoutDraft{
-			Conversation: conversation,
-			WorkoutID:    *status.SavedWorkoutID,
-		}, nil
-	}
-
-	workoutID, err := request.SaveWorkout(ctx, qtx, *conversation.LatestWorkoutDraft, request.UserID)
-	if err != nil {
-		return nil, fmt.Errorf("save ai chat latest workout draft workout: %w", err)
-	}
-
 	var sourceRunID *int32
 	if conversation.LatestWorkoutDraftStatus != nil {
 		sourceRunID = conversation.LatestWorkoutDraftStatus.SourceRunID
+	}
+	var currentRunID int32
+	if sourceRunID != nil {
+		currentRunID = *sourceRunID
+	}
+	if request.ExpectedRunID != nil && currentRunID != *request.ExpectedRunID {
+		return nil, ErrLatestWorkoutDraftSuperseded
+	}
+	if request.Edited != nil && !sameDraftRun(sourceRunID, request.Edited.SourceRunID) {
+		return nil, ErrLatestWorkoutDraftSuperseded
+	}
+	if status := conversation.LatestWorkoutDraftStatus; status != nil && status.IsSaved {
+		// Deleting a workout clears the foreign key but not the saved timestamp.
+		result := &SavedLatestWorkoutDraft{Conversation: conversation, AlreadyLogged: true}
+		if status.SavedWorkoutID != nil {
+			result.WorkoutID = *status.SavedWorkoutID
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return nil, fmt.Errorf("commit ai chat latest workout draft save transaction: %w", err)
+		}
+		return result, nil
+	}
+
+	draft := *conversation.LatestWorkoutDraft
+	if request.Edited != nil {
+		draft = *request.Edited.Workout
+	}
+	workoutID, err := request.SaveWorkout(ctx, qtx, draft, request.UserID)
+	if err != nil {
+		return nil, fmt.Errorf("save ai chat latest workout draft workout: %w", err)
 	}
 
 	updatedRow, err := qtx.MarkAIChatConversationLatestWorkoutDraftSaved(ctx, db.MarkAIChatConversationLatestWorkoutDraftSavedParams{
@@ -230,6 +245,13 @@ func (r *repository) SaveLatestWorkoutDraft(ctx context.Context, request SaveLat
 		Conversation: updatedConversation,
 		WorkoutID:    workoutID,
 	}, nil
+}
+
+func sameDraftRun(a, b *int32) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }
 
 func (r *repository) ListMessages(ctx context.Context, conversationID int32, userID string) ([]ChatMessage, error) {

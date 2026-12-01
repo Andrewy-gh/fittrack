@@ -57,7 +57,10 @@ export function createChatStreamUpdates({
             ? {
                 ...current,
                 latest_workout_draft: event.workout_draft,
-                latest_workout_draft_status: { is_saved: false },
+                latest_workout_draft_status: {
+                  is_saved: false,
+                  source_run_id: event.run_id,
+                },
               }
             : current,
         );

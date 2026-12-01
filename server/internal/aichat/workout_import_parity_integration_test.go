@@ -61,7 +61,7 @@ func TestStoredDraftAndWorkoutCreatePreserveContext(t *testing.T) {
 	require.NoError(t, err)
 	before, err := json.Marshal(run.WorkoutDraft)
 	require.NoError(t, err)
-	direct, err := chat.SaveLatestWorkoutDraft(ctx, conversation.ID)
+	direct, err := chat.SaveLatestWorkoutDraft(ctx, conversation.ID, nil)
 	require.NoError(t, err)
 	importedID, err := workouts.CreateWorkoutWithID(ctx, draft)
 	require.NoError(t, err)

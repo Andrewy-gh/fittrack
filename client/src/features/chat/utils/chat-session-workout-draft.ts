@@ -24,6 +24,10 @@ export async function saveLatestWorkoutDraft({
     state.setIsSavingWorkoutDraft(true);
     const updatedConversation = await saveAIChatLatestWorkoutDraft(
       conversation.id,
+      {
+        sourceRunId:
+          conversation.latest_workout_draft_status?.source_run_id ?? 0,
+      },
     );
     state.setConversation(updatedConversation);
     await invalidateTrainingData(userId);

@@ -139,11 +139,25 @@ definitions:
       status:
         type: string
     type: object
+  aichat.SaveEditedWorkoutDraftInput:
+    properties:
+      sourceRunId:
+        description: Null identifies a legacy draft without a source run.
+        type: integer
+        x-nullable: true
+      workout:
+        $ref: '#/definitions/workout.CreateWorkoutRequest'
+    required:
+    - workout
+    type: object
   aichat.SaveLatestWorkoutDraftResponse:
     properties:
+      already_logged:
+        type: boolean
       conversation:
         $ref: '#/definitions/aichat.Conversation'
       workout_id:
+        description: Absent when the saved workout was deleted.
         type: integer
     type: object
   aichat.SendMessageRequest:
@@ -1386,15 +1400,77 @@ paths:
       summary: Get AI chat conversation
       tags:
       - ai-chat
-  /ai/conversations/{id}/latest-workout-draft/save:
+  /ai/conversations/{id}/latest-workout-draft/log:
     post:
-      description: Creates a workout from the conversation's latest structured workout
-        draft and marks that draft as saved.
+      consumes:
+      - application/json
+      description: Saves the submitted workout for the matching latest chat draft.
+        An already logged draft returns already_logged without applying the new submission.
+        The workout ID is omitted if the workout was deleted.
       parameters:
       - description: Conversation ID
         in: path
         name: id
         required: true
+        type: integer
+      - description: Source run and workout form values
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/aichat.SaveEditedWorkoutDraftInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/aichat.SaveLatestWorkoutDraftResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Error'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Error'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Error'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/response.Error'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Error'
+      security:
+      - StackAuth: []
+      summary: Log a workout from the form and link it back to the chat draft
+      tags:
+      - ai-chat
+  /ai/conversations/{id}/latest-workout-draft/save:
+    post:
+      description: Creates a workout from the conversation's latest structured workout
+        draft and marks that draft as saved. Pass sourceRunId to save only the displayed
+        draft.
+      parameters:
+      - description: Conversation ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Expected source run ID; 0 means a legacy draft without a run
+        in: query
+        maximum: 2147483647
+        minimum: 0
+        name: sourceRunId
         type: integer
       produces:
       - application/json

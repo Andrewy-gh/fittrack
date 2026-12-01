@@ -217,13 +217,32 @@ export const aichat_RecoverMessageResponseSchema = {
   },
 } as const;
 
+export const aichat_SaveEditedWorkoutDraftInputSchema = {
+  type: "object",
+  required: ["workout"],
+  properties: {
+    sourceRunId: {
+      description: "Null identifies a legacy draft without a source run.",
+      type: "integer",
+      "x-nullable": true,
+    },
+    workout: {
+      $ref: "#/definitions/workout.CreateWorkoutRequest",
+    },
+  },
+} as const;
+
 export const aichat_SaveLatestWorkoutDraftResponseSchema = {
   type: "object",
   properties: {
+    already_logged: {
+      type: "boolean",
+    },
     conversation: {
       $ref: "#/definitions/aichat.Conversation",
     },
     workout_id: {
+      description: "Absent when the saved workout was deleted.",
       type: "integer",
     },
   },

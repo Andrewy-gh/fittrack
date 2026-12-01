@@ -32,6 +32,7 @@ import {
   patchExercisesByIdHistorical1Rm,
   postAiChatTelemetry,
   postAiConversations,
+  postAiConversationsByIdLatestWorkoutDraftLog,
   postAiConversationsByIdLatestWorkoutDraftSave,
   postAiConversationsByIdMessagesRecover,
   postAiConversationsByIdRunsByRunIdStop,
@@ -116,6 +117,9 @@ import type {
   PatchExercisesByIdHistorical1RmError,
   PostAiChatTelemetryData,
   PostAiChatTelemetryError,
+  PostAiConversationsByIdLatestWorkoutDraftLogData,
+  PostAiConversationsByIdLatestWorkoutDraftLogError,
+  PostAiConversationsByIdLatestWorkoutDraftLogResponse,
   PostAiConversationsByIdLatestWorkoutDraftSaveData,
   PostAiConversationsByIdLatestWorkoutDraftSaveError,
   PostAiConversationsByIdLatestWorkoutDraftSaveResponse,
@@ -401,9 +405,38 @@ export const getAiConversationsByIdQueryOptions = (
   });
 
 /**
+ * Log a workout from the form and link it back to the chat draft
+ *
+ * Saves the submitted workout for the matching latest chat draft. An already logged draft returns already_logged without applying the new submission. The workout ID is omitted if the workout was deleted.
+ */
+export const postAiConversationsByIdLatestWorkoutDraftLogMutation = (
+  options?: Partial<Options<PostAiConversationsByIdLatestWorkoutDraftLogData>>,
+): UseMutationOptions<
+  PostAiConversationsByIdLatestWorkoutDraftLogResponse,
+  PostAiConversationsByIdLatestWorkoutDraftLogError,
+  Options<PostAiConversationsByIdLatestWorkoutDraftLogData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    PostAiConversationsByIdLatestWorkoutDraftLogResponse,
+    PostAiConversationsByIdLatestWorkoutDraftLogError,
+    Options<PostAiConversationsByIdLatestWorkoutDraftLogData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await postAiConversationsByIdLatestWorkoutDraftLog({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+/**
  * Save the latest AI chat workout draft
  *
- * Creates a workout from the conversation's latest structured workout draft and marks that draft as saved.
+ * Creates a workout from the conversation's latest structured workout draft and marks that draft as saved. Pass sourceRunId to save only the displayed draft.
  */
 export const postAiConversationsByIdLatestWorkoutDraftSaveMutation = (
   options?: Partial<Options<PostAiConversationsByIdLatestWorkoutDraftSaveData>>,

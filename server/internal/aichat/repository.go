@@ -17,11 +17,15 @@ type SaveLatestWorkoutDraftRequest struct {
 	UserID         string
 	SavedAt        time.Time
 	SaveWorkout    SaveWorkoutDraftTx
+	// Nil means an older caller did not specify a source; zero means no source run.
+	ExpectedRunID *int32
+	Edited        *SaveEditedWorkoutDraftInput
 }
 
 type SavedLatestWorkoutDraft struct {
-	Conversation *Conversation
-	WorkoutID    int32
+	Conversation  *Conversation
+	WorkoutID     int32
+	AlreadyLogged bool
 }
 
 type Repository interface {
