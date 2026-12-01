@@ -59,6 +59,25 @@ func (q *Queries) ConsumeAIChatTrialPromptForCurrentSubscription(ctx context.Con
 	return allowed, err
 }
 
+const exhaustAIChatTrialPromptAllowance = `-- name: ExhaustAIChatTrialPromptAllowance :exec
+INSERT INTO ai_chat_trial_prompt_usage (user_id, stripe_subscription_id, prompt_count)
+VALUES ($1, $2, 2147483647)
+ON CONFLICT (user_id, stripe_subscription_id) DO UPDATE
+SET prompt_count = EXCLUDED.prompt_count, updated_at = CURRENT_TIMESTAMP
+`
+
+type ExhaustAIChatTrialPromptAllowanceParams struct {
+	UserID               string `json:"user_id"`
+	StripeSubscriptionID string `json:"stripe_subscription_id"`
+}
+
+// Use the maximum integer count to block every configured integer cap, even
+// if the cap changes. The normal prompt consumer never increments this row.
+func (q *Queries) ExhaustAIChatTrialPromptAllowance(ctx context.Context, arg ExhaustAIChatTrialPromptAllowanceParams) error {
+	_, err := q.db.Exec(ctx, exhaustAIChatTrialPromptAllowance, arg.UserID, arg.StripeSubscriptionID)
+	return err
+}
+
 const getAIChatTrialPromptUsage = `-- name: GetAIChatTrialPromptUsage :one
 SELECT user_id, stripe_subscription_id, prompt_count, created_at, updated_at
 FROM ai_chat_trial_prompt_usage
@@ -249,6 +268,29 @@ func (q *Queries) HasProcessedStripeWebhookEvent(ctx context.Context, stripeEven
 	var webhook_event_processed bool
 	err := row.Scan(&webhook_event_processed)
 	return webhook_event_processed, err
+}
+
+const isRepeatStripeTrial = `-- name: IsRepeatStripeTrial :one
+SELECT (EXISTS (
+    SELECT 1 FROM stripe_subscriptions AS prior
+    WHERE prior.user_id = $1 AND prior.stripe_subscription_id <> $2
+) AND NOT EXISTS (
+    SELECT 1 FROM stripe_subscriptions AS existing
+    WHERE existing.user_id = $1 AND existing.stripe_subscription_id = $2
+      AND (existing.trial_start IS NOT NULL OR existing.status = 'trialing')
+))::boolean AS repeat_trial
+`
+
+type IsRepeatStripeTrialParams struct {
+	UserID               string `json:"user_id"`
+	StripeSubscriptionID string `json:"stripe_subscription_id"`
+}
+
+func (q *Queries) IsRepeatStripeTrial(ctx context.Context, arg IsRepeatStripeTrialParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isRepeatStripeTrial, arg.UserID, arg.StripeSubscriptionID)
+	var repeat_trial bool
+	err := row.Scan(&repeat_trial)
+	return repeat_trial, err
 }
 
 const listActiveFeatureAccess = `-- name: ListActiveFeatureAccess :many

@@ -135,7 +135,7 @@ func TestStripeRequestsAreScopedToEachService(t *testing.T) {
 		if strings.HasPrefix(r.URL.Path, "/v1/subscriptions/") && r.Method != http.MethodDelete {
 			failures = append(failures, "incorrect immediate cancellation method")
 		}
-		if r.Method == http.MethodGet && ((r.URL.Path == "/v1/checkout/sessions" && form.Get("status") != "open") || (r.URL.Path == "/v1/subscriptions" && form.Get("status") != "all")) {
+		if r.Method == http.MethodGet && ((r.URL.Path == "/v1/checkout/sessions" && form.Get("status") != "") || (r.URL.Path == "/v1/subscriptions" && form.Get("status") != "all")) {
 			failures = append(failures, "incorrect Stripe list status filter")
 		}
 		mu.Unlock()

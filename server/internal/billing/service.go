@@ -112,9 +112,10 @@ func (s *Service) createCheckout(ctx context.Context, store checkoutStore, userI
 	// even if the Stripe customer mapping has changed.
 	_, err = store.GetCurrentSubscriptionByUserID(ctx, userID)
 	eligible := false
+	var previousCheckoutID string
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		open, err := s.findOpenCheckout(ctx, customerID, userID)
+		latest, err := s.findLatestCheckout(ctx, customerID, userID)
 		if err != nil {
 			return nil, err
 		}
@@ -125,9 +126,15 @@ func (s *Service) createCheckout(ctx context.Context, store checkoutStore, userI
 		if err != nil {
 			return nil, err
 		}
-		eligible = !hasHistory
-		if eligible && open != nil {
-			return &CheckoutSessionResponse{URL: open.URL}, nil
+		eligible = !hasHistory && (latest == nil || latest.Status != stripe.CheckoutSessionStatusComplete)
+		if latest != nil {
+			if eligible && latest.Status == stripe.CheckoutSessionStatusOpen {
+				if strings.TrimSpace(latest.URL) == "" {
+					return nil, errors.New("open stripe checkout session did not include a hosted url")
+				}
+				return &CheckoutSessionResponse{URL: latest.URL}, nil
+			}
+			previousCheckoutID = latest.ID
 		}
 	case err != nil:
 		return nil, fmt.Errorf("get account subscription history: %w", err)
@@ -161,6 +168,11 @@ func (s *Service) createCheckout(ctx context.Context, store checkoutStore, userI
 
 	if eligible {
 		params.SubscriptionData.TrialPeriodDays = stripe.Int64(7)
+		// If Stripe is still processing an earlier POST, the list may not show
+		// it yet. Reuse the same key until the latest session changes; an
+		// expired session naturally gives the next attempt a new key.
+		attempt := fmt.Sprintf("%q:%q:%q", customerID, previousCheckoutID, s.premiumPriceID)
+		params.SetIdempotencyKey(fmt.Sprintf("fittrack-trial-checkout-%x", sha256.Sum256([]byte(attempt))))
 	}
 	checkoutSession, err := s.createCheckoutSession(params)
 	if err != nil {
@@ -173,24 +185,25 @@ func (s *Service) createCheckout(ctx context.Context, store checkoutStore, userI
 	return &CheckoutSessionResponse{URL: checkoutSession.URL}, nil
 }
 
-func (s *Service) findOpenCheckout(ctx context.Context, customerID, userID string) (*stripe.CheckoutSession, error) {
+// Stripe lists Checkout Sessions newest first. Include expired sessions so a
+// replacement for an abandoned session gets a different idempotency key.
+func (s *Service) findLatestCheckout(ctx context.Context, customerID, userID string) (*stripe.CheckoutSession, error) {
 	sessions := s.listCheckoutSessions(&stripe.CheckoutSessionListParams{
 		ListParams: stripe.ListParams{Context: ctx},
 		Customer:   stripe.String(customerID),
-		Status:     stripe.String(string(stripe.CheckoutSessionStatusOpen)),
 	})
 	for sessions.Next() {
 		checkout := sessions.CheckoutSession()
 		if checkout.Mode == stripe.CheckoutSessionModeSubscription &&
 			checkout.ClientReferenceID == userID && checkout.Metadata["feature_key"] == FeatureKeyAIChatbot {
-			if strings.TrimSpace(checkout.URL) == "" {
-				return nil, errors.New("open stripe checkout session did not include a hosted url")
+			if strings.TrimSpace(checkout.ID) == "" {
+				return nil, errors.New("listed stripe checkout session did not include an id")
 			}
 			return checkout, nil
 		}
 	}
 	if err := sessions.Err(); err != nil {
-		return nil, fmt.Errorf("list open stripe checkout sessions: %w", err)
+		return nil, fmt.Errorf("list stripe checkout sessions: %w", err)
 	}
 	return nil, nil
 }
@@ -317,7 +330,7 @@ func (s *Service) CurrentStatus(ctx context.Context) (*StatusResponse, error) {
 		case err != nil:
 			return nil, fmt.Errorf("get trial prompt usage: %w", err)
 		default:
-			resp.TrialUsage.Used = usage.PromptCount
+			resp.TrialUsage.Used = min(usage.PromptCount, s.trialPromptCap)
 		}
 	}
 

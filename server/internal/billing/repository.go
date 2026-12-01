@@ -186,6 +186,21 @@ func (r *repository) UpsertSubscriptionFromWebhook(ctx context.Context, snapshot
 		return db.StripeSubscriptions{}, fmt.Errorf("upsert stripe customer from subscription: %w", err)
 	}
 
+	// Check under the account's row lock, before storing this snapshot. A
+	// legacy checkout may still start a Stripe trial, but its new subscription
+	// ID must not open another prompt budget. Updates to the original trial
+	// must not exhaust its remaining allowance.
+	var repeatTrial bool
+	if statusConsumesTrialPrompts(snapshot.Status) {
+		repeatTrial, err = qtx.IsRepeatStripeTrial(ctx, db.IsRepeatStripeTrialParams{
+			UserID:               snapshot.UserID,
+			StripeSubscriptionID: snapshot.StripeSubscriptionID,
+		})
+		if err != nil {
+			return db.StripeSubscriptions{}, fmt.Errorf("check repeat stripe trial: %w", err)
+		}
+	}
+
 	row, err := qtx.UpsertStripeSubscription(ctx, db.UpsertStripeSubscriptionParams{
 		StripeSubscriptionID: snapshot.StripeSubscriptionID,
 		UserID:               snapshot.UserID,
@@ -206,6 +221,15 @@ func (r *repository) UpsertSubscriptionFromWebhook(ctx context.Context, snapshot
 	}
 	if err != nil {
 		return db.StripeSubscriptions{}, fmt.Errorf("upsert stripe subscription: %w", err)
+	}
+
+	if repeatTrial {
+		if err := qtx.ExhaustAIChatTrialPromptAllowance(ctx, db.ExhaustAIChatTrialPromptAllowanceParams{
+			UserID:               snapshot.UserID,
+			StripeSubscriptionID: snapshot.StripeSubscriptionID,
+		}); err != nil {
+			return db.StripeSubscriptions{}, fmt.Errorf("exhaust repeat trial prompt allowance: %w", err)
+		}
 	}
 
 	if err := qtx.RevokeStripeFeatureAccess(ctx, db.RevokeStripeFeatureAccessParams{

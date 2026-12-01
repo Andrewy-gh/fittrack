@@ -565,6 +565,64 @@ func TestServiceHandleWebhook_RollbackThenConcurrentRetryCommitsOnce(t *testing.
 	assert.Equal(t, int64(1), processedStripeWebhookEventCount(t, pool, eventID))
 }
 
+func TestWebhookSecondTrialCannotConsumeFreshPrompts(t *testing.T) {
+	if testing.Short() || os.Getenv("DATABASE_URL") == "" {
+		t.Skip("Requires a migrated billing test database")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
+	require.NoError(t, err)
+	defer pool.Close()
+
+	const userID = "billing-repeat-trial-user"
+	const customerID = "cus_repeat_trial"
+	const first = "sub_first_trial"
+	const repeat = "sub_repeat_trial"
+	cleanup := func() {
+		cleanupBillingSourceScopeTest(t, pool, userID, repeat, customerID)
+		cleanupBillingSourceScopeTest(t, pool, userID, first, customerID)
+		for _, suffix := range []string{"created", "canceled", "repeat", "updated"} {
+			cleanupStripeWebhookEvent(t, pool, "evt_repeat_trial_"+suffix)
+		}
+	}
+	cleanup()
+	defer cleanup()
+	seedBillingUser(t, pool, userID)
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	service := NewService(logger, NewRepository(logger, db.New(pool), pool), "sk_test_123", "whsec_123", "price_premium", "http://localhost:5173", 30)
+	start := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	eventTime := start
+	deliver := func(suffix, eventType, subscriptionID, status string) {
+		t.Helper()
+		eventTime = eventTime.Add(time.Minute)
+		raw := subscriptionEventPayloadForUser(t, subscriptionID, status, false, start, start.Add(24*time.Hour), userID, customerID)
+		service.constructEvent = func([]byte, string, string) (stripe.Event, error) {
+			return stripe.Event{ID: "evt_repeat_trial_" + suffix, Type: stripe.EventType(eventType), Created: eventTime.Unix(), Data: &stripe.EventData{Raw: raw}}, nil
+		}
+		require.NoError(t, service.HandleWebhook(ctx, nil, "sig"))
+	}
+	canConsume := func(cap int32) bool {
+		t.Helper()
+		var allowed bool
+		withBillingTestUser(t, pool, userID, func(tx pgx.Tx) {
+			result, err := db.New(tx).ConsumeAIChatTrialPromptForCurrentSubscription(ctx, db.ConsumeAIChatTrialPromptForCurrentSubscriptionParams{UserID: userID, PromptCap: cap})
+			require.NoError(t, err)
+			require.True(t, result.Valid)
+			allowed = result.Bool
+		})
+		return allowed
+	}
+
+	deliver("created", "customer.subscription.created", first, "trialing")
+	require.True(t, canConsume(30), "the first trial must still have a prompt allowance")
+	deliver("canceled", "customer.subscription.deleted", first, "canceled")
+	deliver("repeat", "customer.subscription.created", repeat, "trialing")
+	require.False(t, canConsume(30), "the second Stripe trial must not open another allowance")
+	deliver("updated", "customer.subscription.updated", repeat, "trialing")
+	require.False(t, canConsume(60), "a replayed subscription update or increased cap must not reopen it")
+}
+
 func seedLocalE2EFeatureAccess(t *testing.T, pool *pgxpool.Pool, userID string) {
 	t.Helper()
 

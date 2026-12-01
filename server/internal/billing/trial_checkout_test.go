@@ -34,7 +34,7 @@ func TestCheckoutTrialCancelAndResubscribe(t *testing.T) {
 			if open == "" {
 				return 200, emptyStripeList
 			}
-			return 200, fmt.Sprintf(`{"object":"list","data":[{"id":"cs_trial","mode":"subscription","client_reference_id":"user-123","metadata":{"feature_key":"ai_chatbot"},"url":%q}]}`, open)
+			return 200, fmt.Sprintf(`{"object":"list","data":[{"id":"cs_trial","status":"open","mode":"subscription","client_reference_id":"user-123","metadata":{"feature_key":"ai_chatbot"},"url":%q}]}`, open)
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/subscriptions":
 			if stripeStatus == "" {
 				return 200, emptyStripeList
@@ -142,6 +142,53 @@ func TestCheckoutWithStripeCustomerHistory(t *testing.T) {
 	}
 }
 
+func TestTrialCheckoutRetryReusesStripeIdempotencyKeyAfterTimeout(t *testing.T) {
+	ctx := user.WithContext(context.Background(), "user-123")
+	var keys []string
+	expired := false
+	service := newTrialTestService(t, &trialLifecycleRepo{}, func(r *http.Request) (int, string) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/checkout/sessions":
+			if expired {
+				return 200, `{"object":"list","data":[{"id":"cs_original","status":"expired","mode":"subscription","client_reference_id":"user-123","metadata":{"feature_key":"ai_chatbot"}}]}`
+			}
+			// The successful create is not visible in the list yet.
+			return 200, emptyStripeList
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/subscriptions":
+			return 200, emptyStripeList
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/checkout/sessions":
+			keys = append(keys, r.Header.Get("Idempotency-Key"))
+			switch len(keys) {
+			case 1:
+				return 504, `{"error":{"message":"gateway timeout"}}`
+			case 2:
+				return 200, `{"id":"cs_original","url":"https://checkout.example/original"}`
+			default:
+				return 200, `{"id":"cs_replacement","url":"https://checkout.example/replacement"}`
+			}
+		default:
+			t.Fatalf("unexpected Stripe request: %s %s", r.Method, r.URL.Path)
+			return 500, ""
+		}
+	})
+
+	_, err := service.CreateCheckoutSession(ctx)
+	require.ErrorContains(t, err, "create stripe checkout session")
+	checkout, err := service.CreateCheckoutSession(ctx)
+	require.NoError(t, err)
+	require.Equal(t, "https://checkout.example/original", checkout.URL)
+	require.Len(t, keys, 2)
+	require.NotEmpty(t, keys[0])
+	require.Equal(t, keys[0], keys[1], "retry must not mint a second trial session even when Stripe lists none")
+
+	expired = true
+	checkout, err = service.CreateCheckoutSession(ctx)
+	require.NoError(t, err)
+	require.Equal(t, "https://checkout.example/replacement", checkout.URL)
+	require.Len(t, keys, 3)
+	require.NotEqual(t, keys[1], keys[2], "an expired session must allow a new attempt")
+}
+
 const emptyStripeList = `{"object":"list","data":[],"has_more":false}`
 
 func newTrialTestService(t *testing.T, repo Repository, reply func(*http.Request) (int, string)) *Service {
@@ -151,7 +198,7 @@ func newTrialTestService(t *testing.T, repo Repository, reply func(*http.Request
 		return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(payload)), Request: r}, nil
 	})}
 	old := stripe.GetBackend(stripe.APIBackend)
-	stripe.SetBackend(stripe.APIBackend, stripe.GetBackendWithConfig(stripe.APIBackend, &stripe.BackendConfig{HTTPClient: client}))
+	stripe.SetBackend(stripe.APIBackend, stripe.GetBackendWithConfig(stripe.APIBackend, &stripe.BackendConfig{HTTPClient: client, MaxNetworkRetries: stripe.Int64(0)}))
 	defer stripe.SetBackend(stripe.APIBackend, old)
 	return NewService(slog.New(slog.NewTextHandler(io.Discard, nil)), repo, "sk_test_synthetic", "whsec_synthetic", "price_premium", "https://app.example", 30)
 }
