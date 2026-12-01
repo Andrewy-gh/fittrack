@@ -9,6 +9,17 @@ import type { ApplicationUser } from "@/lib/application-user";
 import { Suspense } from "react";
 import { useAppForm } from "@/hooks/form";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { X } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -135,11 +146,9 @@ export function EditWorkoutPage({
     },
   });
 
-  const handleClearForm = () => {
-    if (confirm("Are you sure you want to clear all form data?")) {
-      form.reset();
-      navigate({ search: {} });
-    }
+  const handleDiscardEdits = () => {
+    form.reset();
+    navigate({ search: {} });
   };
 
   // MARK: Screens
@@ -267,15 +276,33 @@ export function EditWorkoutPage({
               </h1>
             </div>
             <div>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={handleClearForm}
-                size="sm"
-              >
-                <X className="w-3.5 h-3.5 mr-1.5" />
-                <span>Clear</span>
-              </Button>
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                  >
+                    <X className="w-3.5 h-3.5 mr-1.5" />
+                    <span>Clear</span>
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Discard workout edits?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This discards unsaved changes and restores the saved
+                      workout in the form.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleDiscardEdits}>
+                      Discard edits
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
             </div>
           </div>
           <form
