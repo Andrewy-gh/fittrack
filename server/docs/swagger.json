@@ -4076,6 +4076,30 @@
                     "items": {
                         "$ref": "#/definitions/workout.WorkoutWithSetsResponse"
                     }
+                },
+                "summary": {
+                    "$ref": "#/definitions/workout.WorkoutHeader"
+                }
+            }
+        },
+        "workout.WorkoutHeader": {
+            "type": "object",
+            "required": [
+                "date",
+                "id"
+            ],
+            "properties": {
+                "date": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "notes": {
+                    "type": "string"
+                },
+                "workout_focus": {
+                    "type": "string"
                 }
             }
         },

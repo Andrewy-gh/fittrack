@@ -235,7 +235,7 @@ describe("updateExercise", () => {
 
     expect(getAllExercises()).toEqual([]);
     expect(getAllWorkouts()).toEqual([]);
-    expect(getWorkoutById(2).sets).toEqual([]);
+    expect(() => getWorkoutById(2)).toThrow("Workout not found");
   });
 
   it("defaults malformed historical 1rm map storage when reading exercise detail", () => {

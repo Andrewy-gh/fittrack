@@ -13,10 +13,8 @@ import type {
   WorkoutCreateWorkoutHttpBody,
   WorkoutNewWorkoutContextResponse,
 } from "@/client";
-import {
-  exercisesQueryOptions,
-  type DbExercise,
-} from "@/features/exercises/api/exercises";
+import type { DbExercise } from "@/features/exercises/api/exercises";
+import { getExerciseListQueryOptions } from "@/features/exercises/api/exercise-query-options";
 import {
   formatExerciseGoalSummary,
   getExerciseGoal,
@@ -33,7 +31,6 @@ import { useAppForm } from "@/hooks/form";
 import { queryClient } from "@/lib/api/api";
 import { stackClientApp } from "@/stack";
 import { getLocalDevAuthHeaderValue } from "@/lib/local-dev-auth";
-import { normalizeQueryOptions } from "@/lib/query-option-adapter";
 import { getWorkoutByIdQueryOptions } from "@/features/workouts/api/workout-query-options";
 import {
   type WorkoutDraftStorage,
@@ -148,10 +145,7 @@ export function useNewWorkoutFormWorkflow({
                         throw new Error("Session changed");
                       }
                       const savedExercises = await queryClient.fetchQuery({
-                        ...normalizeQueryOptions(
-                          exercisesQueryOptions(user.id),
-                          user.id,
-                        ),
+                        ...getExerciseListQueryOptions(user),
                         staleTime: 0,
                       });
                       if ((await currentUserId()) !== user.id) {

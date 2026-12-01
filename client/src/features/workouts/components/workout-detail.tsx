@@ -8,7 +8,7 @@ import type {
   RecommendationSnapshot,
   WorkoutDateIntent,
   WorkoutWorkoutWithSetsResponse,
-  WorkoutWorkoutResponse,
+  WorkoutWorkoutHeader,
 } from "@/client";
 import { WorkoutDetailExercises } from "@/features/workouts/components/workout-detail-exercises";
 import { WorkoutDetailHeader } from "@/features/workouts/components/workout-detail-header";
@@ -27,7 +27,7 @@ type WorkoutDetailProps = {
   workout: WorkoutWorkoutWithSetsResponse[];
   recommendations: RecommendationSnapshot[];
   dateIntent?: WorkoutDateIntent | null;
-  summary?: WorkoutWorkoutResponse;
+  summary?: WorkoutWorkoutHeader;
 };
 
 type WorkoutDetailBaseProps = WorkoutDetailProps & {

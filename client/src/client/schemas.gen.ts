@@ -1580,6 +1580,28 @@ export const workout_WorkoutDetailResponseSchema = {
         $ref: "#/definitions/workout.WorkoutWithSetsResponse",
       },
     },
+    summary: {
+      $ref: "#/definitions/workout.WorkoutHeader",
+    },
+  },
+} as const;
+
+export const workout_WorkoutHeaderSchema = {
+  type: "object",
+  required: ["date", "id"],
+  properties: {
+    date: {
+      type: "string",
+    },
+    id: {
+      type: "integer",
+    },
+    notes: {
+      type: "string",
+    },
+    workout_focus: {
+      type: "string",
+    },
   },
 } as const;
 

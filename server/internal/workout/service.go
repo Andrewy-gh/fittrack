@@ -136,6 +136,7 @@ func (ws *WorkoutService) GetWorkoutWithSets(ctx context.Context, id int32) (*Wo
 		Recommendations: []recommendation.Snapshot{},
 	}
 	if !header.HasSet {
+		detail.Summary = &WorkoutHeader{ID: header.WorkoutID, Date: header.WorkoutDate.Time, Notes: header.WorkoutNotes.String, WorkoutFocus: header.WorkoutFocus.String}
 		return detail, nil
 	}
 	detail.Sets, err = ws.convertWorkoutWithSetsRows(rows)

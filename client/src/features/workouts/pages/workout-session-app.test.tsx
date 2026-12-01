@@ -28,6 +28,7 @@ import {
   getWorkoutByIdQueryOptions,
   getWorkoutContributionQueryOptions,
 } from "@/features/workouts/api/workout-query-options";
+import { getExerciseListQueryOptions } from "@/features/exercises/api/exercise-query-options";
 import { Route as LayoutRoute } from "@/routes/_layout";
 import { Outlet } from "@tanstack/react-router";
 
@@ -81,6 +82,39 @@ it("does not send old-owner history or analytics reads with a new session", asyn
   }
 });
 
+it("loads the new owner’s exercise choices even with a fresh cached exercise list", async () => {
+  const previous = client.getConfig();
+  const options = (id: string) => ({
+    ...getExerciseListQueryOptions(user(id)),
+    staleTime: Infinity,
+    retry: false,
+  });
+  client.setConfig({
+    baseUrl: "http://localhost/api",
+    fetch: async (request) => {
+      if (!(request instanceof Request)) throw new Error("Expected request");
+      return Response.json([
+        { name: request.headers.get("x-stack-access-token") + " exercise" },
+      ]);
+    },
+  });
+  try {
+    session.current = "Alpha";
+    expect(await queryClient.fetchQuery(options("Alpha"))).toEqual([
+      { name: "Alpha exercise" },
+    ]);
+    session.current = "Beta";
+    expect(await queryClient.fetchQuery(options("Beta"))).toEqual([
+      { name: "Beta exercise" },
+    ]);
+    await expect(
+      queryClient.fetchQuery({ ...options("Alpha"), staleTime: 0 }),
+    ).rejects.toBeDefined();
+  } finally {
+    client.setConfig(previous);
+  }
+});
+
 it("does not submit an old owner's pending delete using a new session", async () => {
   LayoutRoute.update({ component: Outlet });
   window.scrollTo = () => undefined;
@@ -115,25 +149,27 @@ it("does not submit an old owner's pending delete using a new session", async ()
           (principal === "Alpha" && path === "/api/workouts/41") ||
           (principal === "Beta" && path === "/api/workouts/42")
         ) {
-          return Response.json({ sets: [], recommendations: [] });
+          return Response.json({
+            sets: [],
+            recommendations: [],
+            summary: {
+              id: principal === "Alpha" ? 41 : 42,
+              date,
+              notes: principal + " notes",
+            },
+          });
         }
         return Response.json({ message: "Not found" }, { status: 404 });
-      }
-      if (input.method === "GET" && path === "/api/workouts") {
-        return Response.json([
-          {
-            id: principal === "Alpha" ? 41 : 42,
-            date,
-            created_at: date,
-            workout_focus: `${principal} focus`,
-            notes: `${principal} notes`,
-          },
-        ]);
       }
       throw new Error(`Unexpected request ${input.method} ${path}`);
     },
   });
   try {
+    // History was cached before another tab created workout 41 and removed its last set.
+    queryClient.setQueryData(
+      getWorkoutListQueryOptions(user("Alpha")).queryKey,
+      [],
+    );
     window.history.pushState({}, "", "/workouts/41");
     const view = render(<App user={user("Alpha")} />);
     expect(

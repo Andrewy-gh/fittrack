@@ -15,7 +15,7 @@ type ExerciseQueryUser = ApplicationUser | null;
 
 export function getExerciseListQueryOptions(user: ExerciseQueryUser) {
   return user
-    ? normalizeQueryOptions(exercisesQueryOptions())
+    ? normalizeQueryOptions(exercisesQueryOptions(user.id), user.id)
     : normalizeQueryOptions(getDemoExercisesQueryOptions());
 }
 

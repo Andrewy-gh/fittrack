@@ -2,12 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Suspense } from "react";
 import type { ApplicationUser } from "@/lib/application-user";
-import type { WorkoutWorkoutDetailResponse } from "@/client";
 import { parseWorkoutRouteId } from "@/features/workouts/utils/workout-route-id";
-import {
-  getWorkoutByIdQueryOptions,
-  getWorkoutListQueryOptions,
-} from "@/features/workouts/api/workout-query-options";
+import { getWorkoutByIdQueryOptions } from "@/features/workouts/api/workout-query-options";
 import { WorkoutDetailEditable } from "@/features/workouts/components/workout-detail";
 import { clearDemoData, initializeDemoData } from "@/lib/demo-data/storage";
 
@@ -22,13 +18,10 @@ export const Route = createFileRoute("/_layout/workouts/$workoutId/")({
       initializeDemoData();
     }
 
-    const workout = await queryClient.fetchQuery({
+    await queryClient.fetchQuery({
       ...getWorkoutByIdQueryOptions(user, workoutId),
       staleTime: 0,
     });
-    if (workout.sets.length === 0) {
-      await queryClient.query(getWorkoutListQueryOptions(user));
-    }
   },
   component: RouteComponent,
 });
@@ -59,16 +52,10 @@ function VerifiedWorkoutDetail({ user, workoutId }: DetailIdentity) {
   if (error) throw error;
   if (isFetching) return null;
 
-  if (workout.sets.length === 0) {
-    return (
-      <EmptyWorkoutDetail
-        user={user}
-        workoutId={workoutId}
-        workout={workout}
-      />
-    );
-  }
-  if (workout.sets.some((row) => row.workout_id !== workoutId)) {
+  if (
+    (workout.summary && workout.summary.id !== workoutId) ||
+    workout.sets.some((row) => row.workout_id !== workoutId)
+  ) {
     throw new Error("Workout not found");
   }
 
@@ -76,32 +63,9 @@ function VerifiedWorkoutDetail({ user, workoutId }: DetailIdentity) {
     <WorkoutDetailEditable
       workoutId={workoutId}
       workout={workout.sets}
+      summary={workout.summary}
       dateIntent={workout.dateIntent}
       recommendations={workout.recommendations}
-    />
-  );
-}
-
-function EmptyWorkoutDetail({
-  user,
-  workoutId,
-  workout,
-}: DetailIdentity & { workout: WorkoutWorkoutDetailResponse }) {
-  // Empty set results don't establish record identity; join the current owner's
-  // live history instead of retaining a loader snapshot across refetches.
-  const { data: history } = useSuspenseQuery(getWorkoutListQueryOptions(user));
-  const summary = history.find((item) => item.id === workoutId);
-  if (!summary) {
-    throw new Error("Workout not found");
-  }
-
-  return (
-    <WorkoutDetailEditable
-      workoutId={workoutId}
-      workout={workout.sets}
-      recommendations={workout.recommendations}
-      dateIntent={workout.dateIntent ?? summary.dateIntent}
-      summary={summary}
     />
   );
 }

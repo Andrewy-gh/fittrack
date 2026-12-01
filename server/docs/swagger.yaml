@@ -1132,9 +1132,25 @@ definitions:
         items:
           $ref: '#/definitions/workout.WorkoutWithSetsResponse'
         type: array
+      summary:
+        $ref: '#/definitions/workout.WorkoutHeader'
     required:
     - recommendations
     - sets
+    type: object
+  workout.WorkoutHeader:
+    properties:
+      date:
+        type: string
+      id:
+        type: integer
+      notes:
+        type: string
+      workout_focus:
+        type: string
+    required:
+    - date
+    - id
     type: object
   workout.WorkoutResponse:
     description: Workout response model

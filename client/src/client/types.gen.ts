@@ -489,6 +489,14 @@ export type WorkoutWorkoutDetailResponse = {
   dateIntent?: WorkoutDateIntent | null;
   recommendations: Array<RecommendationSnapshot>;
   sets: Array<WorkoutWorkoutWithSetsResponse>;
+  summary?: WorkoutWorkoutHeader;
+};
+
+export type WorkoutWorkoutHeader = {
+  date: string;
+  id: number;
+  notes?: string;
+  workout_focus?: string;
 };
 
 /**

@@ -70,6 +70,9 @@ func TestHistoryAfterLastExerciseDeletion(t *testing.T) {
 				var detail WorkoutDetailResponse
 				require.NoError(t, json.Unmarshal(w.Body.Bytes(), &detail))
 				require.Empty(t, detail.Sets)
+				require.NotNil(t, detail.Summary)
+				require.Equal(t, tc.id, detail.Summary.ID)
+				require.True(t, workouts[1].Date.Time.Equal(detail.Summary.Date))
 			}
 		})
 	}

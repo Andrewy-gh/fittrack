@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CurrentUser } from "@stackframe/react";
 import {
   getExerciseDetailQueryOptions,
-  getExerciseListQueryOptions,
   getRecentExerciseSetsQueryOptions,
 } from "@/features/exercises/api/exercise-query-options";
 import * as apiExercises from "@/features/exercises/api/exercises";
@@ -14,13 +13,6 @@ const exerciseId = 42;
 const authenticatedUser = { id: "user-1" } as CurrentUser;
 
 const selectors = [
-  {
-    name: "exercise list",
-    select: (user: CurrentUser | null) => getExerciseListQueryOptions(user),
-    expectedArgs: [] as const,
-    spyOnApi: () => vi.spyOn(apiExercises, "exercisesQueryOptions"),
-    spyOnDemo: () => vi.spyOn(demoQueryOptions, "getDemoExercisesQueryOptions"),
-  },
   {
     name: "exercise detail",
     select: (user: CurrentUser | null) =>

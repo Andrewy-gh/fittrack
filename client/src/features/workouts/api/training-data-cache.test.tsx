@@ -37,12 +37,12 @@ vi.mock("@/stack", () => ({
 }));
 import {
   exerciseByIdQueryOptions,
-  exercisesQueryOptions,
   exerciseMetricsHistoryQueryOptions,
   recentExerciseSetsQueryOptions,
   useDeleteExerciseMutation,
 } from "@/features/exercises/api/exercises";
 import { trainingAssessmentQueryOptions } from "@/features/analytics/api/training-assessment";
+import { getExerciseListQueryOptions } from "@/features/exercises/api/exercise-query-options";
 import { muscleContributionsQueryOptions } from "@/features/analytics/api/muscle-contributions";
 import { saveLatestWorkoutDraft } from "@/features/chat/utils/chat-session-workout-draft";
 import type { AIChatConversation } from "@/features/chat/api/ai-chat";
@@ -272,7 +272,7 @@ function dependents() {
   return [
     normalizeQueryOptions(workoutsQueryOptions()),
     normalizeQueryOptions(workoutQueryOptions(42)),
-    normalizeQueryOptions(exercisesQueryOptions()),
+    getExerciseListQueryOptions(user),
     normalizeQueryOptions(exerciseByIdQueryOptions(7)),
     normalizeQueryOptions(recentExerciseSetsQueryOptions(7)),
     normalizeQueryOptions(exerciseMetricsHistoryQueryOptions(7)),
@@ -426,7 +426,7 @@ describe("training mutations followed by authoritative reads", () => {
     },
     {
       href: "/exercises",
-      queryKey: exercisesQueryOptions().queryKey,
+      queryKey: getExerciseListQueryOptions(user).queryKey,
       expected: [{ id: 7, name: "exercise-1" }],
     },
     {
@@ -600,7 +600,7 @@ describe("training mutations followed by authoritative reads", () => {
     // a promise that their loaders have finished refreshing Query data.
     await waitFor(() => {
       expect(
-        queryClient.getQueryData(exercisesQueryOptions().queryKey),
+        queryClient.getQueryData(getExerciseListQueryOptions(user).queryKey),
       ).toEqual([{ id: 7, name: "exercise-1" }]);
       expect(
         queryClient.getQueryData(getWorkoutByIdQueryOptions(user, 42).queryKey),

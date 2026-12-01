@@ -67,7 +67,15 @@ it("retires cached controls during refresh and hides cached notes after a missin
       retry: false,
       queryFn: async () => {
         await pending;
-        return { sets: [], recommendations: [] };
+        return {
+          sets: [],
+          recommendations: [],
+          summary: {
+            id: 1,
+            date: "2026-01-01",
+            notes: "Felt strong today, good depth on squats",
+          },
+        };
       },
     });
   });
