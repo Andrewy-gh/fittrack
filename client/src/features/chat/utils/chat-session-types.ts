@@ -65,4 +65,7 @@ export type ChatSessionState = {
 };
 
 /** Existing telemetry boundary shared by the controller's workflows. */
-export type RecordChatTelemetry = (event: AIChatTelemetryEvent) => void;
+export type RecordChatTelemetry = (
+  event: AIChatTelemetryEvent,
+  related?: AIChatTelemetryEvent,
+) => void;
