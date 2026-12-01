@@ -236,9 +236,19 @@ jobs:
         working-directory: client
         run: bun run test
 
+      - name: Build client for E2E tests
+        working-directory: client
+        run: bun run build
+
+      - name: Verify production PWA artifacts
+        working-directory: client
+        run: node tools/pwa-build.check.mjs
+
       - name: Run E2E tests
         working-directory: client
-        run: bun run test:e2e:ci
+        env:
+          CI: "true"
+        run: bun run test:e2e
 
       - name: Upload Playwright report
         if: always()
