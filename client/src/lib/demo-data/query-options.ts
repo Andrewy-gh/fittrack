@@ -177,6 +177,7 @@ export const getDemoNewWorkoutContextQueryOptions = () => {
           ? {
               workoutId: latestWorkoutWithNote.id,
               date: latestWorkoutWithNote.date,
+              dateIntent: latestWorkoutWithNote.dateIntent ?? undefined,
               note: latestWorkoutWithNote.notes!.trim(),
             }
           : undefined,

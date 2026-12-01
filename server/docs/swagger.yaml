@@ -951,6 +951,8 @@ definitions:
       date:
         example: "2023-01-01T15:04:05Z"
         type: string
+      dateIntent:
+        $ref: '#/definitions/workout.DateIntent'
       note:
         example: Great workout today
         type: string

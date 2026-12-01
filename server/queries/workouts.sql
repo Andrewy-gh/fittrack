@@ -25,7 +25,7 @@ WHERE rank = 1
 ORDER BY date DESC, workout_id DESC;
 
 -- name: GetLatestWorkoutNote :one
-SELECT id AS workout_id, date, notes
+SELECT id AS workout_id, date, notes, date_intent, calendar_date
 FROM workout
 WHERE user_id = $1
   AND notes IS NOT NULL

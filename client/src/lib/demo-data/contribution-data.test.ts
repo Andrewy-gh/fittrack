@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+import { createWorkout } from "./storage";
+import { getDemoContributionDataQueryOptions } from "./query-options";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildDemoContributionData,
   type DemoContributionWorkout,
@@ -18,6 +21,48 @@ function workout(
 }
 
 describe("demo contribution data", () => {
+  it("groups stored calendar dates by selection, instants by viewer day, and legacy rows by timestamp prefix", async () => {
+    vi.stubEnv("TZ", "America/Los_Angeles");
+    localStorage.clear();
+    try {
+      const exercises = [
+        {
+          name: "Demo press",
+          sets: [{ setType: "working" as const, reps: 8 }],
+        },
+      ];
+      createWorkout({
+        date: "2026-03-11T15:00:00Z",
+        dateIntent: { kind: "calendar", date: "2026-03-12" },
+        workoutFocus: "Tokyo",
+        exercises,
+      });
+      createWorkout({
+        date: "2026-03-12T02:00:00Z",
+        dateIntent: { kind: "instant" },
+        workoutFocus: "Instant",
+        exercises,
+      });
+      createWorkout({
+        date: "2026-03-12T02:00:00Z",
+        workoutFocus: "Legacy",
+        exercises,
+      });
+      const { days } = await new QueryClient().fetchQuery(
+        getDemoContributionDataQueryOptions(),
+      );
+      expect(
+        days?.map((d) => [d.date, d.workouts?.map((w) => w.focus)]),
+      ).toEqual([
+        ["2026-03-11", ["Instant"]],
+        ["2026-03-12", ["Tokyo", "Legacy"]],
+      ]);
+    } finally {
+      localStorage.clear();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("builds sorted contribution data from demo workouts", () => {
     const data = buildDemoContributionData([
       workout({

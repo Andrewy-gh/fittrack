@@ -395,11 +395,7 @@ export function NewWorkoutPage({
 
             {latestWorkoutNote && (
               <div className="mb-4">
-                <LastWorkoutNoteSection
-                  title="Last Workout Note"
-                  note={latestWorkoutNote.note}
-                  dateLabel={latestWorkoutNote.date}
-                />
+                <LastWorkoutNoteSection workoutNote={latestWorkoutNote} />
               </div>
             )}
 

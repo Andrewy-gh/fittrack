@@ -380,6 +380,7 @@ export function getAllWorkoutsForContribution(): DemoContributionWorkout[] {
     return {
       id: workout.id,
       date: workout.date,
+      dateIntent: workout.dateIntent,
       workout_focus: workout.workout_focus,
       volume: workingSets.reduce(
         (sum, set) => sum + (set.weight || 0) * set.reps,

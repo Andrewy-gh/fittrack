@@ -105,9 +105,10 @@ func (ws *WorkoutService) GetNewWorkoutContext(ctx context.Context) (*NewWorkout
 
 	if err == nil && latestNote.Notes.Valid {
 		response.LatestWorkoutNote = &LatestWorkoutNoteResponse{
-			WorkoutID: latestNote.WorkoutID,
-			Date:      latestNote.Date.Time,
-			Note:      latestNote.Notes.String,
+			WorkoutID:  latestNote.WorkoutID,
+			Date:       latestNote.Date.Time,
+			Note:       latestNote.Notes.String,
+			DateIntent: workoutday.FromStorage(latestNote.DateIntent, latestNote.CalendarDate),
 		}
 	}
 

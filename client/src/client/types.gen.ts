@@ -425,6 +425,7 @@ export type WorkoutFocusTemplateResponse = {
 
 export type WorkoutLatestWorkoutNoteResponse = {
   date: string;
+  dateIntent?: WorkoutDateIntent;
   note: string;
   workoutId: number;
 };

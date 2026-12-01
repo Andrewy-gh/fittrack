@@ -142,9 +142,10 @@ type FocusTemplateResponse struct {
 }
 
 type LatestWorkoutNoteResponse struct {
-	WorkoutID int32     `json:"workoutId" validate:"required" example:"1"`
-	Date      time.Time `json:"date" validate:"required" example:"2023-01-01T15:04:05Z"`
-	Note      string    `json:"note" validate:"required" example:"Great workout today"`
+	DateIntent *DateIntent `json:"dateIntent,omitempty"`
+	WorkoutID  int32       `json:"workoutId" validate:"required" example:"1"`
+	Date       time.Time   `json:"date" validate:"required" example:"2023-01-01T15:04:05Z"`
+	Note       string      `json:"note" validate:"required" example:"Great workout today"`
 }
 
 type NewWorkoutContextResponse struct {

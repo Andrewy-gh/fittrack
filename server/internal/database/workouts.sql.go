@@ -179,7 +179,7 @@ func (q *Queries) GetContributionData(ctx context.Context, arg GetContributionDa
 }
 
 const getLatestWorkoutNote = `-- name: GetLatestWorkoutNote :one
-SELECT id AS workout_id, date, notes
+SELECT id AS workout_id, date, notes, date_intent, calendar_date
 FROM workout
 WHERE user_id = $1
   AND notes IS NOT NULL
@@ -189,15 +189,23 @@ LIMIT 1
 `
 
 type GetLatestWorkoutNoteRow struct {
-	WorkoutID int32              `json:"workout_id"`
-	Date      pgtype.Timestamptz `json:"date"`
-	Notes     pgtype.Text        `json:"notes"`
+	WorkoutID    int32              `json:"workout_id"`
+	Date         pgtype.Timestamptz `json:"date"`
+	Notes        pgtype.Text        `json:"notes"`
+	DateIntent   pgtype.Text        `json:"date_intent"`
+	CalendarDate pgtype.Date        `json:"calendar_date"`
 }
 
 func (q *Queries) GetLatestWorkoutNote(ctx context.Context, userID string) (GetLatestWorkoutNoteRow, error) {
 	row := q.db.QueryRow(ctx, getLatestWorkoutNote, userID)
 	var i GetLatestWorkoutNoteRow
-	err := row.Scan(&i.WorkoutID, &i.Date, &i.Notes)
+	err := row.Scan(
+		&i.WorkoutID,
+		&i.Date,
+		&i.Notes,
+		&i.DateIntent,
+		&i.CalendarDate,
+	)
 	return i, err
 }
 

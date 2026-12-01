@@ -1327,6 +1327,9 @@ export const workout_LatestWorkoutNoteResponseSchema = {
       type: "string",
       example: "2023-01-01T15:04:05Z",
     },
+    dateIntent: {
+      $ref: "#/definitions/workout.DateIntent",
+    },
     note: {
       type: "string",
       example: "Great workout today",
