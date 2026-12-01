@@ -15,27 +15,42 @@ import (
 
 type Repository interface {
 	GetStripeCustomerByUserID(ctx context.Context, userID string) (db.StripeCustomers, error)
+	webhookWrites
+	GetCurrentSubscriptionByUserID(ctx context.Context, userID string) (db.StripeSubscriptions, error)
+	GetTrialPromptUsage(ctx context.Context, userID string, stripeSubscriptionID string) (db.AiChatTrialPromptUsage, error)
+	// ProcessWebhookEvent reports whether this delivery claimed and committed the event.
+	ProcessWebhookEvent(ctx context.Context, eventID, eventType string, apply func(context.Context, webhookWrites) error) (bool, error)
+}
+
+type webhookWrites interface {
 	GetStripeCustomerUserIDByCustomerID(ctx context.Context, stripeCustomerID string) (string, error)
 	UpsertStripeCustomer(ctx context.Context, userID string, stripeCustomerID string) (db.StripeCustomers, error)
-	GetCurrentSubscriptionByUserID(ctx context.Context, userID string) (db.StripeSubscriptions, error)
 	UpsertSubscriptionFromWebhook(ctx context.Context, snapshot StripeSubscriptionSnapshot) (db.StripeSubscriptions, error)
-	HasProcessedWebhookEvent(ctx context.Context, stripeEventID string) (bool, error)
-	MarkWebhookEventProcessed(ctx context.Context, stripeEventID string, eventType string) error
-	GetTrialPromptUsage(ctx context.Context, userID string, stripeSubscriptionID string) (db.AiChatTrialPromptUsage, error)
 }
 
 type repository struct {
 	logger  *slog.Logger
 	queries *db.Queries
-	pool    *pgxpool.Pool
+	pool    interface {
+		BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error)
+	}
+	tx pgx.Tx
 }
 
 func NewRepository(logger *slog.Logger, queries *db.Queries, pool *pgxpool.Pool) Repository {
-	return &repository{
-		logger:  logger,
-		queries: queries,
-		pool:    pool,
+	r := &repository{logger: logger, queries: queries}
+	if pool != nil {
+		r.pool = pool
 	}
+	return r
+}
+
+func (r *repository) beginBillingWrite(ctx context.Context) (pgx.Tx, error) {
+	if r.tx != nil {
+		// Preserve rollback of stale snapshots without rolling back the event receipt.
+		return r.tx.Begin(ctx)
+	}
+	return r.pool.BeginTx(ctx, pgx.TxOptions{})
 }
 
 func (r *repository) GetStripeCustomerByUserID(ctx context.Context, userID string) (db.StripeCustomers, error) {
@@ -63,7 +78,7 @@ func (r *repository) UpsertStripeCustomer(ctx context.Context, userID string, st
 		})
 	}
 
-	tx, err := r.pool.Begin(ctx)
+	tx, err := r.beginBillingWrite(ctx)
 	if err != nil {
 		return db.StripeCustomers{}, fmt.Errorf("begin stripe customer transaction: %w", err)
 	}
@@ -109,7 +124,7 @@ func (r *repository) UpsertSubscriptionFromWebhook(ctx context.Context, snapshot
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	tx, err := r.pool.Begin(ctx)
+	tx, err := r.beginBillingWrite(ctx)
 	if err != nil {
 		return db.StripeSubscriptions{}, fmt.Errorf("begin stripe subscription transaction: %w", err)
 	}
@@ -185,21 +200,45 @@ func (r *repository) UpsertSubscriptionFromWebhook(ctx context.Context, snapshot
 	return row, nil
 }
 
-func (r *repository) HasProcessedWebhookEvent(ctx context.Context, stripeEventID string) (bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+func (r *repository) ProcessWebhookEvent(ctx context.Context, eventID, eventType string, apply func(context.Context, webhookWrites) error) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	return r.queries.HasProcessedStripeWebhookEvent(ctx, stripeEventID)
-}
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		return false, fmt.Errorf("begin stripe webhook transaction: %w", err)
+	}
+	defer tx.Rollback(ctx)
 
-func (r *repository) MarkWebhookEventProcessed(ctx context.Context, stripeEventID string, eventType string) error {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-
-	return r.queries.MarkStripeWebhookEventProcessed(ctx, db.MarkStripeWebhookEventProcessedParams{
-		StripeEventID: stripeEventID,
+	// Serialize same-ID deliveries across processes without changing the receipt
+	// table's grants. READ COMMITTED lets the lookup after the lock see the prior
+	// holder's committed receipt. Hash collisions only serialize unrelated events.
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('fittrack.stripe.webhook:' || $1::text, 0))", eventID); err != nil {
+		return false, fmt.Errorf("lock stripe webhook event: %w", err)
+	}
+	queries := r.queries.WithTx(tx)
+	processed, err := queries.HasProcessedStripeWebhookEvent(ctx, eventID)
+	if err != nil {
+		return false, fmt.Errorf("check stripe webhook receipt: %w", err)
+	}
+	if processed {
+		return false, nil
+	}
+	if err := queries.MarkStripeWebhookEventProcessed(ctx, db.MarkStripeWebhookEventProcessedParams{
+		StripeEventID: eventID,
 		EventType:     eventType,
-	})
+	}); err != nil {
+		return false, fmt.Errorf("claim stripe webhook event: %w", err)
+	}
+
+	scoped := &repository{logger: r.logger, queries: queries, pool: r.pool, tx: tx}
+	if err := apply(ctx, scoped); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, fmt.Errorf("commit stripe webhook event: %w", err)
+	}
+	return true, nil
 }
 
 func (r *repository) GetTrialPromptUsage(ctx context.Context, userID string, stripeSubscriptionID string) (db.AiChatTrialPromptUsage, error) {

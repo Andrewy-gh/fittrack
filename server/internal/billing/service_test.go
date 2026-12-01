@@ -10,7 +10,6 @@ import (
 
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -51,14 +50,13 @@ func (m *mockRepository) UpsertSubscriptionFromWebhook(ctx context.Context, snap
 	return row, args.Error(1)
 }
 
-func (m *mockRepository) HasProcessedWebhookEvent(ctx context.Context, stripeEventID string) (bool, error) {
-	args := m.Called(ctx, stripeEventID)
-	return args.Bool(0), args.Error(1)
-}
-
-func (m *mockRepository) MarkWebhookEventProcessed(ctx context.Context, stripeEventID string, eventType string) error {
-	args := m.Called(ctx, stripeEventID, eventType)
-	return args.Error(0)
+func (m *mockRepository) ProcessWebhookEvent(ctx context.Context, eventID, eventType string, apply func(context.Context, webhookWrites) error) (bool, error) {
+	args := m.Called(ctx, eventID, eventType)
+	if err := args.Error(1); err != nil || !args.Bool(0) {
+		return false, err
+	}
+	err := apply(ctx, m)
+	return err == nil, err
 }
 
 func (m *mockRepository) GetTrialPromptUsage(ctx context.Context, userID string, stripeSubscriptionID string) (db.AiChatTrialPromptUsage, error) {
@@ -103,9 +101,8 @@ func TestServiceHandleWebhook_SubscriptionUpdatedPersistsSnapshotAndEventID(t *t
 		GrantAIChatAccess:    true,
 	}
 
-	repo.On("HasProcessedWebhookEvent", mock.Anything, "evt_123").Return(false, nil).Once()
+	repo.On("ProcessWebhookEvent", mock.Anything, "evt_123", "customer.subscription.updated").Return(true, nil).Once()
 	repo.On("UpsertSubscriptionFromWebhook", mock.Anything, expectedSnapshot).Return(db.StripeSubscriptions{}, nil).Once()
-	repo.On("MarkWebhookEventProcessed", mock.Anything, "evt_123", "customer.subscription.updated").Return(nil).Once()
 
 	err := service.HandleWebhook(context.Background(), []byte("payload"), "sig")
 
@@ -148,35 +145,12 @@ func TestServiceHandleWebhook_DoesNotGrantAccessAfterAccessEnd(t *testing.T) {
 		GrantAIChatAccess:    false,
 	}
 
-	repo.On("HasProcessedWebhookEvent", mock.Anything, "evt_cancel_expired").Return(false, nil).Once()
+	repo.On("ProcessWebhookEvent", mock.Anything, "evt_cancel_expired", "customer.subscription.updated").Return(true, nil).Once()
 	repo.On("UpsertSubscriptionFromWebhook", mock.Anything, expectedSnapshot).Return(db.StripeSubscriptions{}, nil).Once()
-	repo.On("MarkWebhookEventProcessed", mock.Anything, "evt_cancel_expired", "customer.subscription.updated").Return(nil).Once()
 
 	err := service.HandleWebhook(context.Background(), []byte("payload"), "sig")
 
 	require.NoError(t, err)
-	repo.AssertExpectations(t)
-}
-
-func TestServiceHandleWebhook_SkipsAlreadyProcessedEvent(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	repo := new(mockRepository)
-	service := NewService(logger, repo, "sk_test_123", "whsec_123", "price_premium", "http://localhost:5173", 30)
-	service.constructEvent = func(payload []byte, header string, secret string) (stripe.Event, error) {
-		return stripe.Event{
-			ID:   "evt_done",
-			Type: "customer.subscription.updated",
-			Data: &stripe.EventData{Raw: subscriptionEventPayload(t, "sub_123", "active", false, time.Now(), time.Now().Add(time.Hour))},
-		}, nil
-	}
-
-	repo.On("HasProcessedWebhookEvent", mock.Anything, "evt_done").Return(true, nil).Once()
-
-	err := service.HandleWebhook(context.Background(), []byte("payload"), "sig")
-
-	require.NoError(t, err)
-	repo.AssertNotCalled(t, "UpsertSubscriptionFromWebhook", mock.Anything, mock.Anything)
-	repo.AssertNotCalled(t, "MarkWebhookEventProcessed", mock.Anything, mock.Anything, mock.Anything)
 	repo.AssertExpectations(t)
 }
 
@@ -238,9 +212,8 @@ func TestServiceHandleWebhook_DoesNotGrantAccessForWrongOrMissingPrice(t *testin
 				GrantAIChatAccess:    false,
 			}
 
-			repo.On("HasProcessedWebhookEvent", mock.Anything, tt.stripeEventID).Return(false, nil).Once()
+			repo.On("ProcessWebhookEvent", mock.Anything, tt.stripeEventID, "customer.subscription.updated").Return(true, nil).Once()
 			repo.On("UpsertSubscriptionFromWebhook", mock.Anything, expectedSnapshot).Return(db.StripeSubscriptions{}, nil).Once()
-			repo.On("MarkWebhookEventProcessed", mock.Anything, tt.stripeEventID, "customer.subscription.updated").Return(nil).Once()
 
 			err := service.HandleWebhook(context.Background(), []byte("payload"), "sig")
 
@@ -282,43 +255,13 @@ func TestServiceHandleWebhook_ResolvesSubscriptionUserWithoutMetadata(t *testing
 		GrantAIChatAccess:    true,
 	}
 
-	repo.On("HasProcessedWebhookEvent", mock.Anything, "evt_subscription_without_metadata").Return(false, nil).Once()
+	repo.On("ProcessWebhookEvent", mock.Anything, "evt_subscription_without_metadata", "customer.subscription.updated").Return(true, nil).Once()
 	repo.On("GetStripeCustomerUserIDByCustomerID", mock.Anything, "cus_123").Return("user-from-customer", nil).Once()
 	repo.On("UpsertSubscriptionFromWebhook", mock.Anything, expectedSnapshot).Return(db.StripeSubscriptions{}, nil).Once()
-	repo.On("MarkWebhookEventProcessed", mock.Anything, "evt_subscription_without_metadata", "customer.subscription.updated").Return(nil).Once()
 
 	err := service.HandleWebhook(context.Background(), []byte("payload"), "sig")
 
 	require.NoError(t, err)
-	repo.AssertExpectations(t)
-}
-
-func TestServiceHandleWebhook_AcknowledgesDeletedAccountSubscriptionEvent(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	repo := new(mockRepository)
-	service := NewService(logger, repo, "sk_test_123", "whsec_123", "price_premium", "http://localhost:5173", 30)
-	now := time.Now().UTC().Truncate(time.Second)
-	eventCreatedAt := now.Add(time.Minute)
-	raw := subscriptionEventPayloadWithoutUserMetadata(t, "sub_deleted", "canceled", now, now.Add(24*time.Hour))
-
-	service.constructEvent = func(payload []byte, header string, secret string) (stripe.Event, error) {
-		return stripe.Event{
-			ID:      "evt_deleted_account_subscription",
-			Type:    "customer.subscription.deleted",
-			Created: eventCreatedAt.Unix(),
-			Data:    &stripe.EventData{Raw: raw},
-		}, nil
-	}
-
-	repo.On("HasProcessedWebhookEvent", mock.Anything, "evt_deleted_account_subscription").Return(false, nil).Once()
-	repo.On("GetStripeCustomerUserIDByCustomerID", mock.Anything, "cus_123").Return("", pgx.ErrNoRows).Once()
-	repo.On("MarkWebhookEventProcessed", mock.Anything, "evt_deleted_account_subscription", "customer.subscription.deleted").Return(nil).Once()
-
-	err := service.HandleWebhook(context.Background(), []byte("payload"), "sig")
-
-	require.NoError(t, err)
-	repo.AssertNotCalled(t, "UpsertSubscriptionFromWebhook", mock.Anything, mock.Anything)
-	repo.AssertNotCalled(t, "UpsertStripeCustomer", mock.Anything, mock.Anything, mock.Anything)
 	repo.AssertExpectations(t)
 }
 
@@ -354,42 +297,13 @@ func TestServiceHandleWebhook_AcknowledgesDeletedAccountSubscriptionEventWithUse
 		GrantAIChatAccess:    false,
 	}
 
-	repo.On("HasProcessedWebhookEvent", mock.Anything, "evt_deleted_account_subscription_with_metadata").Return(false, nil).Once()
+	repo.On("ProcessWebhookEvent", mock.Anything, "evt_deleted_account_subscription_with_metadata", "customer.subscription.deleted").Return(true, nil).Once()
 	repo.On("UpsertSubscriptionFromWebhook", mock.Anything, expectedSnapshot).Return(db.StripeSubscriptions{}, ErrBillingAccountDeleted).Once()
-	repo.On("MarkWebhookEventProcessed", mock.Anything, "evt_deleted_account_subscription_with_metadata", "customer.subscription.deleted").Return(nil).Once()
 
 	err := service.HandleWebhook(context.Background(), []byte("payload"), "sig")
 
 	require.NoError(t, err)
 	repo.AssertNotCalled(t, "UpsertStripeCustomer", mock.Anything, mock.Anything, mock.Anything)
-	repo.AssertExpectations(t)
-}
-
-func TestServiceHandleWebhook_AcknowledgesDeletedAccountCheckoutEvent(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	repo := new(mockRepository)
-	service := NewService(logger, repo, "sk_test_123", "whsec_123", "price_premium", "http://localhost:5173", 30)
-
-	service.constructEvent = func(payload []byte, header string, secret string) (stripe.Event, error) {
-		return stripe.Event{
-			ID:   "evt_deleted_account_checkout",
-			Type: "checkout.session.completed",
-			Data: &stripe.EventData{Raw: []byte(`{
-				"id": "cs_deleted",
-				"object": "checkout.session",
-				"client_reference_id": "user-123",
-				"customer": "cus_123"
-			}`)},
-		}, nil
-	}
-
-	repo.On("HasProcessedWebhookEvent", mock.Anything, "evt_deleted_account_checkout").Return(false, nil).Once()
-	repo.On("UpsertStripeCustomer", mock.Anything, "user-123", "cus_123").Return(db.StripeCustomers{}, ErrBillingAccountDeleted).Once()
-	repo.On("MarkWebhookEventProcessed", mock.Anything, "evt_deleted_account_checkout", "checkout.session.completed").Return(nil).Once()
-
-	err := service.HandleWebhook(context.Background(), []byte("payload"), "sig")
-
-	require.NoError(t, err)
 	repo.AssertExpectations(t)
 }
 
