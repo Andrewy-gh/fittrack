@@ -825,7 +825,12 @@ export type PostAiConversationsByIdLatestWorkoutDraftSaveData = {
      */
     id: number;
   };
-  query?: never;
+  query?: {
+    /**
+     * Expected source run ID; 0 means a legacy draft without a run
+     */
+    sourceRunId?: number;
+  };
   url: "/ai/conversations/{id}/latest-workout-draft/save";
 };
 

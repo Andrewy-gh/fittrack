@@ -666,7 +666,7 @@ describe("ai chat api wrapper", () => {
         { status: 200, headers: { "Content-Type": "application/json" } },
       ),
     );
-    const conversation = await saveAIChatLatestWorkoutDraft(41);
+    const conversation = await saveAIChatLatestWorkoutDraft(41, null);
     expect(conversation.latest_workout_draft).toMatchObject({
       unsupportedRecommendations: true,
       exercises: [
@@ -721,11 +721,14 @@ describe("ai chat api wrapper", () => {
       ),
     );
 
-    const conversation = await saveAIChatLatestWorkoutDraft(41);
+    const conversation = await saveAIChatLatestWorkoutDraft(41, 71);
 
     expect(fetch).toHaveBeenCalledWith(expect.any(Request));
     expect(latestRequest().url).toContain(
       "/api/ai/conversations/41/latest-workout-draft/save",
+    );
+    expect(new URL(latestRequest().url).searchParams.get("sourceRunId")).toBe(
+      "71",
     );
     expect(latestRequest().method).toBe("POST");
     expect(conversation.id).toBe(41);

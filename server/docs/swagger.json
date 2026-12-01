@@ -439,7 +439,7 @@
                         "StackAuth": []
                     }
                 ],
-                "description": "Creates a workout from the conversation's latest structured workout draft and marks that draft as saved.",
+                "description": "Creates a workout from the conversation's latest structured workout draft and marks that draft as saved. Pass sourceRunId to save only the displayed draft.",
                 "produces": [
                     "application/json"
                 ],
@@ -454,6 +454,14 @@
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "maximum": 2147483647,
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Expected source run ID; 0 means a legacy draft without a run",
+                        "name": "sourceRunId",
+                        "in": "query"
                     }
                 ],
                 "responses": {

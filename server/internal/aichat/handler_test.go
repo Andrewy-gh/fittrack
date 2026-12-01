@@ -101,8 +101,8 @@ func (m *mockChatService) DeleteAllConversations(ctx context.Context) (*DeleteAl
 	return result, args.Error(1)
 }
 
-func (m *mockChatService) SaveLatestWorkoutDraft(ctx context.Context, conversationID int32) (*SaveLatestWorkoutDraftResponse, error) {
-	args := m.Called(ctx, conversationID)
+func (m *mockChatService) SaveLatestWorkoutDraft(ctx context.Context, conversationID int32, expectedRunID *int32) (*SaveLatestWorkoutDraftResponse, error) {
+	args := m.Called(ctx, conversationID, expectedRunID)
 	resp, _ := args.Get(0).(*SaveLatestWorkoutDraftResponse)
 	return resp, args.Error(1)
 }
@@ -368,7 +368,7 @@ func TestHandlerSaveLatestWorkoutDraft(t *testing.T) {
 		handler := NewHandler(logger, service)
 		savedWorkoutID := int32(88)
 		savedAt := time.Date(2026, 4, 21, 17, 30, 0, 0, time.UTC)
-		service.On("SaveLatestWorkoutDraft", mock.Anything, int32(41)).Return(&SaveLatestWorkoutDraftResponse{
+		service.On("SaveLatestWorkoutDraft", mock.Anything, int32(41), (*int32)(nil)).Return(&SaveLatestWorkoutDraftResponse{
 			WorkoutID: savedWorkoutID,
 			Conversation: &Conversation{
 				ID: 41,
@@ -397,7 +397,7 @@ func TestHandlerSaveLatestWorkoutDraft(t *testing.T) {
 	t.Run("maps unrepresentable draft to 400", func(t *testing.T) {
 		service := new(mockChatService)
 		handler := NewHandler(logger, service)
-		service.On("SaveLatestWorkoutDraft", mock.Anything, int32(41)).Return((*SaveLatestWorkoutDraftResponse)(nil), fmt.Errorf("save: %w", workout.ErrInvalidSetNumeric)).Once()
+		service.On("SaveLatestWorkoutDraft", mock.Anything, int32(41), (*int32)(nil)).Return((*SaveLatestWorkoutDraftResponse)(nil), fmt.Errorf("save: %w", workout.ErrInvalidSetNumeric)).Once()
 		req := httptest.NewRequest(http.MethodPost, "/api/ai/conversations/41/latest-workout-draft/save", nil)
 		req.SetPathValue("id", "41")
 		rr := httptest.NewRecorder()
@@ -408,7 +408,7 @@ func TestHandlerSaveLatestWorkoutDraft(t *testing.T) {
 	t.Run("maps missing draft to 409", func(t *testing.T) {
 		service := new(mockChatService)
 		handler := NewHandler(logger, service)
-		service.On("SaveLatestWorkoutDraft", mock.Anything, int32(41)).Return((*SaveLatestWorkoutDraftResponse)(nil), ErrLatestWorkoutDraftUnavailable).Once()
+		service.On("SaveLatestWorkoutDraft", mock.Anything, int32(41), (*int32)(nil)).Return((*SaveLatestWorkoutDraftResponse)(nil), ErrLatestWorkoutDraftUnavailable).Once()
 
 		req := httptest.NewRequest(http.MethodPost, "/api/ai/conversations/41/latest-workout-draft/save", nil)
 		req.SetPathValue("id", "41")

@@ -136,7 +136,7 @@ describe("ChatRouteComponent", () => {
       await screen.findByRole("button", { name: "Log as shown" }),
     );
 
-    expect(mockSaveLatestWorkoutDraft).toHaveBeenCalledWith(41);
+    expect(mockSaveLatestWorkoutDraft).toHaveBeenCalledWith(41, null);
     expect(
       window.localStorage.getItem("workout-entry-form-data-user-123"),
     ).toBe(

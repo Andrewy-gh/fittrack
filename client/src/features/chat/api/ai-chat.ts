@@ -339,12 +339,15 @@ export async function requestAIChatMessageRecovery(
   return parseAIChatRecoveryResponse(response.data);
 }
 
+/** Log the displayed draft exactly as shown, only if it is still the latest source. */
 export async function saveAIChatLatestWorkoutDraft(
   conversationId: number,
+  runId: number | null,
   options: ConversationRequestOptions = {},
 ): Promise<AIChatConversation> {
   const response = await postAiConversationsByIdLatestWorkoutDraftSave({
     path: { id: conversationId },
+    query: { sourceRunId: runId ?? 0 },
     signal: options.signal,
     throwOnError: true,
   });

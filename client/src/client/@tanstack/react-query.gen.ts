@@ -436,7 +436,7 @@ export const postAiConversationsByIdLatestWorkoutDraftLogMutation = (
 /**
  * Save the latest AI chat workout draft
  *
- * Creates a workout from the conversation's latest structured workout draft and marks that draft as saved.
+ * Creates a workout from the conversation's latest structured workout draft and marks that draft as saved. Pass sourceRunId to save only the displayed draft.
  */
 export const postAiConversationsByIdLatestWorkoutDraftSaveMutation = (
   options?: Partial<Options<PostAiConversationsByIdLatestWorkoutDraftSaveData>>,

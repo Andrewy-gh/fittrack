@@ -299,6 +299,12 @@ export function ChatPage({
       void navigate({ to: "/workouts/new", search: { lunaDraft: current.id } });
       return;
     }
+    if (!navigator.locks) {
+      toast.error(
+        "This browser can’t open a Luna draft. Try a browser that supports Web Locks.",
+      );
+      return;
+    }
     if (current && !window.confirm("Replace your current Luna workout draft?"))
       return;
 

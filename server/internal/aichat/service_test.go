@@ -600,7 +600,7 @@ func TestServiceSaveLatestWorkoutDraft(t *testing.T) {
 			},
 		}, nil).Once()
 
-		resp, err := service.SaveLatestWorkoutDraft(ctx, 41)
+		resp, err := service.SaveLatestWorkoutDraft(ctx, 41, nil)
 
 		require.NoError(t, err)
 		require.NotNil(t, resp)
@@ -635,7 +635,7 @@ func TestServiceSaveLatestWorkoutDraft(t *testing.T) {
 			},
 		}, nil).Once()
 
-		resp, err := service.SaveLatestWorkoutDraft(ctx, 41)
+		resp, err := service.SaveLatestWorkoutDraft(ctx, 41, nil)
 
 		require.NoError(t, err)
 		require.NotNil(t, resp)
@@ -655,7 +655,7 @@ func TestServiceSaveLatestWorkoutDraft(t *testing.T) {
 			return request.ConversationID == 41 && request.UserID == "user-123" && request.SaveWorkout != nil
 		})).Return((*SavedLatestWorkoutDraft)(nil), ErrLatestWorkoutDraftUnavailable).Once()
 
-		resp, err := service.SaveLatestWorkoutDraft(ctx, 41)
+		resp, err := service.SaveLatestWorkoutDraft(ctx, 41, nil)
 
 		require.Error(t, err)
 		assert.Nil(t, resp)

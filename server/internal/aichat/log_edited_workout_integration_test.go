@@ -2,8 +2,11 @@ package aichat
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -11,6 +14,7 @@ import (
 	"github.com/Andrewy-gh/fittrack/server/internal/exercise"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
 	"github.com/Andrewy-gh/fittrack/server/internal/workout"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -27,7 +31,9 @@ func TestLogEditedChatWorkout(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	queries := db.New(pool)
 	repo := NewRepository(logger, queries, pool)
-	service := NewService(logger, nil, nil, repo, workout.NewTxSaver(logger, exercise.NewRepository(logger, queries, pool)))
+	access := new(mockFeatureAccessService)
+	access.On("HasCurrentUserFeatureAccess", mock.Anything, featureKeyAIChatbot).Return(true, nil)
+	service := NewService(logger, access, nil, repo, workout.NewTxSaver(logger, exercise.NewRepository(logger, queries, pool)))
 
 	conversation, err := repo.CreateConversation(ctx, owner)
 	require.NoError(t, err)
@@ -57,6 +63,20 @@ func TestLogEditedChatWorkout(t *testing.T) {
 	require.Error(t, err)
 	_, err = service.SaveEditedWorkoutDraft(user.WithContext(ctx, owner), conversation.ID, SaveEditedWorkoutDraftInput{SourceRunID: new(run.ID + 1), Workout: edited})
 	require.ErrorIs(t, err, ErrLatestWorkoutDraftSuperseded)
+	// A stale legacy card must never log the replacement, even when the
+	// originally displayed draft did not have a source run.
+	handler := NewHandler(logger, service)
+	logAsShown := func(query string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/ai/conversations/%d/latest-workout-draft/save?%s", conversation.ID, query), nil).
+			WithContext(user.WithContext(ctx, owner))
+		req.SetPathValue("id", fmt.Sprint(conversation.ID))
+		rec := httptest.NewRecorder()
+		handler.SaveLatestWorkoutDraft(rec, req)
+		return rec
+	}
+	require.Equal(t, http.StatusConflict, logAsShown("sourceRunId=0").Code)
+	require.Equal(t, http.StatusConflict, logAsShown(fmt.Sprintf("sourceRunId=%d", run.ID+1)).Code)
+	require.Equal(t, http.StatusBadRequest, logAsShown("sourceRunId=%zz").Code)
 	var count int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT COUNT(*) FROM workout WHERE user_id IN ($1, $2)`, owner, other).Scan(&count))
 	require.Zero(t, count)
@@ -65,6 +85,9 @@ func TestLogEditedChatWorkout(t *testing.T) {
 	require.NoError(t, err)
 	require.Greater(t, saved.WorkoutID, int32(0))
 	require.False(t, saved.AlreadyLogged)
+	sameSource := logAsShown(fmt.Sprintf("sourceRunId=%d", run.ID))
+	require.Equal(t, http.StatusOK, sameSource.Code)
+	require.Contains(t, sameSource.Body.String(), fmt.Sprintf(`"workout_id":%d`, saved.WorkoutID))
 
 	// Another form submitted different edits after the first save. The
 	// response identifies the existing workout without claiming to save them.

@@ -9,6 +9,7 @@ import type { StoredWorkoutDraft } from "@/lib/local-storage";
 import { toast } from "sonner";
 import {
   type LunaWorkoutDraft,
+  loadLunaDraft,
   updateLunaDraft,
 } from "../utils/luna-workout-draft";
 
@@ -74,6 +75,21 @@ export function useLunaWorkoutEditor(
     if (!userId || !draft || result.current) return;
     const version = editVersion.current;
     try {
+      await queue.current;
+      if (!mounted.current || editVersion.current !== version) return;
+      const latest = loadLunaDraft(userId);
+      const submittedDraft = owned.current;
+      if (
+        !latest ||
+        !submittedDraft ||
+        latest.id !== submittedDraft.id ||
+        latest.revision !== submittedDraft.revision
+      ) {
+        toast.error(
+          "This Luna draft changed in another tab. Reopen it from Workouts before saving.",
+        );
+        return;
+      }
       const saved = await postAiConversationsByIdLatestWorkoutDraftLog({
         path: { id: draft.source.conversationId },
         body: { sourceRunId: draft.source.runId, workout },

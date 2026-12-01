@@ -6,6 +6,8 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/Andrewy-gh/fittrack/server/internal/request"
@@ -20,7 +22,7 @@ type chatService interface {
 	DraftLoggedWeights(ctx context.Context, names []string, planned time.Time) ([]DraftLoggedWeight, error)
 	DeleteConversation(ctx context.Context, conversationID int32) error
 	DeleteAllConversations(ctx context.Context) (*DeleteAllConversationsResult, error)
-	SaveLatestWorkoutDraft(ctx context.Context, conversationID int32) (*SaveLatestWorkoutDraftResponse, error)
+	SaveLatestWorkoutDraft(ctx context.Context, conversationID int32, expectedRunID *int32) (*SaveLatestWorkoutDraftResponse, error)
 	SaveEditedWorkoutDraft(ctx context.Context, conversationID int32, input SaveEditedWorkoutDraftInput) (*SaveLatestWorkoutDraftResponse, error)
 	RequestMessageRecovery(ctx context.Context, conversationID int32, reason string) (*RecoverMessageResponse, error)
 	PrepareMessageStream(ctx context.Context, conversationID int32, prompt string, requestID string) (*PreparedMessageStream, error)
@@ -201,11 +203,12 @@ func (h *Handler) DeleteAllConversations(w http.ResponseWriter, r *http.Request)
 
 // SaveLatestWorkoutDraft godoc
 // @Summary Save the latest AI chat workout draft
-// @Description Creates a workout from the conversation's latest structured workout draft and marks that draft as saved.
+// @Description Creates a workout from the conversation's latest structured workout draft and marks that draft as saved. Pass sourceRunId to save only the displayed draft.
 // @Tags ai-chat
 // @Produce json
 // @Security StackAuth
 // @Param id path int true "Conversation ID"
+// @Param sourceRunId query int false "Expected source run ID; 0 means a legacy draft without a run" minimum(0) maximum(2147483647)
 // @Success 200 {object} aichat.SaveLatestWorkoutDraftResponse
 // @Failure 400 {object} response.Error
 // @Failure 401 {object} response.Error
@@ -220,7 +223,26 @@ func (h *Handler) SaveLatestWorkoutDraft(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	resp, err := h.service.SaveLatestWorkoutDraft(r.Context(), conversationID)
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "invalid workout draft source", nil)
+		return
+	}
+	var expectedRunID *int32
+	if values, present := query["sourceRunId"]; present {
+		if len(values) != 1 {
+			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "invalid workout draft source", nil)
+			return
+		}
+		runID, err := strconv.ParseInt(values[0], 10, 32)
+		if err != nil || runID < 0 {
+			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "invalid workout draft source", nil)
+			return
+		}
+		expectedRunID = new(int32(runID))
+	}
+
+	resp, err := h.service.SaveLatestWorkoutDraft(r.Context(), conversationID, expectedRunID)
 	if err != nil {
 		h.writeServiceError(w, r, err, http.StatusInternalServerError, "failed to save ai chat workout draft")
 		return

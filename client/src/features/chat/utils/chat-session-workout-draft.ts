@@ -22,10 +22,18 @@ export async function saveLatestWorkoutDraft({
 
   try {
     state.setIsSavingWorkoutDraft(true);
+    const runId =
+      conversation.latest_workout_draft_status?.source_run_id ?? null;
     const updatedConversation = await saveAIChatLatestWorkoutDraft(
       conversation.id,
+      runId,
     );
-    state.setConversation(updatedConversation);
+    state.setConversation((current) =>
+      current?.id === conversation.id &&
+      (current.latest_workout_draft_status?.source_run_id ?? null) === runId
+        ? updatedConversation
+        : current,
+    );
     await invalidateTrainingData(userId);
     toast.success("Workout saved successfully");
   } catch (error) {

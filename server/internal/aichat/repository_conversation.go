@@ -181,6 +181,13 @@ func (r *repository) SaveLatestWorkoutDraft(ctx context.Context, request SaveLat
 	if conversation.LatestWorkoutDraftStatus != nil {
 		sourceRunID = conversation.LatestWorkoutDraftStatus.SourceRunID
 	}
+	var currentRunID int32
+	if sourceRunID != nil {
+		currentRunID = *sourceRunID
+	}
+	if request.ExpectedRunID != nil && currentRunID != *request.ExpectedRunID {
+		return nil, ErrLatestWorkoutDraftSuperseded
+	}
 	if request.Edited != nil && !sameDraftRun(sourceRunID, request.Edited.SourceRunID) {
 		return nil, ErrLatestWorkoutDraftSuperseded
 	}

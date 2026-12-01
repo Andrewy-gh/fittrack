@@ -139,6 +139,12 @@ test.describe("Authenticated - Structured workout chat import", () => {
     await expect(dialog).toBeHidden();
     await expect(edited).toBeVisible();
 
+    const peer = await page.context().newPage();
+    await peer.goto(lunaEditorURL);
+    await expect(
+      peer.getByText(/original recommendation context will not be saved/i),
+    ).toBeVisible();
+
     await page.reload();
     await expect(edited).toBeVisible();
     await notesCard.click();
@@ -148,12 +154,27 @@ test.describe("Authenticated - Structured workout chat import", () => {
     await expect(dialog).toBeHidden();
     await expect(eligible).toBeVisible();
 
-    const peer = await page.context().newPage();
-    await peer.goto(lunaEditorURL);
+    // Reopen only after the stale tab has tried to submit an older revision.
+    await peer.getByRole("button", { name: "Save", exact: true }).click();
     await expect(
-      peer.getByRole("heading", { name: "Luna Workout Draft" }),
+      peer.getByText("This Luna draft changed in another tab.", {
+        exact: false,
+      }),
+    ).toBeVisible();
+    await peer.reload();
+    await expect(
+      peer.getByText(/original recommendation context will be saved/i),
     ).toBeVisible();
     const logPath = `/api/ai/conversations/${seeded.conversation_id}/latest-workout-draft/log`;
+    // Start both requests before releasing either to the server: the test
+    // must exercise the server's idempotency, not the local revision guard.
+    let arrivals = 0;
+    const bothArrived = Promise.withResolvers<void>();
+    await page.context().route(`**${logPath}`, async (route) => {
+      if (++arrivals === 2) bothArrived.resolve();
+      await bothArrived.promise;
+      await route.continue();
+    });
     const importSave = page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname === logPath &&
