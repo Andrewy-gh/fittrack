@@ -253,8 +253,7 @@ export function NewWorkoutPage({
             contextPanel={
               <div className="space-y-4">
                 <ExerciseContextPanel
-                  exerciseId={exerciseId}
-                  exerciseName={exerciseName}
+                  goalSummary={workoutForm.getExerciseGoalSummary(exerciseName)}
                 />
                 {originalContext?.recommendations !== undefined ? (
                   <p className="text-sm text-muted-foreground">

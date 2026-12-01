@@ -63,6 +63,7 @@ export type StoredWorkout = {
 };
 
 export type StoredExercise = {
+  goal_id?: string;
   id: number;
   name: string;
   user_id: string;

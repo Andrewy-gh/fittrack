@@ -15,10 +15,7 @@ import type {
 } from "@/client";
 import type { DbExercise } from "@/features/exercises/api/exercises";
 import { getExerciseListQueryOptions } from "@/features/exercises/api/exercise-query-options";
-import {
-  formatExerciseGoalSummary,
-  getExerciseGoal,
-} from "@/features/exercises/utils/exercise-goals";
+import { getExerciseGoalSummary as readGoalSummary } from "@/features/exercises/utils/exercise-goals";
 import { useSaveWorkoutForUserMutation } from "@/features/workouts/api/workouts";
 import {
   getInitialValues,
@@ -284,11 +281,19 @@ export function useNewWorkoutFormWorkflow({
   }
 
   function getExerciseGoalSummary(exerciseName: string): string | null {
-    return formatExerciseGoalSummary(
-      getExerciseGoal({
+    return readGoalSummary(
+      user
+        ? { kind: "account", id: user.id }
+        : {
+            kind: "demo",
+            identity: exercises.find(
+              (exercise) => exercise.name === exerciseName,
+            )?.goalId,
+          },
+      {
         exerciseId: getExerciseId(exerciseName),
         exerciseName,
-      }),
+      },
     );
   }
 

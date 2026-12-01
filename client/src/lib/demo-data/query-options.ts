@@ -29,11 +29,6 @@ import {
   initializeDemoData,
 } from "./storage";
 
-// Initialize demo data when module loads
-if (typeof window !== "undefined") {
-  initializeDemoData();
-}
-
 // ===========================
 // Query Keys
 // ===========================
@@ -81,7 +76,10 @@ function invalidateDemoWorkoutAnalyticsQueries() {
 export const getDemoExercisesQueryOptions = () => {
   return queryOptions({
     queryKey: getDemoExercisesQueryKey(),
-    queryFn: async (): Promise<ExerciseExerciseResponse[]> => {
+    queryFn: async (): Promise<
+      (ExerciseExerciseResponse & { goal_id?: string })[]
+    > => {
+      initializeDemoData();
       // Simulate API delay
       await new Promise((resolve) => setTimeout(resolve, 100));
       return getAllExercises();
@@ -92,7 +90,10 @@ export const getDemoExercisesQueryOptions = () => {
 export const getDemoExercisesByIdQueryOptions = (id: number) => {
   return queryOptions({
     queryKey: getDemoExercisesByIdQueryKey(id),
-    queryFn: async (): Promise<ExerciseExerciseDetailResponse> => {
+    queryFn: async (): Promise<
+      ExerciseExerciseDetailResponse & { exercise: { goal_id?: string } }
+    > => {
+      initializeDemoData();
       await new Promise((resolve) => setTimeout(resolve, 100));
       return getExerciseDetail(id);
     },

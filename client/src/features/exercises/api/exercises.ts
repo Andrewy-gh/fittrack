@@ -18,7 +18,9 @@ import {
   patchDemoExercisesByIdMutation,
 } from "@/lib/demo-data/query-options";
 
-export type DbExercise = Pick<ExerciseExerciseResponse, "id" | "name">;
+export type DbExercise = Pick<ExerciseExerciseResponse, "id" | "name"> & {
+  goalId?: string;
+};
 
 export type ExerciseOption = {
   id: number | null; // null for manually created exercises, number for DB exercises

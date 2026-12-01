@@ -27,6 +27,19 @@ function getInitialExercise(name: string) {
   return exercise;
 }
 
+it("offers a retryable explanation when demo storage is denied", () => {
+  const denied = vi
+    .spyOn(Storage.prototype, "getItem")
+    .mockImplementation(() => {
+      throw new DOMException("denied", "SecurityError");
+    });
+  expect(() => initializeDemoData()).toThrow(
+    "Allow site storage or free device space",
+  );
+  denied.mockRestore();
+  expect(() => initializeDemoData()).not.toThrow();
+});
+
 it("round-trips nullable generated workout inputs without losing demo sets", () => {
   const workout = {
     date: "2026-03-15T10:00:00Z",

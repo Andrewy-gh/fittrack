@@ -79,6 +79,31 @@ describe("AccountSettingsPage", () => {
     mockDeleteAllAIChatHistory.mockResolvedValue(undefined);
   });
 
+  it("offers a separate local cleanup retry after deletion", async () => {
+    const user = userEvent.setup();
+    mockClearCurrentDeviceAccountState.mockImplementationOnce(() => {
+      throw new Error("storage blocked");
+    });
+    render(<AccountSettingsPage user={testUser} />);
+    await user.click(
+      screen.getByRole("checkbox", {
+        name: /I understand this deletes my FitTrack app data/i,
+      }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Delete training data" }),
+    );
+    expect(
+      await screen.findByText(/local data could not be removed/i),
+    ).toBeInTheDocument();
+    expect(testUserSignOut).not.toHaveBeenCalled();
+    await user.click(
+      screen.getByRole("button", { name: "Retry local cleanup" }),
+    );
+    expect(testUserSignOut).toHaveBeenCalled();
+    expect(mockDeleteAccount).toHaveBeenCalledTimes(1);
+  });
+
   it("separates billing management from checkbox-confirmed account deletion", async () => {
     const user = userEvent.setup();
 
@@ -104,14 +129,14 @@ describe("AccountSettingsPage", () => {
     ).toBeEnabled();
 
     const deletionSection = screen
-      .getByRole("heading", { name: "Delete account" })
+      .getByRole("heading", { name: "Delete training data" })
       .closest("section");
     expect(deletionSection).not.toBeNull();
 
     const deletion = within(deletionSection as HTMLElement);
     expect(
       deletion.getByText(
-        "Deleting your account cancels your AI chat subscription so it will not renew. Your current billing period may already have been charged. If you recently paid and want FitTrack to review a refund, contact support@fittrack.andrewy.me.",
+        "To manage or cancel your subscription separately, open Billing before deleting your data. Deleting data also cancels an active subscription, but does not cancel one already marked unpaid or erase outstanding charges.",
       ),
     ).toBeInTheDocument();
     expect(
@@ -121,7 +146,7 @@ describe("AccountSettingsPage", () => {
     ).toBeInTheDocument();
 
     const deleteButton = deletion.getByRole("button", {
-      name: "Delete account",
+      name: "Delete training data",
     });
     expect(deleteButton).toBeDisabled();
 
@@ -234,7 +259,7 @@ describe("AccountSettingsPage", () => {
     render(<AccountSettingsPage user={testUser} />);
 
     const deletionSection = screen
-      .getByRole("heading", { name: "Delete account" })
+      .getByRole("heading", { name: "Delete training data" })
       .closest("section");
     const deletion = within(deletionSection as HTMLElement);
 
@@ -243,7 +268,9 @@ describe("AccountSettingsPage", () => {
         name: /I understand this deletes my FitTrack app data/i,
       }),
     );
-    await user.click(deletion.getByRole("button", { name: "Delete account" }));
+    await user.click(
+      deletion.getByRole("button", { name: "Delete training data" }),
+    );
 
     expect(mockDeleteAccount).toHaveBeenCalledOnce();
     expect(mockClearCurrentDeviceAccountState).toHaveBeenCalledWith("user-123");
@@ -258,7 +285,7 @@ describe("AccountSettingsPage", () => {
     render(<AccountSettingsPage user={testUser} />);
 
     const deletionSection = screen
-      .getByRole("heading", { name: "Delete account" })
+      .getByRole("heading", { name: "Delete training data" })
       .closest("section");
     const deletion = within(deletionSection as HTMLElement);
 
@@ -267,21 +294,25 @@ describe("AccountSettingsPage", () => {
         name: /I understand this deletes my FitTrack app data/i,
       }),
     );
-    await user.click(deletion.getByRole("button", { name: "Delete account" }));
+    await user.click(
+      deletion.getByRole("button", { name: "Delete training data" }),
+    );
 
     expect(mockDeleteAccount).toHaveBeenCalledOnce();
     expect(mockClearCurrentDeviceAccountState).toHaveBeenCalledWith("user-123");
     expect(mockNavigate).not.toHaveBeenCalled();
     expect(
-      deletion.queryByText("Could not delete your account. Please try again."),
+      deletion.queryByText(
+        "Could not delete your training data. Please try again.",
+      ),
     ).not.toBeInTheDocument();
     expect(
       await deletion.findByText(
-        "Your account was deleted, but FitTrack could not finish signing you out on this device. Refresh the page if you still see account details.",
+        "Your FitTrack training data was deleted, but FitTrack could not finish signing you out on this device. Refresh the page if you still see account details.",
       ),
     ).toBeInTheDocument();
     expect(
-      deletion.getByRole("button", { name: "Account deleted" }),
+      deletion.getByRole("button", { name: "Training data deleted" }),
     ).toBeDisabled();
   });
 
@@ -292,7 +323,7 @@ describe("AccountSettingsPage", () => {
     render(<AccountSettingsPage user={testUser} />);
 
     const deletionSection = screen
-      .getByRole("heading", { name: "Delete account" })
+      .getByRole("heading", { name: "Delete training data" })
       .closest("section");
     const deletion = within(deletionSection as HTMLElement);
 
@@ -301,11 +332,13 @@ describe("AccountSettingsPage", () => {
         name: /I understand this deletes my FitTrack app data/i,
       }),
     );
-    await user.click(deletion.getByRole("button", { name: "Delete account" }));
+    await user.click(
+      deletion.getByRole("button", { name: "Delete training data" }),
+    );
 
     expect(
       await deletion.findByText(
-        "Could not delete your account. Please try again.",
+        "Could not delete your training data. Please try again.",
       ),
     ).toBeInTheDocument();
     expect(mockClearCurrentDeviceAccountState).not.toHaveBeenCalled();

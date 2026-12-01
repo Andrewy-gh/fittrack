@@ -29,6 +29,7 @@ import {
   handleDemoWorkoutUpdated,
 } from "./historical-1rm";
 import type { DemoContributionWorkout } from "@/lib/demo-data/contribution-data";
+import { clearDemoExerciseGoal } from "@/features/exercises/utils/exercise-goals";
 
 // ===========================
 // localStorage Utilities
@@ -37,6 +38,7 @@ import type { DemoContributionWorkout } from "@/lib/demo-data/contribution-data"
 type StorageParser<T> = (input: unknown) => T | null;
 
 const StoredExerciseSchema = v.object({
+  goal_id: v.optional(v.string()),
   id: v.number(),
   name: v.string(),
   user_id: v.string(),
@@ -160,19 +162,55 @@ function setInStorage<T>(key: string, value: T): void {
 
 export function initializeDemoData(): void {
   if (typeof window === "undefined") return;
+  try {
+    initializeDemoStorage();
+  } catch {
+    throw new Error(
+      "Demo data is unavailable. Allow site storage or free device space, then try again.",
+    );
+  }
+}
 
+function initializeDemoStorage(): void {
   const hasData = localStorage.getItem(STORAGE_KEYS.WORKOUTS);
 
   if (!hasData) {
-    setInStorage(STORAGE_KEYS.EXERCISES, INITIAL_EXERCISES);
+    setInStorage(
+      STORAGE_KEYS.EXERCISES,
+      INITIAL_EXERCISES.map((exercise) => ({
+        ...exercise,
+        goal_id: crypto.randomUUID(),
+      })),
+    );
     setInStorage(STORAGE_KEYS.WORKOUTS, INITIAL_WORKOUTS);
     setInStorage(STORAGE_KEYS.SETS, INITIAL_SETS);
     bootstrapDemoHistorical1Rm();
+  } else {
+    const exercises = getStoredExercises();
+    if (exercises.some((exercise) => !exercise.goal_id)) {
+      setInStorage(
+        STORAGE_KEYS.EXERCISES,
+        exercises.map((exercise) => ({
+          ...exercise,
+          goal_id: exercise.goal_id || crypto.randomUUID(),
+        })),
+      );
+    }
   }
+}
+
+/** Stable for one demo exercise incarnation, including across renames. */
+export function getDemoGoalIdentity(id: number): string | null {
+  return (
+    getStoredExercises().find((exercise) => exercise.id === id)?.goal_id || null
+  );
 }
 
 export function clearDemoData(): void {
   if (typeof window === "undefined") return;
+  for (const exercise of getStoredExercises()) {
+    if (exercise.goal_id) clearDemoExerciseGoal(exercise.goal_id);
+  }
   localStorage.removeItem(STORAGE_KEYS.EXERCISES);
   localStorage.removeItem(STORAGE_KEYS.WORKOUTS);
   localStorage.removeItem(STORAGE_KEYS.SETS);
@@ -183,10 +221,13 @@ export function clearDemoData(): void {
 // Exercise CRUD
 // ===========================
 
-export function getAllExercises(): ExerciseExerciseResponse[] {
+export function getAllExercises(): (ExerciseExerciseResponse & {
+  goal_id?: string;
+})[] {
   const exercises = getStoredExercises();
   return exercises.map((ex) => ({
     id: ex.id,
+    goal_id: ex.goal_id,
     name: ex.name,
     user_id: ex.user_id,
     created_at: ex.created_at,
@@ -225,6 +266,9 @@ export function deleteExercise(id: number): boolean {
   const filtered = exercises.filter((ex) => ex.id !== id);
 
   if (filtered.length === exercises.length) return false;
+
+  const goalId = exercises.find((exercise) => exercise.id === id)?.goal_id;
+  if (goalId) clearDemoExerciseGoal(goalId);
 
   // Also delete all sets referencing this exercise
   const sets = getStoredSets();
@@ -286,7 +330,7 @@ function computeBestE1rmFromWorkingSets(
 
 export function getExerciseDetail(
   exerciseId: number,
-): ExerciseExerciseDetailResponse {
+): ExerciseExerciseDetailResponse & { exercise: { goal_id?: string } } {
   const exercises = getStoredExercises();
   const exercise = exercises.find((e) => e.id === exerciseId);
   if (!exercise) throw new Error("Exercise not found");
@@ -295,8 +339,11 @@ export function getExerciseDetail(
   const sets = getExerciseWithSets(exerciseId);
   const bestE1rm = computeBestE1rmFromWorkingSets(sets);
 
-  const exerciseResp: ExerciseExerciseDetailExerciseResponse = {
+  const exerciseResp: ExerciseExerciseDetailExerciseResponse & {
+    goal_id?: string;
+  } = {
     id: exercise.id,
+    goal_id: exercise.goal_id,
     name: exercise.name,
     created_at: exercise.created_at,
     updated_at: exercise.updated_at,
@@ -492,6 +539,7 @@ export function createWorkout(input: CreateWorkoutInput): DemoMutationResult {
     if (!exercise) {
       exercise = {
         id: getNextId(exercises),
+        goal_id: crypto.randomUUID(),
         name: exerciseInput.name,
         user_id: DEMO_USER_ID,
         created_at: new Date().toISOString(),
@@ -567,6 +615,7 @@ export function updateWorkout(
           ...newSets.map((s) => ({ id: s.exercise_id })),
         ]),
         name: exerciseInput.name,
+        goal_id: crypto.randomUUID(),
         user_id: DEMO_USER_ID,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
