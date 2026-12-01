@@ -169,10 +169,13 @@ test.describe("Authenticated - Structured workout chat import", () => {
     // Start both requests before releasing either to the server: the test
     // must exercise the server's idempotency, not the local revision guard.
     let arrivals = 0;
-    const bothArrived = Promise.withResolvers<void>();
+    let release: (() => void) | undefined;
+    const bothArrived = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     await page.context().route(`**${logPath}`, async (route) => {
-      if (++arrivals === 2) bothArrived.resolve();
-      await bothArrived.promise;
+      if (++arrivals === 2) release?.();
+      await bothArrived;
       await route.continue();
     });
     const importSave = page.waitForResponse(
