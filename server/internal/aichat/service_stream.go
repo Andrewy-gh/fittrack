@@ -46,9 +46,7 @@ func (s *Service) StartMessageGeneration(ctx context.Context, prepared *Prepared
 	if err := s.repo.ClaimRunGeneration(claimCtx, prepared.Run, owner, now); err != nil {
 		s.unregisterRunCancellation(prepared.Run.ID, owner)
 		claimCancel()
-		if cleanupErr := s.repo.FailRunAfterStartError(context.WithoutCancel(ctx), prepared, owner, time.Now().UTC()); cleanupErr != nil && !errors.Is(cleanupErr, pgx.ErrNoRows) {
-			s.logger.Error("failed to clean up ai chat generation start", "conversation_id", prepared.Conversation.ID, "run_id", prepared.Run.ID, "error_present", true)
-		}
+		s.retireFailedStart(ctx, prepared, owner)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrConversationBusy
 		}
@@ -62,6 +60,29 @@ func (s *Service) StartMessageGeneration(ctx context.Context, prepared *Prepared
 
 	go s.runOwnedGeneration(generationCtx, prepared, owner, cancel)
 	return nil
+}
+
+func (s *Service) retireFailedStart(ctx context.Context, prepared *PreparedMessageStream, owner runOwner) {
+	const maxAttempts = 3
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	failedAt := time.Now().UTC()
+
+	// A database error can leave the outcome ambiguous. The repository checks
+	// the same run and owner under lock on every attempt, even after a commit.
+	for attempt := 1; attempt <= maxAttempts && ctx.Err() == nil; attempt++ {
+		err := s.repo.FailRunAfterStartError(ctx, prepared, owner, failedAt)
+		if err == nil || errors.Is(err, pgx.ErrNoRows) {
+			return
+		}
+		if attempt < maxAttempts {
+			select {
+			case <-ctx.Done():
+			case <-time.After(50 * time.Millisecond << (attempt - 1)):
+			}
+		}
+	}
+	s.logger.Error("failed to clean up ai chat generation start", "conversation_id", prepared.Conversation.ID, "run_id", prepared.Run.ID, "error_present", true)
 }
 
 func (s *Service) PrepareResumeMessageStream(ctx context.Context, conversationID int32, runID int32, afterSequence int32) (*PreparedResumeStream, error) {

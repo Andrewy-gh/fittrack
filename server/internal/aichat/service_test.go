@@ -1181,6 +1181,27 @@ func TestServiceStartMessageGeneration_StopDuringClaimCancelsBeforeRuntimeStarts
 	repo.AssertExpectations(t)
 }
 
+func TestServiceStartMessageGeneration_RetriesFailedStartCleanup(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	runtime := new(mockRuntime)
+	repo := new(mockRepository)
+	service := NewService(logger, nil, runtime, repo, nil)
+	prepared := preparedStreamFixture()
+	claimErr := errors.New("claim connection lost")
+	cleanupErr := errors.New("cleanup connection briefly unavailable")
+	var owner runOwner
+	repo.On("ClaimRunGeneration", mock.Anything, prepared.Run, mock.Anything, mock.AnythingOfType("time.Time")).Run(func(args mock.Arguments) {
+		owner = args.Get(2).(runOwner)
+	}).Return(claimErr).Once()
+	cleanupOwner := mock.MatchedBy(func(got runOwner) bool { return got == owner })
+	retry := repo.On("FailRunAfterStartError", mock.Anything, prepared, cleanupOwner, mock.AnythingOfType("time.Time")).Return(cleanupErr).Once()
+	repo.On("FailRunAfterStartError", mock.Anything, prepared, cleanupOwner, mock.AnythingOfType("time.Time")).NotBefore(retry).Return(nil).Once()
+
+	require.ErrorIs(t, service.StartMessageGeneration(context.Background(), prepared), claimErr)
+	runtime.AssertNotCalled(t, "StreamChat", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	repo.AssertExpectations(t)
+}
+
 func TestServiceStartMessageGeneration_RemoteStopCancelsOnOwnershipPoll(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	featureAccess := new(mockFeatureAccessService)
