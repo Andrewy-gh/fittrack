@@ -6,7 +6,8 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { StrictMode, Suspense } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { queryClient } from "@/lib/api/api";
@@ -31,6 +32,68 @@ const user = {
 afterEach(() => {
   queryClient.clear();
   vi.restoreAllMocks();
+});
+
+it("asks before discarding workout edits, restores focus, and resets only on confirmation", async () => {
+  const nativeConfirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  const editor = userEvent.setup();
+  const root = createRootRoute();
+  const route = createRoute({
+    getParentRoute: () => root,
+    path: "/workouts/$workoutId/edit",
+    component: () => (
+      <EditWorkoutPage
+        user={null}
+        exercises={[]}
+        workout={workout}
+        workoutId={1}
+        workoutsFocus={[]}
+        search={{}}
+      />
+    ),
+  });
+  const url = "/workouts/1/edit";
+  const router = createRouter({
+    routeTree: root.addChildren([route]),
+    history: createMemoryHistory({ initialEntries: [url] }),
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+
+  await editor.click(
+    await screen.findByRole("button", { name: "Delete Pushups" }),
+  );
+  const clear = screen.getByRole("button", { name: "Clear" });
+  await editor.click(clear);
+  const dialog = screen.getByRole("alertdialog", {
+    name: "Discard workout edits?",
+  });
+  expect(nativeConfirm).not.toHaveBeenCalled();
+  const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+  expect(cancel).toHaveFocus();
+  await editor.click(cancel);
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  await waitFor(() => expect(clear).toHaveFocus());
+  expect(
+    screen.queryByRole("button", { name: "Edit Pushups" }),
+  ).not.toBeInTheDocument();
+  expect(router.state.location.pathname).toBe(url);
+
+  await editor.keyboard("{Enter}");
+  await editor.click(
+    within(screen.getByRole("alertdialog")).getByRole("button", {
+      name: "Discard edits",
+    }),
+  );
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  expect(
+    await screen.findByRole("button", { name: "Edit Pushups" }),
+  ).toBeInTheDocument();
+  expect(router.state.location.pathname).toBe(url);
 });
 
 it.each(["new", "edit"] as const)(
