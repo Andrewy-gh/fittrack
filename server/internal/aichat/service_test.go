@@ -1629,6 +1629,7 @@ func TestServiceResumeMessageStream_EndsWhenRunAwaitsRecovery(t *testing.T) {
 	repo.On("PollStream", mock.Anything, int32(41), int32(51), "user-123", int32(1)).Return(awaitingRecovery.Run, []StreamChunk{
 		{Delta: " more", Sequence: 2},
 	}, nil).Once()
+	repo.On("PollStream", mock.Anything, int32(41), int32(51), "user-123", int32(2)).Return(awaitingRecovery.Run, []StreamChunk{}, nil).Once()
 
 	var seen []StreamChunk
 	done, err := service.ResumeMessageStream(context.Background(), prepared, func(chunk StreamChunk) error {

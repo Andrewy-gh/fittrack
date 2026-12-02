@@ -63,12 +63,21 @@ func TestStreamTerminalCommitDuringReplay(t *testing.T) {
 	require.ErrorIs(t, err, disconnect)
 	reconnect, err := r.PrepareResume(ctx, c, id, u, seen[0])
 	require.NoError(t, err)
+	// Reconnect near the end of the writer's lease. While the reader is
+	// flushing sequence 2, the writer renews its lease and finishes.
+	owner := newAPIRunOwner()
+	expires := time.Now().Add(time.Second)
+	require.NoError(t, r.ClaimRunGeneration(ctx, p.Run, owner, expires.Add(-generationLeaseDuration)))
 	done, err := s.ResumeMessageStream(ctx, reconnect, func(ch StreamChunk) error {
 		seen = append(seen, ch.Sequence)
 		if ch.Sequence == 2 {
+			ok, err := r.HeartbeatRunGeneration(ctx, p.Run, owner, time.Now())
+			require.NoError(t, err)
+			require.True(t, ok)
 			appendChunk("c", "abc")
-			_, _, err := r.CompleteRun(ctx, p, "abc", nil, time.Now())
-			return err
+			_, _, err = r.CompleteRun(ctx, p, "abc", nil, time.Now())
+			require.NoError(t, err)
+			time.Sleep(time.Until(expires.Add(time.Millisecond)))
 		}
 		return nil
 	})

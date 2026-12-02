@@ -160,12 +160,16 @@ func (s *Service) ResumeMessageStream(ctx context.Context, prepared *PreparedRes
 			return nil, errors.New(failureMessage)
 		}
 
-		if shouldStopResumeAndRecover(state, time.Now().UTC()) {
-			return nil, ErrStreamAwaitingRecovery
-		}
-
 		if len(chunks) > 0 {
 			delay = streamResumePollInterval
+		}
+		if shouldStopResumeAndRecover(state, time.Now().UTC()) {
+			// Flushing deltas can outlast this snapshot's lease. Confirm
+			// recovery from the advanced cursor before closing the stream.
+			if len(chunks) > 0 {
+				continue
+			}
+			return nil, ErrStreamAwaitingRecovery
 		}
 		select {
 		case <-ctx.Done():
