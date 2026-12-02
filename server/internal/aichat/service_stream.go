@@ -402,20 +402,30 @@ func (s *Service) executePreparedRun(ctx context.Context, prepared *PreparedMess
 		"has_workout_draft", done.WorkoutDraft != nil,
 	)
 
-	text := committed + tail
-	if done.Text != "" {
-		text = done.Text
+	rawText := committed + tail
+	text := done.Text
+	switch {
+	case text == "":
+		text = rawText
+	case text == strings.TrimSpace(rawText):
+		// The message is normalized, but chunk replay preserves provider bytes.
+	default:
+		// A tool result can extend the stream or replace it entirely.
+		suffix, extends := strings.CutPrefix(text, committed)
+		tail = ""
+		if extends {
+			tail = suffix
+		}
 	}
-	tail, extendsPrefix := strings.CutPrefix(text, committed)
 
 	completeStartedAt := time.Now()
-	message, run, err := s.repo.CompleteRun(persistCtx, prepared, text, done.WorkoutDraft, time.Now().UTC())
+	message, run, err := s.repo.CompleteRun(persistCtx, prepared, text, tail, done.WorkoutDraft, time.Now().UTC())
 	if err != nil {
 		if prepared.Run.GenerationOwner != nil && errors.Is(err, pgx.ErrNoRows) {
 			return nil, context.Canceled
 		}
 		persistErr := err
-		if failErr := s.failPreparedRun(persistCtx, prepared, text, err); failErr != nil {
+		if failErr := s.failPreparedRun(persistCtx, prepared, rawText, err); failErr != nil {
 			s.logger.Error("failed to mark ai chat run failed after completion error", "error", failErr, "conversation_id", prepared.Conversation.ID, "run_id", prepared.Run.ID)
 		}
 		return nil, persistErr
@@ -431,7 +441,7 @@ func (s *Service) executePreparedRun(ctx context.Context, prepared *PreparedMess
 	)
 	prepared.AssistantMessage = message
 	prepared.Run = run
-	if onChunk != nil && extendsPrefix && tail != "" {
+	if onChunk != nil && tail != "" {
 		if err := onChunk(StreamChunk{Delta: tail, Sequence: prepared.LastSequence}); err != nil {
 			return nil, normalizeStreamChunkError(ctx, err)
 		}

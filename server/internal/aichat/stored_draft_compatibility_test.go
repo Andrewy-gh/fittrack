@@ -74,7 +74,7 @@ func TestPersistedDraftReadAndSaveCompatibility(t *testing.T) {
 	require.NoError(t, err)
 	// Finish a real run without a draft, then inject raw JSONB independently of
 	// today's draft writer, like rows from an earlier release.
-	_, run, err := repo.CompleteRun(ctx, prepared, "Workout draft", nil, time.Now())
+	_, run, err := repo.CompleteRun(ctx, prepared, "Workout draft", "", nil, time.Now())
 	require.NoError(t, err)
 	installDraft := func(t *testing.T, payload string) {
 		t.Helper()

@@ -75,7 +75,7 @@ func TestStreamTerminalCommitDuringReplay(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, ok)
 			appendChunk("c", "abc")
-			_, _, err = r.CompleteRun(ctx, p, "abc", nil, time.Now())
+			_, _, err = r.CompleteRun(ctx, p, "abc", "", nil, time.Now())
 			require.NoError(t, err)
 			time.Sleep(time.Until(expires.Add(time.Millisecond)))
 		}
@@ -165,7 +165,7 @@ func TestStreamLeaseTakeoverFencesPreviousWriter(t *testing.T) {
 	require.False(t, ok)
 	_, err = r.AppendStreamChunk(ctx, p, "x", "x", now)
 	require.ErrorIs(t, err, pgx.ErrNoRows)
-	_, _, err = r.CompleteRun(ctx, p, "stale", nil, now)
+	_, _, err = r.CompleteRun(ctx, p, "stale", "", nil, now)
 	require.ErrorIs(t, err, pgx.ErrNoRows)
 	p.Run = &replacement
 	_, err = r.AppendStreamChunk(ctx, p, "y", "y", now)

@@ -47,7 +47,7 @@ func TestFailedStartCleanupPreservesOtherOwnersAndNewRuns(t *testing.T) {
 			if scenario == "completed-with-new-run" {
 				owner := other.Value()
 				p.Run.GenerationOwner = &owner
-				_, _, err = repo.CompleteRun(ctx, p, "finished", nil, now)
+				_, _, err = repo.CompleteRun(ctx, p, "finished", "", nil, now)
 				require.NoError(t, err)
 				p.Run.GenerationOwner = nil
 				_, err = repo.PrepareMessageStream(ctx, conv.ID, userID, "next", defaultModelName, "next")

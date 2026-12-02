@@ -516,7 +516,7 @@ func (r *repository) SetRunModel(ctx context.Context, prepared *PreparedMessageS
 
 // Called under the run lock. The database prefix, not the last acknowledged
 // sequence, is authoritative when a commit response has been lost.
-func terminalText(ctx context.Context, q *db.Queries, p *PreparedMessageStream, text string, completed bool) (string, int32, error) {
+func terminalText(ctx context.Context, q *db.Queries, p *PreparedMessageStream, text string) (string, int32, error) {
 	m, err := q.GetAIChatMessage(ctx, db.GetAIChatMessageParams{ID: p.AssistantMessage.ID, UserID: p.Run.UserID})
 	if err != nil {
 		return "", 0, err
@@ -524,9 +524,6 @@ func terminalText(ctx context.Context, q *db.Queries, p *PreparedMessageStream, 
 	seq, err := q.GetLatestAIChatStreamChunkSequence(ctx, db.GetLatestAIChatStreamChunkSequenceParams{RunID: p.Run.ID, UserID: p.Run.UserID})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return "", 0, err
-	}
-	if completed && !strings.HasPrefix(text, m.Content) {
-		return text, seq, nil
 	}
 	if strings.HasPrefix(m.Content, text) {
 		return m.Content, seq, nil
@@ -539,7 +536,7 @@ func terminalText(ctx context.Context, q *db.Queries, p *PreparedMessageStream, 
 	return text, seq + 1, err
 }
 
-func (r *repository) CompleteRun(ctx context.Context, prepared *PreparedMessageStream, assistantText string, workoutDraft *workout.CreateWorkoutRequest, completedAt time.Time) (*ChatMessage, *ChatRun, error) {
+func (r *repository) CompleteRun(ctx context.Context, prepared *PreparedMessageStream, assistantText, tail string, workoutDraft *workout.CreateWorkoutRequest, completedAt time.Time) (*ChatMessage, *ChatRun, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
@@ -567,9 +564,16 @@ func (r *repository) CompleteRun(ctx context.Context, prepared *PreparedMessageS
 		return nil, nil, pgx.ErrNoRows
 	}
 
-	assistantText, seq, err := terminalText(ctx, qtx, prepared, assistantText, true)
-	if err != nil {
-		return nil, nil, err
+	seq := prepared.LastSequence
+	if tail != "" {
+		seq++
+		_, err = qtx.CreateAIChatStreamChunk(ctx, db.CreateAIChatStreamChunkParams{
+			RunID: prepared.Run.ID, UserID: prepared.Run.UserID, Sequence: seq,
+			DeltaText: tail, GenerationOwner: textValue(prepared.Run.GenerationOwner),
+		})
+		if err != nil {
+			return nil, nil, fmt.Errorf("append final ai chat stream chunk: %w", err)
+		}
 	}
 	messageRow, err := qtx.UpdateAIChatMessageCompleted(ctx, db.UpdateAIChatMessageCompletedParams{
 		ID:          prepared.AssistantMessage.ID,
@@ -677,7 +681,7 @@ func (r *repository) failRun(ctx context.Context, prepared *PreparedMessageStrea
 	if lockedRow.Status != statusStreaming || lockedRow.GenerationOwner.String != generationOwner {
 		return pgx.ErrNoRows
 	}
-	partialText, seq, err := terminalText(ctx, qtx, prepared, partialText, false)
+	partialText, seq, err := terminalText(ctx, qtx, prepared, partialText)
 	if err != nil {
 		return err
 	}

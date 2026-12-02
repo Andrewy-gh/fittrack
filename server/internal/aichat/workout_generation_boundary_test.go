@@ -152,7 +152,7 @@ func TestGeneratedAndLegacyDraftSaveBoundary(t *testing.T) {
 			require.NoError(t, err)
 			prepared, err := repo.PrepareMessageStream(ctx, conversation.ID, userID, "Draft a workout", defaultModelName, "draft-boundary")
 			require.NoError(t, err)
-			_, _, err = repo.CompleteRun(ctx, prepared, workoutDraftSummaryMessage, draft, time.Now())
+			_, _, err = repo.CompleteRun(ctx, prepared, workoutDraftSummaryMessage, "", draft, time.Now())
 			require.NoError(t, err)
 
 			access := new(mockFeatureAccessService)

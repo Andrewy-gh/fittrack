@@ -211,3 +211,46 @@ func TestInterruptLegacyTrimmedSnapshot(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "hello ", saved.AssistantMessage.Content)
 }
+
+func TestTrimmedReplyReplaysBufferedTail(t *testing.T) {
+	r, p := pollFixture(t)
+	ctx := context.Background()
+	rt := scriptedChunkRuntime{script: func(write func(string) error) (*StreamDone, error) {
+		require.NoError(t, write(" hello"))
+		require.NoError(t, write(" world"))
+		return &StreamDone{Text: "hello world"}, nil
+	}}
+	var live []StreamChunk
+	done, err := NewService(slog.Default(), nil, rt, r, nil).StreamMessage(ctx, p, func(c StreamChunk) error { live = append(live, c); return nil })
+	require.NoError(t, err)
+	require.Equal(t, "hello world", done.Text)
+	saved, err := r.LoadPreparedRunForRecovery(ctx, p.Run.ID, p.Run.UserID)
+	require.NoError(t, err)
+	require.Equal(t, done.Text, saved.AssistantMessage.Content)
+	_, replay, err := r.PollStream(ctx, p.Conversation.ID, p.Run.ID, p.Run.UserID, 0)
+	require.NoError(t, err)
+	require.Equal(t, []StreamChunk{{Sequence: 1, Delta: " hello"}, {Sequence: 2, Delta: " world"}}, replay)
+	require.Equal(t, replay, live)
+}
+
+type rejectCompletion struct{ Repository }
+
+func (r rejectCompletion) CompleteRun(context.Context, *PreparedMessageStream, string, string, *workout.CreateWorkoutRequest, time.Time) (*ChatMessage, *ChatRun, error) {
+	return nil, nil, errors.New("completion failed")
+}
+
+func TestFailedDraftCompletionRetiresRun(t *testing.T) {
+	r, p := pollFixture(t)
+	ctx := context.Background()
+	rt := scriptedChunkRuntime{script: func(write func(string) error) (*StreamDone, error) {
+		require.NoError(t, write("1. Bench Press"))
+		require.NoError(t, write("\n2. Incline Dumbbell Press"))
+		return &StreamDone{Text: workoutDraftSummaryMessage, WorkoutDraft: &workout.CreateWorkoutRequest{}}, nil
+	}}
+	_, err := NewService(slog.Default(), nil, rt, rejectCompletion{r}, nil).StreamMessage(ctx, p, nil)
+	require.EqualError(t, err, "completion failed")
+	saved, err := r.LoadPreparedRunForRecovery(ctx, p.Run.ID, p.Run.UserID)
+	require.NoError(t, err)
+	require.Equal(t, statusFailed, saved.Run.Status)
+	require.Equal(t, "1. Bench Press\n2. Incline Dumbbell Press", saved.AssistantMessage.Content)
+}
