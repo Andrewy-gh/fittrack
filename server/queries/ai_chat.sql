@@ -266,7 +266,7 @@ SELECT
     created_at,
     updated_at,
     started_at,
-    completed_at, system_prompt
+    completed_at, system_prompt, trial_charge_subscription_id
 FROM ai_chat_run
 WHERE conversation_id = $1
   AND user_id = $2
@@ -296,7 +296,7 @@ SELECT
     created_at,
     updated_at,
     started_at,
-    completed_at, system_prompt
+    completed_at, system_prompt, trial_charge_subscription_id
 FROM ai_chat_run
 WHERE id = $1
   AND user_id = $2;
@@ -306,7 +306,7 @@ SELECT id, conversation_id, user_id, user_message_id, assistant_message_id,
        model, status, request_id, error_message, workout_draft,
        generation_status, generation_owner, generation_lease_expires_at,
        generation_heartbeat_at, generation_attempt, interrupted_at,
-       interruption_reason, created_at, updated_at, started_at, completed_at, system_prompt
+       interruption_reason, created_at, updated_at, started_at, completed_at, system_prompt, trial_charge_subscription_id
 FROM ai_chat_run
 WHERE id = $1 AND conversation_id = $2 AND user_id = $3
 FOR UPDATE;
@@ -394,9 +394,9 @@ INSERT INTO ai_chat_run (
     status,
     request_id,
     error_message,
-    completed_at, system_prompt
+    completed_at, system_prompt, trial_charge_subscription_id
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 RETURNING
     id,
     conversation_id,
@@ -418,7 +418,7 @@ RETURNING
     created_at,
     updated_at,
     started_at,
-    completed_at, system_prompt;
+    completed_at, system_prompt, trial_charge_subscription_id;
 
 -- name: TouchAIChatConversation :exec
 UPDATE ai_chat_conversation
@@ -548,7 +548,7 @@ RETURNING id, conversation_id, user_id, user_message_id, assistant_message_id,
           model, status, request_id, error_message, workout_draft,
           generation_status, generation_owner, generation_lease_expires_at,
           generation_heartbeat_at, generation_attempt, interrupted_at,
-          interruption_reason, created_at, updated_at, started_at, completed_at, system_prompt;
+          interruption_reason, created_at, updated_at, started_at, completed_at, system_prompt, trial_charge_subscription_id;
 
 -- name: UpdateAIChatRunCompleted :one
 UPDATE ai_chat_run
@@ -588,7 +588,7 @@ RETURNING
     created_at,
     updated_at,
     started_at,
-    completed_at, system_prompt;
+    completed_at, system_prompt, trial_charge_subscription_id;
 
 -- name: SetAIChatRunModel :execrows
 UPDATE ai_chat_run
@@ -645,7 +645,7 @@ RETURNING
     created_at,
     updated_at,
     started_at,
-    completed_at, system_prompt;
+    completed_at, system_prompt, trial_charge_subscription_id;
 
 -- name: HeartbeatAIChatRunGeneration :execrows
 UPDATE ai_chat_run
@@ -707,7 +707,7 @@ RETURNING
     created_at,
     updated_at,
     started_at,
-    completed_at, system_prompt;
+    completed_at, system_prompt, trial_charge_subscription_id;
 
 -- name: UpdateAIChatRunInterrupted :one
 UPDATE ai_chat_run
@@ -750,4 +750,15 @@ RETURNING
     created_at,
     updated_at,
     started_at,
-    completed_at, system_prompt;
+    completed_at, system_prompt, trial_charge_subscription_id;
+
+-- name: RestoreUnusedTrialPrompt :exec
+-- Caller owns the run lock. A failed terminal transition rolls this back.
+UPDATE ai_chat_trial_prompt_usage u
+SET prompt_count = u.prompt_count - 1, updated_at = CURRENT_TIMESTAMP
+FROM ai_chat_run r JOIN ai_chat_message m ON m.id = r.assistant_message_id
+WHERE r.id = $1 AND r.status = 'streaming'
+  AND u.user_id = r.user_id AND u.stripe_subscription_id = r.trial_charge_subscription_id
+  AND u.prompt_count > 0 AND u.prompt_count <> 2147483647
+  AND r.workout_draft IS NULL AND btrim(m.content) = ''
+  AND NOT EXISTS (SELECT FROM ai_chat_stream_chunk c WHERE c.run_id = r.id);

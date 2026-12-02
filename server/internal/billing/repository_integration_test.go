@@ -614,8 +614,8 @@ func TestWebhookSecondTrialCannotConsumeFreshPrompts(t *testing.T) {
 		withBillingTestUser(t, pool, userID, func(tx pgx.Tx) {
 			result, err := db.New(tx).ConsumeAIChatTrialPromptForCurrentSubscription(ctx, db.ConsumeAIChatTrialPromptForCurrentSubscriptionParams{UserID: userID, PromptCap: cap})
 			require.NoError(t, err)
-			require.True(t, result.Valid)
-			allowed = result.Bool
+			require.True(t, result.Allowed.Valid)
+			allowed = result.Allowed.Bool
 		})
 		return allowed
 	}

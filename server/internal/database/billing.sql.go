@@ -40,11 +40,12 @@ consumed AS (
     SET prompt_count = ai_chat_trial_prompt_usage.prompt_count + 1,
         updated_at = CURRENT_TIMESTAMP
     WHERE ai_chat_trial_prompt_usage.prompt_count < $2::integer
-    RETURNING 1
+    RETURNING stripe_subscription_id
 )
 SELECT
     NOT EXISTS (SELECT 1 FROM trial_subscription)
-    OR EXISTS (SELECT 1 FROM consumed) AS allowed
+    OR EXISTS (SELECT 1 FROM consumed) AS allowed,
+    COALESCE((SELECT stripe_subscription_id FROM consumed), '')::text AS subscription_id
 `
 
 type ConsumeAIChatTrialPromptForCurrentSubscriptionParams struct {
@@ -52,11 +53,16 @@ type ConsumeAIChatTrialPromptForCurrentSubscriptionParams struct {
 	PromptCap int32  `json:"prompt_cap"`
 }
 
-func (q *Queries) ConsumeAIChatTrialPromptForCurrentSubscription(ctx context.Context, arg ConsumeAIChatTrialPromptForCurrentSubscriptionParams) (pgtype.Bool, error) {
+type ConsumeAIChatTrialPromptForCurrentSubscriptionRow struct {
+	Allowed        pgtype.Bool `json:"allowed"`
+	SubscriptionID string      `json:"subscription_id"`
+}
+
+func (q *Queries) ConsumeAIChatTrialPromptForCurrentSubscription(ctx context.Context, arg ConsumeAIChatTrialPromptForCurrentSubscriptionParams) (ConsumeAIChatTrialPromptForCurrentSubscriptionRow, error) {
 	row := q.db.QueryRow(ctx, consumeAIChatTrialPromptForCurrentSubscription, arg.UserID, arg.PromptCap)
-	var allowed pgtype.Bool
-	err := row.Scan(&allowed)
-	return allowed, err
+	var i ConsumeAIChatTrialPromptForCurrentSubscriptionRow
+	err := row.Scan(&i.Allowed, &i.SubscriptionID)
+	return i, err
 }
 
 const exhaustAIChatTrialPromptAllowance = `-- name: ExhaustAIChatTrialPromptAllowance :exec

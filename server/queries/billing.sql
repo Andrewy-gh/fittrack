@@ -240,10 +240,11 @@ consumed AS (
     SET prompt_count = ai_chat_trial_prompt_usage.prompt_count + 1,
         updated_at = CURRENT_TIMESTAMP
     WHERE ai_chat_trial_prompt_usage.prompt_count < sqlc.arg(prompt_cap)::integer
-    RETURNING 1
+    RETURNING stripe_subscription_id
 )
 SELECT
     NOT EXISTS (SELECT 1 FROM trial_subscription)
-    OR EXISTS (SELECT 1 FROM consumed) AS allowed;
+    OR EXISTS (SELECT 1 FROM consumed) AS allowed,
+    COALESCE((SELECT stripe_subscription_id FROM consumed), '')::text AS subscription_id;
 
 -- UPDATE queries for PUT endpoint

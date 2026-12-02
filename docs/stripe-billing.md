@@ -9,7 +9,7 @@ FitTrack uses Stripe subscriptions to grant premium access to the AI chat featur
 - While eligible, retrying checkout reuses an open FitTrack subscription checkout. An abandoned session does not consume eligibility; once that session expires, the next checkout can still offer the trial.
 - `trialing` and `active` subscriptions grant access when the subscription is for `STRIPE_PREMIUM_PRICE_ID` and the current billing period has not ended.
 - Scheduled cancellation keeps access until the subscription's `cancel_at` or current period end timestamp.
-- The trial consumes AI chat prompts against `AI_CHAT_TRIAL_PROMPT_CAP`. Paid resubscriptions do not receive a new trial allowance.
+- The trial consumes AI chat prompts against `AI_CHAT_TRIAL_PROMPT_CAP`. Failed starts and definitive failures before any useful output restore one prompt to the subscription that was charged. Partial replies, delivered drafts, user stops, and post-admission tool-budget failures retain the charge. Paid resubscriptions do not receive a new trial allowance.
 - `past_due`, `unpaid`, `canceled`, `incomplete`, and `incomplete_expired` subscriptions do not grant access.
 - Checkout redirects users back to `/chat?checkout=success` or `/chat?checkout=cancelled`.
 - The chat UI gates composer access on the same active `ai_chatbot` feature grant that the AI chat backend enforces.

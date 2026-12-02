@@ -859,7 +859,85 @@ func TestRepositoryPrepareMessageStream_DoesNotConsumeTrialPromptWhenStartFails(
 	require.NoError(t, err)
 	err = repo.FailRun(ctx, next, "", errors.New("provider failed"), time.Now().UTC())
 	require.NoError(t, err)
-	assertTrialPromptUsage(t, pool, userID, subscriptionID, 2)
+	assertTrialPromptUsage(t, pool, userID, subscriptionID, 1)
+}
+
+func TestRunFailureTrialCharge(t *testing.T) {
+	if testing.Short() {
+		t.Skip("requires PostgreSQL")
+	}
+	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
+	defer cleanup()
+	ctx := context.Background()
+	repo := NewRepository(slog.Default(), db.New(pool), pool, 2)
+	for _, scenario := range []string{"failed-start", "partial", "stopped", "budget", "paid", "grant", "interrupted"} {
+		t.Run(scenario, func(t *testing.T) {
+			userID, sub := "refund-"+scenario, "sub-refund-"+scenario
+			defer pool.Exec(ctx, `DELETE FROM users WHERE user_id=$1`, userID)
+			seedAIChatRepositoryTestUser(t, pool, userID)
+			seedAIChatRepositoryTestTrialSubscription(t, pool, userID, sub)
+			conv, err := repo.CreateConversation(ctx, userID)
+			require.NoError(t, err)
+			start := func() *PreparedMessageStream {
+				p, err := repo.PrepareMessageStream(ctx, conv.ID, userID, "prompt", defaultModelName, "req")
+				require.NoError(t, err)
+				return p
+			}
+			now := time.Now().UTC()
+			_, _, err = repo.CompleteRun(ctx, start(), "prior answer", nil, now)
+			require.NoError(t, err)
+			if scenario == "grant" {
+				_, err = pool.Exec(ctx, `UPDATE stripe_subscriptions SET status='canceled' WHERE stripe_subscription_id=$1`, sub)
+				require.NoError(t, err)
+				_, err = pool.Exec(ctx, `INSERT INTO user_feature_access(user_id,feature_key,source) VALUES($1,'ai_chatbot','manual')`, userID)
+				require.NoError(t, err)
+			}
+			if scenario == "paid" {
+				_, err := pool.Exec(ctx, `UPDATE stripe_subscriptions SET status='active' WHERE stripe_subscription_id=$1`, sub)
+				require.NoError(t, err)
+			}
+			p := start()
+			want := 2
+			switch scenario {
+			case "failed-start":
+				// A newer subscription must not become the destination of this refund.
+				_, err = pool.Exec(ctx, `INSERT INTO stripe_subscriptions(stripe_subscription_id,user_id,stripe_customer_id,stripe_event_created_at,status)
+					SELECT 'replacement',user_id,stripe_customer_id,NOW(),'active' FROM stripe_subscriptions WHERE stripe_subscription_id=$1`, sub)
+				require.NoError(t, err)
+				errs := make(chan error, 2)
+				for i := 0; i < 2; i++ {
+					go func() { errs <- repo.FailRunAfterStartError(ctx, p, newRunOwner(runOwnerKindAPI, "failed"), now) }()
+				}
+				a, b := <-errs, <-errs
+				if a != nil {
+					a, b = b, a
+				}
+				require.NoError(t, a)
+				require.ErrorIs(t, b, pgx.ErrNoRows)
+				want = 1
+			case "partial":
+				_, err = repo.AppendStreamChunk(ctx, p, "partial", "partial", now)
+				require.NoError(t, err)
+				err = repo.FailRun(ctx, p, "", errors.New("lost snapshot"), now)
+			case "stopped":
+				_, err = repo.StopRun(ctx, conv.ID, p.Run.ID, userID, now)
+				require.NoError(t, err)
+				require.ErrorIs(t, repo.FailRun(ctx, p, "", ErrGenerationTimeout, now), pgx.ErrNoRows)
+			case "budget":
+				err = repo.FailRun(ctx, p, "", errGenerationBudget, now)
+			case "paid", "grant":
+				_, err = pool.Exec(ctx, `UPDATE stripe_subscriptions SET status='trialing' WHERE stripe_subscription_id=$1`, sub)
+				require.NoError(t, err)
+				err = repo.FailRun(ctx, p, "", ErrGenerationTimeout, now)
+				want = 1
+			case "interrupted":
+				err = repo.InterruptRun(ctx, p, "", "lease expired", now)
+				want = 1
+			}
+			require.NoError(t, err)
+			assertTrialPromptUsage(t, pool, userID, sub, int32(want))
+		})
+	}
 }
 
 func setupAIChatRepositoryTestDatabase(t *testing.T) (*pgxpool.Pool, func()) {
