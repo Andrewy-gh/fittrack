@@ -238,6 +238,12 @@ func TestRepositoryStopRun_SerializesWithConcurrentCompletion(t *testing.T) {
 		completionResult <- completionErr
 	}()
 	waitForAIChatRepositoryBlockedLocks(t, pool, 1)
+	// The completion transaction inserted its tail before reaching the gate,
+	// but a replaying reader must still see only the committed prefix.
+	state, chunks, err := repo.PollStream(ctx, conversation.ID, prepared.Run.ID, userID, 0)
+	require.NoError(t, err)
+	require.Equal(t, statusStreaming, state.Status)
+	require.Empty(t, chunks)
 
 	type stopRunResult struct {
 		response *StopRunResponse
@@ -259,6 +265,7 @@ func TestRepositoryStopRun_SerializesWithConcurrentCompletion(t *testing.T) {
 	require.NotNil(t, stopped.response)
 	assert.Equal(t, statusCompleted, stopped.response.Status)
 	assert.Equal(t, "completed response", stopped.response.Text)
+	assert.Equal(t, int32(1), stopped.response.Sequence)
 }
 
 func TestRepositoryPrepareMessageStream_AllowsNextPromptWhenStopFinishesStaleCleanup(t *testing.T) {

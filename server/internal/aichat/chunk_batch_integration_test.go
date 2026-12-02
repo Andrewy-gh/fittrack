@@ -1,0 +1,154 @@
+package aichat
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+)
+
+type scriptedChunkRuntime struct {
+	runtime
+	script func(func(string) error) (*StreamDone, error)
+}
+
+func (r scriptedChunkRuntime) StreamChat(_ context.Context, _ string, _ []RuntimeChatMessage, append func(string) error) (*StreamDone, error) {
+	return r.script(append)
+}
+
+func TestChunkBatchDurability(t *testing.T) {
+	for _, ending := range []string{"complete", "fail", "stop", "lease takeover"} {
+		t.Run(ending, func(t *testing.T) {
+			r, p := pollFixture(t)
+			ctx := context.Background()
+			now := time.Now()
+			require.NoError(t, r.ClaimRunGeneration(ctx, p.Run, newAPIRunOwner(), now))
+			chunks := func() []StreamChunk {
+				_, cs, err := r.PollStream(ctx, p.Conversation.ID, p.Run.ID, p.Run.UserID, 0)
+				require.NoError(t, err)
+				return cs
+			}
+			big := strings.Repeat("é", 2047)
+			tail := " tail "
+			providerErr := errors.New("provider failed")
+			rt := scriptedChunkRuntime{script: func(write func(string) error) (*StreamDone, error) {
+				require.NoError(t, write(""))
+				start := time.Now()
+				require.NoError(t, write(" first "))
+				require.Less(t, time.Since(start), 200*time.Millisecond)
+				require.Len(t, chunks(), 1)
+				require.NoError(t, write(big))
+				require.Len(t, chunks(), 1)
+				require.NoError(t, write("é"))
+				require.Len(t, chunks(), 2)
+				require.NoError(t, write("x"))
+				time.Sleep(100 * time.Millisecond)
+				require.NoError(t, write("y"))
+				require.Eventually(t, func() bool { return len(chunks()) == 3 }, 170*time.Millisecond, 5*time.Millisecond)
+				require.NoError(t, write(tail))
+				require.Len(t, chunks(), 3)
+				snapshot, e := r.LoadPreparedRunForRecovery(ctx, p.Run.ID, p.Run.UserID)
+				require.NoError(t, e)
+				require.NotContains(t, snapshot.AssistantMessage.Content, tail)
+				switch ending {
+				case "fail":
+					return nil, providerErr
+				case "stop":
+					_, e := r.StopRun(ctx, p.Conversation.ID, p.Run.ID, p.Run.UserID, now)
+					require.NoError(t, e)
+				case "lease takeover":
+					replacement := *p.Run
+					require.NoError(t, r.ClaimRunGeneration(ctx, &replacement, newAPIRunOwner(), now.Add(time.Minute)))
+				}
+				return &StreamDone{}, nil
+			}}
+			_, err := NewService(slog.Default(), nil, rt, r, nil).StreamMessage(ctx, p, nil)
+			expected := []string{" first ", big + "é", "xy"}
+			switch ending {
+			case "complete":
+				require.NoError(t, err)
+				expected = append(expected, tail)
+			case "fail":
+				require.ErrorIs(t, err, providerErr)
+				expected = append(expected, tail)
+			default:
+				require.ErrorIs(t, err, context.Canceled)
+			}
+			cs := chunks()
+			require.Len(t, cs, len(expected))
+			for i, c := range cs {
+				require.Equal(t, int32(i+1), c.Sequence)
+				require.Equal(t, expected[i], c.Delta)
+			}
+			snapshot, e := r.LoadPreparedRunForRecovery(ctx, p.Run.ID, p.Run.UserID)
+			require.NoError(t, e)
+			require.Equal(t, strings.Join(expected, ""), snapshot.AssistantMessage.Content)
+			require.Equal(t, int32(len(cs)), snapshot.LastSequence)
+		})
+	}
+}
+
+// Simulate a committed append for which the caller never received the new
+// sequence or content. Failure finalization must not overwrite or reinsert it.
+type lostChunkReply struct{ Repository }
+
+func (r lostChunkReply) AppendStreamChunk(ctx context.Context, p *PreparedMessageStream, d, full string, now time.Time) (int32, error) {
+	copy := *p
+	m := *p.AssistantMessage
+	copy.AssistantMessage = &m
+	_, err := r.Repository.AppendStreamChunk(ctx, &copy, d, full, now)
+	if err != nil {
+		return 0, err
+	}
+	return 0, errors.New("commit response lost")
+}
+
+// Stop and a size-triggered flush compete for the same run lock. Either can
+// win, but Stop's response must describe exactly the sequence replay returns.
+func TestStopRacesChunkFlush(t *testing.T) {
+	r, p := pollFixture(t)
+	ctx := context.Background()
+	require.NoError(t, r.ClaimRunGeneration(ctx, p.Run, newAPIRunOwner(), time.Now()))
+	var stopped *StopRunResponse
+	rt := scriptedChunkRuntime{script: func(write func(string) error) (*StreamDone, error) {
+		require.NoError(t, write("a"))
+		require.NoError(t, write("unseen"))
+		c, id, u := p.Conversation.ID, p.Run.ID, p.Run.UserID
+		result := make(chan error, 1)
+		go func() { var e error; stopped, e = r.StopRun(ctx, c, id, u, time.Now()); result <- e }()
+		err := write(strings.Repeat("b", 4096))
+		require.NoError(t, <-result)
+		return &StreamDone{}, err
+	}}
+	_, err := NewService(slog.Default(), nil, rt, r, nil).StreamMessage(ctx, p, nil)
+	require.ErrorIs(t, err, context.Canceled)
+	_, chunks, err := r.PollStream(ctx, p.Conversation.ID, p.Run.ID, p.Run.UserID, 0)
+	require.NoError(t, err)
+	require.Contains(t, []string{"a", "aunseen" + strings.Repeat("b", 4096)}, stopped.Text)
+	var replay string
+	for _, ch := range chunks {
+		replay += ch.Delta
+	}
+	require.Equal(t, stopped.Text, replay)
+	require.Equal(t, int32(len(chunks)), stopped.Sequence)
+}
+
+func TestChunkBatchLostCommitReply(t *testing.T) {
+	repo, p := pollFixture(t)
+	ctx := context.Background()
+	r := lostChunkReply{repo}
+	rt := scriptedChunkRuntime{script: func(write func(string) error) (*StreamDone, error) { return nil, write("first ") }}
+	_, err := NewService(slog.Default(), nil, rt, r, nil).StreamMessage(ctx, p, nil)
+	require.EqualError(t, err, "commit response lost")
+	snapshot, err := repo.LoadPreparedRunForRecovery(ctx, p.Run.ID, p.Run.UserID)
+	require.NoError(t, err)
+	require.Equal(t, statusFailed, snapshot.Run.Status)
+	require.Equal(t, "first ", snapshot.AssistantMessage.Content)
+	_, cs, err := repo.PollStream(ctx, p.Conversation.ID, p.Run.ID, p.Run.UserID, 0)
+	require.NoError(t, err)
+	require.Equal(t, []StreamChunk{{Sequence: 1, Delta: "first "}}, cs)
+}
