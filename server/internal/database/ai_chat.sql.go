@@ -546,6 +546,29 @@ func (q *Queries) GetAIChatMessage(ctx context.Context, arg GetAIChatMessagePara
 	return i, err
 }
 
+const getAIChatResumeHeader = `-- name: GetAIChatResumeHeader :one
+SELECT assistant_message_id, model FROM ai_chat_run
+WHERE conversation_id = $1 AND id = $2 AND user_id = $3
+`
+
+type GetAIChatResumeHeaderParams struct {
+	ConversationID int32  `json:"conversation_id"`
+	ID             int32  `json:"id"`
+	UserID         string `json:"user_id"`
+}
+
+type GetAIChatResumeHeaderRow struct {
+	AssistantMessageID int32  `json:"assistant_message_id"`
+	Model              string `json:"model"`
+}
+
+func (q *Queries) GetAIChatResumeHeader(ctx context.Context, arg GetAIChatResumeHeaderParams) (GetAIChatResumeHeaderRow, error) {
+	row := q.db.QueryRow(ctx, getAIChatResumeHeader, arg.ConversationID, arg.ID, arg.UserID)
+	var i GetAIChatResumeHeaderRow
+	err := row.Scan(&i.AssistantMessageID, &i.Model)
+	return i, err
+}
+
 const getAIChatRun = `-- name: GetAIChatRun :one
 SELECT
     id,
@@ -1011,52 +1034,6 @@ func (q *Queries) ListAIChatMessagesByConversation(ctx context.Context, arg List
 	return items, nil
 }
 
-const listAIChatStreamChunksAfter = `-- name: ListAIChatStreamChunksAfter :many
-SELECT
-    run_id,
-    user_id,
-    sequence,
-    delta_text,
-    created_at
-FROM ai_chat_stream_chunk
-WHERE run_id = $1
-  AND user_id = $2
-  AND sequence > $3
-ORDER BY sequence ASC
-`
-
-type ListAIChatStreamChunksAfterParams struct {
-	RunID    int32  `json:"run_id"`
-	UserID   string `json:"user_id"`
-	Sequence int32  `json:"sequence"`
-}
-
-func (q *Queries) ListAIChatStreamChunksAfter(ctx context.Context, arg ListAIChatStreamChunksAfterParams) ([]AiChatStreamChunk, error) {
-	rows, err := q.db.Query(ctx, listAIChatStreamChunksAfter, arg.RunID, arg.UserID, arg.Sequence)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AiChatStreamChunk
-	for rows.Next() {
-		var i AiChatStreamChunk
-		if err := rows.Scan(
-			&i.RunID,
-			&i.UserID,
-			&i.Sequence,
-			&i.DeltaText,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listExerciseNameMatches = `-- name: ListExerciseNameMatches :many
 SELECT id, name
 FROM exercise
@@ -1417,6 +1394,71 @@ func (q *Queries) OwnsAIChatRunGeneration(ctx context.Context, arg OwnsAIChatRun
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const pollAIChatStream = `-- name: PollAIChatStream :many
+SELECT r.status, r.generation_status, r.generation_owner,
+       r.generation_lease_expires_at, r.updated_at,
+       COALESCE(c.sequence, 0)::int AS sequence,
+       COALESCE(c.delta_text, '')::text AS delta
+FROM ai_chat_run r
+LEFT JOIN ai_chat_stream_chunk c ON c.run_id = r.id AND c.user_id = r.user_id
+    AND c.sequence > $1
+WHERE r.id = $2 AND r.user_id = $3
+    AND r.conversation_id = $4
+ORDER BY c.sequence
+`
+
+type PollAIChatStreamParams struct {
+	AfterSequence  int32  `json:"after_sequence"`
+	RunID          int32  `json:"run_id"`
+	UserID         string `json:"user_id"`
+	ConversationID int32  `json:"conversation_id"`
+}
+
+type PollAIChatStreamRow struct {
+	Status                   string             `json:"status"`
+	GenerationStatus         string             `json:"generation_status"`
+	GenerationOwner          pgtype.Text        `json:"generation_owner"`
+	GenerationLeaseExpiresAt pgtype.Timestamptz `json:"generation_lease_expires_at"`
+	UpdatedAt                pgtype.Timestamptz `json:"updated_at"`
+	Sequence                 int32              `json:"sequence"`
+	Delta                    string             `json:"delta"`
+}
+
+// One MVCC snapshot: a terminal row includes every committed trailing chunk.
+// Sequence zero denotes the left-join row when there is no new output.
+func (q *Queries) PollAIChatStream(ctx context.Context, arg PollAIChatStreamParams) ([]PollAIChatStreamRow, error) {
+	rows, err := q.db.Query(ctx, pollAIChatStream,
+		arg.AfterSequence,
+		arg.RunID,
+		arg.UserID,
+		arg.ConversationID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PollAIChatStreamRow
+	for rows.Next() {
+		var i PollAIChatStreamRow
+		if err := rows.Scan(
+			&i.Status,
+			&i.GenerationStatus,
+			&i.GenerationOwner,
+			&i.GenerationLeaseExpiresAt,
+			&i.UpdatedAt,
+			&i.Sequence,
+			&i.Delta,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const restoreUnusedTrialPrompt = `-- name: RestoreUnusedTrialPrompt :exec

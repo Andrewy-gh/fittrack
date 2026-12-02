@@ -322,18 +322,23 @@ FROM ai_chat_stream_chunk
 WHERE run_id = $1
   AND user_id = $2;
 
--- name: ListAIChatStreamChunksAfter :many
-SELECT
-    run_id,
-    user_id,
-    sequence,
-    delta_text,
-    created_at
-FROM ai_chat_stream_chunk
-WHERE run_id = $1
-  AND user_id = $2
-  AND sequence > $3
-ORDER BY sequence ASC;
+-- name: GetAIChatResumeHeader :one
+SELECT assistant_message_id, model FROM ai_chat_run
+WHERE conversation_id = $1 AND id = $2 AND user_id = $3;
+
+-- name: PollAIChatStream :many
+-- One MVCC snapshot: a terminal row includes every committed trailing chunk.
+-- Sequence zero denotes the left-join row when there is no new output.
+SELECT r.status, r.generation_status, r.generation_owner,
+       r.generation_lease_expires_at, r.updated_at,
+       COALESCE(c.sequence, 0)::int AS sequence,
+       COALESCE(c.delta_text, '')::text AS delta
+FROM ai_chat_run r
+LEFT JOIN ai_chat_stream_chunk c ON c.run_id = r.id AND c.user_id = r.user_id
+    AND c.sequence > sqlc.arg(after_sequence)
+WHERE r.id = sqlc.arg(run_id) AND r.user_id = sqlc.arg(user_id)
+    AND r.conversation_id = sqlc.arg(conversation_id)
+ORDER BY c.sequence;
 
 -- name: CreateAIChatStreamChunk :one
 INSERT INTO ai_chat_stream_chunk (

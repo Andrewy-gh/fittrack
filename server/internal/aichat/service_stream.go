@@ -95,7 +95,7 @@ func (s *Service) PrepareResumeMessageStream(ctx context.Context, conversationID
 		return nil, err
 	}
 
-	prepared, err := s.repo.LoadPreparedRunForResume(ctx, conversationID, runID, userID, afterSequence)
+	prepared, err := s.repo.PrepareResume(ctx, conversationID, runID, userID, afterSequence)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, newConversationNotFound(conversationID)
@@ -108,9 +108,13 @@ func (s *Service) PrepareResumeMessageStream(ctx context.Context, conversationID
 
 func (s *Service) ResumeMessageStream(ctx context.Context, prepared *PreparedResumeStream, onChunk func(StreamChunk) error) (*StreamDone, error) {
 	currentSequence := prepared.AfterSequence
+	delay := streamResumePollInterval
 
 	for {
-		chunks, err := s.repo.ListStreamChunksAfter(ctx, prepared.Run.ID, prepared.Run.UserID, currentSequence)
+		state, chunks, err := s.repo.PollStream(ctx, prepared.Conversation.ID, prepared.Run.ID, prepared.Run.UserID, currentSequence)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, newConversationNotFound(prepared.Conversation.ID)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -124,16 +128,16 @@ func (s *Service) ResumeMessageStream(ctx context.Context, prepared *PreparedRes
 			}
 		}
 
-		refreshed, err := s.repo.LoadPreparedRunForResume(ctx, prepared.Conversation.ID, prepared.Run.ID, prepared.Run.UserID, currentSequence)
-		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return nil, newConversationNotFound(prepared.Conversation.ID)
+		if state.Status != statusStreaming {
+			refreshed, err := s.repo.LoadPreparedRunForResume(ctx, prepared.Conversation.ID, prepared.Run.ID, prepared.Run.UserID, currentSequence)
+			if err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					return nil, newConversationNotFound(prepared.Conversation.ID)
+				}
+				return nil, err
 			}
-			return nil, err
-		}
-		prepared = refreshed
+			prepared = refreshed
 
-		if prepared.Run.Status != statusStreaming {
 			if prepared.Run.Status == statusCompleted || prepared.Run.Status == statusStopped {
 				return &StreamDone{
 					ConversationID: prepared.Conversation.ID,
@@ -156,14 +160,20 @@ func (s *Service) ResumeMessageStream(ctx context.Context, prepared *PreparedRes
 			return nil, errors.New(failureMessage)
 		}
 
-		if shouldStopResumeAndRecover(prepared.Run, time.Now().UTC()) {
+		if shouldStopResumeAndRecover(state, time.Now().UTC()) {
 			return nil, ErrStreamAwaitingRecovery
 		}
 
+		if len(chunks) > 0 {
+			delay = streamResumePollInterval
+		}
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
-		case <-time.After(streamResumePollInterval):
+		case <-time.After(delay):
+			if len(chunks) == 0 {
+				delay = min(2*delay, time.Second)
+			}
 		}
 	}
 }
@@ -188,9 +198,19 @@ func (s *Service) executeOwnedRun(generationCtx context.Context, prepared *Prepa
 	defer s.unregisterRunCancellation(prepared.Run.ID, owner)
 
 	heartbeatDone := make(chan struct{})
-	go s.heartbeatRunGeneration(generationCtx, cancel, prepared, owner, heartbeatDone)
+	// The callback below runs only after a fenced append commits. Multiple
+	// commits before the monitor wakes need only one timer reset.
+	activity := make(chan struct{}, 1)
+	run := *prepared.Run
+	go s.heartbeatRunGeneration(generationCtx, cancel, &run, owner, activity, heartbeatDone)
 
-	done, err := s.executePreparedRun(generationCtx, prepared, nil)
+	done, err := s.executePreparedRun(generationCtx, prepared, func(StreamChunk) error {
+		select {
+		case activity <- struct{}{}:
+		default:
+		}
+		return nil
+	})
 	cancel()
 	<-heartbeatDone
 	return done, err
@@ -227,11 +247,11 @@ func (s *Service) cancelRegisteredRuns(runIDs ...int32) {
 	}
 }
 
-func (s *Service) heartbeatRunGeneration(ctx context.Context, cancel context.CancelFunc, prepared *PreparedMessageStream, owner runOwner, done chan<- struct{}) {
+func (s *Service) heartbeatRunGeneration(ctx context.Context, cancel context.CancelFunc, run *ChatRun, owner runOwner, activity <-chan struct{}, done chan<- struct{}) {
 	defer close(done)
 
-	stopTicker := time.NewTicker(generationStopPollInterval)
-	defer stopTicker.Stop()
+	silence := time.NewTimer(generationStopPollInterval)
+	defer silence.Stop()
 	heartbeatTicker := time.NewTicker(generationHeartbeatInterval)
 	defer heartbeatTicker.Stop()
 
@@ -239,46 +259,56 @@ func (s *Service) heartbeatRunGeneration(ctx context.Context, cancel context.Can
 		select {
 		case <-ctx.Done():
 			return
-		case <-stopTicker.C:
-			owned, err := s.repo.OwnsRunGeneration(context.WithoutCancel(ctx), prepared.Run, owner)
+		case <-activity:
+			silence.Reset(generationStopPollInterval)
+		case <-silence.C:
+			select {
+			case <-activity:
+				silence.Reset(generationStopPollInterval)
+				continue
+			default:
+			}
+			silence.Reset(generationStopPollInterval)
+			owned, err := s.repo.OwnsRunGeneration(context.WithoutCancel(ctx), run, owner)
 			if err != nil {
 				s.logger.Error("failed to check ai chat generation ownership",
 					"error", err,
-					"conversation_id", prepared.Conversation.ID,
-					"run_id", prepared.Run.ID,
+					"conversation_id", run.ConversationID,
+					"run_id", run.ID,
 					"owner", owner.Value(),
 				)
 				continue
 			}
 			if !owned {
 				s.logger.Warn("ai chat generation lost ownership",
-					"conversation_id", prepared.Conversation.ID,
-					"run_id", prepared.Run.ID,
+					"conversation_id", run.ConversationID,
+					"run_id", run.ID,
 					"owner", owner.Value(),
 				)
 				cancel()
 				return
 			}
 		case now := <-heartbeatTicker.C:
-			ok, err := s.repo.HeartbeatRunGeneration(context.WithoutCancel(ctx), prepared.Run, owner, now.UTC())
+			ok, err := s.repo.HeartbeatRunGeneration(context.WithoutCancel(ctx), run, owner, now.UTC())
 			if err != nil {
 				s.logger.Error("failed to heartbeat ai chat generation",
 					"error", err,
-					"conversation_id", prepared.Conversation.ID,
-					"run_id", prepared.Run.ID,
+					"conversation_id", run.ConversationID,
+					"run_id", run.ID,
 					"owner", owner.Value(),
 				)
 				continue
 			}
 			if !ok {
 				s.logger.Warn("ai chat generation lost ownership lease",
-					"conversation_id", prepared.Conversation.ID,
-					"run_id", prepared.Run.ID,
+					"conversation_id", run.ConversationID,
+					"run_id", run.ID,
 					"owner", owner.Value(),
 				)
 				cancel()
 				return
 			}
+			silence.Reset(generationStopPollInterval)
 		}
 	}
 }
@@ -299,6 +329,8 @@ func (s *Service) executePreparedRun(ctx context.Context, prepared *PreparedMess
 		"history_messages", len(history),
 	)
 	firstChunkPersisted := false
+	ctx, cancelProvider := context.WithCancel(ctx)
+	defer cancelProvider()
 	runtimeCtx := contextWithTrainingProfileSource(ctx, prepared.Conversation.ID, prepared.Run.UserMessageID)
 	runtimeCtx, err := withRunDate(runtimeCtx, prepared.RequestTimezone, prepared.Run.StartedAt)
 	if err != nil {
@@ -315,6 +347,10 @@ func (s *Service) executePreparedRun(ctx context.Context, prepared *PreparedMess
 		partial.WriteString(delta)
 		partialText := strings.TrimSpace(partial.String())
 		sequence, err := s.repo.AppendStreamChunk(persistCtx, prepared, delta, partialText, time.Now().UTC())
+		if prepared.Run.GenerationOwner != nil && errors.Is(err, pgx.ErrNoRows) {
+			cancelProvider()
+			return context.Canceled
+		}
 		if err != nil {
 			return err
 		}
@@ -339,7 +375,7 @@ func (s *Service) executePreparedRun(ctx context.Context, prepared *PreparedMess
 	})
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
-			return nil, err
+			return nil, context.Canceled
 		}
 		if failErr := s.failPreparedRun(persistCtx, prepared, partial.String(), err); failErr != nil {
 			s.logger.Error("failed to persist ai chat run failure", "error", failErr, "conversation_id", prepared.Conversation.ID, "run_id", prepared.Run.ID)
@@ -363,6 +399,9 @@ func (s *Service) executePreparedRun(ctx context.Context, prepared *PreparedMess
 	completeStartedAt := time.Now()
 	message, run, err := s.repo.CompleteRun(persistCtx, prepared, text, done.WorkoutDraft, time.Now().UTC())
 	if err != nil {
+		if prepared.Run.GenerationOwner != nil && errors.Is(err, pgx.ErrNoRows) {
+			return nil, context.Canceled
+		}
 		persistErr := err
 		if failErr := s.failPreparedRun(persistCtx, prepared, text, err); failErr != nil {
 			s.logger.Error("failed to mark ai chat run failed after completion error", "error", failErr, "conversation_id", prepared.Conversation.ID, "run_id", prepared.Run.ID)
