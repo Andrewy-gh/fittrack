@@ -14,6 +14,11 @@ var errContextBudget = errors.New("This conversation is too long. Start a new co
 
 var errGenerationBudget = errors.New("chat generation exceeded the model context budget")
 
+// Both limits bound work after the turn has already spent its prompt.
+func isGenerationBudgetFailure(err error) bool {
+	return errors.Is(err, errGenerationBudget) || errors.Is(err, ai.ErrMaxTurnsExceeded)
+}
+
 // Charge escaped UTF-8 bytes plus framing, not an exact provider token count.
 // The schema allowance is verified against registered definitions on activation.
 const (

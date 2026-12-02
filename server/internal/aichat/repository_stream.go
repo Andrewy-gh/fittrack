@@ -585,7 +585,7 @@ func (r *repository) failRun(ctx context.Context, prepared *PreparedMessageStrea
 		}
 		generationOwner = lockedRow.GenerationOwner.String
 	}
-	if strings.TrimSpace(partialText) == "" && !errors.Is(failure, errGenerationBudget) {
+	if strings.TrimSpace(partialText) == "" && !isGenerationBudgetFailure(failure) {
 		if err := qtx.RestoreUnusedTrialPrompt(ctx, lockedRow.ID); err != nil {
 			return fmt.Errorf("restore trial prompt: %w", err)
 		}

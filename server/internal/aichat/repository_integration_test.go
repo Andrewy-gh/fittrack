@@ -16,6 +16,8 @@ import (
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
 	"github.com/Andrewy-gh/fittrack/server/internal/exercise"
 	"github.com/Andrewy-gh/fittrack/server/internal/workout"
+	"github.com/firebase/genkit/go/ai"
+	"github.com/firebase/genkit/go/genkit"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -870,7 +872,7 @@ func TestRunFailureTrialCharge(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 	repo := NewRepository(slog.Default(), db.New(pool), pool, 2)
-	for _, scenario := range []string{"failed-start", "partial", "stopped", "budget", "paid", "grant", "interrupted"} {
+	for _, scenario := range []string{"failed-start", "partial", "draft", "stopped", "budget", "max-turns", "paid", "grant", "interrupted"} {
 		t.Run(scenario, func(t *testing.T) {
 			userID, sub := "refund-"+scenario, "sub-refund-"+scenario
 			defer pool.Exec(ctx, `DELETE FROM users WHERE user_id=$1`, userID)
@@ -919,12 +921,36 @@ func TestRunFailureTrialCharge(t *testing.T) {
 				_, err = repo.AppendStreamChunk(ctx, p, "partial", "partial", now)
 				require.NoError(t, err)
 				err = repo.FailRun(ctx, p, "", errors.New("lost snapshot"), now)
+			case "draft":
+				draft := &workout.CreateWorkoutRequest{Date: "2026-04-22T12:00:00Z", Exercises: []workout.ExerciseInput{{Name: "Squat", Sets: []workout.SetInput{{Reps: 5, SetType: "working"}}}}}
+				_, _, err = repo.CompleteRun(ctx, p, "", draft, now)
+				require.NoError(t, err)
+				require.ErrorIs(t, repo.FailRun(ctx, p, "", ErrGenerationTimeout, now), pgx.ErrNoRows)
+				delivered, err := repo.LoadPreparedRunForResume(ctx, conv.ID, p.Run.ID, userID, 0)
+				require.NoError(t, err)
+				require.Equal(t, statusCompleted, delivered.Run.Status)
+				require.Equal(t, draft, delivered.Run.WorkoutDraft)
+				require.Equal(t, draft, delivered.Conversation.LatestWorkoutDraft)
 			case "stopped":
 				_, err = repo.StopRun(ctx, conv.ID, p.Run.ID, userID, now)
 				require.NoError(t, err)
 				require.ErrorIs(t, repo.FailRun(ctx, p, "", ErrGenerationTimeout, now), pgx.ErrNoRows)
 			case "budget":
 				err = repo.FailRun(ctx, p, "", errGenerationBudget, now)
+			case "max-turns":
+				g := genkit.Init(ctx)
+				tool := genkit.DefineTool(g, "repeat", "Return a small result.", func(*ai.ToolContext, struct{}) (string, error) { return "ok", nil })
+				genkit.DefineModel(g, defaultModelName, &ai.ModelOptions{Supports: &ai.ModelSupports{Tools: true, Multiturn: true, SystemRole: true}}, func(context.Context, *ai.ModelRequest, ai.ModelStreamCallback) (*ai.ModelResponse, error) {
+					return &ai.ModelResponse{Message: ai.NewModelMessage(ai.NewToolRequestPart(&ai.ToolRequest{Name: "repeat", Ref: "r", Input: map[string]any{}})), FinishReason: ai.FinishReasonStop}, nil
+				})
+				rt := &GenkitRuntime{available: true, g: g, modelName: defaultModelName, workoutDraftTool: tool}
+				_, streamErr := NewService(slog.Default(), nil, rt, repo, nil).StreamMessage(ctx, p, nil)
+				require.ErrorIs(t, streamErr, ai.ErrMaxTurnsExceeded)
+				failed, err := repo.LoadPreparedRunForResume(ctx, conv.ID, p.Run.ID, userID, 0)
+				require.NoError(t, err)
+				require.Equal(t, statusFailed, failed.Run.Status)
+				require.Empty(t, failed.AssistantMessage.Content)
+				require.Nil(t, failed.Run.WorkoutDraft)
 			case "paid", "grant":
 				_, err = pool.Exec(ctx, `UPDATE stripe_subscriptions SET status='trialing' WHERE stripe_subscription_id=$1`, sub)
 				require.NoError(t, err)
