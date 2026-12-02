@@ -8,8 +8,8 @@ func TestLoadAIChatModelSelection(t *testing.T) {
 		wantFallback                                             bool
 	}{
 		{"defaults", "", "", "", DefaultGeminiModel, DefaultGeminiModel, false},
-		{"blank model", " \t", "other", "GEMINI", DefaultGeminiModel, DefaultGeminiModel, false},
-		{"trim gemini", " custom/model ", "unknown", "gemini", "custom/model", "custom/model", true},
+		{"blank model", " \t", "other", "GEMINI", DefaultGeminiModel, "other", false},
+		{"trim gemini", " custom/model ", "unknown", "gemini", "custom/model", "unknown", true},
 		{"luna with fallback", " custom/model ", "  openai/gpt-6-luna ", "gemini", "custom/model", LunaModel, true},
 		{"fallback is exact", "", LunaModel, " gemini ", DefaultGeminiModel, LunaModel, false},
 	} {

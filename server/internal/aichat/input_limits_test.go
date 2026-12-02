@@ -58,6 +58,19 @@ func TestStreamInputAdmission(t *testing.T) {
 	}
 }
 
+func TestStreamContextRejectionIsActionableBeforeSSE(t *testing.T) {
+	svc := new(mockChatService)
+	svc.On("PrepareMessageStream", mock.Anything, int32(1), "next", mock.Anything).Return((*PreparedMessageStream)(nil), errContextBudget).Once()
+	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"prompt":"next"}`))
+	req.SetPathValue("id", "1")
+	rr := httptest.NewRecorder()
+	NewHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), svc).StreamMessage(rr, req)
+	require.Equal(t, http.StatusRequestEntityTooLarge, rr.Code)
+	require.Contains(t, rr.Header().Get("Content-Type"), "application/json")
+	require.Contains(t, rr.Body.String(), "Start a new conversation")
+	svc.AssertExpectations(t)
+}
+
 func TestServiceRejectsOversizePromptBeforeAdmission(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	repo := new(mockRepository)

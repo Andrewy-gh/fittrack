@@ -27,17 +27,17 @@ func TestLunaProviderSwitch(t *testing.T) {
 		{"primary success", 200, textEvent + completion, lunaModel, "Hello", false},
 		{"tool started then unavailable", 200, toolEvent, "", "", false},
 		{"user cancellation", 0, "", "", "", false},
-		{"first response timeout", -1, "", "standby", "", false},
-		{"empty completion", 200, "data: {\"type\":\"response.completed\",\"response\":{\"output\":[]}}\n\n", "standby", "", false},
-		{"unavailable", 503, "", "standby", "", false},
-		{"rate limited", 429, "", "standby", "", false},
+		{"first response timeout", -1, "", defaultModelName, "", false},
+		{"empty completion", 200, "data: {\"type\":\"response.completed\",\"response\":{\"output\":[]}}\n\n", defaultModelName, "", false},
+		{"unavailable", 503, "", defaultModelName, "", false},
+		{"rate limited", 429, "", defaultModelName, "", false},
 		{"truncated denial", 403, "broken body", "", "", false},
-		{"truncated event", 200, "data: {\"type\":\n\n", "standby", "", false},
+		{"truncated event", 200, "data: {\"type\":\n\n", defaultModelName, "", false},
 		{"empty standby", 503, "empty standby", "", "", false},
 		{"access denied", 403, "", "", "", false},
 		{"both unavailable", 503, "", "", "", true},
 		{"disconnect after text", 200, textEvent, "", "Hello", false},
-		{"disconnect before text", 200, "", "standby", "", false},
+		{"disconnect before text", 200, "", defaultModelName, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
@@ -82,7 +82,7 @@ func TestLunaProviderSwitch(t *testing.T) {
 			primary := newModelRuntime(ctx, nil, lunaModel)
 			standbyCalls := 0
 			g := genkit.Init(ctx)
-			genkit.DefineModel(g, "standby", &ai.ModelOptions{Supports: &ai.ModelSupports{Tools: true, Multiturn: true, SystemRole: true}}, func(ctx context.Context, req *ai.ModelRequest, cb ai.ModelStreamCallback) (*ai.ModelResponse, error) {
+			genkit.DefineModel(g, defaultModelName, &ai.ModelOptions{Supports: &ai.ModelSupports{Tools: true, Multiturn: true, SystemRole: true}}, func(ctx context.Context, req *ai.ModelRequest, cb ai.ModelStreamCallback) (*ai.ModelResponse, error) {
 				standbyCalls++
 				if tc.stream == "empty standby" {
 					return &ai.ModelResponse{Message: ai.NewModelMessage(ai.NewTextPart("")), FinishReason: ai.FinishReasonStop}, nil
@@ -92,14 +92,14 @@ func TestLunaProviderSwitch(t *testing.T) {
 				}
 				return &ai.ModelResponse{Message: ai.NewModelMessage(ai.NewTextPart("Recovered")), FinishReason: ai.FinishReasonStop}, nil
 			})
-			primary.fallback = &GenkitRuntime{available: true, modelName: "standby", g: g, workoutDraftTool: defineWorkoutDraftTool(g, "standby")}
+			primary.fallback = &GenkitRuntime{available: true, modelName: defaultModelName, g: g, workoutDraftTool: defineWorkoutDraftTool(g, defaultModelName)}
 			var visible strings.Builder
 			done, err := primary.StreamChat(ctx, "hello", nil, func(s string) error { visible.WriteString(s); return nil })
 			if (err == nil) != (tc.wantModel != "") || (done != nil && done.Model != tc.wantModel) {
 				t.Fatalf("done=%v error=%v", done, err)
 			}
 			expectedStandby := 0
-			if tc.wantModel == "standby" || tc.failFallback {
+			if tc.wantModel == defaultModelName || tc.failFallback {
 				expectedStandby = 1
 			}
 			if tc.stream == "empty standby" {

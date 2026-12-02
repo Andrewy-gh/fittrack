@@ -141,6 +141,7 @@ CREATE TABLE ai_chat_run (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     started_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     completed_at TIMESTAMPTZ,
+    system_prompt TEXT NOT NULL DEFAULT '',
     CONSTRAINT ai_chat_run_status_valid CHECK (
         status IN ('streaming', 'completed', 'failed', 'stopped')
     ),

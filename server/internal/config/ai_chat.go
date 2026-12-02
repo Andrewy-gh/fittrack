@@ -12,6 +12,20 @@ const (
 	LunaModel = "openai/gpt-6-luna"
 )
 
+// ContextBudget is FitTrack's conservative byte envelope, not a provider token count.
+type ContextBudget struct{ Envelope, OutputReserve, ToolGrowthReserve int }
+
+func ChatContextBudget(model string) (ContextBudget, bool) {
+	switch model {
+	case DefaultGeminiModel:
+		return ContextBudget{256 << 10, 32 << 10, 32 << 10}, true
+	case LunaModel:
+		return ContextBudget{128 << 10, 32 << 10, 32 << 10}, true
+	default:
+		return ContextBudget{}, false
+	}
+}
+
 // AIChat contains normalized application-owned model selection. Provider credentials
 // remain with their provider integrations and are never stored here.
 type AIChat struct {
@@ -21,15 +35,15 @@ type AIChat struct {
 }
 
 // LoadAIChat parses model selection at the point a runtime is constructed.
-// Unknown primary and fallback values retain the historical disabled/default behavior.
+// Preserve explicit model names so runtime admission rejects unprofiled models.
 func LoadAIChat() AIChat {
 	gemini := strings.TrimSpace(os.Getenv("GEMINI_MODEL"))
 	if gemini == "" {
 		gemini = DefaultGeminiModel
 	}
-	primary := gemini
-	if strings.TrimSpace(os.Getenv("AI_CHAT_PRIMARY_MODEL")) == LunaModel {
-		primary = LunaModel
+	primary := strings.TrimSpace(os.Getenv("AI_CHAT_PRIMARY_MODEL"))
+	if primary == "" {
+		primary = gemini
 	}
 	return AIChat{geminiModel: gemini, primaryModel: primary, geminiFallback: os.Getenv("AI_CHAT_FALLBACK") == "gemini"}
 }

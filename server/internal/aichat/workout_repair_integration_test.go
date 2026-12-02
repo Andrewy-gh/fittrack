@@ -37,7 +37,7 @@ func TestExhaustedWorkoutRepairPreservesEditableDraftAndConversation(t *testing.
 	var rejectedAttempts atomic.Int32
 	var recoveryInHistory atomic.Bool
 	g := genkit.Init(ctx)
-	genkit.DefineModel(g, "synthetic", &ai.ModelOptions{Supports: &ai.ModelSupports{
+	genkit.DefineModel(g, defaultModelName, &ai.ModelOptions{Supports: &ai.ModelSupports{
 		Output: []string{"text", "json"}, Constrained: ai.ConstrainedSupportAll, Multiturn: true, SystemRole: true, Tools: true,
 	}}, func(_ context.Context, req *ai.ModelRequest, _ ai.ModelStreamCallback) (*ai.ModelResponse, error) {
 		message := req.Messages[len(req.Messages)-1]
@@ -64,7 +64,7 @@ func TestExhaustedWorkoutRepairPreservesEditableDraftAndConversation(t *testing.
 		}
 		return &ai.ModelResponse{Message: ai.NewModelMessage(part), FinishReason: ai.FinishReasonStop}, nil
 	})
-	runtime := &GenkitRuntime{available: true, modelName: "synthetic", g: g, workoutDraftTool: defineWorkoutDraftTool(g, "synthetic")}
+	runtime := &GenkitRuntime{available: true, modelName: defaultModelName, g: g, workoutDraftTool: defineWorkoutDraftTool(g, defaultModelName)}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	repo := NewRepository(logger, db.New(pool), pool)
 	access := new(mockFeatureAccessService)

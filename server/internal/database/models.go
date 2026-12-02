@@ -56,6 +56,7 @@ type AiChatRun struct {
 	UpdatedAt                pgtype.Timestamptz `json:"updated_at"`
 	StartedAt                pgtype.Timestamptz `json:"started_at"`
 	CompletedAt              pgtype.Timestamptz `json:"completed_at"`
+	SystemPrompt             string             `json:"system_prompt"`
 }
 
 type AiChatStreamChunk struct {

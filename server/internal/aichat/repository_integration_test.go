@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -826,8 +827,8 @@ func TestRepositoryPrepareMessageStream_DoesNotConsumeTrialPromptWhenStartFails(
 	conversation, err := repo.CreateConversation(ctx, userID)
 	require.NoError(t, err)
 
-	invalidModel, err := repo.PrepareMessageStream(ctx, conversation.ID, userID, "invalid model", "", "req-invalid-model")
-	require.Error(t, err)
+	invalidModel, err := repo.PrepareMessageStream(ctx, conversation.ID, userID, "invalid model", "googleai/gemini-unprofiled", "req-invalid-model")
+	require.ErrorIs(t, err, ErrRuntimeUnavailable)
 	assert.Nil(t, invalidModel)
 	assertNoTrialPromptUsage(t, pool, userID, subscriptionID)
 
@@ -840,9 +841,25 @@ func TestRepositoryPrepareMessageStream_DoesNotConsumeTrialPromptWhenStartFails(
 	assert.Nil(t, busy)
 	assertTrialPromptUsage(t, pool, userID, subscriptionID, 1)
 
-	err = repo.FailRun(ctx, prepared, "", errors.New("provider failed"), time.Now().UTC())
+	_, _, err = repo.CompleteRun(ctx, prepared, strings.Repeat("x", 256<<10), nil, time.Now().UTC())
 	require.NoError(t, err)
+	before, err := repo.ListMessages(ctx, conversation.ID, userID)
+	require.NoError(t, err)
+	_, err = repo.PrepareMessageStream(ctx, conversation.ID, userID, "short follow-up", defaultModelName, "req-over-budget")
+	require.ErrorIs(t, err, errContextBudget)
+	assertAIChatRunCount(t, pool, userID, conversation.ID, 1)
+	after, err := repo.ListMessages(ctx, conversation.ID, userID)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
 	assertTrialPromptUsage(t, pool, userID, subscriptionID, 1)
+
+	fresh, err := repo.CreateConversation(ctx, userID)
+	require.NoError(t, err)
+	next, err := repo.PrepareMessageStream(ctx, fresh.ID, userID, "short follow-up", defaultModelName, "req-fresh")
+	require.NoError(t, err)
+	err = repo.FailRun(ctx, next, "", errors.New("provider failed"), time.Now().UTC())
+	require.NoError(t, err)
+	assertTrialPromptUsage(t, pool, userID, subscriptionID, 2)
 }
 
 func setupAIChatRepositoryTestDatabase(t *testing.T) (*pgxpool.Pool, func()) {

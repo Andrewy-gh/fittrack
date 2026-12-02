@@ -53,7 +53,7 @@ RETURNING
     created_at,
     updated_at,
     started_at,
-    completed_at
+    completed_at, system_prompt
 `
 
 type ClaimAIChatRunGenerationParams struct {
@@ -97,6 +97,7 @@ func (q *Queries) ClaimAIChatRunGeneration(ctx context.Context, arg ClaimAIChatR
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
+		&i.SystemPrompt,
 	)
 	return i, err
 }
@@ -246,9 +247,9 @@ INSERT INTO ai_chat_run (
     status,
     request_id,
     error_message,
-    completed_at
+    completed_at, system_prompt
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING
     id,
     conversation_id,
@@ -270,7 +271,7 @@ RETURNING
     created_at,
     updated_at,
     started_at,
-    completed_at
+    completed_at, system_prompt
 `
 
 type CreateAIChatRunParams struct {
@@ -283,6 +284,7 @@ type CreateAIChatRunParams struct {
 	RequestID          pgtype.Text        `json:"request_id"`
 	ErrorMessage       pgtype.Text        `json:"error_message"`
 	CompletedAt        pgtype.Timestamptz `json:"completed_at"`
+	SystemPrompt       string             `json:"system_prompt"`
 }
 
 func (q *Queries) CreateAIChatRun(ctx context.Context, arg CreateAIChatRunParams) (AiChatRun, error) {
@@ -296,6 +298,7 @@ func (q *Queries) CreateAIChatRun(ctx context.Context, arg CreateAIChatRunParams
 		arg.RequestID,
 		arg.ErrorMessage,
 		arg.CompletedAt,
+		arg.SystemPrompt,
 	)
 	var i AiChatRun
 	err := row.Scan(
@@ -320,6 +323,7 @@ func (q *Queries) CreateAIChatRun(ctx context.Context, arg CreateAIChatRunParams
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
+		&i.SystemPrompt,
 	)
 	return i, err
 }
@@ -554,7 +558,7 @@ SELECT
     created_at,
     updated_at,
     started_at,
-    completed_at
+    completed_at, system_prompt
 FROM ai_chat_run
 WHERE id = $1
   AND user_id = $2
@@ -590,6 +594,7 @@ func (q *Queries) GetAIChatRun(ctx context.Context, arg GetAIChatRunParams) (AiC
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
+		&i.SystemPrompt,
 	)
 	return i, err
 }
@@ -599,7 +604,7 @@ SELECT id, conversation_id, user_id, user_message_id, assistant_message_id,
        model, status, request_id, error_message, workout_draft,
        generation_status, generation_owner, generation_lease_expires_at,
        generation_heartbeat_at, generation_attempt, interrupted_at,
-       interruption_reason, created_at, updated_at, started_at, completed_at
+       interruption_reason, created_at, updated_at, started_at, completed_at, system_prompt
 FROM ai_chat_run
 WHERE id = $1 AND conversation_id = $2 AND user_id = $3
 FOR UPDATE
@@ -636,6 +641,7 @@ func (q *Queries) GetAIChatRunForUpdate(ctx context.Context, arg GetAIChatRunFor
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
+		&i.SystemPrompt,
 	)
 	return i, err
 }
@@ -662,7 +668,7 @@ SELECT
     created_at,
     updated_at,
     started_at,
-    completed_at
+    completed_at, system_prompt
 FROM ai_chat_run
 WHERE conversation_id = $1
   AND user_id = $2
@@ -701,6 +707,7 @@ func (q *Queries) GetActiveAIChatRunForConversation(ctx context.Context, arg Get
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
+		&i.SystemPrompt,
 	)
 	return i, err
 }
@@ -1696,7 +1703,7 @@ RETURNING
     created_at,
     updated_at,
     started_at,
-    completed_at
+    completed_at, system_prompt
 `
 
 type UpdateAIChatRunCompletedParams struct {
@@ -1738,6 +1745,7 @@ func (q *Queries) UpdateAIChatRunCompleted(ctx context.Context, arg UpdateAIChat
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
+		&i.SystemPrompt,
 	)
 	return i, err
 }
@@ -1780,7 +1788,7 @@ RETURNING
     created_at,
     updated_at,
     started_at,
-    completed_at
+    completed_at, system_prompt
 `
 
 type UpdateAIChatRunFailedParams struct {
@@ -1822,6 +1830,7 @@ func (q *Queries) UpdateAIChatRunFailed(ctx context.Context, arg UpdateAIChatRun
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
+		&i.SystemPrompt,
 	)
 	return i, err
 }
@@ -1867,7 +1876,7 @@ RETURNING
     created_at,
     updated_at,
     started_at,
-    completed_at
+    completed_at, system_prompt
 `
 
 type UpdateAIChatRunInterruptedParams struct {
@@ -1917,6 +1926,7 @@ func (q *Queries) UpdateAIChatRunInterrupted(ctx context.Context, arg UpdateAICh
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
+		&i.SystemPrompt,
 	)
 	return i, err
 }
@@ -1933,7 +1943,7 @@ RETURNING id, conversation_id, user_id, user_message_id, assistant_message_id,
           model, status, request_id, error_message, workout_draft,
           generation_status, generation_owner, generation_lease_expires_at,
           generation_heartbeat_at, generation_attempt, interrupted_at,
-          interruption_reason, created_at, updated_at, started_at, completed_at
+          interruption_reason, created_at, updated_at, started_at, completed_at, system_prompt
 `
 
 type UpdateAIChatRunStoppedParams struct {
@@ -1967,6 +1977,7 @@ func (q *Queries) UpdateAIChatRunStopped(ctx context.Context, arg UpdateAIChatRu
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
+		&i.SystemPrompt,
 	)
 	return i, err
 }
