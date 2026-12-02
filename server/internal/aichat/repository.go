@@ -42,7 +42,8 @@ type Repository interface {
 	GetLatestStreamSequence(ctx context.Context, runID int32, userID string) (int32, error)
 	LoadPreparedRunForRecovery(ctx context.Context, runID int32, userID string) (*PreparedMessageStream, error)
 	LoadPreparedRunForResume(ctx context.Context, conversationID int32, runID int32, userID string, afterSequence int32) (*PreparedResumeStream, error)
-	ListStreamChunksAfter(ctx context.Context, runID int32, userID string, afterSequence int32) ([]StreamChunk, error)
+	PrepareResume(ctx context.Context, conversationID, runID int32, userID string, afterSequence int32) (*PreparedResumeStream, error)
+	PollStream(ctx context.Context, conversationID, runID int32, userID string, afterSequence int32) (*ChatRun, []StreamChunk, error)
 	PrepareMessageStream(ctx context.Context, conversationID int32, userID string, prompt string, model string, requestID string) (*PreparedMessageStream, error)
 	ClaimRunGeneration(ctx context.Context, run *ChatRun, owner runOwner, now time.Time) error
 	FailRunAfterStartError(ctx context.Context, prepared *PreparedMessageStream, owner runOwner, completedAt time.Time) error

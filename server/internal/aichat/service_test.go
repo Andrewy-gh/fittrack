@@ -161,10 +161,17 @@ func (m *mockRepository) LoadPreparedRunForResume(ctx context.Context, conversat
 	return prepared, args.Error(1)
 }
 
-func (m *mockRepository) ListStreamChunksAfter(ctx context.Context, runID int32, userID string, afterSequence int32) ([]StreamChunk, error) {
-	args := m.Called(ctx, runID, userID, afterSequence)
-	chunks, _ := args.Get(0).([]StreamChunk)
-	return chunks, args.Error(1)
+func (m *mockRepository) PrepareResume(ctx context.Context, conversationID, runID int32, userID string, afterSequence int32) (*PreparedResumeStream, error) {
+	args := m.Called(ctx, conversationID, runID, userID, afterSequence)
+	p, _ := args.Get(0).(*PreparedResumeStream)
+	return p, args.Error(1)
+}
+
+func (m *mockRepository) PollStream(ctx context.Context, conversationID, runID int32, userID string, afterSequence int32) (*ChatRun, []StreamChunk, error) {
+	args := m.Called(ctx, conversationID, runID, userID, afterSequence)
+	state, _ := args.Get(0).(*ChatRun)
+	chunks, _ := args.Get(1).([]StreamChunk)
+	return state, chunks, args.Error(2)
 }
 
 func (m *mockRepository) PrepareMessageStream(ctx context.Context, conversationID int32, userID string, prompt string, model string, requestID string) (*PreparedMessageStream, error) {
@@ -1548,7 +1555,7 @@ func TestServiceResumeMessageStream_ReplaysWhileRunActiveAndCompletes(t *testing
 		LastSequence:  4,
 	}
 
-	repo.On("ListStreamChunksAfter", mock.Anything, int32(51), "user-123", int32(1)).Return([]StreamChunk{
+	repo.On("PollStream", mock.Anything, int32(41), int32(51), "user-123", int32(1)).Return(completed.Run, []StreamChunk{
 		{Delta: " ", Sequence: 2},
 		{Delta: "world", Sequence: 4},
 	}, nil).Once()
@@ -1619,10 +1626,10 @@ func TestServiceResumeMessageStream_EndsWhenRunAwaitsRecovery(t *testing.T) {
 		LastSequence:     1,
 	}
 
-	repo.On("ListStreamChunksAfter", mock.Anything, int32(51), "user-123", int32(1)).Return([]StreamChunk{
+	repo.On("PollStream", mock.Anything, int32(41), int32(51), "user-123", int32(1)).Return(awaitingRecovery.Run, []StreamChunk{
 		{Delta: " more", Sequence: 2},
 	}, nil).Once()
-	repo.On("LoadPreparedRunForResume", mock.Anything, int32(41), int32(51), "user-123", int32(2)).Return(awaitingRecovery, nil).Once()
+	repo.On("PollStream", mock.Anything, int32(41), int32(51), "user-123", int32(2)).Return(awaitingRecovery.Run, []StreamChunk{}, nil).Once()
 
 	var seen []StreamChunk
 	done, err := service.ResumeMessageStream(context.Background(), prepared, func(chunk StreamChunk) error {
@@ -1686,8 +1693,7 @@ func TestServiceResumeMessageStream_EndsWhenClaimedRunTurnsStale(t *testing.T) {
 		LastSequence:     1,
 	}
 
-	repo.On("ListStreamChunksAfter", mock.Anything, int32(51), "user-123", int32(1)).Return([]StreamChunk{}, nil).Once()
-	repo.On("LoadPreparedRunForResume", mock.Anything, int32(41), int32(51), "user-123", int32(1)).Return(staleClaimed, nil).Once()
+	repo.On("PollStream", mock.Anything, int32(41), int32(51), "user-123", int32(1)).Return(staleClaimed.Run, []StreamChunk{}, nil).Once()
 
 	done, err := service.ResumeMessageStream(context.Background(), prepared, func(StreamChunk) error {
 		return nil

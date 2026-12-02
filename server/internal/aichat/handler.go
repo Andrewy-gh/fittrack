@@ -442,19 +442,20 @@ func (h *Handler) StreamMessage(w http.ResponseWriter, r *http.Request) {
 		"request_id", request.GetRequestID(r.Context()),
 	)
 
-	if err := h.service.StartMessageGeneration(r.Context(), prepared); err != nil {
-		if !h.writeStreamError(sse, r, prepared.Conversation.ID, prepared.Run.ID, prepared.AssistantMessage.ID, "failed to start ai chat generation", err) {
-			h.logServiceFailure("failed to start ai chat generation", r, err)
-		}
-		return
-	}
-
+	// Capture the reader cursor before the writer starts advancing it.
 	resumePrepared := &PreparedResumeStream{
 		Conversation:     prepared.Conversation,
 		AssistantMessage: prepared.AssistantMessage,
 		Run:              prepared.Run,
 		AfterSequence:    0,
 		LastSequence:     prepared.LastSequence,
+	}
+
+	if err := h.service.StartMessageGeneration(r.Context(), prepared); err != nil {
+		if !h.writeStreamError(sse, r, prepared.Conversation.ID, prepared.Run.ID, prepared.AssistantMessage.ID, "failed to start ai chat generation", err) {
+			h.logServiceFailure("failed to start ai chat generation", r, err)
+		}
+		return
 	}
 
 	firstDeltaWritten := false
@@ -469,9 +470,9 @@ func (h *Handler) StreamMessage(w http.ResponseWriter, r *http.Request) {
 			// Trace marker: separates "stream opened" from "assistant text became visible."
 			logAIChatTrace(h.logger, "first_delta_written",
 				"elapsed_ms", time.Since(traceStartedAt).Milliseconds(),
-				"conversation_id", prepared.Conversation.ID,
-				"run_id", prepared.Run.ID,
-				"message_id", prepared.AssistantMessage.ID,
+				"conversation_id", resumePrepared.Conversation.ID,
+				"run_id", resumePrepared.Run.ID,
+				"message_id", resumePrepared.AssistantMessage.ID,
 				"sequence", chunk.Sequence,
 				"request_id", request.GetRequestID(r.Context()),
 			)
@@ -482,7 +483,7 @@ func (h *Handler) StreamMessage(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, ErrStreamAwaitingRecovery) || errors.Is(err, ErrStreamDisconnected) || errors.Is(err, context.Canceled) {
 			return
 		}
-		if !h.writeStreamError(sse, r, prepared.Conversation.ID, prepared.Run.ID, prepared.AssistantMessage.ID, "failed to generate ai chat response", err) {
+		if !h.writeStreamError(sse, r, resumePrepared.Conversation.ID, resumePrepared.Run.ID, resumePrepared.AssistantMessage.ID, "failed to generate ai chat response", err) {
 			h.logServiceFailure("failed to stream ai chat response", r, err)
 		}
 		return

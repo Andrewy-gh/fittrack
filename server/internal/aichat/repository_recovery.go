@@ -154,26 +154,48 @@ func (r *repository) LoadPreparedRunForResume(ctx context.Context, conversationI
 	}, nil
 }
 
-func (r *repository) ListStreamChunksAfter(ctx context.Context, runID int32, userID string, afterSequence int32) ([]StreamChunk, error) {
+func (r *repository) PrepareResume(ctx context.Context, conversationID, runID int32, userID string, afterSequence int32) (*PreparedResumeStream, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-
-	rows, err := r.queries.ListAIChatStreamChunksAfter(ctx, db.ListAIChatStreamChunksAfterParams{
-		RunID:    runID,
-		UserID:   userID,
-		Sequence: afterSequence,
+	header, err := r.queries.GetAIChatResumeHeader(ctx, db.GetAIChatResumeHeaderParams{
+		ConversationID: conversationID, ID: runID, UserID: userID,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("list ai chat stream chunks after sequence: %w", err)
+		return nil, err
 	}
+	return &PreparedResumeStream{
+		Conversation:     &Conversation{ID: conversationID},
+		Run:              &ChatRun{ID: runID, UserID: userID, Model: header.Model},
+		AssistantMessage: &ChatMessage{ID: header.AssistantMessageID},
+		AfterSequence:    afterSequence,
+	}, nil
+}
 
-	chunks := make([]StreamChunk, 0, len(rows))
+func (r *repository) PollStream(ctx context.Context, conversationID, runID int32, userID string, afterSequence int32) (*ChatRun, []StreamChunk, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	rows, err := r.queries.PollAIChatStream(ctx, db.PollAIChatStreamParams{ConversationID: conversationID, RunID: runID, UserID: userID, AfterSequence: afterSequence})
+	if err != nil {
+		return nil, nil, fmt.Errorf("poll ai chat stream: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil, nil, pgx.ErrNoRows
+	}
+	first := rows[0]
+	lease, err := timePtrFromPg(first.GenerationLeaseExpiresAt)
+	if err != nil {
+		return nil, nil, err
+	}
+	state := &ChatRun{
+		Status: first.Status, GenerationStatus: first.GenerationStatus,
+		UpdatedAt: first.UpdatedAt.Time, LeaseExpiresAt: lease,
+		GenerationOwner: textPtr(first.GenerationOwner),
+	}
+	var chunks []StreamChunk
 	for _, row := range rows {
-		chunks = append(chunks, StreamChunk{
-			Delta:    row.DeltaText,
-			Sequence: row.Sequence,
-		})
+		if row.Sequence != 0 {
+			chunks = append(chunks, StreamChunk{Delta: row.Delta, Sequence: row.Sequence})
+		}
 	}
-
-	return chunks, nil
+	return state, chunks, nil
 }
