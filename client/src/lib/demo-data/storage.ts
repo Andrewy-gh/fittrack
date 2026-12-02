@@ -241,21 +241,21 @@ export function getAllExercises(): (ExerciseExerciseResponse & {
 
 export function updateExercise(id: number, name: string): boolean {
   const exercises = getStoredExercises();
-  const exerciseIndex = exercises.findIndex((ex) => ex.id === id);
+  const exercise = exercises.find((ex) => ex.id === id);
+  if (!exercise) return false;
 
-  if (exerciseIndex === -1) return false;
-
-  // Check for duplicate name (case-insensitive, excluding the exercise being updated)
-  const duplicate = exercises.find(
-    (ex) => ex.id !== id && ex.name.toLowerCase() === name.toLowerCase(),
-  );
-  if (duplicate) {
+  // Match the API's exact (user_id, name) constraint; the PATCH does not trim.
+  if (
+    exercises.some(
+      (ex) =>
+        ex.id !== id && ex.user_id === exercise.user_id && ex.name === name,
+    )
+  ) {
     throw new Error(`Exercise name "${name}" already exists`);
   }
 
-  // Update the exercise
-  exercises[exerciseIndex].name = name;
-  exercises[exerciseIndex].updated_at = new Date().toISOString();
+  exercise.name = name;
+  exercise.updated_at = new Date().toISOString();
 
   setInStorage(STORAGE_KEYS.EXERCISES, exercises);
   return true;
@@ -278,6 +278,15 @@ export function deleteExercise(id: number): boolean {
 
   setInStorage(STORAGE_KEYS.EXERCISES, filtered);
   return true;
+}
+
+// Keep the zero-based demo storage format, including existing saved workouts.
+// The API exposes one-based positions.
+function toApiSetOrder(set: StoredSet) {
+  return {
+    exercise_order: set.exercise_order + 1,
+    set_order: set.set_order + 1,
+  };
 }
 
 // Get all sets for a specific exercise (with workout context)
@@ -305,8 +314,7 @@ export function getExerciseWithSets(
       reps: set.reps,
       weight: set.weight,
       set_type: set.set_type,
-      set_order: set.set_order,
-      exercise_order: set.exercise_order,
+      ...toApiSetOrder(set),
       volume: (set.weight || 0) * set.reps,
     };
   });
@@ -360,38 +368,38 @@ export function getExerciseDetail(
   };
 }
 
-// Get recent sets for an exercise
+/** Returns the latest three sets by workout date, then set position, like the API. */
 export function getExerciseRecentSets(
   exerciseId: number,
-  limit = 10,
 ): ExerciseRecentSetsResponse[] {
-  const sets = getStoredSets();
-  const workouts = getStoredWorkouts();
+  const workouts = new Map(
+    getStoredWorkouts().map((workout) => [workout.id, workout]),
+  );
 
-  const exerciseSets = sets
+  return getStoredSets()
     .filter((set) => set.exercise_id === exerciseId)
+    .flatMap((set) => {
+      const workout = workouts.get(set.workout_id);
+      return workout ? [{ set, workout }] : [];
+    })
     .sort(
       (a, b) =>
-        new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+        new Date(b.workout.date).getTime() -
+          new Date(a.workout.date).getTime() ||
+        b.set.set_order - a.set.set_order,
     )
-    .slice(0, limit);
-
-  return exerciseSets.map((set) => {
-    const workout = workouts.find((w) => w.id === set.workout_id);
-
-    return {
+    .slice(0, 3)
+    .map(({ set, workout }) => ({
       set_id: set.id,
-      workout_id: set.workout_id,
-      workout_date: workout?.date || "",
-      dateIntent: workout?.dateIntent ?? undefined,
-      workout_focus: workout?.workout_focus ?? null,
+      workout_id: workout.id,
+      workout_date: workout.date,
+      dateIntent: workout.dateIntent ?? undefined,
+      workout_focus: workout.workout_focus ?? null,
       reps: set.reps,
       weight: set.weight ?? null,
-      set_order: set.set_order,
-      exercise_order: set.exercise_order,
+      ...toApiSetOrder(set),
       created_at: set.created_at,
-    };
-  });
+    }));
 }
 
 // ===========================
@@ -481,8 +489,7 @@ export function getWorkoutById(id: number): WorkoutWorkoutDetailResponse {
         set_id: set.id,
         exercise_id: set.exercise_id,
         exercise_name: exercise?.name || "Unknown",
-        exercise_order: set.exercise_order,
-        set_order: set.set_order,
+        ...toApiSetOrder(set),
         reps: set.reps,
         weight: set.weight,
         set_type: set.set_type,
