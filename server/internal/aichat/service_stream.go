@@ -283,6 +283,8 @@ func (s *Service) heartbeatRunGeneration(ctx context.Context, cancel context.Can
 	}
 }
 
+type admittedSystemPromptKey struct{}
+
 func (s *Service) executePreparedRun(ctx context.Context, prepared *PreparedMessageStream, onChunk func(StreamChunk) error) (*StreamDone, error) {
 	traceStartedAt := time.Now()
 	history := toRuntimeHistory(prepared.History)
@@ -298,6 +300,7 @@ func (s *Service) executePreparedRun(ctx context.Context, prepared *PreparedMess
 	)
 	firstChunkPersisted := false
 	runtimeCtx := contextWithTrainingProfileSource(ctx, prepared.Conversation.ID, prepared.Run.UserMessageID)
+	runtimeCtx = context.WithValue(runtimeCtx, admittedSystemPromptKey{}, prepared.systemPrompt)
 	runtimeCtx = context.WithValue(runtimeCtx, providerSelectedKey{}, func(ctx context.Context, model string) error {
 		if prepared.Run.Model == model {
 			return nil

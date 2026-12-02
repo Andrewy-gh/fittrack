@@ -266,7 +266,7 @@ SELECT
     created_at,
     updated_at,
     started_at,
-    completed_at
+    completed_at, system_prompt
 FROM ai_chat_run
 WHERE conversation_id = $1
   AND user_id = $2
@@ -296,7 +296,7 @@ SELECT
     created_at,
     updated_at,
     started_at,
-    completed_at
+    completed_at, system_prompt
 FROM ai_chat_run
 WHERE id = $1
   AND user_id = $2;
@@ -306,7 +306,7 @@ SELECT id, conversation_id, user_id, user_message_id, assistant_message_id,
        model, status, request_id, error_message, workout_draft,
        generation_status, generation_owner, generation_lease_expires_at,
        generation_heartbeat_at, generation_attempt, interrupted_at,
-       interruption_reason, created_at, updated_at, started_at, completed_at
+       interruption_reason, created_at, updated_at, started_at, completed_at, system_prompt
 FROM ai_chat_run
 WHERE id = $1 AND conversation_id = $2 AND user_id = $3
 FOR UPDATE;
@@ -394,9 +394,9 @@ INSERT INTO ai_chat_run (
     status,
     request_id,
     error_message,
-    completed_at
+    completed_at, system_prompt
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING
     id,
     conversation_id,
@@ -418,7 +418,7 @@ RETURNING
     created_at,
     updated_at,
     started_at,
-    completed_at;
+    completed_at, system_prompt;
 
 -- name: TouchAIChatConversation :exec
 UPDATE ai_chat_conversation
@@ -548,7 +548,7 @@ RETURNING id, conversation_id, user_id, user_message_id, assistant_message_id,
           model, status, request_id, error_message, workout_draft,
           generation_status, generation_owner, generation_lease_expires_at,
           generation_heartbeat_at, generation_attempt, interrupted_at,
-          interruption_reason, created_at, updated_at, started_at, completed_at;
+          interruption_reason, created_at, updated_at, started_at, completed_at, system_prompt;
 
 -- name: UpdateAIChatRunCompleted :one
 UPDATE ai_chat_run
@@ -588,7 +588,7 @@ RETURNING
     created_at,
     updated_at,
     started_at,
-    completed_at;
+    completed_at, system_prompt;
 
 -- name: SetAIChatRunModel :execrows
 UPDATE ai_chat_run
@@ -645,7 +645,7 @@ RETURNING
     created_at,
     updated_at,
     started_at,
-    completed_at;
+    completed_at, system_prompt;
 
 -- name: HeartbeatAIChatRunGeneration :execrows
 UPDATE ai_chat_run
@@ -707,7 +707,7 @@ RETURNING
     created_at,
     updated_at,
     started_at,
-    completed_at;
+    completed_at, system_prompt;
 
 -- name: UpdateAIChatRunInterrupted :one
 UPDATE ai_chat_run
@@ -750,4 +750,4 @@ RETURNING
     created_at,
     updated_at,
     started_at,
-    completed_at;
+    completed_at, system_prompt;

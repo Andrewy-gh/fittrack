@@ -157,13 +157,17 @@ func (r *GenkitRuntime) streamModel(ctx context.Context, prompt string, history 
 	var pendingSpace strings.Builder
 	var builder strings.Builder
 	firstModelDelta := false
-	snapshot, profile := r.trainingContextForChat(ctx)
+	systemPrompt, _ := ctx.Value(admittedSystemPromptKey{}).(string)
+	if systemPrompt == "" { // Standalone generation or a run predating prompt snapshots.
+		snapshot, profile := trainingContextForChat(ctx, r.dataReader)
+		systemPrompt = buildChatSystemPrompt(snapshot, profile, time.Now(), r.dataReader != nil)
+	}
 	opts := []ai.GenerateOption{
 		ai.WithModelName(r.modelName),
 		ai.WithUse(requestBudgetGuard(r.modelName)),
 		ai.WithTools(r.chatTools()...),
 		ai.WithMaxTurns(chatMaxTurns),
-		ai.WithMessages(buildChatMessages(history, snapshot, profile, r.dataReader != nil)...),
+		ai.WithMessages(buildChatMessages(history, systemPrompt)...),
 		ai.WithPrompt(prompt),
 		ai.WithStreaming(func(ctx context.Context, chunk *ai.ModelResponseChunk) error {
 			delta := collectChunkText(chunk)
@@ -295,8 +299,8 @@ func (r *GenkitRuntime) chatTools() []ai.ToolRef {
 }
 
 // trainingContextForChat loads independent, optional prompt inputs with fixed fan-out.
-func (r *GenkitRuntime) trainingContextForChat(ctx context.Context) (*TrainingSnapshot, *TrainingProfile) {
-	if r == nil || r.dataReader == nil {
+func trainingContextForChat(ctx context.Context, reader ChatDataReader) (*TrainingSnapshot, *TrainingProfile) {
+	if reader == nil {
 		return nil, nil
 	}
 	userID, ok := user.Current(ctx)
@@ -309,13 +313,13 @@ func (r *GenkitRuntime) trainingContextForChat(ctx context.Context) (*TrainingSn
 	go func() {
 		defer reads.Done()
 		var err error
-		snapshot, err = r.dataReader.TrainingSnapshot(ctx, userID)
+		snapshot, err = reader.TrainingSnapshot(ctx, userID)
 		if err != nil {
 			slog.Warn("ai chat training snapshot omitted after reader error", "error", err, "request_id", request.GetRequestID(ctx))
 			snapshot = nil
 		}
 	}()
-	profile, err := r.dataReader.TrainingProfile(ctx, userID)
+	profile, err := reader.TrainingProfile(ctx, userID)
 	if err != nil {
 		slog.Warn("ai chat training profile omitted after reader error", "error", err, "request_id", request.GetRequestID(ctx))
 		profile = nil
@@ -335,9 +339,9 @@ func configuredAPIKeyEnvVar() string {
 	return ""
 }
 
-func buildChatMessages(history []RuntimeChatMessage, snapshot *TrainingSnapshot, profile *TrainingProfile, dataToolsEnabled bool) []*ai.Message {
+func buildChatMessages(history []RuntimeChatMessage, systemPrompt string) []*ai.Message {
 	messages := []*ai.Message{
-		ai.NewSystemMessage(ai.NewTextPart(buildChatSystemPrompt(snapshot, profile, time.Now(), dataToolsEnabled))),
+		ai.NewSystemMessage(ai.NewTextPart(systemPrompt)),
 	}
 
 	for _, message := range history {

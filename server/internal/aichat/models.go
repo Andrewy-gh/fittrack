@@ -127,6 +127,7 @@ type SaveLatestWorkoutDraftResponse struct {
 }
 
 type PreparedMessageStream struct {
+	systemPrompt     string
 	Conversation     *Conversation
 	History          []ChatMessage
 	UserMessage      *ChatMessage

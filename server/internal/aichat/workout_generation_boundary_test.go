@@ -26,10 +26,19 @@ const ordinaryDraftJSON = `{"date":"2026-01-01T12:00:00Z","notes":"Rest briefly"
 
 func syntheticDraftModel(ctx context.Context, reply func(*ai.ModelRequest) string) *genkit.Genkit {
 	g := genkit.Init(ctx)
-	genkit.DefineModel(g, "synthetic", &ai.ModelOptions{Supports: &ai.ModelSupports{Output: []string{"json"}, Constrained: ai.ConstrainedSupportAll, Multiturn: true, SystemRole: true}}, func(_ context.Context, req *ai.ModelRequest, _ ai.ModelStreamCallback) (*ai.ModelResponse, error) {
+	genkit.DefineModel(g, defaultModelName, &ai.ModelOptions{Supports: &ai.ModelSupports{Output: []string{"json"}, Constrained: ai.ConstrainedSupportAll, Multiturn: true, SystemRole: true}}, func(_ context.Context, req *ai.ModelRequest, _ ai.ModelStreamCallback) (*ai.ModelResponse, error) {
 		return &ai.ModelResponse{Message: ai.NewModelMessage(ai.NewTextPart(reply(req))), FinishReason: ai.FinishReasonStop}, nil
 	})
 	return g
+}
+
+func TestNestedWorkoutRequestRejectedBeforeProvider(t *testing.T) {
+	ctx := context.Background()
+	calls := 0
+	g := syntheticDraftModel(ctx, func(*ai.ModelRequest) string { calls++; return ordinaryDraftJSON })
+	_, err := generateWorkoutDraftData(ctx, g, defaultModelName, "Prepare workout", strings.Repeat("x", 256<<10))
+	require.ErrorContains(t, err, "generation exceeded the model context budget")
+	require.Zero(t, calls)
 }
 
 func TestGeneratedDraftModelBoundary(t *testing.T) {
@@ -47,7 +56,7 @@ func TestGeneratedDraftModelBoundary(t *testing.T) {
 				requests = append(requests, req)
 				return tc.payload
 			})
-			draft, err := generateWorkoutDraft(ctx, g, "synthetic", WorkoutGenerationToolInput{
+			draft, err := generateWorkoutDraft(ctx, g, defaultModelName, WorkoutGenerationToolInput{
 				Equipment: "bodyweight", SessionDuration: 10, WorkoutFocus: "push", Injuries: "none",
 			}, time.Now())
 			require.Len(t, requests, 1, "schema errors do not trigger quality repair")
@@ -84,7 +93,7 @@ func TestWorkoutRepairExhaustedWhenGenkitCannotDecodeReps(t *testing.T) {
 		return strings.Replace(ordinaryDraftJSON, `"reps":8`, `"reps":9223372036854775808`, 1)
 	})
 
-	draft, err := generateWorkoutDraft(ctx, g, "synthetic", WorkoutGenerationToolInput{
+	draft, err := generateWorkoutDraft(ctx, g, defaultModelName, WorkoutGenerationToolInput{
 		Equipment: "bodyweight, no bench", SessionDuration: 10, WorkoutFocus: "push", Injuries: "none",
 	}, time.Now())
 	require.Equal(t, 2, attempts)
@@ -129,7 +138,7 @@ func TestGeneratedAndLegacyDraftSaveBoundary(t *testing.T) {
 			if payload == "" {
 				payload = ordinaryDraftJSON
 				g := syntheticDraftModel(ctx, func(*ai.ModelRequest) string { return ordinaryDraftJSON })
-				draft, err = generateWorkoutDraft(ctx, g, "synthetic", WorkoutGenerationToolInput{
+				draft, err = generateWorkoutDraft(ctx, g, defaultModelName, WorkoutGenerationToolInput{
 					Equipment: "bodyweight", SessionDuration: 10, WorkoutFocus: "push", Injuries: "none",
 				}, time.Now())
 			} else {

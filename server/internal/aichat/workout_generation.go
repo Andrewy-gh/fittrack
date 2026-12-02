@@ -149,6 +149,7 @@ func generateWorkoutDraftData(
 ) (*workout.CreateWorkoutRequest, error) {
 	output, response, err := genkit.GenerateData[generatedWorkoutDraft](ctx, g,
 		ai.WithModelName(modelName),
+		ai.WithUse(requestBudgetGuard(modelName)),
 		ai.WithSystem(systemPrompt),
 		ai.WithPrompt(userPrompt),
 	)

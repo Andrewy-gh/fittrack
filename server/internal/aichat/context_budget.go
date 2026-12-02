@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"time"
 
 	"github.com/Andrewy-gh/fittrack/server/internal/config"
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
@@ -21,19 +20,10 @@ const (
 	messageFramingReserve = 128
 )
 
-func checkAdmissionEnvelope(ctx context.Context, q *db.Queries, userID, model, prompt string, rows []db.AiChatMessage) error {
+func checkAdmissionEnvelope(model, systemPrompt, prompt string, rows []db.AiChatMessage) error {
 	budget, ok := config.ChatContextBudget(model)
 	if !ok {
 		return ErrRuntimeUnavailable
-	}
-	reader := repository{queries: q}
-	snapshot, err := reader.TrainingSnapshot(ctx, userID)
-	if err != nil {
-		return err
-	}
-	profile, err := reader.TrainingProfile(ctx, userID)
-	if err != nil {
-		return err
 	}
 	remaining := budget.Envelope - budget.OutputReserve - budget.ToolGrowthReserve - chatToolSchemaReserve - requestFramingReserve
 	charge := func(s string) bool {
@@ -44,7 +34,7 @@ func checkAdmissionEnvelope(ctx context.Context, q *db.Queries, userID, model, p
 		remaining -= len(encoded) + messageFramingReserve
 		return remaining >= 0
 	}
-	if !charge(buildChatSystemPrompt(snapshot, profile, time.Now(), true)) || !charge(prompt) {
+	if !charge(systemPrompt) || !charge(prompt) {
 		return errContextBudget
 	}
 	for _, row := range rows {

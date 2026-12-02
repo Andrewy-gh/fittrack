@@ -9,6 +9,7 @@ import (
 
 	"github.com/Andrewy-gh/fittrack/server/internal/billing"
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
+	"github.com/Andrewy-gh/fittrack/server/internal/user"
 	"github.com/Andrewy-gh/fittrack/server/internal/workout"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -56,6 +57,9 @@ func (r *repository) PrepareMessageStream(ctx context.Context, conversationID in
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
+	// Read optional inputs before the transaction: a failed input must not abort admission.
+	snapshot, profile := trainingContextForChat(user.WithContext(ctx, userID), r)
+	systemPrompt := buildChatSystemPrompt(snapshot, profile, time.Now(), true)
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin ai chat stream transaction: %w", err)
@@ -112,7 +116,7 @@ func (r *repository) PrepareMessageStream(ctx context.Context, conversationID in
 		return nil, fmt.Errorf("list ai chat history: %w", err)
 	}
 
-	if err := checkAdmissionEnvelope(ctx, qtx, userID, model, prompt, historyRows); err != nil {
+	if err := checkAdmissionEnvelope(model, systemPrompt, prompt, historyRows); err != nil {
 		return nil, err
 	}
 
@@ -149,6 +153,7 @@ func (r *repository) PrepareMessageStream(ctx context.Context, conversationID in
 		UserMessageID:      userMessageRow.ID,
 		AssistantMessageID: assistantMessageRow.ID,
 		Model:              model,
+		SystemPrompt:       systemPrompt,
 		Status:             statusStreaming,
 		RequestID:          textToPg(requestID),
 		ErrorMessage:       pgtype.Text{},
@@ -230,6 +235,7 @@ func (r *repository) PrepareMessageStream(ctx context.Context, conversationID in
 		AssistantMessage: assistantMessage,
 		Run:              run,
 		Prompt:           prompt,
+		systemPrompt:     systemPrompt,
 		LastSequence:     0,
 	}, nil
 }

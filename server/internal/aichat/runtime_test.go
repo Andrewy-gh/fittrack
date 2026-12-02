@@ -501,9 +501,9 @@ func TestTrainingContextOverlapsOptionalReads(t *testing.T) {
 			if failed == "profile" {
 				reader.profileErr = errors.New("profile unavailable")
 			}
-			runtime := &GenkitRuntime{dataReader: reader}
+
 			// Anonymous requests must never start either read.
-			if snapshot, profile := runtime.trainingContextForChat(context.Background()); snapshot != nil || profile != nil || len(reader.started) != 0 {
+			if snapshot, profile := trainingContextForChat(context.Background(), reader); snapshot != nil || profile != nil || len(reader.started) != 0 {
 				t.Fatal("anonymous request loaded training data")
 			}
 			ctx, cancel := context.WithTimeout(user.WithContext(context.Background(), "owner"), 2*time.Second)
@@ -511,7 +511,7 @@ func TestTrainingContextOverlapsOptionalReads(t *testing.T) {
 			done := make(chan struct{})
 			var snapshot *TrainingSnapshot
 			var profile *TrainingProfile
-			go func() { snapshot, profile = runtime.trainingContextForChat(ctx); close(done) }()
+			go func() { snapshot, profile = trainingContextForChat(ctx, reader); close(done) }()
 			seen := map[string]bool{}
 			for range 2 {
 				select {
