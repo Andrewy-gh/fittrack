@@ -100,7 +100,7 @@ func TestRepositoryCompleteRun_PersistsWorkoutDraftJSONB(t *testing.T) {
 	}
 
 	require.NoError(t, repo.SetRunModel(ctx, prepared, lunaModel))
-	_, run, err := repo.CompleteRun(ctx, prepared, workoutDraftSummaryMessage, draft, time.Date(2026, 4, 22, 16, 0, 0, 0, time.UTC))
+	_, run, err := repo.CompleteRun(ctx, prepared, workoutDraftSummaryMessage, "", draft, time.Date(2026, 4, 22, 16, 0, 0, 0, time.UTC))
 	require.NoError(t, err)
 	require.NotNil(t, run)
 	assert.Equal(t, lunaModel, run.Model)
@@ -154,7 +154,7 @@ func TestRepositoryCompleteRun_AllowsNilWorkoutDraft(t *testing.T) {
 	prepared, err := repo.PrepareMessageStream(ctx, conversation.ID, userID, "How should I warm up today?", defaultModelName, "req-complete-run-nil-draft")
 	require.NoError(t, err)
 
-	message, run, err := repo.CompleteRun(ctx, prepared, "Start with five easy minutes and a few ramp-up sets.", nil, time.Date(2026, 4, 22, 16, 0, 0, 0, time.UTC))
+	message, run, err := repo.CompleteRun(ctx, prepared, "Start with five easy minutes and a few ramp-up sets.", "", nil, time.Date(2026, 4, 22, 16, 0, 0, 0, time.UTC))
 	require.NoError(t, err)
 	require.NotNil(t, message)
 	require.NotNil(t, run)
@@ -234,10 +234,16 @@ func TestRepositoryStopRun_SerializesWithConcurrentCompletion(t *testing.T) {
 
 	completionResult := make(chan error, 1)
 	go func() {
-		_, _, completionErr := repo.CompleteRun(context.Background(), prepared, "completed response", nil, time.Now().UTC())
+		_, _, completionErr := repo.CompleteRun(context.Background(), prepared, "completed response", "completed response", nil, time.Now().UTC())
 		completionResult <- completionErr
 	}()
 	waitForAIChatRepositoryBlockedLocks(t, pool, 1)
+	// The completion transaction inserted its tail before reaching the gate,
+	// but a replaying reader must still see only the committed prefix.
+	state, chunks, err := repo.PollStream(ctx, conversation.ID, prepared.Run.ID, userID, 0)
+	require.NoError(t, err)
+	require.Equal(t, statusStreaming, state.Status)
+	require.Empty(t, chunks)
 
 	type stopRunResult struct {
 		response *StopRunResponse
@@ -259,6 +265,7 @@ func TestRepositoryStopRun_SerializesWithConcurrentCompletion(t *testing.T) {
 	require.NotNil(t, stopped.response)
 	assert.Equal(t, statusCompleted, stopped.response.Status)
 	assert.Equal(t, "completed response", stopped.response.Text)
+	assert.Equal(t, int32(1), stopped.response.Sequence)
 }
 
 func TestRepositoryPrepareMessageStream_AllowsNextPromptWhenStopFinishesStaleCleanup(t *testing.T) {
@@ -533,7 +540,7 @@ func TestRepositoryCompleteRun_PersistsWorkoutDraftWithNullByteText(t *testing.T
 		},
 	}
 
-	_, run, err := repo.CompleteRun(ctx, prepared, workoutDraftSummaryMessage, draft, time.Date(2026, 4, 22, 16, 0, 0, 0, time.UTC))
+	_, run, err := repo.CompleteRun(ctx, prepared, workoutDraftSummaryMessage, "", draft, time.Date(2026, 4, 22, 16, 0, 0, 0, time.UTC))
 	require.NoError(t, err)
 	require.NotNil(t, run)
 	require.NotNil(t, run.WorkoutDraft)
@@ -581,7 +588,7 @@ func TestRepositorySaveLatestWorkoutDraft_ConcurrentCallsCreateOneWorkout(t *tes
 		},
 	}
 
-	_, _, err = repo.CompleteRun(ctx, prepared, workoutDraftSummaryMessage, draft, time.Date(2026, 4, 22, 16, 0, 0, 0, time.UTC))
+	_, _, err = repo.CompleteRun(ctx, prepared, workoutDraftSummaryMessage, "", draft, time.Date(2026, 4, 22, 16, 0, 0, 0, time.UTC))
 	require.NoError(t, err)
 
 	start := make(chan struct{})
@@ -815,12 +822,12 @@ func TestRepositoryPrepareMessageStream_TrialCapAllowsTwoStartsAndBlocksThird(t 
 
 	first, err := repo.PrepareMessageStream(ctx, conversation.ID, userID, "first prompt", defaultModelName, "req-trial-cap-1")
 	require.NoError(t, err)
-	_, _, err = repo.CompleteRun(ctx, first, "first answer", nil, time.Now().UTC())
+	_, _, err = repo.CompleteRun(ctx, first, "first answer", "", nil, time.Now().UTC())
 	require.NoError(t, err)
 
 	second, err := repo.PrepareMessageStream(ctx, conversation.ID, userID, "second prompt", defaultModelName, "req-trial-cap-2")
 	require.NoError(t, err)
-	_, _, err = repo.CompleteRun(ctx, second, "second answer", nil, time.Now().UTC())
+	_, _, err = repo.CompleteRun(ctx, second, "second answer", "", nil, time.Now().UTC())
 	require.NoError(t, err)
 
 	third, err := repo.PrepareMessageStream(ctx, conversation.ID, userID, "third prompt", defaultModelName, "req-trial-cap-3")
@@ -875,7 +882,7 @@ func TestRepositoryPrepareMessageStream_DoesNotConsumeTrialPromptWhenStartFails(
 	assert.Nil(t, busy)
 	assertTrialPromptUsage(t, pool, userID, subscriptionID, 1)
 
-	_, _, err = repo.CompleteRun(ctx, prepared, strings.Repeat("x", 256<<10), nil, time.Now().UTC())
+	_, _, err = repo.CompleteRun(ctx, prepared, strings.Repeat("x", 256<<10), "", nil, time.Now().UTC())
 	require.NoError(t, err)
 	before, err := repo.ListMessages(ctx, conversation.ID, userID)
 	require.NoError(t, err)
@@ -918,7 +925,7 @@ func TestRunFailureTrialCharge(t *testing.T) {
 				return p
 			}
 			now := time.Now().UTC()
-			_, _, err = repo.CompleteRun(ctx, start(), "prior answer", nil, now)
+			_, _, err = repo.CompleteRun(ctx, start(), "prior answer", "", nil, now)
 			require.NoError(t, err)
 			if scenario == "grant" {
 				_, err = pool.Exec(ctx, `UPDATE stripe_subscriptions SET status='canceled' WHERE stripe_subscription_id=$1`, sub)
@@ -955,7 +962,7 @@ func TestRunFailureTrialCharge(t *testing.T) {
 				err = repo.FailRun(ctx, p, "", errors.New("lost snapshot"), now)
 			case "draft":
 				draft := &workout.CreateWorkoutRequest{Date: "2026-04-22T12:00:00Z", Exercises: []workout.ExerciseInput{{Name: "Squat", Sets: []workout.SetInput{{Reps: 5, SetType: "working"}}}}}
-				_, _, err = repo.CompleteRun(ctx, p, "", draft, now)
+				_, _, err = repo.CompleteRun(ctx, p, "", "", draft, now)
 				require.NoError(t, err)
 				require.ErrorIs(t, repo.FailRun(ctx, p, "", ErrGenerationTimeout, now), pgx.ErrNoRows)
 				delivered, err := repo.LoadPreparedRunForResume(ctx, conv.ID, p.Run.ID, userID, 0)

@@ -213,8 +213,8 @@ func (m *mockRepository) SetRunModel(ctx context.Context, prepared *PreparedMess
 	return m.Called(ctx, prepared, model).Error(0)
 }
 
-func (m *mockRepository) CompleteRun(ctx context.Context, prepared *PreparedMessageStream, assistantText string, workoutDraft *workout.CreateWorkoutRequest, completedAt time.Time) (*ChatMessage, *ChatRun, error) {
-	args := m.Called(ctx, prepared, assistantText, workoutDraft, completedAt)
+func (m *mockRepository) CompleteRun(ctx context.Context, prepared *PreparedMessageStream, assistantText, tail string, workoutDraft *workout.CreateWorkoutRequest, completedAt time.Time) (*ChatMessage, *ChatRun, error) {
+	args := m.Called(ctx, prepared, assistantText, tail, workoutDraft, completedAt)
 	message, _ := args.Get(0).(*ChatMessage)
 	run, _ := args.Get(1).(*ChatRun)
 	return message, run, args.Error(2)
@@ -920,9 +920,8 @@ func TestServiceStreamMessage_CompletesRun(t *testing.T) {
 		WorkoutDraft: workoutDraft,
 		ToolCalls:    []string{workoutDraftToolName, updateTrainingProfileToolName},
 	}, nil).Once()
-	repo.On("AppendStreamChunk", mock.Anything, prepared, "hello ", "hello", mock.AnythingOfType("time.Time")).Return(int32(1), nil).Once()
-	repo.On("AppendStreamChunk", mock.Anything, prepared, "world", "hello world", mock.AnythingOfType("time.Time")).Return(int32(2), nil).Once()
-	repo.On("CompleteRun", mock.Anything, prepared, "hello world", workoutDraft, mock.AnythingOfType("time.Time")).Return(&ChatMessage{
+	repo.On("AppendStreamChunk", mock.Anything, prepared, "hello ", "hello ", mock.AnythingOfType("time.Time")).Return(int32(1), nil).Once()
+	repo.On("CompleteRun", mock.Anything, prepared, "hello world", "world", workoutDraft, mock.AnythingOfType("time.Time")).Return(&ChatMessage{
 		ID:             61,
 		ConversationID: 41,
 		UserID:         "user-123",
@@ -1007,8 +1006,8 @@ func TestServiceStreamMessage_FailsRunOnDisconnect(t *testing.T) {
 		err := onChunk("partial ")
 		require.ErrorIs(t, err, ErrStreamDisconnected)
 	}).Return((*StreamDone)(nil), ErrStreamDisconnected).Once()
-	repo.On("AppendStreamChunk", mock.Anything, prepared, "partial ", "partial", mock.AnythingOfType("time.Time")).Return(int32(1), nil).Once()
-	repo.On("FailRun", mock.Anything, prepared, "partial", ErrStreamDisconnected, mock.AnythingOfType("time.Time")).Return(nil).Once()
+	repo.On("AppendStreamChunk", mock.Anything, prepared, "partial ", "partial ", mock.AnythingOfType("time.Time")).Return(int32(1), nil).Once()
+	repo.On("FailRun", mock.Anything, prepared, "partial ", ErrStreamDisconnected, mock.AnythingOfType("time.Time")).Return(nil).Once()
 
 	done, err := service.StreamMessage(context.Background(), prepared, func(StreamChunk) error {
 		return errors.New("broken pipe")
@@ -1017,7 +1016,7 @@ func TestServiceStreamMessage_FailsRunOnDisconnect(t *testing.T) {
 	require.Error(t, err)
 	assert.Nil(t, done)
 	assert.ErrorIs(t, err, ErrStreamDisconnected)
-	repo.AssertNotCalled(t, "CompleteRun", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	repo.AssertNotCalled(t, "CompleteRun", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	runtime.AssertExpectations(t)
 	repo.AssertExpectations(t)
 }
@@ -1052,15 +1051,15 @@ func TestServiceStreamMessage_FailsRunOnRuntimeError(t *testing.T) {
 		onChunk := args.Get(3).(func(string) error)
 		_ = onChunk("partial ")
 	}).Return((*StreamDone)(nil), expectedErr).Once()
-	repo.On("AppendStreamChunk", mock.Anything, prepared, "partial ", "partial", mock.AnythingOfType("time.Time")).Return(int32(1), nil).Once()
-	repo.On("FailRun", mock.Anything, prepared, "partial", expectedErr, mock.AnythingOfType("time.Time")).Return(nil).Once()
+	repo.On("AppendStreamChunk", mock.Anything, prepared, "partial ", "partial ", mock.AnythingOfType("time.Time")).Return(int32(1), nil).Once()
+	repo.On("FailRun", mock.Anything, prepared, "partial ", expectedErr, mock.AnythingOfType("time.Time")).Return(nil).Once()
 
 	done, err := service.StreamMessage(context.Background(), prepared, func(StreamChunk) error { return nil })
 
 	require.Error(t, err)
 	assert.Nil(t, done)
 	assert.ErrorIs(t, err, expectedErr)
-	repo.AssertNotCalled(t, "CompleteRun", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	repo.AssertNotCalled(t, "CompleteRun", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	runtime.AssertExpectations(t)
 	repo.AssertExpectations(t)
 }
@@ -1104,7 +1103,7 @@ func TestServiceStartMessageGeneration_ContinuesAfterCallerContextCanceled(t *te
 		Model: defaultModelName,
 		Text:  "hello",
 	}, nil).Once()
-	repo.On("CompleteRun", mock.Anything, prepared, "hello", (*workout.CreateWorkoutRequest)(nil), mock.AnythingOfType("time.Time")).Run(func(mock.Arguments) {
+	repo.On("CompleteRun", mock.Anything, prepared, "hello", "hello", (*workout.CreateWorkoutRequest)(nil), mock.AnythingOfType("time.Time")).Run(func(mock.Arguments) {
 		close(completed)
 	}).Return(&ChatMessage{
 		ID:             61,
@@ -1414,9 +1413,8 @@ func TestServiceRecoverStreamingRun_ReclaimsStaleClaimedRun(t *testing.T) {
 		Model: defaultModelName,
 		Text:  "hello world",
 	}, nil).Once()
-	repo.On("AppendStreamChunk", mock.Anything, prepared, "hello ", "hello", mock.AnythingOfType("time.Time")).Return(int32(1), nil).Once()
-	repo.On("AppendStreamChunk", mock.Anything, prepared, "world", "hello world", mock.AnythingOfType("time.Time")).Return(int32(2), nil).Once()
-	repo.On("CompleteRun", mock.Anything, prepared, "hello world", (*workout.CreateWorkoutRequest)(nil), mock.AnythingOfType("time.Time")).Return(&ChatMessage{
+	repo.On("AppendStreamChunk", mock.Anything, prepared, "hello ", "hello ", mock.AnythingOfType("time.Time")).Return(int32(1), nil).Once()
+	repo.On("CompleteRun", mock.Anything, prepared, "hello world", "world", (*workout.CreateWorkoutRequest)(nil), mock.AnythingOfType("time.Time")).Return(&ChatMessage{
 		ID:             61,
 		ConversationID: 41,
 		UserID:         "user-123",
@@ -1755,7 +1753,7 @@ func TestServiceAbortPreparedMessageStream_PersistsFailure(t *testing.T) {
 			}
 			failure := fmt.Errorf("stream failure: %w", sentinel)
 			var persisted error
-			repo.On("FailRun", mock.Anything, prepared, "partial", mock.Anything, mock.AnythingOfType("time.Time")).
+			repo.On("FailRun", mock.Anything, prepared, " partial ", mock.Anything, mock.AnythingOfType("time.Time")).
 				Run(func(args mock.Arguments) { persisted = args.Get(3).(error) }).
 				Return(nil).Once()
 
@@ -1766,7 +1764,7 @@ func TestServiceAbortPreparedMessageStream_PersistsFailure(t *testing.T) {
 			require.ErrorIs(t, persisted, sentinel)
 			assert.Equal(t, statusFailed, prepared.Run.Status)
 			assert.Equal(t, statusFailed, prepared.AssistantMessage.Status)
-			assert.Equal(t, "partial", prepared.AssistantMessage.Content)
+			assert.Equal(t, " partial ", prepared.AssistantMessage.Content)
 			require.NotNil(t, prepared.Run.ErrorMessage)
 			require.NotNil(t, prepared.AssistantMessage.ErrorMessage)
 			assert.Equal(t, failure.Error(), *prepared.Run.ErrorMessage)
@@ -1816,6 +1814,7 @@ func TestServiceStreamMessage_PersistsCompletionWhenRequestContextCanceled(t *te
 		"CompleteRun",
 		mock.MatchedBy(func(ctx context.Context) bool { return ctx.Err() == nil }),
 		prepared,
+		"hello world",
 		"hello world",
 		(*workout.CreateWorkoutRequest)(nil),
 		mock.AnythingOfType("time.Time"),
@@ -1883,12 +1882,12 @@ func TestServiceStreamMessage_PersistsFailureWhenRequestContextCanceled(t *testi
 		onChunk := args.Get(3).(func(string) error)
 		_ = onChunk("partial ")
 	}).Return((*StreamDone)(nil), expectedErr).Once()
-	repo.On("AppendStreamChunk", mock.Anything, prepared, "partial ", "partial", mock.AnythingOfType("time.Time")).Return(int32(1), nil).Once()
+	repo.On("AppendStreamChunk", mock.Anything, prepared, "partial ", "partial ", mock.AnythingOfType("time.Time")).Return(int32(1), nil).Once()
 	repo.On(
 		"FailRun",
 		mock.MatchedBy(func(ctx context.Context) bool { return ctx.Err() == nil }),
 		prepared,
-		"partial",
+		"partial ",
 		expectedErr,
 		mock.AnythingOfType("time.Time"),
 	).Return(nil).Once()
@@ -1898,7 +1897,7 @@ func TestServiceStreamMessage_PersistsFailureWhenRequestContextCanceled(t *testi
 	require.Error(t, err)
 	assert.Nil(t, done)
 	assert.ErrorIs(t, err, expectedErr)
-	repo.AssertNotCalled(t, "CompleteRun", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	repo.AssertNotCalled(t, "CompleteRun", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	runtime.AssertExpectations(t)
 	repo.AssertExpectations(t)
 }

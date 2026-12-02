@@ -57,7 +57,7 @@ func TestStoredDraftAndWorkoutCreatePreserveContext(t *testing.T) {
 		Exercises:       []workout.ExerciseInput{{Name: "Parity pushups", CatalogID: &conflictingCatalog, Sets: []workout.SetInput{{Reps: 5, SetType: "warmup"}, {Reps: 8, Weight: &zero, SetType: "working"}}}},
 		Recommendations: []recommendation.Snapshot{snapshot},
 	}
-	_, run, err := chatRepo.CompleteRun(ctx, prepared, "Synthetic", &draft, time.Now())
+	_, run, err := chatRepo.CompleteRun(ctx, prepared, "Synthetic", "", &draft, time.Now())
 	require.NoError(t, err)
 	before, err := json.Marshal(run.WorkoutDraft)
 	require.NoError(t, err)

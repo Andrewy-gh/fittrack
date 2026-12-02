@@ -43,6 +43,9 @@ func TestStreamTerminalCommitDuringReplay(t *testing.T) {
 		_, err := r.AppendStreamChunk(ctx, p, delta, text, time.Now())
 		require.NoError(t, err)
 	}
+	owner := newAPIRunOwner()
+	expires := time.Now().Add(time.Second)
+	require.NoError(t, r.ClaimRunGeneration(ctx, p.Run, owner, expires.Add(-generationLeaseDuration)))
 	appendChunk("a", "a")
 	appendChunk("b", "ab")
 	_, err := r.PrepareMessageStream(ctx, c, "not-owner", "unauthorized", defaultModelName, "")
@@ -65,9 +68,6 @@ func TestStreamTerminalCommitDuringReplay(t *testing.T) {
 	require.NoError(t, err)
 	// Reconnect near the end of the writer's lease. While the reader is
 	// flushing sequence 2, the writer renews its lease and finishes.
-	owner := newAPIRunOwner()
-	expires := time.Now().Add(time.Second)
-	require.NoError(t, r.ClaimRunGeneration(ctx, p.Run, owner, expires.Add(-generationLeaseDuration)))
 	done, err := s.ResumeMessageStream(ctx, reconnect, func(ch StreamChunk) error {
 		seen = append(seen, ch.Sequence)
 		if ch.Sequence == 2 {
@@ -75,7 +75,7 @@ func TestStreamTerminalCommitDuringReplay(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, ok)
 			appendChunk("c", "abc")
-			_, _, err = r.CompleteRun(ctx, p, "abc", nil, time.Now())
+			_, _, err = r.CompleteRun(ctx, p, "abc", "", nil, time.Now())
 			require.NoError(t, err)
 			time.Sleep(time.Until(expires.Add(time.Millisecond)))
 		}
@@ -165,7 +165,7 @@ func TestStreamLeaseTakeoverFencesPreviousWriter(t *testing.T) {
 	require.False(t, ok)
 	_, err = r.AppendStreamChunk(ctx, p, "x", "x", now)
 	require.ErrorIs(t, err, pgx.ErrNoRows)
-	_, _, err = r.CompleteRun(ctx, p, "stale", nil, now)
+	_, _, err = r.CompleteRun(ctx, p, "stale", "", nil, now)
 	require.ErrorIs(t, err, pgx.ErrNoRows)
 	p.Run = &replacement
 	_, err = r.AppendStreamChunk(ctx, p, "y", "y", now)

@@ -12,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+var errRunHasOutput = errors.New("run already has committed output")
+
 func (s *Service) RequestMessageRecovery(ctx context.Context, conversationID int32, reason string) (*RecoverMessageResponse, error) {
 	if err := s.ensureFeatureAccess(ctx); err != nil {
 		return nil, err
@@ -112,6 +114,9 @@ func (s *Service) RecoverStreamingRun(ctx context.Context, request RunRecoveryRe
 	if err := s.repo.ClaimRunGeneration(claimCtx, prepared.Run, owner, now); err != nil {
 		s.unregisterRunCancellation(prepared.Run.ID, owner)
 		claimCancel()
+		if errors.Is(err, errRunHasOutput) {
+			return s.repo.InterruptRun(context.WithoutCancel(ctx), prepared, "", interruptionReasonStalePartial, now)
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}

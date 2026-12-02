@@ -34,7 +34,7 @@ func TestSaveDraftRejectsUnrepresentableSetAtomically(t *testing.T) {
 	prepared, err := repo.PrepareMessageStream(ctx, conv.ID, owner, "Build a workout", defaultModelName, "numeric-draft")
 	require.NoError(t, err)
 	draft := &workout.CreateWorkoutRequest{Date: "2026-04-22T12:00:00Z", Exercises: []workout.ExerciseInput{{Name: "Numeric draft", Sets: []workout.SetInput{{Reps: 10, SetType: "working"}, {Reps: 2147483648, SetType: "working"}}}}}
-	_, _, err = repo.CompleteRun(ctx, prepared, workoutDraftSummaryMessage, draft, time.Now())
+	_, _, err = repo.CompleteRun(ctx, prepared, workoutDraftSummaryMessage, "", draft, time.Now())
 	require.NoError(t, err)
 	_, err = repo.SaveLatestWorkoutDraft(ctx, SaveLatestWorkoutDraftRequest{ConversationID: conv.ID, UserID: owner, SavedAt: time.Now(), SaveWorkout: saver.SaveWorkoutTx})
 	require.ErrorIs(t, err, workout.ErrInvalidSetNumeric)

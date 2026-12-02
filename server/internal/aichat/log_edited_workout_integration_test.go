@@ -47,7 +47,7 @@ func TestLogEditedChatWorkout(t *testing.T) {
 			Sets: []workout.SetInput{{Reps: 8, SetType: "working"}},
 		}},
 	}
-	_, run, err := repo.CompleteRun(ctx, prepared, workoutDraftSummaryMessage, original, time.Now())
+	_, run, err := repo.CompleteRun(ctx, prepared, workoutDraftSummaryMessage, "", original, time.Now())
 	require.NoError(t, err)
 	require.NotNil(t, run)
 

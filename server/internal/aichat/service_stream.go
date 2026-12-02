@@ -323,6 +323,7 @@ func (s *Service) executePreparedRun(ctx context.Context, prepared *PreparedMess
 	traceStartedAt := time.Now()
 	history := toRuntimeHistory(prepared.History)
 	var partial strings.Builder
+	var committed string
 	persistCtx := context.WithoutCancel(ctx)
 
 	// Trace marker: measures the whole service layer around model streaming and persistence.
@@ -347,9 +348,9 @@ func (s *Service) executePreparedRun(ctx context.Context, prepared *PreparedMess
 		}
 		return s.repo.SetRunModel(ctx, prepared, model)
 	})
-	done, err := s.runtime.StreamChat(runtimeCtx, prepared.Prompt, history, func(delta string) error {
+	batch := chunkBatch{cancel: cancelProvider, flush: func(delta string) error {
 		partial.WriteString(delta)
-		partialText := strings.TrimSpace(partial.String())
+		partialText := partial.String()
 		sequence, err := s.repo.AppendStreamChunk(persistCtx, prepared, delta, partialText, time.Now().UTC())
 		if prepared.Run.GenerationOwner != nil && errors.Is(err, pgx.ErrNoRows) {
 			cancelProvider()
@@ -358,6 +359,7 @@ func (s *Service) executePreparedRun(ctx context.Context, prepared *PreparedMess
 		if err != nil {
 			return err
 		}
+		committed = partialText
 		if !firstChunkPersisted {
 			firstChunkPersisted = true
 			// Trace marker: shows when the first model delta was persisted before SSE delivery.
@@ -376,12 +378,17 @@ func (s *Service) executePreparedRun(ctx context.Context, prepared *PreparedMess
 			return normalizeStreamChunkError(ctx, err)
 		}
 		return nil
-	})
+	}}
+	done, err := s.runtime.StreamChat(runtimeCtx, prepared.Prompt, history, batch.append)
+	tail, flushErr := batch.finish()
+	if flushErr != nil {
+		err = flushErr
+	}
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
 			return nil, context.Canceled
 		}
-		if failErr := s.failPreparedRun(persistCtx, prepared, partial.String(), err); failErr != nil {
+		if failErr := s.failPreparedRun(persistCtx, prepared, committed+tail, err); failErr != nil {
 			s.logger.Error("failed to persist ai chat run failure", "error", failErr, "conversation_id", prepared.Conversation.ID, "run_id", prepared.Run.ID)
 		}
 		return nil, err
@@ -395,19 +402,30 @@ func (s *Service) executePreparedRun(ctx context.Context, prepared *PreparedMess
 		"has_workout_draft", done.WorkoutDraft != nil,
 	)
 
-	text := strings.TrimSpace(done.Text)
-	if text == "" {
-		text = strings.TrimSpace(partial.String())
+	rawText := committed + tail
+	text := done.Text
+	switch {
+	case text == "":
+		text = rawText
+	case text == strings.TrimSpace(rawText):
+		// The message is normalized, but chunk replay preserves provider bytes.
+	default:
+		// A tool result can extend the stream or replace it entirely.
+		suffix, extends := strings.CutPrefix(text, committed)
+		tail = ""
+		if extends {
+			tail = suffix
+		}
 	}
 
 	completeStartedAt := time.Now()
-	message, run, err := s.repo.CompleteRun(persistCtx, prepared, text, done.WorkoutDraft, time.Now().UTC())
+	message, run, err := s.repo.CompleteRun(persistCtx, prepared, text, tail, done.WorkoutDraft, time.Now().UTC())
 	if err != nil {
 		if prepared.Run.GenerationOwner != nil && errors.Is(err, pgx.ErrNoRows) {
 			return nil, context.Canceled
 		}
 		persistErr := err
-		if failErr := s.failPreparedRun(persistCtx, prepared, text, err); failErr != nil {
+		if failErr := s.failPreparedRun(persistCtx, prepared, rawText, err); failErr != nil {
 			s.logger.Error("failed to mark ai chat run failed after completion error", "error", failErr, "conversation_id", prepared.Conversation.ID, "run_id", prepared.Run.ID)
 		}
 		return nil, persistErr
@@ -423,6 +441,11 @@ func (s *Service) executePreparedRun(ctx context.Context, prepared *PreparedMess
 	)
 	prepared.AssistantMessage = message
 	prepared.Run = run
+	if onChunk != nil && tail != "" {
+		if err := onChunk(StreamChunk{Delta: tail, Sequence: prepared.LastSequence}); err != nil {
+			return nil, normalizeStreamChunkError(ctx, err)
+		}
+	}
 
 	return &StreamDone{
 		ConversationID: prepared.Conversation.ID,
@@ -444,14 +467,12 @@ func (s *Service) AbortPreparedMessageStream(ctx context.Context, prepared *Prep
 }
 
 func (s *Service) failPreparedRun(ctx context.Context, prepared *PreparedMessageStream, partialText string, failure error) error {
-	partialText = strings.TrimSpace(partialText)
 	completedAt := time.Now().UTC()
 	if err := s.repo.FailRun(ctx, prepared, partialText, failure, completedAt); err != nil {
 		return err
 	}
 	failureMessage := failure.Error()
 
-	prepared.AssistantMessage.Content = partialText
 	prepared.AssistantMessage.Status = statusFailed
 	prepared.AssistantMessage.ErrorMessage = &failureMessage
 	prepared.AssistantMessage.CompletedAt = &completedAt
