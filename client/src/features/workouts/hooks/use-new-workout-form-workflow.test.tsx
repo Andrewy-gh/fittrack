@@ -136,6 +136,10 @@ describe("useNewWorkoutFormWorkflow", () => {
         ...(withContext && { recommendations: [snapshot] }),
       };
       const original = structuredClone(draft);
+      const expectedSubmission = {
+        ...original,
+        dateIntent: { kind: "calendar", date: "2026-09-11" },
+      };
       const imported = toWorkoutFormDraft(draft);
       if (!imported) throw new Error("Expected an editable fixture");
       storage.save(imported, "user-1");
@@ -172,7 +176,9 @@ describe("useNewWorkoutFormWorkflow", () => {
       await act(async () => {
         await result.current.form.handleSubmit();
       });
-      expect(mockApiMutateAsync.mock.calls.at(-1)?.[0].body).toEqual(original);
+      expect(mockApiMutateAsync.mock.calls.at(-1)?.[0].body).toEqual(
+        expectedSubmission,
+      );
       await act(async () => {
         // Removing the edge characters changes what is saved, even when the
         // visible words stay the same. Leave the other text field untouched.
@@ -182,7 +188,7 @@ describe("useNewWorkoutFormWorkflow", () => {
         await result.current.form.handleSubmit();
       });
       expect(mockApiMutateAsync.mock.calls.at(-1)?.[0].body).toEqual({
-        ...original,
+        ...expectedSubmission,
         notes: "Original note",
         recommendations: undefined,
       });
@@ -192,7 +198,7 @@ describe("useNewWorkoutFormWorkflow", () => {
         await reloaded.result.current.form.handleSubmit();
       });
       expect(mockApiMutateAsync.mock.calls.at(-1)?.[0].body).toEqual({
-        ...original,
+        ...expectedSubmission,
         notes: "Original note",
         recommendations: undefined,
       });
@@ -204,7 +210,7 @@ describe("useNewWorkoutFormWorkflow", () => {
         await reloaded.result.current.form.handleSubmit();
       });
       expect(mockApiMutateAsync.mock.calls.at(-1)?.[0].body).toEqual({
-        ...original,
+        ...expectedSubmission,
         workoutFocus: "Pull",
         recommendations: undefined,
       });
@@ -212,7 +218,9 @@ describe("useNewWorkoutFormWorkflow", () => {
         reloaded.result.current.focus.handleChange(original.workoutFocus);
         await reloaded.result.current.form.handleSubmit();
       });
-      expect(mockApiMutateAsync.mock.calls.at(-1)?.[0].body).toEqual(original);
+      expect(mockApiMutateAsync.mock.calls.at(-1)?.[0].body).toEqual(
+        expectedSubmission,
+      );
       for (const changedExercises of [
         [{ ...draft.exercises[0], catalog_id: "Dumbbell_Bench_Press" }],
         [
