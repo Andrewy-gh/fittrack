@@ -1317,6 +1317,43 @@ paths:
       summary: Record AI chat telemetry
       tags:
       - ai-chat
+  /ai/chat/telemetry/batch:
+    post:
+      consumes:
+      - application/json
+      description: Records two outcomes from one client operation under a fresh, server-resolved
+        cohort. The body is limited to 1024 bytes.
+      parameters:
+      - description: Exactly two telemetry events
+        in: body
+        name: request
+        required: true
+        schema:
+          items:
+            $ref: '#/definitions/aichat.ClientTelemetryEvent'
+          type: array
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Error'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Error'
+      security:
+      - StackAuth: []
+      summary: Record a pair of AI chat telemetry events
+      tags:
+      - ai-chat
   /ai/conversations:
     delete:
       description: Permanently deletes every AI chat conversation owned by the authenticated

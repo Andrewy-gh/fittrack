@@ -5,6 +5,7 @@ import {
   getAiConversations,
   getAiConversationsById,
   postAiChatTelemetry,
+  postAiChatTelemetryBatch,
   postAiConversations,
   postAiConversationsByIdLatestWorkoutDraftSave,
   postAiConversationsByIdMessagesRecover,
@@ -309,7 +310,16 @@ export async function deleteAllAIChatHistory(): Promise<void> {
 
 export async function reportAIChatTelemetry(
   event: AIChatTelemetryEvent,
+  related?: AIChatTelemetryEvent,
 ): Promise<void> {
+  if (related) {
+    await postAiChatTelemetryBatch({
+      body: [event, related],
+      keepalive: true,
+      throwOnError: true,
+    });
+    return;
+  }
   await postAiChatTelemetry({
     body: event,
     keepalive: true,

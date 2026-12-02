@@ -31,6 +31,7 @@ import {
   patchExercisesById,
   patchExercisesByIdHistorical1Rm,
   postAiChatTelemetry,
+  postAiChatTelemetryBatch,
   postAiConversations,
   postAiConversationsByIdLatestWorkoutDraftLog,
   postAiConversationsByIdLatestWorkoutDraftSave,
@@ -115,6 +116,8 @@ import type {
   PatchExercisesByIdError,
   PatchExercisesByIdHistorical1RmData,
   PatchExercisesByIdHistorical1RmError,
+  PostAiChatTelemetryBatchData,
+  PostAiChatTelemetryBatchError,
   PostAiChatTelemetryData,
   PostAiChatTelemetryError,
   PostAiConversationsByIdLatestWorkoutDraftLogData,
@@ -207,6 +210,35 @@ export const postAiChatTelemetryMutation = (
   > = {
     mutationFn: async (fnOptions) => {
       const { data } = await postAiChatTelemetry({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+/**
+ * Record a pair of AI chat telemetry events
+ *
+ * Records two outcomes from one client operation under a fresh, server-resolved cohort. The body is limited to 1024 bytes.
+ */
+export const postAiChatTelemetryBatchMutation = (
+  options?: Partial<Options<PostAiChatTelemetryBatchData>>,
+): UseMutationOptions<
+  unknown,
+  PostAiChatTelemetryBatchError,
+  Options<PostAiChatTelemetryBatchData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    unknown,
+    PostAiChatTelemetryBatchError,
+    Options<PostAiChatTelemetryBatchData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await postAiChatTelemetryBatch({
         ...options,
         ...fnOptions,
         throwOnError: true,

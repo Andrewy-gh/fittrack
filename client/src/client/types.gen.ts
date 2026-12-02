@@ -598,6 +598,41 @@ export type PostAiChatTelemetryResponses = {
   202: unknown;
 };
 
+export type PostAiChatTelemetryBatchData = {
+  /**
+   * Exactly two telemetry events
+   */
+  body: Array<AichatClientTelemetryEvent>;
+  path?: never;
+  query?: never;
+  url: "/ai/chat/telemetry/batch";
+};
+
+export type PostAiChatTelemetryBatchErrors = {
+  /**
+   * Bad Request
+   */
+  400: ResponseError;
+  /**
+   * Unauthorized
+   */
+  401: ResponseError;
+  /**
+   * Internal Server Error
+   */
+  500: ResponseError;
+};
+
+export type PostAiChatTelemetryBatchError =
+  PostAiChatTelemetryBatchErrors[keyof PostAiChatTelemetryBatchErrors];
+
+export type PostAiChatTelemetryBatchResponses = {
+  /**
+   * Accepted
+   */
+  202: unknown;
+};
+
 export type DeleteAiConversationsData = {
   body?: never;
   path?: never;
