@@ -142,6 +142,7 @@ CREATE TABLE ai_chat_run (
     started_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     completed_at TIMESTAMPTZ,
     system_prompt TEXT NOT NULL DEFAULT '',
+    trial_charge_subscription_id VARCHAR(256) REFERENCES stripe_subscriptions(stripe_subscription_id) ON DELETE SET NULL,
     CONSTRAINT ai_chat_run_status_valid CHECK (
         status IN ('streaming', 'completed', 'failed', 'stopped')
     ),

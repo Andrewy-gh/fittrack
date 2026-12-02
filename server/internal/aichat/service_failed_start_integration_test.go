@@ -56,10 +56,10 @@ func TestFailedGenerationStartAllowsNextRequest(t *testing.T) {
 	handler.StreamMessage(rr, req)
 	require.Contains(t, rr.Body.String(), "event: error")
 	require.NotContains(t, rr.Body.String(), "private detail")
-	assertTrialPromptUsage(t, pool, userID, subscriptionID, 1)
+	assertTrialPromptUsage(t, pool, userID, subscriptionID, 0)
 	_, err = svc.PrepareMessageStream(ctx, conv.ID, "next", "")
 	require.NoError(t, err, "a failed start must release the conversation")
-	assertTrialPromptUsage(t, pool, userID, subscriptionID, 2)
+	assertTrialPromptUsage(t, pool, userID, subscriptionID, 1)
 }
 
 // Simulate a delayed ownership poll so only explicit StopRun cancellation can

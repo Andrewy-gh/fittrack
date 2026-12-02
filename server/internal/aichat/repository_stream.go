@@ -147,34 +147,35 @@ func (r *repository) PrepareMessageStream(ctx context.Context, conversationID in
 		return nil, fmt.Errorf("create ai chat assistant message: %w", err)
 	}
 
-	runRow, err := qtx.CreateAIChatRun(ctx, db.CreateAIChatRunParams{
-		ConversationID:     conversationID,
-		UserID:             userID,
-		UserMessageID:      userMessageRow.ID,
-		AssistantMessageID: assistantMessageRow.ID,
-		Model:              model,
-		SystemPrompt:       systemPrompt,
-		Status:             statusStreaming,
-		RequestID:          textToPg(requestID),
-		ErrorMessage:       pgtype.Text{},
-		CompletedAt:        pgtype.Timestamptz{},
-	})
-	if err != nil {
-		if db.IsUniqueConstraintError(err) {
-			return nil, ErrConversationBusy
-		}
-		return nil, fmt.Errorf("create ai chat run: %w", err)
-	}
-
-	allowed, err := qtx.ConsumeAIChatTrialPromptForCurrentSubscription(ctx, db.ConsumeAIChatTrialPromptForCurrentSubscriptionParams{
+	charge, err := qtx.ConsumeAIChatTrialPromptForCurrentSubscription(ctx, db.ConsumeAIChatTrialPromptForCurrentSubscriptionParams{
 		UserID:    userID,
 		PromptCap: r.trialPromptCap,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("consume ai chat trial prompt: %w", err)
 	}
-	if !allowed.Valid || !allowed.Bool {
+	if !charge.Allowed.Valid || !charge.Allowed.Bool {
 		return nil, billing.ErrTrialPromptLimitExceeded
+	}
+
+	runRow, err := qtx.CreateAIChatRun(ctx, db.CreateAIChatRunParams{
+		ConversationID:            conversationID,
+		UserID:                    userID,
+		UserMessageID:             userMessageRow.ID,
+		AssistantMessageID:        assistantMessageRow.ID,
+		Model:                     model,
+		TrialChargeSubscriptionID: textToPg(charge.SubscriptionID),
+		SystemPrompt:              systemPrompt,
+		Status:                    statusStreaming,
+		RequestID:                 textToPg(requestID),
+		ErrorMessage:              pgtype.Text{},
+		CompletedAt:               pgtype.Timestamptz{},
+	})
+	if err != nil {
+		if db.IsUniqueConstraintError(err) {
+			return nil, ErrConversationBusy
+		}
+		return nil, fmt.Errorf("create ai chat run: %w", err)
 	}
 
 	now := time.Now().UTC()
@@ -401,6 +402,11 @@ func (r *repository) InterruptRun(ctx context.Context, prepared *PreparedMessage
 	}); err != nil {
 		return fmt.Errorf("lock ai chat run before interruption: %w", err)
 	}
+	if strings.TrimSpace(partialText) == "" {
+		if err := qtx.RestoreUnusedTrialPrompt(ctx, prepared.Run.ID); err != nil {
+			return fmt.Errorf("restore interrupted trial prompt: %w", err)
+		}
+	}
 
 	if _, err := qtx.UpdateAIChatMessageFailed(ctx, db.UpdateAIChatMessageFailedParams{
 		ID:           prepared.AssistantMessage.ID,
@@ -579,6 +585,11 @@ func (r *repository) failRun(ctx context.Context, prepared *PreparedMessageStrea
 		}
 		generationOwner = lockedRow.GenerationOwner.String
 	}
+	if strings.TrimSpace(partialText) == "" && !isGenerationBudgetFailure(failure) {
+		if err := qtx.RestoreUnusedTrialPrompt(ctx, lockedRow.ID); err != nil {
+			return fmt.Errorf("restore trial prompt: %w", err)
+		}
+	}
 
 	if _, err := qtx.UpdateAIChatMessageFailed(ctx, db.UpdateAIChatMessageFailedParams{
 		ID:           prepared.AssistantMessage.ID,
@@ -645,6 +656,9 @@ func (r *repository) failStaleRun(ctx context.Context, qtx *db.Queries, conversa
 	})
 	if err != nil {
 		return fmt.Errorf("get stale ai chat assistant message: %w", err)
+	}
+	if err := qtx.RestoreUnusedTrialPrompt(ctx, lockedRunRow.ID); err != nil {
+		return fmt.Errorf("restore stale trial prompt: %w", err)
 	}
 
 	completedTS := pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}
