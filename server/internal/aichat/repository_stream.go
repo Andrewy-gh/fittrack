@@ -253,7 +253,31 @@ func (r *repository) ClaimRunGeneration(ctx context.Context, run *ChatRun, owner
 		return pgx.ErrNoRows
 	}
 
-	runRow, err := r.queries.ClaimAIChatRunGeneration(ctx, db.ClaimAIChatRunGenerationParams{
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	q := r.queries.WithTx(tx)
+	locked, err := q.GetAIChatRunForUpdate(ctx, db.GetAIChatRunForUpdateParams{ID: run.ID, UserID: run.UserID, ConversationID: run.ConversationID})
+	if err != nil {
+		return err
+	}
+	current, err := mapRun(locked)
+	if err != nil {
+		return err
+	}
+	if !newChatRunLifecycle(current, now).CanClaimGeneration() {
+		return pgx.ErrNoRows
+	}
+	seq, err := q.GetLatestAIChatStreamChunkSequence(ctx, db.GetLatestAIChatStreamChunkSequenceParams{RunID: run.ID, UserID: run.UserID})
+	if err != nil {
+		return err
+	}
+	if seq > 0 {
+		return errRunHasOutput
+	}
+	runRow, err := q.ClaimAIChatRunGeneration(ctx, db.ClaimAIChatRunGenerationParams{
 		ID:     run.ID,
 		UserID: run.UserID,
 		GenerationOwner: pgtype.Text{
@@ -279,6 +303,9 @@ func (r *repository) ClaimRunGeneration(ctx context.Context, run *ChatRun, owner
 
 	claimedRun, err := mapRun(runRow)
 	if err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
 	*run = *claimedRun
@@ -419,6 +446,17 @@ func (r *repository) InterruptRun(ctx context.Context, prepared *PreparedMessage
 		return err
 	}
 	partialText = latest.Content
+	rows, err := qtx.PollAIChatStream(ctx, db.PollAIChatStreamParams{RunID: prepared.Run.ID, UserID: prepared.Run.UserID, ConversationID: prepared.Conversation.ID})
+	if err != nil {
+		return err
+	}
+	if len(rows) > 0 && rows[0].Sequence > 0 {
+		var prefix strings.Builder
+		for _, row := range rows {
+			prefix.WriteString(row.Delta)
+		}
+		partialText = prefix.String()
+	}
 	if strings.TrimSpace(partialText) == "" {
 		if err := qtx.RestoreUnusedTrialPrompt(ctx, prepared.Run.ID); err != nil {
 			return fmt.Errorf("restore interrupted trial prompt: %w", err)
@@ -478,7 +516,7 @@ func (r *repository) SetRunModel(ctx context.Context, prepared *PreparedMessageS
 
 // Called under the run lock. The database prefix, not the last acknowledged
 // sequence, is authoritative when a commit response has been lost.
-func terminalText(ctx context.Context, q *db.Queries, p *PreparedMessageStream, text string) (string, int32, error) {
+func terminalText(ctx context.Context, q *db.Queries, p *PreparedMessageStream, text string, completed bool) (string, int32, error) {
 	m, err := q.GetAIChatMessage(ctx, db.GetAIChatMessageParams{ID: p.AssistantMessage.ID, UserID: p.Run.UserID})
 	if err != nil {
 		return "", 0, err
@@ -486,6 +524,9 @@ func terminalText(ctx context.Context, q *db.Queries, p *PreparedMessageStream, 
 	seq, err := q.GetLatestAIChatStreamChunkSequence(ctx, db.GetLatestAIChatStreamChunkSequenceParams{RunID: p.Run.ID, UserID: p.Run.UserID})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return "", 0, err
+	}
+	if completed && !strings.HasPrefix(text, m.Content) {
+		return text, seq, nil
 	}
 	if strings.HasPrefix(m.Content, text) {
 		return m.Content, seq, nil
@@ -526,7 +567,7 @@ func (r *repository) CompleteRun(ctx context.Context, prepared *PreparedMessageS
 		return nil, nil, pgx.ErrNoRows
 	}
 
-	assistantText, seq, err := terminalText(ctx, qtx, prepared, assistantText)
+	assistantText, seq, err := terminalText(ctx, qtx, prepared, assistantText, true)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -636,7 +677,7 @@ func (r *repository) failRun(ctx context.Context, prepared *PreparedMessageStrea
 	if lockedRow.Status != statusStreaming || lockedRow.GenerationOwner.String != generationOwner {
 		return pgx.ErrNoRows
 	}
-	partialText, seq, err := terminalText(ctx, qtx, prepared, partialText)
+	partialText, seq, err := terminalText(ctx, qtx, prepared, partialText, false)
 	if err != nil {
 		return err
 	}

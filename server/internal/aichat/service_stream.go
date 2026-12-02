@@ -403,15 +403,10 @@ func (s *Service) executePreparedRun(ctx context.Context, prepared *PreparedMess
 	)
 
 	text := committed + tail
-	// A tool result or draft-repair response can provide terminal-only text.
-	if final := done.Text; final != "" && !strings.HasSuffix(strings.TrimSpace(text), strings.TrimSpace(final)) {
-		if suffix, ok := strings.CutPrefix(final, text); ok {
-			tail += suffix
-		} else {
-			tail += "\n\n" + final
-		}
-		text = committed + tail
+	if done.Text != "" {
+		text = done.Text
 	}
+	tail, extendsPrefix := strings.CutPrefix(text, committed)
 
 	completeStartedAt := time.Now()
 	message, run, err := s.repo.CompleteRun(persistCtx, prepared, text, done.WorkoutDraft, time.Now().UTC())
@@ -436,7 +431,7 @@ func (s *Service) executePreparedRun(ctx context.Context, prepared *PreparedMess
 	)
 	prepared.AssistantMessage = message
 	prepared.Run = run
-	if onChunk != nil && tail != "" {
+	if onChunk != nil && extendsPrefix && tail != "" {
 		if err := onChunk(StreamChunk{Delta: tail, Sequence: prepared.LastSequence}); err != nil {
 			return nil, normalizeStreamChunkError(ctx, err)
 		}

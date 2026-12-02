@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Andrewy-gh/fittrack/server/internal/workout"
 	"github.com/stretchr/testify/require"
 )
 
@@ -21,7 +22,7 @@ func (r scriptedChunkRuntime) StreamChat(_ context.Context, _ string, _ []Runtim
 }
 
 func TestChunkBatchDurability(t *testing.T) {
-	for _, ending := range []string{"complete", "fail", "stop", "lease takeover"} {
+	for _, ending := range []string{"complete", "fail", "stop", "recovery interruption"} {
 		t.Run(ending, func(t *testing.T) {
 			r, p := pollFixture(t)
 			ctx := context.Background()
@@ -60,9 +61,8 @@ func TestChunkBatchDurability(t *testing.T) {
 				case "stop":
 					_, e := r.StopRun(ctx, p.Conversation.ID, p.Run.ID, p.Run.UserID, now)
 					require.NoError(t, e)
-				case "lease takeover":
-					replacement := *p.Run
-					require.NoError(t, r.ClaimRunGeneration(ctx, &replacement, newAPIRunOwner(), now.Add(time.Minute)))
+				case "recovery interruption":
+					require.NoError(t, r.InterruptRun(ctx, p, "", interruptionReasonStalePartial, now))
 				}
 				return &StreamDone{}, nil
 			}}
@@ -151,4 +151,63 @@ func TestChunkBatchLostCommitReply(t *testing.T) {
 	_, cs, err := repo.PollStream(ctx, p.Conversation.ID, p.Run.ID, p.Run.UserID, 0)
 	require.NoError(t, err)
 	require.Equal(t, []StreamChunk{{Sequence: 1, Delta: "first "}}, cs)
+}
+
+func TestDraftReplacesStreamedList(t *testing.T) {
+	r, p := pollFixture(t)
+	list := "1. Bench Press\n2. Incline Dumbbell Press"
+	draft := &workout.CreateWorkoutRequest{}
+	rt := scriptedChunkRuntime{script: func(write func(string) error) (*StreamDone, error) {
+		require.NoError(t, write(list))
+		return &StreamDone{Text: workoutDraftSummaryMessage, WorkoutDraft: draft}, nil
+	}}
+	ctx := context.Background()
+	var deltas []string
+	done, err := NewService(slog.Default(), nil, rt, r, nil).StreamMessage(ctx, p, func(chunk StreamChunk) error {
+		deltas = append(deltas, chunk.Delta)
+		return nil
+	})
+	require.NoError(t, err)
+	require.Equal(t, []string{list}, deltas)
+	require.Equal(t, workoutDraftSummaryMessage, done.Text)
+	saved, err := r.LoadPreparedRunForRecovery(ctx, p.Run.ID, p.Run.UserID)
+	require.NoError(t, err)
+	require.Equal(t, workoutDraftSummaryMessage, saved.AssistantMessage.Content)
+}
+
+type appendBeforeClaim struct {
+	Repository
+	writer *PreparedMessageStream
+}
+
+func (r appendBeforeClaim) ClaimRunGeneration(ctx context.Context, run *ChatRun, owner runOwner, now time.Time) error {
+	if _, err := r.AppendStreamChunk(ctx, r.writer, "late", "late", now); err != nil {
+		return err
+	}
+	return r.Repository.ClaimRunGeneration(ctx, run, owner, now)
+}
+
+func TestRecoveryClaimAfterCommittedAppend(t *testing.T) {
+	r, p := pollFixture(t)
+	ctx := context.Background()
+	require.NoError(t, r.ClaimRunGeneration(ctx, p.Run, newAPIRunOwner(), time.Now().Add(-time.Hour)))
+	rt := new(mockRuntime)
+	rt.On("Available").Return(true)
+	svc := NewService(slog.Default(), nil, rt, appendBeforeClaim{r, p}, nil)
+	require.NoError(t, svc.RecoverStreamingRun(ctx, RunRecoveryRequest{RunID: p.Run.ID, UserID: p.Run.UserID}))
+	saved, err := r.LoadPreparedRunForRecovery(ctx, p.Run.ID, p.Run.UserID)
+	require.NoError(t, err)
+	require.Equal(t, generationStatusInterrupted, saved.Run.GenerationStatus)
+	require.Equal(t, "late", saved.AssistantMessage.Content)
+}
+
+func TestInterruptLegacyTrimmedSnapshot(t *testing.T) {
+	r, p := pollFixture(t)
+	ctx := context.Background()
+	_, err := r.AppendStreamChunk(ctx, p, "hello ", "hello", time.Now())
+	require.NoError(t, err)
+	require.NoError(t, r.InterruptRun(ctx, p, "hello", interruptionReasonStalePartial, time.Now()))
+	saved, err := r.LoadPreparedRunForRecovery(ctx, p.Run.ID, p.Run.UserID)
+	require.NoError(t, err)
+	require.Equal(t, "hello ", saved.AssistantMessage.Content)
 }
