@@ -116,8 +116,10 @@ describe("chat stream state before authoritative reload", () => {
         });
       }
       await waitFor(() =>
-        expect(requests.some((url) => url.includes("/messages/stream"))).toBe(
-          true,
+        expect(requests).toContain(
+          mode === "resume"
+            ? "http://localhost/api/ai/conversations/41/messages/stream/resume?runId=91&afterSequence=1"
+            : "http://localhost/api/ai/conversations/41/messages/stream",
         ),
       );
       const send = (event: AIChatStreamEvent) => {
@@ -147,12 +149,14 @@ describe("chat stream state before authoritative reload", () => {
       });
       expect(started).toEqual(mode === "submit" ? [41] : []);
       await act(async () => {
-        send({
+        const doneEvent: AIChatStreamEvent = {
           type: "done",
           message_id: 73,
           text: "Final workout",
           workout_draft: draft,
-        });
+        };
+        if (mode === "resume") doneEvent.status = "completed";
+        send(doneEvent);
       });
       await waitFor(() => expect(detailRequests).toBe(2));
       expect(result.current.messages.at(-1)).toMatchObject({

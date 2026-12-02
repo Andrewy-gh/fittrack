@@ -515,42 +515,60 @@ describe("ai chat api wrapper", () => {
     );
   });
 
-  it("preserves a stopped done-event status without adding a draft", async () => {
-    const stream = new ReadableStream({
-      start(controller) {
-        controller.enqueue(
-          new TextEncoder().encode(
-            [
-              "event: done",
-              'data: {"type":"done","conversation_id":41,"run_id":51,"message_id":61,"status":"stopped","text":"partial"}',
-              "",
-              "",
-            ].join("\n"),
-          ),
-        );
-        controller.close();
-      },
-    });
-
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(stream, {
-        status: 200,
-        headers: { "Content-Type": "text/event-stream" },
-      }),
-    );
-
-    const result = await streamAIChatMessage(41, "hello");
-
-    expectDoneEvent(result.doneEvent);
-    expect(result.doneEvent).toEqual(
-      expect.objectContaining({
+  it.each([
+    {
+      label: "completed",
+      statusField: { status: "completed" },
+      expected: { status: "completed" },
+    },
+    {
+      label: "stopped",
+      statusField: { status: "stopped" },
+      expected: { status: "stopped" },
+    },
+    { label: "omitted", statusField: {}, expected: {} },
+    { label: "unknown", statusField: { status: "future" }, expected: {} },
+  ])(
+    "validates a resumed done event with $label status",
+    async ({ statusField, expected }) => {
+      const payload = JSON.stringify({
         type: "done",
-        status: "stopped",
-        text: "partial",
-      }),
-    );
-    expect(result.doneEvent).not.toHaveProperty("workout_draft");
-  });
+        text: "final",
+        ...statusField,
+      });
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        new Response(`event: done\ndata: ${payload}\n\n`, {
+          headers: { "Content-Type": "text/event-stream" },
+        }),
+      );
+      const onDone = vi.fn();
+
+      const result = await resumeAIChatMessageStream(41, 51, 3, { onDone });
+
+      const doneEvent = { type: "done", text: "final", ...expected };
+      expect(result.endedWithError).toBe(false);
+      expect(result.doneEvent).toStrictEqual(doneEvent);
+      expect(onDone).toHaveBeenCalledExactlyOnceWith(doneEvent);
+    },
+  );
+
+  it.each([42, null])(
+    "rejects a resumed done event with non-string status %s",
+    async (status) => {
+      const payload = JSON.stringify({ type: "done", status });
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        new Response(`event: done\ndata: ${payload}\n\n`, {
+          headers: { "Content-Type": "text/event-stream" },
+        }),
+      );
+      const onDone = vi.fn();
+
+      await expect(
+        resumeAIChatMessageStream(41, 51, 3, { onDone }),
+      ).rejects.toThrow("AI chat stream event status must be a string");
+      expect(onDone).not.toHaveBeenCalled();
+    },
+  );
 
   it("resumes a chat stream after a sequence cursor", async () => {
     const stream = new ReadableStream({
