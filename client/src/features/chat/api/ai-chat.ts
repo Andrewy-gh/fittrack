@@ -20,6 +20,11 @@ import * as v from "valibot";
 import { recommendationSnapshotSchema } from "@/features/workouts/utils/recommendation-context";
 import { applyLocalDevAuthHeader } from "@/lib/local-dev-auth";
 import { stackClientApp } from "@/stack";
+import {
+  chatRequestPrincipal,
+  handleChatSessionExpiry,
+  type ChatRequestPrincipal,
+} from "@/lib/api/chat-session-expiry";
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api";
 
@@ -89,11 +94,12 @@ export async function stopAIChatRun(
   conversationId: number,
   runId: number,
 ): Promise<AIChatStopResponse> {
+  const auth = await getChatRequestAuth();
   const response = await fetch(
     `${BASE_URL}/ai/conversations/${conversationId}/runs/${runId}/stop`,
-    { method: "POST", headers: await getAuthHeaders() },
+    { method: "POST", headers: auth.headers },
   );
-  if (!response.ok) throw await readApiError(response);
+  if (!response.ok) throw await readApiError(response, auth.principal);
   const body: unknown = await response.json();
   return parseAIChatStopResponse(body);
 }
@@ -222,39 +228,37 @@ const defaultConversationPollIntervalMs = 1000;
 // with a little headroom for polling and persistence. Queue delays can exceed it.
 const defaultConversationPollTimeoutMs = 180000;
 
-async function getAuthHeaders(contentType = false): Promise<Headers> {
+async function getChatRequestAuth(): Promise<{
+  headers: Headers;
+  principal: ChatRequestPrincipal | null;
+}> {
   const headers = new Headers();
-  if (contentType) {
-    headers.set("Content-Type", "application/json");
+  const user = await stackClientApp?.getUser();
+  if (user) {
+    const { accessToken } = await user.getAuthJson();
+    if (accessToken) {
+      headers.set("x-stack-access-token", accessToken);
+      return { headers, principal: chatRequestPrincipal(user) };
+    }
   }
-
-  if (!stackClientApp) {
-    return applyLocalDevAuthHeader(headers);
-  }
-
-  const user = await stackClientApp.getUser();
-  if (!user) {
-    return applyLocalDevAuthHeader(headers);
-  }
-
-  const { accessToken } = await user.getAuthJson();
-  if (accessToken) {
-    headers.set("x-stack-access-token", accessToken);
-    return headers;
-  }
-
-  return applyLocalDevAuthHeader(headers);
+  return { headers: applyLocalDevAuthHeader(headers), principal: null };
 }
 
-async function readApiError(response: Response): Promise<ApiError> {
+async function readApiError(
+  response: Response,
+  principal: ChatRequestPrincipal | null,
+): Promise<ApiError> {
   const fallbackMessage = `${response.status} ${response.statusText}`;
 
+  let body: unknown;
   try {
-    const body: unknown = await response.json();
-    return parseApiError(body, fallbackMessage);
+    body = await response.json();
   } catch {
     return { message: fallbackMessage };
   }
+
+  if (response.status === 401) handleChatSessionExpiry(principal);
+  return parseApiError(body, fallbackMessage);
 }
 
 export async function createAIChatConversation(): Promise<AIChatConversation> {
@@ -368,18 +372,20 @@ export async function streamAIChatMessage(
   prompt: string,
   handlers: StreamHandlers = {},
 ): Promise<AIChatStreamResult> {
+  const auth = await getChatRequestAuth();
+  auth.headers.set("Content-Type", "application/json");
   const response = await fetch(
     `${BASE_URL}/ai/conversations/${conversationId}/messages/stream`,
     {
       method: "POST",
-      headers: await getAuthHeaders(true),
+      headers: auth.headers,
       body: JSON.stringify({ prompt }),
       signal: handlers.signal,
     },
   );
 
   if (!response.ok) {
-    throw await readApiError(response);
+    throw await readApiError(response, auth.principal);
   }
 
   return readAIChatStreamResponse(response, handlers);
@@ -395,17 +401,18 @@ export async function resumeAIChatMessageStream(
     runId: String(runId),
     afterSequence: String(afterSequence),
   });
+  const auth = await getChatRequestAuth();
   const response = await fetch(
     `${BASE_URL}/ai/conversations/${conversationId}/messages/stream/resume?${query.toString()}`,
     {
       method: "GET",
-      headers: await getAuthHeaders(),
+      headers: auth.headers,
       signal: handlers.signal,
     },
   );
 
   if (!response.ok) {
-    throw await readApiError(response);
+    throw await readApiError(response, auth.principal);
   }
 
   return readAIChatStreamResponse(response, handlers);

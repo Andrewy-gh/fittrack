@@ -27,14 +27,19 @@ import {
   getNewWorkoutContextQueryOptions,
 } from "./workout-query-options";
 
-vi.mock("@/stack", () => ({
-  stackClientApp: {
-    getUser: async () => ({
-      id: "owner",
-      getAuthJson: async () => ({ accessToken: "owner" }),
-    }),
-  },
-}));
+vi.mock("@/stack", () => {
+  // The pinned SDK reuses one session handle for the authenticated owner.
+  const session = {};
+  return {
+    stackClientApp: {
+      getUser: async () => ({
+        id: "owner",
+        _internalSession: session,
+        getAuthJson: async () => ({ accessToken: "owner" }),
+      }),
+    },
+  };
+});
 import {
   exerciseByIdQueryOptions,
   exerciseMetricsHistoryQueryOptions,
