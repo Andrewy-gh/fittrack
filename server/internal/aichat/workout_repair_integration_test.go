@@ -2,6 +2,7 @@ package aichat
 
 import (
 	"context"
+	"github.com/Andrewy-gh/fittrack/server/internal/workout"
 	"io"
 	"log/slog"
 	"strings"
@@ -105,7 +106,7 @@ func TestExhaustedWorkoutRepairPreservesEditableDraftAndConversation(t *testing.
 	require.False(t, detail.Conversation.LatestWorkoutDraftStatus.IsSaved)
 	_, err = service.SaveEditedWorkoutDraft(ctx, conversation.ID, SaveEditedWorkoutDraftInput{
 		SourceRunID: &rejected.RunID,
-		Workout:     original.WorkoutDraft,
+		Workout:     &workout.CreateWorkoutHTTPBody{CreateWorkoutRequest: *original.WorkoutDraft},
 	})
 	require.ErrorIs(t, err, ErrLatestWorkoutDraftSuperseded)
 

@@ -1,11 +1,19 @@
 import { transferableAbortController } from "node:util";
 import { QueryClientProvider, QueryObserver } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import {
   createMemoryHistory,
   createRootRoute,
   createRoute,
   createRouter,
+  RouterProvider,
 } from "@tanstack/react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { client } from "@/client/client.gen";
@@ -13,21 +21,44 @@ import { routeTree } from "@/routeTree.gen";
 import { queryClient } from "@/lib/api/api";
 import { normalizeQueryOptions } from "@/lib/query-option-adapter";
 import {
+  getWorkoutByIdQueryOptions,
+  getWorkoutListQueryOptions,
+  getWorkoutContributionQueryOptions,
+  getNewWorkoutContextQueryOptions,
+} from "./workout-query-options";
+
+vi.mock("@/stack", () => {
+  // The pinned SDK reuses one session handle for the authenticated owner.
+  const session = {};
+  return {
+    stackClientApp: {
+      getUser: async () => ({
+        id: "owner",
+        _internalSession: session,
+        getAuthJson: async () => ({ accessToken: "owner" }),
+      }),
+    },
+  };
+});
+import {
   exerciseByIdQueryOptions,
-  exercisesQueryOptions,
   exerciseMetricsHistoryQueryOptions,
   recentExerciseSetsQueryOptions,
   useDeleteExerciseMutation,
 } from "@/features/exercises/api/exercises";
 import { trainingAssessmentQueryOptions } from "@/features/analytics/api/training-assessment";
+import { getExerciseListQueryOptions } from "@/features/exercises/api/exercise-query-options";
 import { muscleContributionsQueryOptions } from "@/features/analytics/api/muscle-contributions";
 import { saveLatestWorkoutDraft } from "@/features/chat/utils/chat-session-workout-draft";
 import type { AIChatConversation } from "@/features/chat/api/ai-chat";
 import type { ChatSessionState } from "@/features/chat/utils/chat-session-types";
 import {
+  NewWorkoutRouteComposition,
   preloadEditWorkoutRouteData,
   preloadNewWorkoutRouteData,
 } from "@/features/workouts/pages/workout-route-composition";
+import { lunaDraftId, lunaWorkoutDraftStorage } from "@/lib/local-storage";
+import { newWorkoutSearchValidator } from "@/lib/route-search-validation";
 import {
   getDemoWorkoutsQueryOptions,
   getDemoNewWorkoutContextQueryOptions,
@@ -78,7 +109,7 @@ function responseFor(path: string) {
     return { focusTemplates: [{ focus: `focus-${revision}` }] };
   if (path === "/api/workouts/42")
     return {
-      sets: [{ workout_notes: `note-${revision}` }],
+      sets: [{ workout_id: 42, workout_notes: `note-${revision}` }],
       recommendations: [],
     };
   if (path === "/api/exercises/7")
@@ -170,6 +201,18 @@ function mountMutations() {
     },
   );
 }
+it("refuses an exercise delete captured under a different owner", async () => {
+  const hooks = mountMutations();
+  hooks.rerender({ userId: "previous-owner" });
+  await act(async () => {
+    await expect(
+      hooks.result.current.deleteExercise.mutateAsync({ path: { id: 7 } }),
+    ).rejects.toMatchObject({ message: expect.stringMatching(/session/i) });
+  });
+  expect(deletedExercise).toBe(false);
+  expect(revision).toBe(0);
+});
+
 function chatState() {
   let saved: AIChatConversation | null = conversation;
   let saving = false;
@@ -234,7 +277,7 @@ function dependents() {
   return [
     normalizeQueryOptions(workoutsQueryOptions()),
     normalizeQueryOptions(workoutQueryOptions(42)),
-    normalizeQueryOptions(exercisesQueryOptions()),
+    getExerciseListQueryOptions(user),
     normalizeQueryOptions(exerciseByIdQueryOptions(7)),
     normalizeQueryOptions(recentExerciseSetsQueryOptions(7)),
     normalizeQueryOptions(exerciseMetricsHistoryQueryOptions(7)),
@@ -378,17 +421,17 @@ describe("training mutations followed by authoritative reads", () => {
   for (const destination of [
     {
       href: "/workouts",
-      queryKey: workoutsQueryOptions().queryKey,
+      queryKey: getWorkoutListQueryOptions(user).queryKey,
       expected: [{ id: 42, notes: "note-1" }],
     },
     {
       href: "/analytics",
-      queryKey: contributionDataQueryOptions().queryKey,
+      queryKey: getWorkoutContributionQueryOptions(user).queryKey,
       expected: { days: [{ count: 1 }] },
     },
     {
       href: "/exercises",
-      queryKey: exercisesQueryOptions().queryKey,
+      queryKey: getExerciseListQueryOptions(user).queryKey,
       expected: [{ id: 7, name: "exercise-1" }],
     },
     {
@@ -401,8 +444,11 @@ describe("training mutations followed by authoritative reads", () => {
     },
     {
       href: "/workouts/42",
-      queryKey: workoutQueryOptions(42).queryKey,
-      expected: { sets: [{ workout_notes: "note-1" }], recommendations: [] },
+      queryKey: getWorkoutByIdQueryOptions(user, 42).queryKey,
+      expected: {
+        sets: [{ workout_id: 42, workout_notes: "note-1" }],
+        recommendations: [],
+      },
     },
   ])
     it(`revisiting production route ${destination.href} reads changed state after chat save`, async () => {
@@ -426,6 +472,101 @@ describe("training mutations followed by authoritative reads", () => {
         ),
       );
     });
+
+  it("retires a saved Luna draft and retries interrupted chat navigation without logging again", async () => {
+    const draft = { conversationId: 41, sourceRunId: null, workout: body };
+    lunaWorkoutDraftStorage.save(user.id, draft);
+    const search = { lunaDraft: lunaDraftId(draft) };
+    const root = createRootRoute();
+    const editor = createRoute({
+      getParentRoute: () => root,
+      path: "/workouts/new",
+      validateSearch: newWorkoutSearchValidator,
+      loader: () => preloadNewWorkoutRouteData({ queryClient, user }),
+      component: () => (
+        <NewWorkoutRouteComposition
+          user={user}
+          search={editor.useSearch()}
+        />
+      ),
+    });
+    const workouts = createRoute({
+      getParentRoute: () => root,
+      path: "/workouts",
+      component: () => <h1>Workouts</h1>,
+    });
+    let releaseChat = () => {};
+    const blockedChat = new Promise<void>((resolve) => {
+      releaseChat = resolve;
+    });
+    let startChat = () => {};
+    const chatStarted = new Promise<void>((resolve) => {
+      startChat = resolve;
+    });
+    const chat = createRoute({
+      getParentRoute: () => root,
+      path: "/chat",
+      loader: () => {
+        startChat();
+        return blockedChat;
+      },
+      component: () => <h1>Luna chat</h1>,
+    });
+    const router = createRouter({
+      routeTree: root.addChildren([editor, workouts, chat]),
+      history: createMemoryHistory({
+        initialEntries: [
+          `/workouts/new?lunaDraft=${encodeURIComponent(search.lunaDraft)}`,
+        ],
+      }),
+    });
+    try {
+      render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+      fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+      await chatStarted;
+      expect(lunaWorkoutDraftStorage.load(user.id)).toBeNull();
+
+      // Keep the editor active, but supersede the pending chat navigation.
+      await act(async () => {
+        const interrupt = router.navigate({
+          to: "/workouts/new",
+          search,
+          hash: "draft",
+        });
+        releaseChat();
+        await interrupt;
+      });
+      const retry = await screen.findByRole("button", {
+        name: "Return to chat",
+      });
+      await waitFor(() => expect(retry).toBeEnabled());
+      expect(
+        screen.queryByRole("button", { name: "Save" }),
+      ).not.toBeInTheDocument();
+      fireEvent.click(retry);
+      expect(
+        await screen.findByRole("heading", { name: "Luna chat" }),
+      ).toBeInTheDocument();
+      expect(router.state.location.search).toMatchObject({
+        conversationId: "41",
+      });
+      expect(revision).toBe(1);
+
+      await act(async () => {
+        await router.navigate({ to: "/workouts/new", search });
+      });
+      expect(
+        await screen.findByRole("heading", { name: "Workouts" }),
+      ).toBeInTheDocument();
+    } finally {
+      releaseChat();
+      lunaWorkoutDraftStorage.clear(user.id);
+    }
+  });
 
   it("new/edit route navigation refreshes invalidated inactive data", async () => {
     const hooks = mountMutations();
@@ -464,16 +605,18 @@ describe("training mutations followed by authoritative reads", () => {
     // a promise that their loaders have finished refreshing Query data.
     await waitFor(() => {
       expect(
-        queryClient.getQueryData(exercisesQueryOptions().queryKey),
+        queryClient.getQueryData(getExerciseListQueryOptions(user).queryKey),
       ).toEqual([{ id: 7, name: "exercise-1" }]);
       expect(
-        queryClient.getQueryData(workoutQueryOptions(42).queryKey),
+        queryClient.getQueryData(getWorkoutByIdQueryOptions(user, 42).queryKey),
       ).toEqual({
-        sets: [{ workout_notes: "note-1" }],
+        sets: [{ workout_id: 42, workout_notes: "note-1" }],
         recommendations: [],
       });
       expect(
-        queryClient.getQueryData(newWorkoutContextQueryOptions().queryKey),
+        queryClient.getQueryData(
+          getNewWorkoutContextQueryOptions(user).queryKey,
+        ),
       ).toEqual({ focusTemplates: [{ focus: "focus-1" }] });
     });
   });

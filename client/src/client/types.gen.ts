@@ -86,7 +86,7 @@ export type AichatSaveEditedWorkoutDraftInput = {
    * Null identifies a legacy draft without a source run.
    */
   sourceRunId?: number | null;
-  workout: WorkoutCreateWorkoutRequest;
+  workout: WorkoutCreateWorkoutHttpBody;
 };
 
 export type AichatSaveLatestWorkoutDraftResponse = {
@@ -217,6 +217,7 @@ export type ExerciseExerciseResponse = {
 };
 
 export type ExerciseExerciseWithSetsResponse = {
+  dateIntent?: WorkoutDateIntent;
   exercise_id: number;
   exercise_name: string;
   exercise_order?: number;
@@ -243,6 +244,7 @@ export type ExerciseMetricsHistoryBucket =
 
 export type ExerciseRecentSetsResponse = {
   created_at: string;
+  dateIntent?: WorkoutDateIntent;
   exercise_order: number;
   reps: number;
   set_id: number;
@@ -344,6 +346,7 @@ export type TrainingprofileUpdateProfileRequest = {
 export type WorkoutAssessmentSession = {
   date: string;
   invalidWorkingSets: number;
+  localDate?: string;
   reason: string;
   reasonCode: string;
   state: "below_reference" | "reference_met" | "cannot_assess";
@@ -373,12 +376,29 @@ export type WorkoutContributionExercise = {
   workingSets: number;
 };
 
+export type WorkoutCreateWorkoutHttpBody = {
+  date: string;
+  dateIntent?: WorkoutDateIntent | null;
+  exercises: Array<WorkoutExerciseInput>;
+  notes?: string | null;
+  recommendations?: Array<RecommendationSnapshot>;
+  workoutFocus?: string | null;
+};
+
 export type WorkoutCreateWorkoutRequest = {
   date: string;
   exercises: Array<WorkoutExerciseInput>;
   notes?: string | null;
   recommendations?: Array<RecommendationSnapshot>;
   workoutFocus?: string | null;
+};
+
+export type WorkoutDateIntent = {
+  /**
+   * Date is required for calendar intent (YYYY-MM-DD) and omitted for instant intent.
+   */
+  date?: string;
+  kind: "calendar" | "instant";
 };
 
 export type WorkoutEvidencePeriod = {
@@ -405,6 +425,7 @@ export type WorkoutFocusTemplateResponse = {
 
 export type WorkoutLatestWorkoutNoteResponse = {
   date: string;
+  dateIntent?: WorkoutDateIntent;
   note: string;
   workoutId: number;
 };
@@ -458,14 +479,24 @@ export type WorkoutStrengthAssessment = {
 
 export type WorkoutUpdateWorkoutRequest = {
   date: string;
+  dateIntent?: WorkoutDateIntent | null;
   exercises: Array<WorkoutExerciseInput>;
   notes?: string | null;
   workoutFocus?: string | null;
 };
 
 export type WorkoutWorkoutDetailResponse = {
+  dateIntent?: WorkoutDateIntent | null;
   recommendations: Array<RecommendationSnapshot>;
   sets: Array<WorkoutWorkoutWithSetsResponse>;
+  summary?: WorkoutWorkoutHeader;
+};
+
+export type WorkoutWorkoutHeader = {
+  date: string;
+  id: number;
+  notes?: string;
+  workout_focus?: string;
 };
 
 /**
@@ -474,6 +505,7 @@ export type WorkoutWorkoutDetailResponse = {
 export type WorkoutWorkoutResponse = {
   created_at: string;
   date: string;
+  dateIntent?: WorkoutDateIntent | null;
   id: number;
   notes?: string;
   updated_at: string;
@@ -560,6 +592,41 @@ export type PostAiChatTelemetryError =
   PostAiChatTelemetryErrors[keyof PostAiChatTelemetryErrors];
 
 export type PostAiChatTelemetryResponses = {
+  /**
+   * Accepted
+   */
+  202: unknown;
+};
+
+export type PostAiChatTelemetryBatchData = {
+  /**
+   * Exactly two telemetry events
+   */
+  body: Array<AichatClientTelemetryEvent>;
+  path?: never;
+  query?: never;
+  url: "/ai/chat/telemetry/batch";
+};
+
+export type PostAiChatTelemetryBatchErrors = {
+  /**
+   * Bad Request
+   */
+  400: ResponseError;
+  /**
+   * Unauthorized
+   */
+  401: ResponseError;
+  /**
+   * Internal Server Error
+   */
+  500: ResponseError;
+};
+
+export type PostAiChatTelemetryBatchError =
+  PostAiChatTelemetryBatchErrors[keyof PostAiChatTelemetryBatchErrors];
+
+export type PostAiChatTelemetryBatchResponses = {
   /**
    * Accepted
    */
@@ -1760,7 +1827,12 @@ export type GetExercisesByIdMetricsHistoryData = {
      */
     id: number;
   };
-  query?: never;
+  query?: {
+    /**
+     * IANA timezone for explicit instant workouts
+     */
+    timezone?: string;
+  };
   url: "/exercises/{id}/metrics-history";
 };
 
@@ -2015,7 +2087,7 @@ export type PostWorkoutsData = {
   /**
    * Workout data
    */
-  body: WorkoutCreateWorkoutRequest;
+  body: WorkoutCreateWorkoutHttpBody;
   path?: never;
   query?: never;
   url: "/workouts";
@@ -2051,7 +2123,12 @@ export type PostWorkoutsResponse =
 export type GetWorkoutsContributionDataData = {
   body?: never;
   path?: never;
-  query?: never;
+  query?: {
+    /**
+     * IANA timezone for explicit instant workouts
+     */
+    timezone?: string;
+  };
   url: "/workouts/contribution-data";
 };
 

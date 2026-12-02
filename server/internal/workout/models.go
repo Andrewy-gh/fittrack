@@ -4,16 +4,28 @@ import (
 	"time"
 
 	"github.com/Andrewy-gh/fittrack/server/internal/recommendation"
+	"github.com/Andrewy-gh/fittrack/server/internal/workoutday"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // Request/Response types
+type DateIntent = workoutday.Intent
+
 type CreateWorkoutRequest struct {
+	// FormDateIntent is populated only when logging an edited Luna form, never from stored chat JSON.
+	FormDateIntent  *DateIntent               `json:"-"`
 	Recommendations []recommendation.Snapshot `json:"recommendations,omitempty" validate:"max=100"`
 	Date            string                    `json:"date" validate:"required,datetime=2006-01-02T15:04:05Z07:00"`
 	Notes           *string                   `json:"notes,omitempty" validate:"omitempty,max=256" extensions:"x-nullable"`
 	WorkoutFocus    *string                   `json:"workoutFocus,omitempty" validate:"omitempty,max=256" extensions:"x-nullable"`
 	Exercises       []ExerciseInput           `json:"exercises" validate:"required,min=1,dive"`
+}
+
+// CreateWorkoutHTTPBody extends direct workout writes only; stored chat draft
+// payloads still use CreateWorkoutRequest without date intent.
+type CreateWorkoutHTTPBody struct {
+	CreateWorkoutRequest
+	DateIntent *DateIntent `json:"dateIntent,omitempty" extensions:"x-nullable"`
 }
 
 type ExerciseInput struct {
@@ -31,16 +43,20 @@ type SetInput struct {
 // POST and PUT have distinct top-level presence semantics but share the same
 // exercise and set contract.
 type workoutRequestDraft struct {
-	Date         string
-	Notes        *string
-	WorkoutFocus *string
-	Exercises    []ExerciseInput
+	Date              string
+	DateIntent        *DateIntent
+	DateIntentPresent bool
+	Notes             *string
+	WorkoutFocus      *string
+	Exercises         []ExerciseInput
 }
 
 // PostgreSQL-specific types
 
 type PGWorkoutData struct {
 	Date         pgtype.Timestamptz
+	DateIntent   pgtype.Text
+	CalendarDate pgtype.Date
 	Notes        pgtype.Text
 	WorkoutFocus pgtype.Text
 }
@@ -63,9 +79,11 @@ type PGReformattedRequest struct {
 // Internal data structures
 
 type WorkoutData struct {
-	Date         time.Time
-	Notes        *string
-	WorkoutFocus *string
+	Date              time.Time
+	DateIntent        *DateIntent
+	DateIntentPresent bool
+	Notes             *string
+	WorkoutFocus      *string
 }
 
 type ExerciseData struct {
@@ -89,10 +107,12 @@ type ReformattedRequest struct {
 // UPDATE endpoint types for PUT /api/workouts/{id}
 // Returns 204 No Content on success
 type UpdateWorkoutRequest struct {
-	Date         string          `json:"date" validate:"required,datetime=2006-01-02T15:04:05Z07:00"`
-	Notes        *string         `json:"notes,omitempty" validate:"omitempty,max=256" extensions:"x-nullable"`
-	WorkoutFocus *string         `json:"workoutFocus,omitempty" validate:"omitempty,max=256" extensions:"x-nullable"`
-	Exercises    []ExerciseInput `json:"exercises" validate:"required,min=1,dive"`
+	Date              string          `json:"date" validate:"required,datetime=2006-01-02T15:04:05Z07:00"`
+	DateIntent        *DateIntent     `json:"dateIntent,omitempty" extensions:"x-nullable"`
+	DateIntentPresent bool            `json:"-"`
+	Notes             *string         `json:"notes,omitempty" validate:"omitempty,max=256" extensions:"x-nullable"`
+	WorkoutFocus      *string         `json:"workoutFocus,omitempty" validate:"omitempty,max=256" extensions:"x-nullable"`
+	Exercises         []ExerciseInput `json:"exercises" validate:"required,min=1,dive"`
 }
 
 // Contribution Graph types for GET /api/workouts/contribution-data
@@ -122,9 +142,10 @@ type FocusTemplateResponse struct {
 }
 
 type LatestWorkoutNoteResponse struct {
-	WorkoutID int32     `json:"workoutId" validate:"required" example:"1"`
-	Date      time.Time `json:"date" validate:"required" example:"2023-01-01T15:04:05Z"`
-	Note      string    `json:"note" validate:"required" example:"Great workout today"`
+	DateIntent *DateIntent `json:"dateIntent,omitempty"`
+	WorkoutID  int32       `json:"workoutId" validate:"required" example:"1"`
+	Date       time.Time   `json:"date" validate:"required" example:"2023-01-01T15:04:05Z"`
+	Note       string      `json:"note" validate:"required" example:"Great workout today"`
 }
 
 type NewWorkoutContextResponse struct {

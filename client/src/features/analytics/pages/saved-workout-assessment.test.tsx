@@ -19,6 +19,15 @@ import { AnalyticsPage } from "./analytics-page";
 import type { WorkoutDraftStorage } from "@/lib/local-storage";
 import type { ApplicationUser } from "@/lib/application-user";
 
+vi.mock("@/stack", () => ({
+  stackClientApp: {
+    getUser: async () => ({
+      id: "owner",
+      getAuthJson: async () => ({ accessToken: "synthetic" }),
+    }),
+  },
+}));
+
 vi.mock("@/lib/feature-flags", () => ({
   featureFlags: { trainingGuidance: true },
 }));

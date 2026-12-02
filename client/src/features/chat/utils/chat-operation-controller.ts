@@ -3,7 +3,6 @@ import {
   stopAIChatRun,
   type AIChatConversationDetail,
   type AIChatStopResponse,
-  type AIChatTelemetryEvent,
 } from "@/features/chat/api/ai-chat";
 import {
   classifyLoadOutcome,
@@ -23,6 +22,7 @@ import type {
   ConversationRequestOptions,
   ConversationRequestResult,
   ConversationResumeResult,
+  RecordChatTelemetry,
 } from "./chat-session-types";
 
 import {
@@ -990,10 +990,18 @@ export class ChatOperationController {
     });
   }
 
-  private readonly recordTelemetry = (event: AIChatTelemetryEvent): void => {
-    void Promise.resolve(reportAIChatTelemetry(event)).catch((error) => {
+  private readonly recordTelemetry: RecordChatTelemetry = (event, related) => {
+    const delivery = related
+      ? reportAIChatTelemetry(event, related)
+      : reportAIChatTelemetry(event);
+    void Promise.resolve(delivery).catch((error) => {
       if (import.meta.env.DEV) {
-        console.warn("Failed to record AI chat telemetry", error, event);
+        console.warn(
+          "Failed to record AI chat telemetry",
+          error,
+          event,
+          related,
+        );
       }
     });
   };

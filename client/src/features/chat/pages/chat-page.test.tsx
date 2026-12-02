@@ -896,15 +896,10 @@ describe("ChatRouteComponent", () => {
     });
     expect(mockRequestRecovery).not.toHaveBeenCalled();
     expect(mockPollConversation).not.toHaveBeenCalled();
-    expect(mockReportTelemetry).toHaveBeenCalledWith({
-      category: "stream",
-      outcome: "server_error",
-      stage: "pre_start",
-    });
-    expect(mockReportTelemetry).toHaveBeenCalledWith({
-      category: "ux",
-      outcome: "failure_toast_shown",
-    });
+    expect(mockReportTelemetry).toHaveBeenCalledWith(
+      { category: "stream", outcome: "server_error", stage: "pre_start" },
+      { category: "ux", outcome: "failure_toast_shown" },
+    );
     expect(screen.getByText("What should we train today?")).toBeInTheDocument();
     expect(
       screen.getByPlaceholderText(

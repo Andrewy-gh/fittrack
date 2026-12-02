@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-type RequestInterceptor = (request: Request) => Promise<Request>;
+type RequestInterceptor = (
+  request: Request,
+  options: { url: string },
+) => Promise<Request>;
 
 const mocks = vi.hoisted(() => ({
   applyLocalDevAuthHeader: vi.fn((headers: Headers) => headers),
@@ -68,7 +71,9 @@ describe("client auth request interceptor", () => {
     });
     const interceptor = await loadRequestInterceptor();
 
-    const request = await interceptor(new Request("http://localhost/api"));
+    const request = await interceptor(new Request("http://localhost/api"), {
+      url: "/",
+    });
 
     expect(request.headers.get("x-stack-access-token")).toBe("token-123");
     expect(mocks.applyLocalDevAuthHeader).not.toHaveBeenCalled();
@@ -87,7 +92,9 @@ describe("client auth request interceptor", () => {
     }
 
     await expect(
-      interceptor(new Request("http://localhost/api/workouts")),
+      interceptor(new Request("http://localhost/api/workouts"), {
+        url: "/workouts",
+      }),
     ).rejects.toEqual({
       message: AUTH_SESSION_UNAVAILABLE_MESSAGE,
     });

@@ -146,7 +146,7 @@ definitions:
         type: integer
         x-nullable: true
       workout:
-        $ref: '#/definitions/workout.CreateWorkoutRequest'
+        $ref: '#/definitions/workout.CreateWorkoutHTTPBody'
     required:
     - workout
     type: object
@@ -429,6 +429,8 @@ definitions:
     type: object
   exercise.ExerciseWithSetsResponse:
     properties:
+      dateIntent:
+        $ref: '#/definitions/workout.DateIntent'
       exercise_id:
         example: 1
         type: integer
@@ -486,6 +488,8 @@ definitions:
       created_at:
         example: "2023-01-01T15:04:05Z"
         type: string
+      dateIntent:
+        $ref: '#/definitions/workout.DateIntent'
       exercise_order:
         example: 0
         type: integer
@@ -744,6 +748,8 @@ definitions:
         type: string
       invalidWorkingSets:
         type: integer
+      localDate:
+        type: string
       reason:
         type: string
       reasonCode:
@@ -811,6 +817,36 @@ definitions:
     - roles
     - workingSets
     type: object
+  workout.CreateWorkoutHTTPBody:
+    properties:
+      date:
+        type: string
+      dateIntent:
+        allOf:
+        - $ref: '#/definitions/workout.DateIntent'
+        x-nullable: true
+      exercises:
+        items:
+          $ref: '#/definitions/workout.ExerciseInput'
+        minItems: 1
+        type: array
+      notes:
+        maxLength: 256
+        type: string
+        x-nullable: true
+      recommendations:
+        items:
+          $ref: '#/definitions/recommendation.Snapshot'
+        maxItems: 100
+        type: array
+      workoutFocus:
+        maxLength: 256
+        type: string
+        x-nullable: true
+    required:
+    - date
+    - exercises
+    type: object
   workout.CreateWorkoutRequest:
     properties:
       date:
@@ -836,6 +872,21 @@ definitions:
     required:
     - date
     - exercises
+    type: object
+  workout.DateIntent:
+    properties:
+      date:
+        description: Date is required for calendar intent (YYYY-MM-DD) and omitted
+          for instant intent.
+        format: date
+        type: string
+      kind:
+        enum:
+        - calendar
+        - instant
+        type: string
+    required:
+    - kind
     type: object
   workout.EvidencePeriod:
     properties:
@@ -900,6 +951,8 @@ definitions:
       date:
         example: "2023-01-01T15:04:05Z"
         type: string
+      dateIntent:
+        $ref: '#/definitions/workout.DateIntent'
       note:
         example: Great workout today
         type: string
@@ -1044,6 +1097,10 @@ definitions:
     properties:
       date:
         type: string
+      dateIntent:
+        allOf:
+        - $ref: '#/definitions/workout.DateIntent'
+        x-nullable: true
       exercises:
         items:
           $ref: '#/definitions/workout.ExerciseInput'
@@ -1063,6 +1120,10 @@ definitions:
     type: object
   workout.WorkoutDetailResponse:
     properties:
+      dateIntent:
+        allOf:
+        - $ref: '#/definitions/workout.DateIntent'
+        x-nullable: true
       recommendations:
         items:
           $ref: '#/definitions/recommendation.Snapshot'
@@ -1071,9 +1132,25 @@ definitions:
         items:
           $ref: '#/definitions/workout.WorkoutWithSetsResponse'
         type: array
+      summary:
+        $ref: '#/definitions/workout.WorkoutHeader'
     required:
     - recommendations
     - sets
+    type: object
+  workout.WorkoutHeader:
+    properties:
+      date:
+        type: string
+      id:
+        type: integer
+      notes:
+        type: string
+      workout_focus:
+        type: string
+    required:
+    - date
+    - id
     type: object
   workout.WorkoutResponse:
     description: Workout response model
@@ -1084,6 +1161,10 @@ definitions:
       date:
         example: "2023-01-01T15:04:05Z"
         type: string
+      dateIntent:
+        allOf:
+        - $ref: '#/definitions/workout.DateIntent'
+        x-nullable: true
       id:
         example: 1
         type: integer
@@ -1234,6 +1315,43 @@ paths:
       security:
       - StackAuth: []
       summary: Record AI chat telemetry
+      tags:
+      - ai-chat
+  /ai/chat/telemetry/batch:
+    post:
+      consumes:
+      - application/json
+      description: Records two outcomes from one client operation under a fresh, server-resolved
+        cohort. The body is limited to 1024 bytes.
+      parameters:
+      - description: Exactly two telemetry events
+        in: body
+        name: request
+        required: true
+        schema:
+          items:
+            $ref: '#/definitions/aichat.ClientTelemetryEvent'
+          type: array
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Error'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Error'
+      security:
+      - StackAuth: []
+      summary: Record a pair of AI chat telemetry events
       tags:
       - ai-chat
   /ai/conversations:
@@ -2307,6 +2425,10 @@ paths:
       description: Get the complete time-series of per-workout session metrics for
         an exercise.
       parameters:
+      - description: IANA timezone for explicit instant workouts
+        in: query
+        name: timezone
+        type: string
       - description: Exercise ID
         in: path
         name: id
@@ -2538,7 +2660,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/workout.CreateWorkoutRequest'
+          $ref: '#/definitions/workout.CreateWorkoutHTTPBody'
       produces:
       - application/json
       responses:
@@ -2697,6 +2819,11 @@ paths:
       - application/json
       description: Get complete workout contribution history, including daily working
         set counts and intensity levels (0-4) for analytics visualizations
+      parameters:
+      - description: IANA timezone for explicit instant workouts
+        in: query
+        name: timezone
+        type: string
       produces:
       - application/json
       responses:

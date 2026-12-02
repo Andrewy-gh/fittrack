@@ -6,7 +6,9 @@ import { Copy, Edit, Trash } from "lucide-react";
 import { DeleteDialog } from "@/features/workouts/components/form/delete-dialog";
 import type {
   RecommendationSnapshot,
+  WorkoutDateIntent,
   WorkoutWorkoutWithSetsResponse,
+  WorkoutWorkoutHeader,
 } from "@/client";
 import { WorkoutDetailExercises } from "@/features/workouts/components/workout-detail-exercises";
 import { WorkoutDetailHeader } from "@/features/workouts/components/workout-detail-header";
@@ -24,6 +26,8 @@ import { featureFlags } from "@/lib/feature-flags";
 type WorkoutDetailProps = {
   workout: WorkoutWorkoutWithSetsResponse[];
   recommendations: RecommendationSnapshot[];
+  dateIntent?: WorkoutDateIntent | null;
+  summary?: WorkoutWorkoutHeader;
 };
 
 type WorkoutDetailBaseProps = WorkoutDetailProps & {
@@ -34,37 +38,26 @@ type WorkoutDetailBaseProps = WorkoutDetailProps & {
 function WorkoutDetailBase({
   workout,
   recommendations,
+  dateIntent,
+  summary,
   headerActions,
   dialogSlot,
 }: WorkoutDetailBaseProps) {
-  if (workout.length === 0) {
-    return (
-      <main>
-        <div className="max-w-lg mx-auto space-y-6 px-4 pb-8">
-          <Card>
-            <CardContent className="py-6 text-sm text-muted-foreground">
-              No workout data available.
-            </CardContent>
-          </Card>
-        </div>
-      </main>
-    );
-  }
-
   const uniqueExercises = new Set(workout.map((w) => w.exercise_id)).size;
   const totalSets = workout.length;
   const totalReps = workout.reduce((sum, w) => sum + (w.reps || 0), 0);
   const totalVolume = workout.reduce((sum, w) => sum + (w.volume || 0), 0);
 
-  const workoutDate = workout[0]?.workout_date;
-  const workoutFocus = workout[0]?.workout_focus;
-  const workoutNotes = workout[0]?.workout_notes;
+  const workoutDate = workout[0]?.workout_date ?? summary?.date;
+  const workoutFocus = workout[0]?.workout_focus ?? summary?.workout_focus;
+  const workoutNotes = workout[0]?.workout_notes ?? summary?.notes;
 
   return (
     <main>
       <div className="max-w-lg mx-auto space-y-6 px-4 pb-8">
         <WorkoutDetailHeader
           workoutDate={workoutDate}
+          dateIntent={dateIntent}
           workoutFocus={workoutFocus}
           actions={headerActions}
         />
@@ -72,6 +65,7 @@ function WorkoutDetailBase({
           title="Workout Notes"
           note={workoutNotes}
           dateLabel={workoutDate}
+          dateIntent={dateIntent}
         />
         <WorkoutDetailSummaryCards
           uniqueExercises={uniqueExercises}
@@ -79,7 +73,15 @@ function WorkoutDetailBase({
           totalReps={totalReps}
           totalVolume={totalVolume}
         />
-        <WorkoutDetailExercises workout={workout} />
+        {workout.length > 0 ? (
+          <WorkoutDetailExercises workout={workout} />
+        ) : (
+          <Card>
+            <CardContent className="py-6 text-sm text-muted-foreground">
+              No exercises in this workout.
+            </CardContent>
+          </Card>
+        )}
         {featureFlags.trainingGuidance && (
           <SavedRecommendations recommendations={recommendations} />
         )}
@@ -89,24 +91,21 @@ function WorkoutDetailBase({
   );
 }
 
+/** Renders actions for the workout identity verified by the current route. */
 export function WorkoutDetailEditable({
+  workoutId,
   workout,
   recommendations,
+  dateIntent,
+  summary,
   draftStorage = workoutDraftStorage,
-}: WorkoutDetailProps & { draftStorage?: WorkoutDraftStorage }) {
+}: WorkoutDetailProps & {
+  workoutId: number;
+  draftStorage?: WorkoutDraftStorage;
+}) {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const navigate = useNavigate();
   const { user } = useRouteContext({ from: "/_layout/workouts/$workoutId/" });
-
-  if (workout.length === 0) {
-    return (
-      <WorkoutDetailBase
-        workout={workout}
-        recommendations={recommendations}
-      />
-    );
-  }
-  const workoutId = workout[0]?.workout_id ?? 0;
 
   const handleOpenDeleteDialog = () => {
     setIsDeleteDialogOpen(true);
@@ -131,29 +130,35 @@ export function WorkoutDetailEditable({
     <WorkoutDetailBase
       workout={workout}
       recommendations={recommendations}
+      dateIntent={dateIntent}
+      summary={summary}
       headerActions={
         <>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={handleRepeatAsNew}
-          >
-            <Copy className="mr-2 hidden h-4 w-4 md:block" />
-            Repeat
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            asChild
-          >
-            <Link
-              to="/workouts/$workoutId/edit"
-              params={{ workoutId }}
-            >
-              <Edit className="mr-2 hidden h-4 w-4 md:block" />
-              Edit
-            </Link>
-          </Button>
+          {workout.length > 0 && (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleRepeatAsNew}
+              >
+                <Copy className="mr-2 hidden h-4 w-4 md:block" />
+                Repeat
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                asChild
+              >
+                <Link
+                  to="/workouts/$workoutId/edit"
+                  params={{ workoutId }}
+                >
+                  <Edit className="mr-2 hidden h-4 w-4 md:block" />
+                  Edit
+                </Link>
+              </Button>
+            </>
+          )}
           <Button
             size="sm"
             variant="outline"

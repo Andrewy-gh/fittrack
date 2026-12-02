@@ -1,7 +1,8 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { queryClient } from "./lib/api/api.ts";
-import { router } from "./main.tsx";
+import { useState } from "react";
+import { createAppRouter } from "./router";
 import "./lib/api/client-config.ts";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { ReloadPrompt } from "./components/reload-prompt";
@@ -11,13 +12,24 @@ import type { ApplicationUser } from "@/lib/application-user";
 export function App({ user }: { user: ApplicationUser | null }) {
   return (
     <QueryClientProvider client={queryClient}>
-      <RouterProvider
-        router={router}
-        context={{ queryClient, user }}
+      <SessionRouter
+        key={JSON.stringify(user?.id ?? null)}
+        user={user}
       />
       <ReactQueryDevtools initialIsOpen={false} />
       <ReloadPrompt />
       <Toaster position="bottom-right" />
     </QueryClientProvider>
+  );
+}
+
+// Route matches and pending dialogs belong to one principal, not just one URL.
+function SessionRouter({ user }: { user: ApplicationUser | null }) {
+  const [router] = useState(() => createAppRouter(user));
+  return (
+    <RouterProvider
+      router={router}
+      context={{ queryClient, user }}
+    />
   );
 }

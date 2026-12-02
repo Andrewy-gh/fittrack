@@ -30,12 +30,42 @@ import "@/lib/api/client-config";
 import {
   deleteAllAIChatHistory,
   pollAIChatConversationUntilSettled,
+  reportAIChatTelemetry,
   resumeAIChatMessageStream,
   requestAIChatMessageRecovery,
   saveAIChatLatestWorkoutDraft,
+  stopAIChatRun,
   streamAIChatMessage,
 } from "./ai-chat";
 import type { AIChatStreamDoneEvent } from "./ai-chat";
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+const syntheticAccessToken = "synthetic-token";
+
+function syntheticUser(id: string) {
+  return {
+    id,
+    _internalSession: {},
+    getAuthJson: vi
+      .fn()
+      .mockResolvedValue({ accessToken: syntheticAccessToken }),
+    signOut: vi.fn().mockResolvedValue(undefined),
+  };
+}
+
+const chatRequests = [
+  ["generated", deleteAllAIChatHistory],
+  ["raw", () => stopAIChatRun(41, 51)],
+] as const;
 
 function latestRequest(): Request {
   return vi.mocked(fetch).mock.calls.at(-1)?.[0] as Request;
@@ -52,9 +82,7 @@ describe("ai chat api wrapper", () => {
     vi.restoreAllMocks();
     getUser.mockReset();
     applyLocalDevAuthHeader.mockClear();
-    getUser.mockResolvedValue({
-      getAuthJson: vi.fn().mockResolvedValue({ accessToken: "token-123" }),
-    });
+    getUser.mockResolvedValue(syntheticUser("user-a"));
   });
 
   it("deletes the authenticated user's complete AI chat collection", async () => {
@@ -67,7 +95,33 @@ describe("ai chat api wrapper", () => {
     const request = latestRequest();
     expect(request.method).toBe("DELETE");
     expect(request.url).toBe("http://localhost/api/ai/conversations");
-    expect(request.headers.get("x-stack-access-token")).toBe("token-123");
+    expect(request.headers.get("x-stack-access-token")).toBe(
+      syntheticAccessToken,
+    );
+  });
+
+  it("sends related telemetry as one authenticated keepalive request", async () => {
+    const transport = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(null, { status: 202 }));
+    const stream = {
+      category: "stream",
+      outcome: "server_error",
+      stage: "pre_start",
+    } as const;
+    const ux = { category: "ux", outcome: "failure_toast_shown" } as const;
+
+    await reportAIChatTelemetry(stream, ux);
+
+    expect(transport).toHaveBeenCalledTimes(1);
+    const request = latestRequest();
+    expect(request.method).toBe("POST");
+    expect(request.url).toBe("http://localhost/api/ai/chat/telemetry/batch");
+    expect(request.keepalive).toBe(true);
+    expect(request.headers.get("x-stack-access-token")).toBe(
+      syntheticAccessToken,
+    );
+    expect(await request.json()).toEqual([stream, ux]);
   });
 
   it("falls back to the local dev auth header when Stack has no user", async () => {
@@ -98,6 +152,225 @@ describe("ai chat api wrapper", () => {
     expect(request.headers.get("x-fittrack-dev-e2e-user")).toBe(
       "local-e2e-user",
     );
+  });
+
+  it.each([
+    ["start", () => streamAIChatMessage(41, "hello")],
+    ["stop", () => stopAIChatRun(41, 51)],
+    ["resume", () => resumeAIChatMessageStream(41, 51, 3)],
+  ])(
+    "handles a JSON 401 from %s like an expired session",
+    async (_name, run) => {
+      const user = syntheticUser("user-a");
+      getUser.mockResolvedValue(user);
+      const toast = vi.spyOn((await import("sonner")).toast, "error");
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        new Response(
+          JSON.stringify({ message: "expired", request_id: "req-1" }),
+          { status: 401, statusText: "Unauthorized" },
+        ),
+      );
+
+      await expect(run()).rejects.toEqual({
+        message: "expired",
+        request_id: "req-1",
+      });
+      await vi.waitFor(() => expect(user.signOut).toHaveBeenCalledOnce());
+      expect(toast).toHaveBeenCalledOnce();
+      expect(toast).toHaveBeenCalledWith(
+        "Session expired. Please log in again.",
+      );
+    },
+  );
+
+  describe.each(chatRequests)("%s JSON 401", (wrapper, run) => {
+    it.each(["another account", "a new session on the same account"])(
+      "does not expire %s after dispatch",
+      async (replacement) => {
+        const original = syntheticUser("old");
+        const current = syntheticUser(
+          replacement === "another account" ? "new" : "old",
+        );
+        const dispatched = deferred<void>();
+        const reply = deferred<Response>();
+        getUser.mockResolvedValue(original);
+        const notice = vi.spyOn((await import("sonner")).toast, "error");
+        const transport = vi
+          .spyOn(globalThis, "fetch")
+          .mockImplementation(() => {
+            dispatched.resolve();
+            return reply.promise;
+          });
+
+        const result = run();
+        await dispatched.promise;
+        getUser.mockResolvedValue(current);
+        reply.resolve(
+          Response.json(
+            { message: "expired", request_id: "req-1" },
+            { status: 401 },
+          ),
+        );
+
+        const error = { message: "expired", request_id: "req-1" };
+        await expect(result).rejects.toEqual(
+          wrapper === "generated" ? { ...error, status: 401 } : error,
+        );
+        expect(current.signOut).not.toHaveBeenCalled();
+        expect(original.signOut).not.toHaveBeenCalled();
+        expect(notice).not.toHaveBeenCalled();
+        expect(transport).toHaveBeenCalledOnce();
+      },
+    );
+
+    it.each([
+      ["non-JSON 401", 401, "not json", "Unauthorized", "401 Unauthorized"],
+      ["JSON 403", 403, '{"message":"forbidden"}', "Forbidden", "forbidden"],
+    ] as const)(
+      "preserves the operation error without expiry effects for %s",
+      async (_name, status, body, statusText, message) => {
+        const user = syntheticUser("user-a");
+        getUser.mockResolvedValue(user);
+        const notice = vi.spyOn((await import("sonner")).toast, "error");
+        vi.spyOn(globalThis, "fetch").mockResolvedValue(
+          new Response(body, { status, statusText }),
+        );
+
+        await expect(run()).rejects.toEqual(
+          wrapper === "generated"
+            ? {
+                // Preserve the generated client's existing JSON parser error.
+                message:
+                  status === 401 ? expect.stringMatching(/JSON/) : message,
+                status,
+              }
+            : { message },
+        );
+        expect(user.signOut).not.toHaveBeenCalled();
+        expect(notice).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  it("coalesces generated and raw 401s only while that session's sign-out is pending", async () => {
+    const pendingSignOut = deferred<void>();
+    const user = syntheticUser("user-a");
+    user.signOut.mockReturnValueOnce(pendingSignOut.promise);
+    getUser.mockResolvedValue(user);
+    const notice = vi.spyOn((await import("sonner")).toast, "error");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const transport = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () =>
+        Response.json({ message: "expired" }, { status: 401 }),
+      );
+
+    try {
+      await expect(stopAIChatRun(41, 51)).rejects.toEqual({
+        message: "expired",
+      });
+      await vi.waitFor(() => expect(user.signOut).toHaveBeenCalledOnce());
+
+      // A new user object and a refreshed credential can represent the same session.
+      getUser.mockResolvedValue({
+        ...user,
+        getAuthJson: async () => ({ accessToken: "refreshed-synthetic-token" }),
+      });
+      await Promise.all([
+        expect(deleteAllAIChatHistory()).rejects.toEqual({
+          message: "expired",
+          status: 401,
+        }),
+        expect(streamAIChatMessage(41, "hello")).rejects.toEqual({
+          message: "expired",
+        }),
+      ]);
+      expect(user.signOut).toHaveBeenCalledOnce();
+      expect(notice).toHaveBeenCalledOnce();
+
+      const laterSession = syntheticUser(user.id);
+      getUser.mockResolvedValue(laterSession);
+      await expect(deleteAllAIChatHistory()).rejects.toEqual({
+        message: "expired",
+        status: 401,
+      });
+      await vi.waitFor(() =>
+        expect(laterSession.signOut).toHaveBeenCalledOnce(),
+      );
+      expect(notice).toHaveBeenCalledTimes(2);
+
+      pendingSignOut.reject(new Error("synthetic sign-out failure"));
+      await vi.waitFor(() => expect(log).toHaveBeenCalledOnce());
+
+      // A subsequent 401 from the still-active session can notify after failure.
+      getUser.mockResolvedValue(user);
+      await expect(stopAIChatRun(41, 51)).rejects.toEqual({
+        message: "expired",
+      });
+      await vi.waitFor(() => expect(user.signOut).toHaveBeenCalledTimes(2));
+      expect(notice).toHaveBeenCalledTimes(3);
+      expect(transport).toHaveBeenCalledTimes(5);
+    } finally {
+      pendingSignOut.resolve();
+    }
+  });
+
+  it("ignores late 401s after expiry and can expire a new login to the same account", async () => {
+    const original = syntheticUser("user-a");
+    original.signOut.mockImplementation(async () => {
+      getUser.mockResolvedValue(null);
+    });
+    getUser.mockResolvedValue(original);
+    const notice = vi.spyOn((await import("sonner")).toast, "error");
+    const dispatched = deferred<void>();
+    const lateReply = deferred<Response>();
+    const expired = () =>
+      Response.json({ message: "expired" }, { status: 401 });
+    vi.spyOn(globalThis, "fetch")
+      .mockImplementationOnce(() => {
+        dispatched.resolve();
+        return lateReply.promise;
+      })
+      .mockImplementation(async () => expired());
+
+    const lateError = expect(streamAIChatMessage(41, "hello")).rejects.toEqual({
+      message: "expired",
+    });
+    await dispatched.promise;
+    await expect(stopAIChatRun(41, 51)).rejects.toEqual({ message: "expired" });
+    await vi.waitFor(() => expect(original.signOut).toHaveBeenCalledOnce());
+
+    const relogged = syntheticUser(original.id);
+    getUser.mockResolvedValue(relogged);
+    lateReply.resolve(expired());
+    await lateError;
+    expect(relogged.signOut).not.toHaveBeenCalled();
+    expect(notice).toHaveBeenCalledOnce();
+
+    await expect(deleteAllAIChatHistory()).rejects.toEqual({
+      message: "expired",
+      status: 401,
+    });
+    await vi.waitFor(() => expect(relogged.signOut).toHaveBeenCalledOnce());
+    expect(original.signOut).toHaveBeenCalledOnce();
+    expect(notice).toHaveBeenCalledTimes(2);
+  });
+
+  it("still notifies when looking up the current user fails", async () => {
+    const user = syntheticUser("user-a");
+    getUser
+      .mockResolvedValueOnce(user)
+      .mockRejectedValueOnce(new Error("unavailable"));
+    const toast = vi.spyOn((await import("sonner")).toast, "error");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("{}", { status: 401 }),
+    );
+
+    await expect(stopAIChatRun(41, 51)).rejects.toEqual({ message: "401 " });
+    await vi.waitFor(() => expect(log).toHaveBeenCalled());
+    expect(toast).toHaveBeenCalledOnce();
+    expect(user.signOut).not.toHaveBeenCalled();
   });
 
   it("parses JSON preflight errors before SSE parsing", async () => {
@@ -242,42 +515,60 @@ describe("ai chat api wrapper", () => {
     );
   });
 
-  it("preserves a stopped done-event status without adding a draft", async () => {
-    const stream = new ReadableStream({
-      start(controller) {
-        controller.enqueue(
-          new TextEncoder().encode(
-            [
-              "event: done",
-              'data: {"type":"done","conversation_id":41,"run_id":51,"message_id":61,"status":"stopped","text":"partial"}',
-              "",
-              "",
-            ].join("\n"),
-          ),
-        );
-        controller.close();
-      },
-    });
-
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(stream, {
-        status: 200,
-        headers: { "Content-Type": "text/event-stream" },
-      }),
-    );
-
-    const result = await streamAIChatMessage(41, "hello");
-
-    expectDoneEvent(result.doneEvent);
-    expect(result.doneEvent).toEqual(
-      expect.objectContaining({
+  it.each([
+    {
+      label: "completed",
+      statusField: { status: "completed" },
+      expected: { status: "completed" },
+    },
+    {
+      label: "stopped",
+      statusField: { status: "stopped" },
+      expected: { status: "stopped" },
+    },
+    { label: "omitted", statusField: {}, expected: {} },
+    { label: "unknown", statusField: { status: "future" }, expected: {} },
+  ])(
+    "validates a resumed done event with $label status",
+    async ({ statusField, expected }) => {
+      const payload = JSON.stringify({
         type: "done",
-        status: "stopped",
-        text: "partial",
-      }),
-    );
-    expect(result.doneEvent).not.toHaveProperty("workout_draft");
-  });
+        text: "final",
+        ...statusField,
+      });
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        new Response(`event: done\ndata: ${payload}\n\n`, {
+          headers: { "Content-Type": "text/event-stream" },
+        }),
+      );
+      const onDone = vi.fn();
+
+      const result = await resumeAIChatMessageStream(41, 51, 3, { onDone });
+
+      const doneEvent = { type: "done", text: "final", ...expected };
+      expect(result.endedWithError).toBe(false);
+      expect(result.doneEvent).toStrictEqual(doneEvent);
+      expect(onDone).toHaveBeenCalledExactlyOnceWith(doneEvent);
+    },
+  );
+
+  it.each([42, null])(
+    "rejects a resumed done event with non-string status %s",
+    async (status) => {
+      const payload = JSON.stringify({ type: "done", status });
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        new Response(`event: done\ndata: ${payload}\n\n`, {
+          headers: { "Content-Type": "text/event-stream" },
+        }),
+      );
+      const onDone = vi.fn();
+
+      await expect(
+        resumeAIChatMessageStream(41, 51, 3, { onDone }),
+      ).rejects.toThrow("AI chat stream event status must be a string");
+      expect(onDone).not.toHaveBeenCalled();
+    },
+  );
 
   it("resumes a chat stream after a sequence cursor", async () => {
     const stream = new ReadableStream({

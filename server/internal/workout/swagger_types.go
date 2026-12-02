@@ -4,18 +4,33 @@ import (
 	"time"
 
 	"github.com/Andrewy-gh/fittrack/server/internal/recommendation"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // WorkoutResponse represents a workout response for swagger documentation
 // @Description Workout response model
 type WorkoutResponse struct {
-	ID           int32     `json:"id" validate:"required" example:"1"`
-	Date         time.Time `json:"date" validate:"required" example:"2023-01-01T15:04:05Z"`
-	Notes        *string   `json:"notes,omitempty" example:"Great workout today"`
-	WorkoutFocus *string   `json:"workout_focus,omitempty" example:"Upper Body"`
-	CreatedAt    time.Time `json:"created_at" validate:"required" example:"2023-01-01T15:04:05Z"`
-	UpdatedAt    time.Time `json:"updated_at" validate:"required" example:"2023-01-01T15:04:05Z"`
-	UserID       string    `json:"user_id" validate:"required" example:"user-123"`
+	DateIntent   *DateIntent `json:"dateIntent" extensions:"x-nullable"`
+	ID           int32       `json:"id" validate:"required" example:"1"`
+	Date         time.Time   `json:"date" validate:"required" example:"2023-01-01T15:04:05Z"`
+	Notes        *string     `json:"notes,omitempty" example:"Great workout today"`
+	WorkoutFocus *string     `json:"workout_focus,omitempty" example:"Upper Body"`
+	CreatedAt    time.Time   `json:"created_at" validate:"required" example:"2023-01-01T15:04:05Z"`
+	UpdatedAt    time.Time   `json:"updated_at" validate:"required" example:"2023-01-01T15:04:05Z"`
+	UserID       string      `json:"user_id" validate:"required" example:"user-123"`
+}
+
+// workoutListItem keeps storage-only date columns out of the HTTP contract.
+type workoutListItem struct {
+	ID                    int32              `json:"id"`
+	Date                  pgtype.Timestamptz `json:"date"`
+	Notes                 pgtype.Text        `json:"notes"`
+	WorkoutFocus          pgtype.Text        `json:"workout_focus"`
+	RecommendationContext []byte             `json:"recommendation_context"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+	UserID                string             `json:"user_id"`
+	DateIntent            *DateIntent        `json:"dateIntent"`
 }
 
 // SetResponse represents a set response for swagger documentation
@@ -58,8 +73,18 @@ type WorkoutWithSetsResponse struct {
 	Volume        float64   `json:"volume" validate:"required" example:"2250.5"`
 }
 
+// WorkoutHeader identifies an owned workout even when it has no sets.
+type WorkoutHeader struct {
+	ID           int32     `json:"id" validate:"required"`
+	Date         time.Time `json:"date" validate:"required"`
+	Notes        string    `json:"notes,omitempty"`
+	WorkoutFocus string    `json:"workout_focus,omitempty"`
+}
+
 // WorkoutDetailResponse returns logged sets and the suggestions saved with the workout.
 type WorkoutDetailResponse struct {
+	Summary         *WorkoutHeader            `json:"summary,omitempty"`
+	DateIntent      *DateIntent               `json:"dateIntent" extensions:"x-nullable"`
 	Sets            []WorkoutWithSetsResponse `json:"sets" validate:"required"`
 	Recommendations []recommendation.Snapshot `json:"recommendations" validate:"required"`
 }

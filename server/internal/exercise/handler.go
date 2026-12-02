@@ -7,6 +7,7 @@ import (
 
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
 	apperrors "github.com/Andrewy-gh/fittrack/server/internal/errors"
+	"github.com/Andrewy-gh/fittrack/server/internal/request"
 	"github.com/Andrewy-gh/fittrack/server/internal/response"
 	"github.com/go-playground/validator/v10"
 )
@@ -183,6 +184,7 @@ func (h *ExerciseHandler) GetRecentSetsForExercise(w http.ResponseWriter, r *htt
 // GetExerciseMetricsHistory godoc
 // @Summary Get exercise metrics history
 // @Description Get the complete time-series of per-workout session metrics for an exercise.
+// @Param timezone query string false "IANA timezone for explicit instant workouts"
 // @Tags exercises
 // @Accept json
 // @Produce json
@@ -200,7 +202,13 @@ func (h *ExerciseHandler) GetExerciseMetricsHistory(w http.ResponseWriter, r *ht
 		return
 	}
 
-	history, err := h.exerciseService.GetExerciseMetricsHistory(r.Context(), exerciseID)
+	zone := r.URL.Query().Get("timezone")
+	ctx, valid := request.WithTimezone(r.Context(), zone)
+	if !valid || (r.URL.Query().Has("timezone") && zone == "") {
+		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "timezone must be an explicit IANA timezone", nil)
+		return
+	}
+	history, err := h.exerciseService.GetExerciseMetricsHistory(ctx, exerciseID)
 	if err != nil {
 		var errUnauthorized *apperrors.Unauthorized
 		var errNotFound *apperrors.NotFound

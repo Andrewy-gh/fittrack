@@ -205,7 +205,8 @@ func (r *repository) SaveLatestWorkoutDraft(ctx context.Context, request SaveLat
 
 	draft := *conversation.LatestWorkoutDraft
 	if request.Edited != nil {
-		draft = *request.Edited.Workout
+		draft = request.Edited.Workout.CreateWorkoutRequest
+		draft.FormDateIntent = request.Edited.Workout.DateIntent
 	}
 	workoutID, err := request.SaveWorkout(ctx, qtx, draft, request.UserID)
 	if err != nil {

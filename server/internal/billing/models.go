@@ -71,6 +71,7 @@ type StripeSubscriptionSnapshot struct {
 	TrialStart           *time.Time
 	TrialEnd             *time.Time
 	GrantAIChatAccess    bool
+	PriorTrialUsed       bool // Stripe history checked before the webhook write transaction.
 }
 
 func statusAllowsAccess(status string) bool {

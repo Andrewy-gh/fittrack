@@ -1,15 +1,19 @@
 import { type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
-import { formatDate, formatTime } from "@/lib/utils";
+import { formatTime } from "@/lib/utils";
+import type { WorkoutDateIntent } from "@/client";
+import { formatWorkoutDay } from "../utils/workout-day";
 
 export interface WorkoutDetailHeaderProps {
   workoutDate?: string;
+  dateIntent?: WorkoutDateIntent | null;
   workoutFocus?: string | null;
   actions?: ReactNode;
 }
 
 export function WorkoutDetailHeader({
   workoutDate,
+  dateIntent,
   workoutFocus,
   actions,
 }: WorkoutDetailHeaderProps) {
@@ -18,7 +22,7 @@ export function WorkoutDetailHeader({
       <div>
         <div className="mb-2">
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight">
-            {workoutDate ? formatDate(workoutDate) : ""}
+            {workoutDate ? formatWorkoutDay(workoutDate, dateIntent) : ""}
           </h1>
         </div>
         <div className="flex items-center gap-2 mt-1">

@@ -8,6 +8,16 @@ import {
 } from "@/lib/local-storage";
 import { toWorkoutFormDraft } from "@/features/chat/utils/ai-workout-draft";
 import { featureFlags } from "@/lib/feature-flags";
+import {
+  initializeDemoData,
+  getAllExercises,
+  deleteExercise,
+  createWorkout,
+} from "@/lib/demo-data/storage";
+import {
+  beginExerciseGoalEdit,
+  saveExerciseGoalEdit,
+} from "@/features/exercises/utils/exercise-goals";
 
 vi.mock("@/lib/feature-flags", () => ({
   featureFlags: { trainingGuidance: false },
@@ -19,12 +29,20 @@ const {
   mockFetchQuery,
   mockNavigate,
   mockToastSuccess,
+  mockToastError,
+  session,
 } = vi.hoisted(() => ({
   mockApiMutateAsync: vi.fn(),
   mockDemoMutateAsync: vi.fn(),
   mockFetchQuery: vi.fn(),
   mockNavigate: vi.fn(),
   mockToastSuccess: vi.fn(),
+  mockToastError: vi.fn(),
+  session: { id: "user-1" },
+}));
+
+vi.mock("@/stack", () => ({
+  stackClientApp: { getUser: async () => ({ id: session.id }) },
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -52,6 +70,7 @@ vi.mock("@/features/workouts/api/workout-query-options", () => ({
 vi.mock("sonner", () => ({
   toast: {
     success: mockToastSuccess,
+    error: mockToastError,
   },
 }));
 
@@ -237,6 +256,78 @@ describe("useNewWorkoutFormWorkflow", () => {
       expect(draft).toEqual(original);
     },
   );
+  it("does not show a replacement demo goal on stale workout rows or context", () => {
+    initializeDemoData();
+    const exercises = getAllExercises();
+    const old = exercises.reduce((left, right) =>
+      left.id > right.id ? left : right,
+    );
+    const { result } = renderHook(() =>
+      useNewWorkoutFormWorkflow({
+        user: null,
+        exercises: [{ id: old.id, name: old.name, goalId: old.goal_id }],
+        newWorkoutContext,
+        draftStorage: createDraftStorage(),
+      }),
+    );
+    expect(deleteExercise(old.id)).toBe(true);
+    createWorkout({
+      date: "2026-01-01",
+      exercises: [{ name: "replacement", sets: [] }],
+    });
+    const replacement = getAllExercises().find(
+      (item) => item.name === "replacement",
+    );
+    if (!replacement) throw new Error("missing replacement");
+    expect(replacement.id).toBe(old.id);
+    const scope = { kind: "demo", identity: replacement.goal_id } as const;
+    const lookup = { exerciseId: replacement.id };
+    const edit = beginExerciseGoalEdit(scope, lookup, "lb");
+    if (!edit) throw new Error("goal editor unavailable");
+    expect(
+      saveExerciseGoalEdit(scope, lookup, edit, {
+        weight: "90",
+        reps: "",
+        frequency: "",
+      }),
+    ).toBe("ok");
+    expect(result.current.getExerciseGoalSummary(old.name)).toBeNull();
+    localStorage.clear();
+  });
+  it("returns only the current account's goal for both workout goal surfaces", () => {
+    const scope = { kind: "account", id: "goal-owner" } as const;
+    const lookup = { exerciseId: 19 };
+    const edit = beginExerciseGoalEdit(scope, lookup, "kg");
+    if (!edit) throw new Error("goal editor unavailable");
+    expect(
+      saveExerciseGoalEdit(scope, lookup, edit, {
+        weight: "25.00",
+        reps: "",
+        frequency: "",
+      }),
+    ).toBe("ok");
+    const user = {
+      id: "goal-owner",
+      displayName: null,
+      primaryEmail: null,
+      profileImageUrl: null,
+      signOut: async () => {},
+    };
+    const { result, rerender } = renderHook(
+      ({ currentUser }) =>
+        useNewWorkoutFormWorkflow({
+          user: currentUser,
+          exercises: [{ id: 19, name: "Press" }],
+          newWorkoutContext,
+          draftStorage: createDraftStorage(),
+        }),
+      { initialProps: { currentUser: user } },
+    );
+    expect(result.current.getExerciseGoalSummary("Press")).toBe("25.00 kg");
+    rerender({ currentUser: { ...user, id: "other-account" } });
+    expect(result.current.getExerciseGoalSummary("Press")).toBeNull();
+    localStorage.clear();
+  });
   it("records guidance without creating or overwriting actual sets and discards it on repeat", async () => {
     const draftStorage = createDraftStorage({
       date: "2026-09-11T12:00:00Z",
@@ -291,15 +382,23 @@ describe("useNewWorkoutFormWorkflow", () => {
     await act(async () => {
       await result.current.replaceDraftWithPendingTemplate();
     });
-    expect(result.current.form.state.values.recommendations).toBeUndefined();
+    expect(result.current.form.state.values.recommendations).toMatchObject([
+      { recommendation: { readiness: "sluggish" } },
+    ]);
+    expect(result.current.form.state.values.exercises).toEqual(actualSets);
+    expect(mockToastError).toHaveBeenCalledWith(
+      "This workout has no exercises to repeat.",
+    );
   });
   beforeEach(() => {
     featureFlags.trainingGuidance = false;
+    session.id = "user-1";
     mockApiMutateAsync.mockReset();
     mockDemoMutateAsync.mockReset();
     mockFetchQuery.mockReset();
     mockNavigate.mockReset();
     mockToastSuccess.mockReset();
+    mockToastError.mockReset();
   });
 
   it.each([false, true])(
@@ -360,6 +459,13 @@ describe("useNewWorkoutFormWorkflow", () => {
           action: { label: "View assessment", onClick: expect.any(Function) },
         },
       );
+      session.id = "other-user";
+      await act(async () => {
+        await mockToastSuccess.mock.calls[0][1].action.onClick();
+      });
+      expect(mockFetchQuery).not.toHaveBeenCalled();
+      expect(mockToastError).toHaveBeenCalled();
+      session.id = "user-1";
       await act(async () => {
         await mockToastSuccess.mock.calls[0][1].action.onClick();
       });

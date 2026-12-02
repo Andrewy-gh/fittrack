@@ -23,7 +23,7 @@ import { ExerciseRecommendationPanel } from "@/features/workouts/components/form
 import { featureFlags } from "@/lib/feature-flags";
 import { LastWorkoutNoteSection } from "@/features/workouts/components/last-workout-note-section";
 import type {
-  WorkoutCreateWorkoutRequest,
+  WorkoutCreateWorkoutHttpBody,
   WorkoutNewWorkoutContextResponse,
 } from "@/client";
 import {
@@ -72,7 +72,7 @@ function WorkoutExerciseSection({
   renderExerciseGoalSummary,
 }: {
   field: WorkoutExerciseArrayField;
-  form: WorkoutFormSectionApi<WorkoutCreateWorkoutRequest>;
+  form: WorkoutFormSectionApi<WorkoutCreateWorkoutHttpBody>;
   formatVolume: (value: number) => string;
   renderExerciseGoalSummary: (exercise: { name: string }) => ReactNode;
 }) {
@@ -161,6 +161,22 @@ export function NewWorkoutPage({
   };
 
   // MARK: Screens
+  if (workoutForm.savedLunaWorkout) {
+    const { isReturning, returnToChat } = workoutForm.savedLunaWorkout;
+    return (
+      <div className="max-w-md mx-auto space-y-4 px-4 py-6">
+        <h1 className="text-2xl font-bold">Luna workout saved</h1>
+        <Button
+          type="button"
+          disabled={isReturning}
+          onClick={returnToChat}
+        >
+          {isReturning ? "Returning to chat…" : "Return to chat"}
+        </Button>
+      </div>
+    );
+  }
+
   if (addExercise) {
     return (
       <ErrorBoundary
@@ -237,8 +253,7 @@ export function NewWorkoutPage({
             contextPanel={
               <div className="space-y-4">
                 <ExerciseContextPanel
-                  exerciseId={exerciseId}
-                  exerciseName={exerciseName}
+                  goalSummary={workoutForm.getExerciseGoalSummary(exerciseName)}
                 />
                 {originalContext?.recommendations !== undefined ? (
                   <p className="text-sm text-muted-foreground">
@@ -395,15 +410,15 @@ export function NewWorkoutPage({
 
             {latestWorkoutNote && (
               <div className="mb-4">
-                <LastWorkoutNoteSection
-                  title="Last Workout Note"
-                  note={latestWorkoutNote.note}
-                  dateLabel={latestWorkoutNote.date}
-                />
+                <LastWorkoutNoteSection workoutNote={latestWorkoutNote} />
               </div>
             )}
 
             <WorkoutMetadataFields
+              originalDate={lunaEditor && originalContext?.baseline.date}
+              originalDateIntent={
+                lunaEditor && originalContext?.baseline.dateIntent
+              }
               form={form}
               workoutsFocus={workoutsFocus}
             />

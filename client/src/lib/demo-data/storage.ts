@@ -3,7 +3,7 @@ import type {
   StoredSet,
   StoredWorkout,
   WorkoutWorkoutResponse,
-  WorkoutWorkoutWithSetsResponse,
+  WorkoutWorkoutDetailResponse,
   ExerciseExerciseResponse,
   ExerciseExerciseDetailExerciseResponse,
   ExerciseExerciseDetailResponse,
@@ -11,6 +11,8 @@ import type {
   ExerciseRecentSetsResponse,
 } from "./types";
 import { STORAGE_KEYS, DEMO_USER_ID } from "./types";
+import { WorkoutDateIntentSchema } from "@/features/workouts/utils/workout-day";
+import { compareWorkoutDates } from "@/features/workouts/utils/workouts-filters";
 import * as v from "valibot";
 import {
   INITIAL_EXERCISES,
@@ -28,6 +30,7 @@ import {
   handleDemoWorkoutUpdated,
 } from "./historical-1rm";
 import type { DemoContributionWorkout } from "@/lib/demo-data/contribution-data";
+import { clearDemoExerciseGoal } from "@/features/exercises/utils/exercise-goals";
 
 // ===========================
 // localStorage Utilities
@@ -36,6 +39,7 @@ import type { DemoContributionWorkout } from "@/lib/demo-data/contribution-data"
 type StorageParser<T> = (input: unknown) => T | null;
 
 const StoredExerciseSchema = v.object({
+  goal_id: v.optional(v.string()),
   id: v.number(),
   name: v.string(),
   user_id: v.string(),
@@ -46,6 +50,7 @@ const StoredExerciseSchema = v.object({
 const StoredWorkoutSchema = v.object({
   id: v.number(),
   date: v.string(),
+  dateIntent: v.nullish(WorkoutDateIntentSchema),
   notes: v.optional(v.string()),
   workout_focus: v.optional(v.string()),
   user_id: v.string(),
@@ -158,19 +163,55 @@ function setInStorage<T>(key: string, value: T): void {
 
 export function initializeDemoData(): void {
   if (typeof window === "undefined") return;
+  try {
+    initializeDemoStorage();
+  } catch {
+    throw new Error(
+      "Demo data is unavailable. Allow site storage or free device space, then try again.",
+    );
+  }
+}
 
+function initializeDemoStorage(): void {
   const hasData = localStorage.getItem(STORAGE_KEYS.WORKOUTS);
 
   if (!hasData) {
-    setInStorage(STORAGE_KEYS.EXERCISES, INITIAL_EXERCISES);
+    setInStorage(
+      STORAGE_KEYS.EXERCISES,
+      INITIAL_EXERCISES.map((exercise) => ({
+        ...exercise,
+        goal_id: crypto.randomUUID(),
+      })),
+    );
     setInStorage(STORAGE_KEYS.WORKOUTS, INITIAL_WORKOUTS);
     setInStorage(STORAGE_KEYS.SETS, INITIAL_SETS);
     bootstrapDemoHistorical1Rm();
+  } else {
+    const exercises = getStoredExercises();
+    if (exercises.some((exercise) => !exercise.goal_id)) {
+      setInStorage(
+        STORAGE_KEYS.EXERCISES,
+        exercises.map((exercise) => ({
+          ...exercise,
+          goal_id: exercise.goal_id || crypto.randomUUID(),
+        })),
+      );
+    }
   }
+}
+
+/** Stable for one demo exercise incarnation, including across renames. */
+export function getDemoGoalIdentity(id: number): string | null {
+  return (
+    getStoredExercises().find((exercise) => exercise.id === id)?.goal_id || null
+  );
 }
 
 export function clearDemoData(): void {
   if (typeof window === "undefined") return;
+  for (const exercise of getStoredExercises()) {
+    if (exercise.goal_id) clearDemoExerciseGoal(exercise.goal_id);
+  }
   localStorage.removeItem(STORAGE_KEYS.EXERCISES);
   localStorage.removeItem(STORAGE_KEYS.WORKOUTS);
   localStorage.removeItem(STORAGE_KEYS.SETS);
@@ -181,10 +222,13 @@ export function clearDemoData(): void {
 // Exercise CRUD
 // ===========================
 
-export function getAllExercises(): ExerciseExerciseResponse[] {
+export function getAllExercises(): (ExerciseExerciseResponse & {
+  goal_id?: string;
+})[] {
   const exercises = getStoredExercises();
   return exercises.map((ex) => ({
     id: ex.id,
+    goal_id: ex.goal_id,
     name: ex.name,
     user_id: ex.user_id,
     created_at: ex.created_at,
@@ -198,21 +242,21 @@ export function getAllExercises(): ExerciseExerciseResponse[] {
 
 export function updateExercise(id: number, name: string): boolean {
   const exercises = getStoredExercises();
-  const exerciseIndex = exercises.findIndex((ex) => ex.id === id);
+  const exercise = exercises.find((ex) => ex.id === id);
+  if (!exercise) return false;
 
-  if (exerciseIndex === -1) return false;
-
-  // Check for duplicate name (case-insensitive, excluding the exercise being updated)
-  const duplicate = exercises.find(
-    (ex) => ex.id !== id && ex.name.toLowerCase() === name.toLowerCase(),
-  );
-  if (duplicate) {
+  // Match the API's exact (user_id, name) constraint; the PATCH does not trim.
+  if (
+    exercises.some(
+      (ex) =>
+        ex.id !== id && ex.user_id === exercise.user_id && ex.name === name,
+    )
+  ) {
     throw new Error(`Exercise name "${name}" already exists`);
   }
 
-  // Update the exercise
-  exercises[exerciseIndex].name = name;
-  exercises[exerciseIndex].updated_at = new Date().toISOString();
+  exercise.name = name;
+  exercise.updated_at = new Date().toISOString();
 
   setInStorage(STORAGE_KEYS.EXERCISES, exercises);
   return true;
@@ -224,6 +268,9 @@ export function deleteExercise(id: number): boolean {
 
   if (filtered.length === exercises.length) return false;
 
+  const goalId = exercises.find((exercise) => exercise.id === id)?.goal_id;
+  if (goalId) clearDemoExerciseGoal(goalId);
+
   // Also delete all sets referencing this exercise
   const sets = getStoredSets();
   const filteredSets = sets.filter((set) => set.exercise_id !== id);
@@ -234,6 +281,66 @@ export function deleteExercise(id: number): boolean {
   return true;
 }
 
+function compareStoredSetOrder(a: StoredSet, b: StoredSet): number {
+  return a.exercise_order - b.exercise_order || a.set_order - b.set_order;
+}
+
+// Older workouts stored a position and restarted set numbering for each input
+// block. Normalize the parsed copies, not localStorage.
+function normalizeLegacySetOrder(sets: StoredSet[]): StoredSet[] {
+  let workoutId: number | undefined;
+  const positions = new Map<
+    number,
+    {
+      exerciseOrder: number;
+      lastBlock: number;
+      offset: number;
+      nextSet: number;
+    }
+  >();
+  let repeatedBlocks = 0;
+
+  for (const set of [...sets].sort(
+    (a, b) => a.workout_id - b.workout_id || compareStoredSetOrder(a, b),
+  )) {
+    if (set.workout_id !== workoutId) {
+      workoutId = set.workout_id;
+      positions.clear();
+      repeatedBlocks = 0;
+    }
+
+    const block = set.exercise_order;
+    let position = positions.get(set.exercise_id);
+    if (!position) {
+      position = {
+        exerciseOrder: block - repeatedBlocks,
+        lastBlock: block,
+        offset: 0,
+        nextSet: 0,
+      };
+      positions.set(set.exercise_id, position);
+    } else if (block !== position.lastBlock) {
+      position.lastBlock = block;
+      position.offset = position.nextSet;
+      repeatedBlocks++;
+    }
+    set.exercise_order = position.exerciseOrder;
+    set.set_order += position.offset;
+    position.nextSet = set.set_order + 1;
+  }
+
+  return sets;
+}
+
+// Keep the zero-based demo storage format, including existing saved workouts.
+// The API exposes one-based positions.
+function toApiSetOrder(set: StoredSet) {
+  return {
+    exercise_order: set.exercise_order + 1,
+    set_order: set.set_order + 1,
+  };
+}
+
 // Get all sets for a specific exercise (with workout context)
 export function getExerciseWithSets(
   exerciseId: number,
@@ -242,7 +349,9 @@ export function getExerciseWithSets(
   const workouts = getStoredWorkouts();
   const exercises = getStoredExercises();
 
-  const exerciseSets = sets.filter((set) => set.exercise_id === exerciseId);
+  const exerciseSets = normalizeLegacySetOrder(sets).filter(
+    (set) => set.exercise_id === exerciseId,
+  );
 
   return exerciseSets.map((set) => {
     const workout = workouts.find((w) => w.id === set.workout_id);
@@ -254,12 +363,12 @@ export function getExerciseWithSets(
       exercise_name: exercise?.name || "Unknown",
       workout_id: set.workout_id,
       workout_date: workout?.date || "",
+      dateIntent: workout?.dateIntent ?? undefined,
       workout_notes: workout?.notes,
       reps: set.reps,
       weight: set.weight,
       set_type: set.set_type,
-      set_order: set.set_order,
-      exercise_order: set.exercise_order,
+      ...toApiSetOrder(set),
       volume: (set.weight || 0) * set.reps,
     };
   });
@@ -283,7 +392,7 @@ function computeBestE1rmFromWorkingSets(
 
 export function getExerciseDetail(
   exerciseId: number,
-): ExerciseExerciseDetailResponse {
+): ExerciseExerciseDetailResponse & { exercise: { goal_id?: string } } {
   const exercises = getStoredExercises();
   const exercise = exercises.find((e) => e.id === exerciseId);
   if (!exercise) throw new Error("Exercise not found");
@@ -292,8 +401,11 @@ export function getExerciseDetail(
   const sets = getExerciseWithSets(exerciseId);
   const bestE1rm = computeBestE1rmFromWorkingSets(sets);
 
-  const exerciseResp: ExerciseExerciseDetailExerciseResponse = {
+  const exerciseResp: ExerciseExerciseDetailExerciseResponse & {
+    goal_id?: string;
+  } = {
     id: exercise.id,
+    goal_id: exercise.goal_id,
     name: exercise.name,
     created_at: exercise.created_at,
     updated_at: exercise.updated_at,
@@ -310,37 +422,37 @@ export function getExerciseDetail(
   };
 }
 
-// Get recent sets for an exercise
+/** Returns the latest three sets by workout date, then set position, like the API. */
 export function getExerciseRecentSets(
   exerciseId: number,
-  limit = 10,
 ): ExerciseRecentSetsResponse[] {
-  const sets = getStoredSets();
-  const workouts = getStoredWorkouts();
+  const workouts = new Map(
+    getStoredWorkouts().map((workout) => [workout.id, workout]),
+  );
 
-  const exerciseSets = sets
+  return normalizeLegacySetOrder(getStoredSets())
     .filter((set) => set.exercise_id === exerciseId)
+    .flatMap((set) => {
+      const workout = workouts.get(set.workout_id);
+      return workout ? [{ set, workout }] : [];
+    })
     .sort(
       (a, b) =>
-        new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+        compareWorkoutDates(b.workout.date, a.workout.date) ||
+        b.set.set_order - a.set.set_order,
     )
-    .slice(0, limit);
-
-  return exerciseSets.map((set) => {
-    const workout = workouts.find((w) => w.id === set.workout_id);
-
-    return {
+    .slice(0, 3)
+    .map(({ set, workout }) => ({
       set_id: set.id,
-      workout_id: set.workout_id,
-      workout_date: workout?.date || "",
-      workout_focus: workout?.workout_focus ?? null,
+      workout_id: workout.id,
+      workout_date: workout.date,
+      dateIntent: workout.dateIntent ?? undefined,
+      workout_focus: workout.workout_focus ?? null,
       reps: set.reps,
       weight: set.weight ?? null,
-      set_order: set.set_order,
-      exercise_order: set.exercise_order,
+      ...toApiSetOrder(set),
       created_at: set.created_at,
-    };
-  });
+    }));
 }
 
 // ===========================
@@ -351,10 +463,14 @@ export function getAllWorkouts(): WorkoutWorkoutResponse[] {
   const workouts = getStoredWorkouts();
 
   return workouts
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .sort(
+      (a, b) =>
+        new Date(b.date).getTime() - new Date(a.date).getTime() || b.id - a.id,
+    )
     .map((workout) => ({
       id: workout.id,
       date: workout.date,
+      dateIntent: workout.dateIntent,
       notes: workout.notes,
       workout_focus: workout.workout_focus,
       user_id: workout.user_id,
@@ -375,6 +491,7 @@ export function getAllWorkoutsForContribution(): DemoContributionWorkout[] {
     return {
       id: workout.id,
       date: workout.date,
+      dateIntent: workout.dateIntent,
       workout_focus: workout.workout_focus,
       volume: workingSets.reduce(
         (sum, set) => sum + (set.weight || 0) * set.reps,
@@ -385,46 +502,54 @@ export function getAllWorkoutsForContribution(): DemoContributionWorkout[] {
   });
 }
 
-export function getWorkoutById(id: number): WorkoutWorkoutWithSetsResponse[] {
+export function getWorkoutById(id: number): WorkoutWorkoutDetailResponse {
   const sets = getStoredSets();
   const workouts = getStoredWorkouts();
   const exercises = getStoredExercises();
 
   const workout = workouts.find((w) => w.id === id);
-  if (!workout) return [];
+  if (!workout) throw new Error("Workout not found");
 
-  const workoutSets = sets
-    .filter((set) => set.workout_id === id)
-    .sort((a, b) => {
-      if (a.exercise_order !== b.exercise_order) {
-        return (a.exercise_order || 0) - (b.exercise_order || 0);
-      }
-      return (a.set_order || 0) - (b.set_order || 0);
-    });
+  const workoutSets = normalizeLegacySetOrder(
+    sets.filter((set) => set.workout_id === id),
+  ).sort(compareStoredSetOrder);
 
-  return workoutSets.map((set) => {
-    const exercise = exercises.find((e) => e.id === set.exercise_id);
+  return {
+    summary:
+      workoutSets.length === 0
+        ? {
+            id: workout.id,
+            date: workout.date,
+            notes: workout.notes,
+            workout_focus: workout.workout_focus,
+          }
+        : undefined,
+    dateIntent: workout.dateIntent,
+    recommendations: [],
+    sets: workoutSets.map((set) => {
+      const exercise = exercises.find((e) => e.id === set.exercise_id);
 
-    return {
-      workout_id: workout.id,
-      workout_date: workout.date,
-      workout_notes: workout.notes,
-      workout_focus: workout.workout_focus,
-      set_id: set.id,
-      exercise_id: set.exercise_id,
-      exercise_name: exercise?.name || "Unknown",
-      exercise_order: set.exercise_order,
-      set_order: set.set_order,
-      reps: set.reps,
-      weight: set.weight,
-      set_type: set.set_type,
-      volume: (set.weight || 0) * set.reps,
-    };
-  });
+      return {
+        workout_id: workout.id,
+        workout_date: workout.date,
+        workout_notes: workout.notes,
+        workout_focus: workout.workout_focus,
+        set_id: set.id,
+        exercise_id: set.exercise_id,
+        exercise_name: exercise?.name || "Unknown",
+        ...toApiSetOrder(set),
+        reps: set.reps,
+        weight: set.weight,
+        set_type: set.set_type,
+        volume: (set.weight || 0) * set.reps,
+      };
+    }),
+  };
 }
 
 interface CreateWorkoutInput {
   date: string;
+  dateIntent?: StoredWorkout["dateIntent"];
   notes?: string | null;
   workoutFocus?: string | null;
   exercises: Array<{
@@ -441,6 +566,55 @@ type DemoMutationResult = {
   success: boolean;
 };
 
+function appendWorkoutSets(
+  workoutId: number,
+  input: CreateWorkoutInput,
+  exercises: StoredExercise[],
+  sets: StoredSet[],
+): void {
+  let nextSetId = getNextId(sets);
+  const positions = new Map<
+    number,
+    { exerciseOrder: number; nextSet: number }
+  >();
+
+  for (const exerciseInput of input.exercises) {
+    let exercise = exercises.find((e) => e.name === exerciseInput.name);
+    if (!exercise) {
+      exercise = {
+        id: getNextId(exercises),
+        goal_id: crypto.randomUUID(),
+        name: exerciseInput.name,
+        user_id: DEMO_USER_ID,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      exercises.push(exercise);
+    }
+
+    let position = positions.get(exercise.id);
+    if (!position) {
+      position = { exerciseOrder: positions.size, nextSet: 0 };
+      positions.set(exercise.id, position);
+    }
+
+    for (const setInput of exerciseInput.sets) {
+      sets.push({
+        id: nextSetId++,
+        exercise_id: exercise.id,
+        workout_id: workoutId,
+        reps: setInput.reps,
+        weight: setInput.weight ?? undefined,
+        set_type: setInput.setType,
+        exercise_order: position.exerciseOrder,
+        set_order: position.nextSet++,
+        user_id: DEMO_USER_ID,
+        created_at: new Date().toISOString(),
+      });
+    }
+  }
+}
+
 export function createWorkout(input: CreateWorkoutInput): DemoMutationResult {
   const workouts = getStoredWorkouts();
   const sets = getStoredSets();
@@ -450,6 +624,7 @@ export function createWorkout(input: CreateWorkoutInput): DemoMutationResult {
   const newWorkout: StoredWorkout = {
     id: getNextId(workouts),
     date: input.date,
+    dateIntent: input.dateIntent,
     notes: input.notes ?? undefined,
     workout_focus: input.workoutFocus ?? undefined,
     user_id: DEMO_USER_ID,
@@ -460,39 +635,7 @@ export function createWorkout(input: CreateWorkoutInput): DemoMutationResult {
   workouts.push(newWorkout);
   setInStorage(STORAGE_KEYS.WORKOUTS, workouts);
 
-  // Create sets for each exercise
-  input.exercises.forEach((exerciseInput, exerciseIndex) => {
-    // Find or create exercise
-    let exercise = exercises.find((e) => e.name === exerciseInput.name);
-
-    if (!exercise) {
-      exercise = {
-        id: getNextId(exercises),
-        name: exerciseInput.name,
-        user_id: DEMO_USER_ID,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
-      exercises.push(exercise);
-    }
-
-    // Create sets for this exercise
-    exerciseInput.sets.forEach((setInput, setIndex) => {
-      const newSet: StoredSet = {
-        id: getNextId(sets),
-        exercise_id: exercise.id,
-        workout_id: newWorkout.id,
-        reps: setInput.reps,
-        weight: setInput.weight ?? undefined,
-        set_type: setInput.setType,
-        exercise_order: exerciseIndex,
-        set_order: setIndex,
-        user_id: DEMO_USER_ID,
-        created_at: new Date().toISOString(),
-      };
-      sets.push(newSet);
-    });
-  });
+  appendWorkoutSets(newWorkout.id, input, exercises, sets);
 
   setInStorage(STORAGE_KEYS.EXERCISES, exercises);
   setInStorage(STORAGE_KEYS.SETS, sets);
@@ -516,53 +659,25 @@ export function updateWorkout(
   workouts[workoutIndex] = {
     ...workouts[workoutIndex],
     date: input.date,
+    dateIntent:
+      input.dateIntent !== undefined
+        ? input.dateIntent
+        : new Date(input.date).getTime() ===
+            new Date(workouts[workoutIndex].date).getTime()
+          ? workouts[workoutIndex].dateIntent
+          : undefined,
     notes: input.notes ?? undefined,
     workout_focus: input.workoutFocus ?? undefined,
     updated_at: new Date().toISOString(),
   };
 
-  // Delete old sets for this workout
-  const filteredSets = sets.filter((set) => set.workout_id !== id);
-
-  // Create new sets
-  const newSets: StoredSet[] = [];
-  input.exercises.forEach((exerciseInput, exerciseIndex) => {
-    let exercise = exercises.find((e) => e.name === exerciseInput.name);
-
-    if (!exercise) {
-      exercise = {
-        id: getNextId([
-          ...exercises,
-          ...newSets.map((s) => ({ id: s.exercise_id })),
-        ]),
-        name: exerciseInput.name,
-        user_id: DEMO_USER_ID,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
-      exercises.push(exercise);
-    }
-
-    exerciseInput.sets.forEach((setInput, setIndex) => {
-      const newSet: StoredSet = {
-        id: getNextId([...filteredSets, ...newSets]),
-        exercise_id: exercise.id,
-        workout_id: id,
-        reps: setInput.reps,
-        weight: setInput.weight ?? undefined,
-        set_type: setInput.setType,
-        exercise_order: exerciseIndex,
-        set_order: setIndex,
-        user_id: DEMO_USER_ID,
-        created_at: new Date().toISOString(),
-      };
-      newSets.push(newSet);
-    });
-  });
+  // Replace the workout's sets, leaving other workouts' sets intact.
+  const updatedSets = sets.filter((set) => set.workout_id !== id);
+  appendWorkoutSets(id, input, exercises, updatedSets);
 
   setInStorage(STORAGE_KEYS.WORKOUTS, workouts);
   setInStorage(STORAGE_KEYS.EXERCISES, exercises);
-  setInStorage(STORAGE_KEYS.SETS, [...filteredSets, ...newSets]);
+  setInStorage(STORAGE_KEYS.SETS, updatedSets);
   handleDemoWorkoutUpdated(id);
 
   return { success: true };

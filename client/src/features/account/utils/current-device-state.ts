@@ -1,18 +1,13 @@
-import { clearExerciseGoals } from "@/features/exercises/utils/exercise-goals";
+import { clearAccountExerciseGoals } from "@/features/exercises/utils/exercise-goals";
 import { clearDemoData } from "@/lib/demo-data/storage";
-import {
-  clearLocalStorage,
-  lunaWorkoutDraftStorage,
-} from "@/lib/local-storage";
+import { clearWorkoutDraftsForDevice } from "@/lib/local-storage";
 
 const chatResumeStorageKeyPrefix = "fittrack.ai-chat.resume:";
 
 export function clearCurrentDeviceAccountState(userId?: string): void {
-  clearLocalStorage();
-  clearLocalStorage(userId);
-  if (userId) lunaWorkoutDraftStorage.clear(userId);
+  if (userId) clearAccountExerciseGoals(userId);
+  clearWorkoutDraftsForDevice(userId);
   clearDemoData();
-  clearExerciseGoals();
   clearSessionStorageByPrefix(chatResumeStorageKeyPrefix);
 }
 

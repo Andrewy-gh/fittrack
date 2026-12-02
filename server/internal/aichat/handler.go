@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -276,19 +277,60 @@ func (h *Handler) RecordTelemetry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	event = normalizeClientTelemetryEvent(event)
-	if err := validateClientTelemetryEvent(event); err != nil {
-		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "invalid ai chat telemetry event", err)
+	h.recordTelemetryEvents(w, r, []ClientTelemetryEvent{event})
+}
+
+// RecordTelemetryBatch godoc
+// @Summary Record a pair of AI chat telemetry events
+// @Description Records two outcomes from one client operation under a fresh, server-resolved cohort. The body is limited to 1024 bytes.
+// @Tags ai-chat
+// @Accept json
+// @Produce json
+// @Security StackAuth
+// @Param request body []aichat.ClientTelemetryEvent true "Exactly two telemetry events"
+// @Success 202
+// @Failure 400 {object} response.Error
+// @Failure 401 {object} response.Error
+// @Failure 500 {object} response.Error
+// @Router /ai/chat/telemetry/batch [post]
+func (h *Handler) RecordTelemetryBatch(w http.ResponseWriter, r *http.Request) {
+	var events []ClientTelemetryEvent
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&events); err != nil {
+		response.InvalidRequestJSON(w, r, h.logger, "failed to decode request body", err)
 		return
 	}
+	if err := decoder.Decode(new(json.RawMessage)); err != io.EOF {
+		response.InvalidRequestJSON(w, r, h.logger, "expected a single telemetry batch", err)
+		return
+	}
+	if len(events) != 2 {
+		response.InvalidRequestJSON(w, r, h.logger, "expected exactly two telemetry events", nil)
+		return
+	}
+	h.recordTelemetryEvents(w, r, events)
+}
 
+func (h *Handler) recordTelemetryEvents(w http.ResponseWriter, r *http.Request, events []ClientTelemetryEvent) {
+	for _, event := range events {
+		if err := validateClientTelemetryEvent(event); err != nil {
+			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "invalid ai chat telemetry event", err)
+			return
+		}
+	}
+
+	// Resolve once, after the whole payload is valid. Don't consult an earlier
+	// operation's grant or hold a database connection while reading the body.
 	hasFeatureAccess, err := h.service.CurrentUserHasFeatureAccess(r.Context())
 	if err != nil {
 		h.writeServiceError(w, r, err, http.StatusInternalServerError, "failed to record ai chat telemetry")
 		return
 	}
 
-	recordClientTelemetry(hasFeatureAccess, event)
+	for _, event := range events {
+		recordClientTelemetry(hasFeatureAccess, event)
+	}
 	w.WriteHeader(http.StatusAccepted)
 }
 

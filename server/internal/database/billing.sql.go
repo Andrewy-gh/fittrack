@@ -59,6 +59,25 @@ func (q *Queries) ConsumeAIChatTrialPromptForCurrentSubscription(ctx context.Con
 	return allowed, err
 }
 
+const exhaustAIChatTrialPromptAllowance = `-- name: ExhaustAIChatTrialPromptAllowance :exec
+INSERT INTO ai_chat_trial_prompt_usage (user_id, stripe_subscription_id, prompt_count)
+VALUES ($1, $2, 2147483647)
+ON CONFLICT (user_id, stripe_subscription_id) DO UPDATE
+SET prompt_count = EXCLUDED.prompt_count, updated_at = CURRENT_TIMESTAMP
+`
+
+type ExhaustAIChatTrialPromptAllowanceParams struct {
+	UserID               string `json:"user_id"`
+	StripeSubscriptionID string `json:"stripe_subscription_id"`
+}
+
+// Use the maximum integer count to block every configured integer cap, even
+// if the cap changes. The normal prompt consumer never increments this row.
+func (q *Queries) ExhaustAIChatTrialPromptAllowance(ctx context.Context, arg ExhaustAIChatTrialPromptAllowanceParams) error {
+	_, err := q.db.Exec(ctx, exhaustAIChatTrialPromptAllowance, arg.UserID, arg.StripeSubscriptionID)
+	return err
+}
+
 const getAIChatTrialPromptUsage = `-- name: GetAIChatTrialPromptUsage :one
 SELECT user_id, stripe_subscription_id, prompt_count, created_at, updated_at
 FROM ai_chat_trial_prompt_usage
@@ -176,6 +195,37 @@ func (q *Queries) GetStripeCustomerUserIDByCustomerID(ctx context.Context, dolla
 	var user_id string
 	err := row.Scan(&user_id)
 	return user_id, err
+}
+
+const getStripeTrialHistory = `-- name: GetStripeTrialHistory :one
+SELECT EXISTS (
+    SELECT 1 FROM stripe_subscriptions AS prior
+    WHERE prior.user_id = $1 AND prior.stripe_subscription_id <> $2
+)::boolean AS has_other_subscription,
+EXISTS (
+    SELECT 1 FROM stripe_subscriptions AS existing
+    WHERE existing.user_id = $1 AND existing.stripe_subscription_id = $2
+      AND (existing.trial_start IS NOT NULL OR existing.status = 'trialing')
+)::boolean AS known_trial
+FROM users
+WHERE users.user_id = $1
+`
+
+type GetStripeTrialHistoryParams struct {
+	UserID               string `json:"user_id"`
+	StripeSubscriptionID string `json:"stripe_subscription_id"`
+}
+
+type GetStripeTrialHistoryRow struct {
+	HasOtherSubscription bool `json:"has_other_subscription"`
+	KnownTrial           bool `json:"known_trial"`
+}
+
+func (q *Queries) GetStripeTrialHistory(ctx context.Context, arg GetStripeTrialHistoryParams) (GetStripeTrialHistoryRow, error) {
+	row := q.db.QueryRow(ctx, getStripeTrialHistory, arg.UserID, arg.StripeSubscriptionID)
+	var i GetStripeTrialHistoryRow
+	err := row.Scan(&i.HasOtherSubscription, &i.KnownTrial)
+	return i, err
 }
 
 const grantStripeFeatureAccess = `-- name: GrantStripeFeatureAccess :exec

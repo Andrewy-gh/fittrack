@@ -21,17 +21,27 @@ export function filterWorkoutsByFocus(
   return workouts.filter((workout) => workout.workout_focus === focusArea);
 }
 
-export function sortWorkoutsByCreatedAt(
+/** Compares workout instants at PostgreSQL's microsecond precision. */
+export function compareWorkoutDates(a: string, b: string): number {
+  // Date normalizes offsets but truncates the fraction to milliseconds.
+  const fraction = (date: string) => {
+    const digits = date.match(/\.(\d+)/)?.[1] ?? "";
+    return Number(digits.padEnd(6, "0").slice(3, 6));
+  };
+  return (
+    new Date(a).getTime() - new Date(b).getTime() || fraction(a) - fraction(b)
+  );
+}
+
+export function sortWorkoutsByDate(
   workouts: WorkoutWorkoutResponse[],
   sortOrder: "asc" | "desc",
 ): WorkoutWorkoutResponse[] {
   const direction = sortOrder === "asc" ? 1 : -1;
 
-  return [...workouts].sort((a, b) => {
-    const aTime = new Date(a.created_at).getTime();
-    const bTime = new Date(b.created_at).getTime();
-    return (aTime - bTime) * direction;
-  });
+  return [...workouts].sort(
+    (a, b) => (compareWorkoutDates(a.date, b.date) || a.id - b.id) * direction,
+  );
 }
 
 type PaginatedWorkouts = {

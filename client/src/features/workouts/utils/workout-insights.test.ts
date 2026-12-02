@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildWorkoutDraftFromHistory,
   formatWeekComparison,
@@ -43,6 +43,7 @@ describe("workout-insights", () => {
 
     expect(draft).toEqual({
       date: "2026-03-13T08:00:00.000Z",
+      dateIntent: { kind: "instant" },
       notes: undefined,
       workoutFocus: "Upper",
       exercises: [
@@ -62,7 +63,10 @@ describe("workout-insights", () => {
       [
         { date: "2026-03-02T12:00:00.000Z" },
         { date: "2026-03-03T12:00:00.000Z" },
-        { date: "2026-03-10T12:00:00.000Z" },
+        {
+          date: "2026-03-01T12:00:00.000Z",
+          dateIntent: { kind: "calendar", date: "2026-03-12" },
+        },
         { date: "2026-03-12T12:00:00.000Z" },
       ],
       new Date("2026-03-13T12:00:00.000Z"),
@@ -72,9 +76,31 @@ describe("workout-insights", () => {
       totalWorkouts: 4,
       workoutsThisWeek: 2,
       workoutsLastWeek: 2,
-      activeDaysThisMonth: 4,
+      activeDaysThisMonth: 3,
       averageWorkoutsPerWeek: 0.5,
     });
+  });
+
+  it("counts a Tokyo calendar Monday separately from two timestamps on the viewer's Sunday", () => {
+    vi.stubEnv("TZ", "America/Los_Angeles");
+    try {
+      const date = "2026-03-08T15:00:00Z";
+      const summary = getWorkoutConsistencySummary(
+        [
+          { date, dateIntent: { kind: "calendar", date: "2026-03-09" } },
+          { date, dateIntent: { kind: "instant" } },
+          { date: "2026-03-09T02:00:00Z" },
+        ],
+        new Date("2026-03-09T18:00:00Z"),
+      );
+      expect(summary).toMatchObject({
+        workoutsThisWeek: 1,
+        workoutsLastWeek: 2,
+        activeDaysThisMonth: 2,
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("formats a neutral week comparison message", () => {

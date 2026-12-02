@@ -1,8 +1,8 @@
 -- name: GetWorkout :one
-SELECT id, date, notes, workout_focus, created_at, updated_at FROM workout WHERE id = $1 AND user_id = $2;
+SELECT id, date, notes, workout_focus, created_at, updated_at, date_intent, calendar_date FROM workout WHERE id = $1 AND user_id = $2;
 
 -- name: ListWorkouts :many
-SELECT id, date, notes, workout_focus, created_at, updated_at FROM workout WHERE user_id = $1 ORDER BY date DESC;
+SELECT id, date, notes, workout_focus, created_at, updated_at, date_intent, calendar_date FROM workout WHERE user_id = $1 ORDER BY date DESC, id DESC;
 
 -- name: ListWorkoutFocusTemplates :many
 WITH ranked_focus_workouts AS (
@@ -15,9 +15,13 @@ WITH ranked_focus_workouts AS (
             ORDER BY date DESC, id DESC
         ) AS rank
     FROM workout
-    WHERE user_id = $1
+    WHERE workout.user_id = $1
       AND workout_focus IS NOT NULL
       AND BTRIM(workout_focus) <> ''
+      AND EXISTS (
+          SELECT 1 FROM "set" s
+          WHERE s.workout_id = workout.id AND s.user_id = workout.user_id
+      )
 )
 SELECT workout_id, date, workout_focus
 FROM ranked_focus_workouts
@@ -25,7 +29,7 @@ WHERE rank = 1
 ORDER BY date DESC, workout_id DESC;
 
 -- name: GetLatestWorkoutNote :one
-SELECT id AS workout_id, date, notes
+SELECT id AS workout_id, date, notes, date_intent, calendar_date
 FROM workout
 WHERE user_id = $1
   AND notes IS NOT NULL
@@ -34,8 +38,8 @@ ORDER BY date DESC, id DESC
 LIMIT 1;
 
 -- name: CreateWorkout :one
-INSERT INTO workout (date, notes, workout_focus, user_id)
-VALUES ($1, $2, $3, $4)
+INSERT INTO workout (date, notes, workout_focus, user_id, date_intent, calendar_date)
+VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING id;
 
 -- name: CreateSet :one
@@ -51,18 +55,22 @@ SELECT
     w.date as workout_date,
     w.notes as workout_notes,
     w.workout_focus as workout_focus,
-    s.id as set_id,
+    w.date_intent,
+    w.calendar_date,
+    w.recommendation_context,
+    (s.id IS NOT NULL)::boolean as has_set,
+    COALESCE(s.id, 0)::integer as set_id,
     s.weight,
-    s.reps,
-    s.set_type,
-    e.id as exercise_id,
-    e.name as exercise_name,
-    s.exercise_order,
-    s.set_order,
+    COALESCE(s.reps, 0)::integer as reps,
+    COALESCE(s.set_type, '')::text as set_type,
+    COALESCE(e.id, 0)::integer as exercise_id,
+    COALESCE(e.name, '')::text as exercise_name,
+    COALESCE(s.exercise_order, 0)::integer as exercise_order,
+    COALESCE(s.set_order, 0)::integer as set_order,
     (COALESCE(s.weight, 0) * s.reps)::NUMERIC as volume
 FROM workout w
-JOIN "set" s ON w.id = s.workout_id
-JOIN exercise e ON s.exercise_id = e.id
+LEFT JOIN ("set" s JOIN exercise e ON s.exercise_id = e.id AND s.user_id = e.user_id)
+  ON w.id = s.workout_id AND w.user_id = s.user_id
 WHERE w.id = $1 AND w.user_id = $2
 ORDER BY s.exercise_order, s.set_order, s.id;
 
@@ -75,6 +83,11 @@ SET
     updated_at = NOW()
 WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id)
 RETURNING id;
+
+-- name: SetWorkoutDateIntent :exec
+UPDATE workout
+SET date_intent = sqlc.narg(date_intent)::text, calendar_date = sqlc.narg(calendar_date)::date
+WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id);
 
 -- name: DeleteSetsByWorkout :exec
 DELETE FROM "set" 
@@ -101,6 +114,10 @@ WITH workout_totals AS (
     SELECT
         w.id,
         w.date,
+        CASE WHEN w.date_intent = 'calendar' THEN w.calendar_date
+             -- A leading colon selects tzdata rules, bypassing PostgreSQL abbreviation lookup.
+             WHEN w.date_intent = 'instant' AND sqlc.narg(timezone)::text IS NOT NULL THEN (w.date AT TIME ZONE (':' || sqlc.narg(timezone)::text))::date
+             ELSE w.date::date END AS workout_day,
         w.workout_focus,
         COUNT(s.id) FILTER (WHERE s.set_type = 'working')::INTEGER AS working_set_count,
         COALESCE(
@@ -114,11 +131,11 @@ WITH workout_totals AS (
         )::FLOAT8 AS volume
     FROM workout w
     LEFT JOIN "set" s ON s.workout_id = w.id
-    WHERE w.user_id = $1
+    WHERE w.user_id = sqlc.arg(user_id)
     GROUP BY w.id, w.date, w.workout_focus
 )
 SELECT
-    DATE_TRUNC('day', wt.date)::DATE as date,
+    wt.workout_day::DATE as date,
     SUM(wt.working_set_count)::INTEGER as count,
     JSON_AGG(JSONB_BUILD_OBJECT(
         'id', wt.id,
@@ -127,7 +144,7 @@ SELECT
         'volume', wt.volume
     ) ORDER BY wt.date, wt.id) as workouts
 FROM workout_totals wt
-GROUP BY DATE_TRUNC('day', wt.date)
+GROUP BY wt.workout_day
 ORDER BY date;
 
 -- name: ListTrainingEvidence :many
@@ -136,6 +153,7 @@ ORDER BY date;
 SELECT
     w.id AS workout_id,
     w.date AS workout_date,
+    w.calendar_date,
     e.id AS exercise_id,
     e.catalog_id,
     COUNT(s.id) FILTER (WHERE s.set_type = 'working')::INTEGER AS working_set_count
@@ -153,8 +171,9 @@ LEFT JOIN exercise AS e
     ON e.id = s.exercise_id
     AND e.user_id = sqlc.arg(user_id)
 WHERE w.user_id = sqlc.arg(user_id)
-  AND w.date >= sqlc.arg(start_at)
-  AND w.date < sqlc.arg(end_at)
+  AND CASE WHEN w.date_intent = 'calendar'
+      THEN w.calendar_date >= sqlc.arg(start_day)::date AND w.calendar_date < sqlc.arg(end_day)::date
+      ELSE w.date >= sqlc.arg(start_at) AND w.date < sqlc.arg(end_at) END
   AND w.date <= sqlc.arg(observed_at)
 GROUP BY w.id, w.date, e.id, e.catalog_id
 ORDER BY w.date, w.id, e.id;

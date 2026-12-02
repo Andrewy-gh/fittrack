@@ -235,7 +235,8 @@ The structured workout chat slice exposes persisted chat endpoints under `/api/a
 - `GET /api/ai/conversations/{id}`
 - `POST /api/ai/conversations/{id}/messages/stream`
 - `POST /api/ai/conversations/{id}/messages/recover`
-- `POST /api/ai/chat/telemetry`
+- `POST /api/ai/chat/telemetry` (one event)
+- `POST /api/ai/chat/telemetry/batch` (two related events, one fresh cohort lookup)
 
 `GET /api/ai/conversations/{id}` also returns the conversation's `latest_workout_draft` when the assistant has produced a structured workout draft for that thread.
 

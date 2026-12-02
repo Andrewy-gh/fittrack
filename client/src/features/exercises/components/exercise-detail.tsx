@@ -27,11 +27,13 @@ import {
 } from "@/features/exercises/components/exercise-workout-cards";
 import { ExerciseHistorical1RmCard } from "@/features/exercises/components/exercise-historical-1rm";
 import { ExerciseGoalsCard } from "@/features/exercises/components/exercise-goals-card";
+import type { GoalScope } from "@/features/exercises/utils/exercise-goals";
 
 export interface ExerciseDetailProps {
   exercise: ExerciseExerciseDetailExerciseResponse;
   exerciseSets: ExerciseExerciseWithSetsResponse[];
   exerciseId: number;
+  goalScope: GoalScope;
   isDemoMode: boolean;
   sortOrder: "asc" | "desc";
   itemsPerPage: number;
@@ -45,6 +47,7 @@ export function ExerciseDetail({
   exercise,
   exerciseSets,
   exerciseId,
+  goalScope,
   isDemoMode,
   sortOrder,
   itemsPerPage,
@@ -163,6 +166,7 @@ export function ExerciseDetail({
         />
 
         <ExerciseGoalsCard
+          scope={goalScope}
           exerciseId={exerciseId}
           exerciseName={exerciseName}
         />

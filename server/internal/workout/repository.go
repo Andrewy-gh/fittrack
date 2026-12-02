@@ -61,6 +61,8 @@ func (wr *workoutRepository) ListWorkouts(ctx context.Context, userId string) ([
 			WorkoutFocus: row.WorkoutFocus,
 			CreatedAt:    row.CreatedAt,
 			UpdatedAt:    row.UpdatedAt,
+			DateIntent:   row.DateIntent,
+			CalendarDate: row.CalendarDate,
 			// UserID is not returned by optimized query but was used for filtering
 			UserID: userId,
 		}
@@ -153,6 +155,8 @@ func (wr *workoutRepository) GetWorkout(ctx context.Context, id int32, userID st
 		WorkoutFocus: workoutRow.WorkoutFocus,
 		CreatedAt:    workoutRow.CreatedAt,
 		UpdatedAt:    workoutRow.UpdatedAt,
+		DateIntent:   workoutRow.DateIntent,
+		CalendarDate: workoutRow.CalendarDate,
 		// UserID is not returned by optimized query but was used for filtering
 		UserID: userID,
 	}
@@ -200,17 +204,6 @@ func (wr *workoutRepository) GetWorkoutWithSets(ctx context.Context, id int32, u
 	}
 
 	return workoutWithSets, nil
-}
-
-func (wr *workoutRepository) GetWorkoutRecommendationContext(ctx context.Context, id int32, userID string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-
-	raw, err := wr.queries.GetWorkoutRecommendationContext(ctx, db.GetWorkoutRecommendationContextParams{ID: id, UserID: userID})
-	if err != nil {
-		return nil, fmt.Errorf("failed to get workout recommendations (id: %d): %w", id, err)
-	}
-	return raw, nil
 }
 
 // MARK: SaveWorkout
@@ -302,6 +295,18 @@ func (wr *workoutRepository) UpdateWorkout(ctx context.Context, id int32, reform
 				"error", err)
 		}
 		return fmt.Errorf("failed to update workout (id: %d): %w", id, err)
+	}
+
+	// The database clears provenance on timestamp-only changes, including
+	// writes from an older server. Apply deliberate intent separately so even
+	// a new timestamp with the same calendar day is retained. The first
+	// update holds the row lock until both writes (and the sets) commit.
+	if reformatted.Workout.DateIntentPresent || reformatted.Workout.DateIntent != nil {
+		if err := qtx.SetWorkoutDateIntent(ctx, db.SetWorkoutDateIntentParams{
+			ID: id, UserID: userID, DateIntent: pgData.Workout.DateIntent, CalendarDate: pgData.Workout.CalendarDate,
+		}); err != nil {
+			return fmt.Errorf("failed to set workout date intent (id: %d): %w", id, err)
+		}
 	}
 
 	wr.logger.Info("workout metadata updated successfully",

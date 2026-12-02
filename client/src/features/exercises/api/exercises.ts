@@ -18,15 +18,19 @@ import {
   patchDemoExercisesByIdMutation,
 } from "@/lib/demo-data/query-options";
 
-export type DbExercise = Pick<ExerciseExerciseResponse, "id" | "name">;
+export type DbExercise = Pick<ExerciseExerciseResponse, "id" | "name"> & {
+  goalId?: string;
+};
 
 export type ExerciseOption = {
   id: number | null; // null for manually created exercises, number for DB exercises
   name: string;
 };
 
-export function exercisesQueryOptions() {
-  return getExercisesQueryOptions();
+export function exercisesQueryOptions(userId?: string) {
+  return getExercisesQueryOptions(
+    userId ? { headers: { "x-fittrack-expected-user": userId } } : undefined,
+  );
 }
 
 export function exerciseByIdQueryOptions(id: number) {
@@ -38,7 +42,12 @@ export function recentExerciseSetsQueryOptions(id: number) {
 }
 
 export function exerciseMetricsHistoryQueryOptions(id: number) {
-  return getExercisesByIdMetricsHistoryQueryOptions({ path: { id } });
+  return getExercisesByIdMetricsHistoryQueryOptions({
+    path: { id },
+    query: {
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    },
+  });
 }
 
 function isMetricsHistoryQueryForExercise(
@@ -75,7 +84,9 @@ function invalidateExerciseDetail(id: number) {
 
 export function useDeleteExerciseMutation(userId: string) {
   return useMutation({
-    ...deleteExercisesByIdMutation(),
+    ...deleteExercisesByIdMutation({
+      headers: { "x-fittrack-expected-user": userId },
+    }),
     onMutate: () => userId,
     meta: { skipGlobalErrorHandler: true },
     onSuccess: (_, { path: { id } }, mutationUserId) => {
