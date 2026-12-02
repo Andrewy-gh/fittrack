@@ -94,6 +94,7 @@ func (r *repository) LoadPreparedRunForRecovery(ctx context.Context, runID int32
 		Run:              run,
 		Prompt:           userMessage.Content,
 		systemPrompt:     runRow.SystemPrompt,
+		RequestTimezone:  runRow.RequestTimezone,
 		LastSequence:     lastSequence,
 	}, nil
 }

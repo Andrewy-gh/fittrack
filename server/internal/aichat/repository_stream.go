@@ -58,8 +58,9 @@ func (r *repository) PrepareMessageStream(ctx context.Context, conversationID in
 	defer cancel()
 
 	// Read optional inputs before the transaction: a failed input must not abort admission.
+	admitted := runDate(ctx, time.Now())
 	snapshot, profile := trainingContextForChat(user.WithContext(ctx, userID), r)
-	systemPrompt := buildChatSystemPrompt(snapshot, profile, time.Now(), true)
+	systemPrompt := buildChatSystemPrompt(snapshot, profile, admitted, true)
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin ai chat stream transaction: %w", err)
@@ -166,6 +167,8 @@ func (r *repository) PrepareMessageStream(ctx context.Context, conversationID in
 		Model:                     model,
 		TrialChargeSubscriptionID: textToPg(charge.SubscriptionID),
 		SystemPrompt:              systemPrompt,
+		RequestTimezone:           admitted.Location().String(),
+		StartedAt:                 timePtrToPg(&admitted),
 		Status:                    statusStreaming,
 		RequestID:                 textToPg(requestID),
 		ErrorMessage:              pgtype.Text{},
@@ -237,6 +240,7 @@ func (r *repository) PrepareMessageStream(ctx context.Context, conversationID in
 		Run:              run,
 		Prompt:           prompt,
 		systemPrompt:     systemPrompt,
+		RequestTimezone:  runRow.RequestTimezone,
 		LastSequence:     0,
 	}, nil
 }

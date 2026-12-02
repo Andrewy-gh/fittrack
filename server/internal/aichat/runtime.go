@@ -160,7 +160,7 @@ func (r *GenkitRuntime) streamModel(ctx context.Context, prompt string, history 
 	systemPrompt, _ := ctx.Value(admittedSystemPromptKey{}).(string)
 	if systemPrompt == "" { // Standalone generation or a run predating prompt snapshots.
 		snapshot, profile := trainingContextForChat(ctx, r.dataReader)
-		systemPrompt = buildChatSystemPrompt(snapshot, profile, time.Now(), r.dataReader != nil)
+		systemPrompt = buildChatSystemPrompt(snapshot, profile, runDate(ctx, time.Now()), r.dataReader != nil)
 	}
 	opts := []ai.GenerateOption{
 		ai.WithModelName(r.modelName),

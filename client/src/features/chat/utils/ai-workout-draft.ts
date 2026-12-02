@@ -1,4 +1,4 @@
-import type { WorkoutCreateWorkoutRequest } from "@/client";
+import type { WorkoutCreateWorkoutHttpBody } from "@/client";
 import type { AIWorkoutDraft } from "@/features/chat/api/ai-chat";
 import type { StoredWorkoutDraft } from "@/lib/local-storage";
 
@@ -7,8 +7,9 @@ export function toWorkoutFormDraft(
   draft: AIWorkoutDraft,
 ): StoredWorkoutDraft | null {
   if (draft.unsupportedRecommendations) return null;
-  const editable: WorkoutCreateWorkoutRequest = {
+  const editable: WorkoutCreateWorkoutHttpBody = {
     date: draft.date,
+    dateIntent: { kind: "calendar", date: draft.date.slice(0, 10) },
     notes: draft.notes ?? "",
     workoutFocus: draft.workoutFocus ?? "",
     exercises: draft.exercises.map((exercise) => ({

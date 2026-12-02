@@ -261,8 +261,8 @@ it("keeps the pending reorder on Cancel but discards it and restores the saved d
 }, 60000);
 
 // A059 compares the two submit paths at the HTTP client boundary. Chat drafts
-// carry a timestamp, not dateIntent. The date-picker cases below cover explicit
-// calendar selection and undo; an untouched draft must keep legacy omission.
+// carry the intended calendar day in the date prefix. Luna adds that intent;
+// the rest of its payload, including recommendations, must match the manual save.
 function parityWorkout(variant: number): AIWorkoutDraft {
   const exercises: AIWorkoutDraft["exercises"] = Array.from(
     { length: variant + 2 },
@@ -379,7 +379,13 @@ it.each([0, 1, 2, 3])(
         expect.objectContaining({
           url: lunaLogUrl,
           path: { id: 41 },
-          body: { sourceRunId: 23, workout: direct },
+          body: {
+            sourceRunId: 23,
+            workout: {
+              ...workout,
+              dateIntent: { kind: "calendar", date: workout.date.slice(0, 10) },
+            },
+          },
         }),
       ),
     );
@@ -419,7 +425,13 @@ it.each(["edited", "exact undo"] as const)(
       expect(post).toHaveBeenCalledWith(
         expect.objectContaining({
           url: lunaLogUrl,
-          body: { sourceRunId: 23, workout: expected },
+          body: {
+            sourceRunId: 23,
+            workout: {
+              ...expected,
+              dateIntent: { kind: "calendar", date: workout.date.slice(0, 10) },
+            },
+          },
         }),
       ),
     );

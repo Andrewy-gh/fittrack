@@ -143,6 +143,7 @@ CREATE TABLE ai_chat_run (
     completed_at TIMESTAMPTZ,
     system_prompt TEXT NOT NULL DEFAULT '',
     trial_charge_subscription_id VARCHAR(256) REFERENCES stripe_subscriptions(stripe_subscription_id) ON DELETE SET NULL,
+    request_timezone TEXT NOT NULL DEFAULT 'UTC',
     CONSTRAINT ai_chat_run_status_valid CHECK (
         status IN ('streaming', 'completed', 'failed', 'stopped')
     ),
@@ -255,6 +256,13 @@ CREATE TABLE user_training_profile (
 );
 
 -- Workouts table
+CREATE FUNCTION chat_workout_day(stamp timestamptz, intent text, calendar_day date, zone text)
+RETURNS date LANGUAGE SQL STABLE AS $$
+    SELECT CASE WHEN intent = 'calendar' THEN calendar_day
+                WHEN intent = 'instant' THEN (stamp AT TIME ZONE (':' || zone))::date
+                ELSE stamp::date END
+$$;
+
 CREATE TABLE workout (
     id SERIAL PRIMARY KEY,
     date TIMESTAMPTZ NOT NULL,

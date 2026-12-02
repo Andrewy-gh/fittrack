@@ -535,6 +535,10 @@ func TestHandlerStreamMessage(t *testing.T) {
 	}{
 		{name: "rejects blank prompt before opening stream", body: `{"prompt":"   "}`},
 		{name: "rejects malformed JSON before opening stream", body: `{"prompt":`},
+		{name: "rejects null timezone", body: `{"prompt":"hello","timezone":null}`},
+		{name: "rejects filesystem timezone", body: `{"prompt":"hello","timezone":"America/./New_York"}`},
+		{name: "rejects local timezone", body: `{"prompt":"hello","timezone":"Local"}`},
+		{name: "rejects invalid timezone", body: `{"prompt":"hello","timezone":"Invalid/Zone"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			service := new(mockChatService)
@@ -568,6 +572,20 @@ func TestHandlerStreamMessage(t *testing.T) {
 		assert.Equal(t, "application/json", rr.Header().Get("Content-Type"))
 		assert.NotContains(t, rr.Body.String(), "event: start")
 		service.AssertNotCalled(t, "StreamMessage", mock.Anything, mock.Anything, mock.Anything)
+		service.AssertExpectations(t)
+	})
+
+	t.Run("passes request timezone to admission", func(t *testing.T) {
+		service := new(mockChatService)
+		handler := NewHandler(logger, service)
+		service.On("PrepareMessageStream", mock.MatchedBy(func(ctx context.Context) bool {
+			return runDate(ctx, time.Now()).Location().String() == "America/New_York"
+		}), int32(41), "hello", "").Return((*PreparedMessageStream)(nil), ErrRuntimeUnavailable).Once()
+		req := httptest.NewRequest(http.MethodPost, "/api/ai/conversations/41/messages/stream", strings.NewReader(`{"prompt":"hello","timezone":"America/New_York"}`))
+		req.SetPathValue("id", "41")
+		rr := newStreamResponseRecorder()
+		handler.StreamMessage(rr, req)
+		require.Equal(t, http.StatusServiceUnavailable, rr.Code)
 		service.AssertExpectations(t)
 	})
 

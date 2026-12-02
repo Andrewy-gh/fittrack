@@ -107,10 +107,12 @@ export function LoggedWeights({
     ),
   ];
   const queryClient = useQueryClient();
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   const queryKey = [
     "draft-logged-weights",
     userId,
     baseline.date,
+    timezone,
     exerciseNames,
   ];
   const history = useQuery({
@@ -121,7 +123,7 @@ export function LoggedWeights({
     queryFn: async ({ signal }) =>
       (
         await postAiWorkoutDraftLoggedWeights({
-          body: { date: baseline.date, exerciseNames },
+          body: { date: baseline.date, exerciseNames, timezone },
           signal,
           throwOnError: true,
         })

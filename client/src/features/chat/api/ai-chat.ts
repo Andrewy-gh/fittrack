@@ -379,7 +379,10 @@ export async function streamAIChatMessage(
     {
       method: "POST",
       headers: auth.headers,
-      body: JSON.stringify({ prompt }),
+      body: JSON.stringify({
+        prompt,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+      }),
       signal: handlers.signal,
     },
   );

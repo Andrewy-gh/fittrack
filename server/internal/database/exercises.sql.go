@@ -342,6 +342,7 @@ workout_metrics AS (
         ), 0)::float8 AS session_best_intensity,
         COALESCE(SUM(volume), 0)::float8 AS total_volume_working
     FROM working_sets
+    WHERE $5::date IS NULL OR workout_day >= $5::date
     GROUP BY workout_id
 )
 SELECT workout_id, workout_day, session_best_e1rm, session_avg_e1rm, session_avg_intensity, session_best_intensity, total_volume_working
@@ -354,6 +355,7 @@ type GetExerciseMetricsHistoryRawAllParams struct {
 	UserID        string      `json:"user_id"`
 	UseDateIntent bool        `json:"use_date_intent"`
 	Timezone      pgtype.Text `json:"timezone"`
+	SinceDay      pgtype.Date `json:"since_day"`
 }
 
 type GetExerciseMetricsHistoryRawAllRow struct {
@@ -372,6 +374,7 @@ func (q *Queries) GetExerciseMetricsHistoryRawAll(ctx context.Context, arg GetEx
 		arg.UserID,
 		arg.UseDateIntent,
 		arg.Timezone,
+		arg.SinceDay,
 	)
 	if err != nil {
 		return nil, err

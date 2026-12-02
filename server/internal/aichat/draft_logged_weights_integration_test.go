@@ -42,6 +42,12 @@ func TestLoggedWeightsHTTP(t *testing.T) {
 	seedAIChatDataWorkout(t, pool, owner, day(-95), "pull", []chatDataExerciseSeed{row("Barbell Deadlift", 100)})
 	seedAIChatDataWorkout(t, pool, other, day(-1), "pull", []chatDataExerciseSeed{row("Barbell Curl", 90), row("Barbell Full Squat", 100)})
 	ctx := context.Background()
+	// The workout whose UTC timestamp falls on the draft date was deliberately logged
+	// for yesterday. It is the latest eligible session, ahead of the older 45-lb sets.
+	_, err := pool.Exec(ctx, `UPDATE workout SET date_intent='calendar', calendar_date=$1::date WHERE user_id=$2 AND date=$3::date`, day(-1), owner, day(0))
+	require.NoError(t, err)
+	// The session at the exact draft time is not prior history.
+	seedAIChatDataWorkout(t, pool, owner, day(0), "pull", []chatDataExerciseSeed{row("Barbell Curl", 75)})
 	for _, pair := range []struct{ owner, name, id string }{
 		{owner, "Barbell Curl", "Barbell_Curl"}, {owner, "Dumbbell Bench Press", "Dumbbell_Bench_Press"},
 		{owner, "Romanian Deadlift", "Barbell_Deadlift"},
@@ -72,6 +78,6 @@ func TestLoggedWeightsHTTP(t *testing.T) {
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
 		require.Len(t, got, 1)
 		require.Positive(t, got[0].ExerciseID)
-		require.Equal(t, DraftLoggedWeight{ExerciseID: got[0].ExerciseID, Name: "Barbell Curl", CatalogID: "Barbell_Curl", WorkoutDate: day(-2) + "T00:00:00Z", Reps: 8, SetType: "working", Weight: 45}, got[0])
+		require.Equal(t, DraftLoggedWeight{ExerciseID: got[0].ExerciseID, Name: "Barbell Curl", CatalogID: "Barbell_Curl", WorkoutDate: day(-1) + "T00:00:00Z", Reps: 8, SetType: "working", Weight: 65}, got[0])
 	}
 }

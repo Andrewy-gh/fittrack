@@ -2697,6 +2697,9 @@
                     "items": {
                         "type": "string"
                     }
+                },
+                "timezone": {
+                    "type": "string"
                 }
             }
         },
@@ -2766,6 +2769,9 @@
             "type": "object",
             "properties": {
                 "prompt": {
+                    "type": "string"
+                },
+                "timezone": {
                     "type": "string"
                 }
             }

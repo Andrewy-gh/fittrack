@@ -195,6 +195,7 @@ workout_metrics AS (
         ), 0)::float8 AS session_best_intensity,
         COALESCE(SUM(volume), 0)::float8 AS total_volume_working
     FROM working_sets
+    WHERE sqlc.narg(since_day)::date IS NULL OR workout_day >= sqlc.narg(since_day)::date
     GROUP BY workout_id
 )
 SELECT workout_id, workout_day, session_best_e1rm, session_avg_e1rm, session_avg_intensity, session_best_intensity, total_volume_working

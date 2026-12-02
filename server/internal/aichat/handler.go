@@ -397,7 +397,12 @@ func (h *Handler) StreamMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	prepared, err := h.service.PrepareMessageStream(r.Context(), conversationID, req.Prompt, request.GetRequestID(r.Context()))
+	ctx, err := withRunDate(r.Context(), string(req.Timezone), time.Now())
+	if err != nil {
+		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "timezone must be an explicit IANA timezone", nil)
+		return
+	}
+	prepared, err := h.service.PrepareMessageStream(ctx, conversationID, req.Prompt, request.GetRequestID(r.Context()))
 	if err != nil {
 		h.writeServiceError(w, r, err, http.StatusInternalServerError, "failed to start ai chat stream")
 		return

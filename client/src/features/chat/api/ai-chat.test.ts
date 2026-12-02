@@ -374,7 +374,7 @@ describe("ai chat api wrapper", () => {
   });
 
   it("parses JSON preflight errors before SSE parsing", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ message: "runtime unavailable" }), {
         status: 503,
         headers: {
@@ -385,6 +385,12 @@ describe("ai chat api wrapper", () => {
 
     await expect(streamAIChatMessage(41, "hello")).rejects.toEqual({
       message: "runtime unavailable",
+    });
+    const body = fetchSpy.mock.calls[0]?.[1]?.body;
+    expect(typeof body).toBe("string");
+    expect(JSON.parse(body as string)).toEqual({
+      prompt: "hello",
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
     });
   });
 
