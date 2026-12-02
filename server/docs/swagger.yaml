@@ -164,6 +164,8 @@ definitions:
     properties:
       prompt:
         type: string
+      timezone:
+        type: string
     type: object
   aichat.StopRunResponse:
     properties:

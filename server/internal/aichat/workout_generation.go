@@ -63,7 +63,7 @@ func defineWorkoutDraftTool(g *genkit.Genkit, modelName string) ai.Tool {
 				return nil, err
 			}
 
-			draft, err := generateWorkoutDraft(ctx, g, modelName, input, time.Now())
+			draft, err := generateWorkoutDraft(ctx, g, modelName, input, runDate(ctx, time.Now()))
 			logAIChatTraceContext(ctx, "workout_draft_tool_finished",
 				"elapsed_ms", time.Since(startedAt).Milliseconds(),
 				"model", modelName,
@@ -228,6 +228,9 @@ func generateWorkoutDraftWith(
 			return nil, fmt.Errorf("validate workout draft: %w", err)
 		}
 
+		if strings.TrimSpace(input.WorkoutDate) == "" {
+			output.Date = now.Format(time.RFC3339)
+		}
 		qualityErr := validateWorkoutDraftQuality(input, output)
 		if qualityErr == nil {
 			return output, nil
@@ -268,8 +271,8 @@ func buildWorkoutGenerationPrompt(input WorkoutGenerationToolInput, now time.Tim
 	dateInstruction := fmt.Sprintf("If the user did not specify a workout date, use %s for the date field.", currentTimestamp)
 	if requested := strings.TrimSpace(input.WorkoutDate); requested != "" {
 		dateInstruction = fmt.Sprintf(
-			`Use the user's requested workout date "%s" for the "date" field. If the request is relative, interpret it from the user's local day rather than UTC, and do not shift it because of a UTC date boundary. Return the final value as an RFC3339 timestamp in the "date" field.`,
-			requested,
+			`Use the user's requested workout date "%s" for the "date" field. If the request is relative, interpret it from the user's local day rather than UTC (current local time: %s), and do not shift it because of a UTC date boundary. Return the final value as an RFC3339 timestamp in the "date" field.`,
+			requested, currentTimestamp,
 		)
 	}
 

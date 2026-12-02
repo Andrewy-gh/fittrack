@@ -254,6 +254,9 @@ export const aichat_SendMessageRequestSchema = {
     prompt: {
       type: "string",
     },
+    timezone: {
+      type: "string",
+    },
   },
 } as const;
 

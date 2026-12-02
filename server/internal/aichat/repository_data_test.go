@@ -123,22 +123,6 @@ func TestCompactExerciseStatsTrendMaxPointsOneKeepsLast(t *testing.T) {
 	}
 }
 
-func TestFilterLastThreeMonthsUsesNow(t *testing.T) {
-	now := time.Date(2026, 7, 8, 0, 0, 0, 0, time.UTC)
-	points := []exerciseStatsTrendRow{
-		{WorkoutDay: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)},
-		{WorkoutDay: time.Date(2026, 4, 7, 0, 0, 0, 0, time.UTC)},
-		{WorkoutDay: time.Date(2026, 4, 8, 0, 0, 0, 0, time.UTC)},
-		{WorkoutDay: time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)},
-	}
-
-	filtered := filterLastThreeMonths(points, now)
-
-	if len(filtered) != 2 || !filtered[0].WorkoutDay.Equal(points[2].WorkoutDay) || !filtered[1].WorkoutDay.Equal(points[3].WorkoutDay) {
-		t.Fatalf("filtered = %#v", filtered)
-	}
-}
-
 func TestDecodeProfileStringArrayHandlesNull(t *testing.T) {
 	values, err := decodeProfileStringArray(nil)
 	if err != nil {
@@ -197,7 +181,7 @@ func chatWorkoutRow(workoutID int32, date string, focus string, exercise string,
 	parsed, _ := time.Parse("2006-01-02", date)
 	return db.ListWorkoutsWithSetsForChatRow{
 		WorkoutID:     workoutID,
-		Date:          pgtype.Timestamptz{Time: parsed, Valid: true},
+		Date:          pgtype.Date{Time: parsed, Valid: true},
 		WorkoutFocus:  pgtype.Text{String: focus, Valid: true},
 		ExerciseName:  pgtype.Text{String: exercise, Valid: true},
 		ExerciseOrder: pgtype.Int4{Int32: exerciseOrder, Valid: true},

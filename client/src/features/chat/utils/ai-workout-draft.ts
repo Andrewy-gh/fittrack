@@ -18,6 +18,7 @@ export function toWorkoutFormDraft(
   };
   return {
     ...editable,
+    dateIntent: { kind: "calendar", date: draft.date.slice(0, 10) },
     importedRecommendationContext: {
       baseline: structuredClone(editable),
       recommendations: draft.recommendations,

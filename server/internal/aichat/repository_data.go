@@ -37,8 +37,9 @@ func (r *repository) ListWorkoutsWithSets(ctx context.Context, userID string, fi
 	filter = normalizeWorkoutHistoryFilter(filter)
 	rows, err := r.queries.ListWorkoutsWithSetsForChat(ctx, db.ListWorkoutsWithSetsForChatParams{
 		UserID:       userID,
-		StartDate:    timePtrToPg(filter.StartDate),
-		EndDate:      timePtrToPg(filter.EndDate),
+		Timezone:     runDate(ctx, time.Now()).Location().String(),
+		StartDate:    civilDate(filter.StartDate),
+		EndDate:      civilDate(filter.EndDate),
 		ExerciseName: textToPg(strings.TrimSpace(filter.ExerciseName)),
 		WorkoutFocus: textToPg(strings.TrimSpace(filter.WorkoutFocus)),
 		RowLimit:     int32(filter.LastN),
@@ -77,11 +78,12 @@ func (r *repository) TrainingSnapshot(ctx context.Context, userID string) (*Trai
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	stats, err := r.queries.GetChatWorkoutSnapshotStats(ctx, userID)
+	day := runDate(ctx, time.Now())
+	stats, err := r.queries.GetChatWorkoutSnapshotStats(ctx, db.GetChatWorkoutSnapshotStatsParams{UserID: userID, Timezone: day.Location().String(), Today: civilDate(&day)})
 	if err != nil {
 		return nil, fmt.Errorf("get ai chat workout snapshot stats: %w", err)
 	}
-	topRows, err := r.queries.ListTopExercisesByFrequency(ctx, userID)
+	topRows, err := r.queries.ListTopExercisesByFrequency(ctx, db.ListTopExercisesByFrequencyParams{UserID: userID, Timezone: day.Location().String(), Today: civilDate(&day)})
 	if err != nil {
 		return nil, fmt.Errorf("list top exercises by frequency for ai chat: %w", err)
 	}
@@ -220,6 +222,7 @@ func (r *repository) ExerciseStats(ctx context.Context, userID string, exerciseN
 	stats.Trend = compactExerciseStatsTrend(points, maxExerciseStatsTrendPoints)
 
 	recentSets, err := r.queries.GetLastSessionSetsForExerciseChat(ctx, db.GetLastSessionSetsForExerciseChatParams{
+		Timezone:   runDate(ctx, time.Now()).Location().String(),
 		ExerciseID: exerciseRow.ID,
 		UserID:     userID,
 	})
@@ -364,6 +367,12 @@ func (r *repository) workoutDate(ctx context.Context, userID string, workoutID i
 	if !row.Date.Valid {
 		return "", nil
 	}
+	if row.CalendarDate.Valid {
+		return row.CalendarDate.Time.Format(time.DateOnly), nil
+	}
+	if row.DateIntent.String == "instant" {
+		return row.Date.Time.In(runDate(ctx, time.Now()).Location()).Format(time.DateOnly), nil
+	}
 	return formatChatWorkoutDate(row.Date.Time), nil
 }
 
@@ -376,26 +385,23 @@ type exerciseStatsTrendRow struct {
 }
 
 func (r *repository) exerciseStatsTrendRows(ctx context.Context, userID string, exerciseID int32, window string) ([]exerciseStatsTrendRow, error) {
+	day := runDate(ctx, time.Now())
+	var cutoff pgtype.Date
 	switch normalizeExerciseStatsWindow(window) {
+	case "3m":
+		start := day.AddDate(0, -3, 0)
+		cutoff = civilDate(&start)
 	case "1y":
-		rows, err := r.queries.GetExerciseMetricsHistoryRawYear(ctx, db.GetExerciseMetricsHistoryRawYearParams{ExerciseID: exerciseID, UserID: userID})
-		if err != nil {
-			return nil, fmt.Errorf("get exercise metrics history year for ai chat stats: %w", err)
-		}
-		return mapExerciseMetricsYearRows(rows), nil
-	case "all":
-		rows, err := r.queries.GetExerciseMetricsHistoryRawAll(ctx, db.GetExerciseMetricsHistoryRawAllParams{ExerciseID: exerciseID, UserID: userID})
-		if err != nil {
-			return nil, fmt.Errorf("get exercise metrics history all for ai chat stats: %w", err)
-		}
-		return mapExerciseMetricsAllRows(rows), nil
-	default:
-		rows, err := r.queries.GetExerciseMetricsHistoryRaw6M(ctx, db.GetExerciseMetricsHistoryRaw6MParams{ExerciseID: exerciseID, UserID: userID})
-		if err != nil {
-			return nil, fmt.Errorf("get exercise metrics history 6m for ai chat stats: %w", err)
-		}
-		return filterLastThreeMonths(mapExerciseMetrics6MRows(rows), time.Now()), nil
+		start := day.AddDate(-1, 0, 0)
+		cutoff = civilDate(&start)
 	}
+	rows, err := r.queries.GetExerciseMetricsHistoryRawAll(ctx, db.GetExerciseMetricsHistoryRawAllParams{
+		UserID: userID, ExerciseID: exerciseID, UseDateIntent: true, Timezone: textToPg(day.Location().String()), SinceDay: cutoff,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("get exercise metrics for ai chat: %w", err)
+	}
+	return mapExerciseMetricsAllRows(rows), nil
 }
 
 func normalizeWorkoutHistoryFilter(filter WorkoutHistoryFilter) WorkoutHistoryFilter {
@@ -468,40 +474,6 @@ func mapChatWorkoutRows(rows []db.ListWorkoutsWithSetsForChatRow) ([]ChatWorkout
 	return workouts, nil
 }
 
-func mapExerciseMetrics6MRows(rows []db.GetExerciseMetricsHistoryRaw6MRow) []exerciseStatsTrendRow {
-	points := make([]exerciseStatsTrendRow, 0, len(rows))
-	for _, row := range rows {
-		if !row.WorkoutDay.Valid {
-			continue
-		}
-		points = append(points, exerciseStatsTrendRow{
-			WorkoutID:          row.WorkoutID,
-			WorkoutDay:         row.WorkoutDay.Time,
-			SessionBestE1RM:    row.SessionBestE1rm,
-			SessionAvgE1RM:     row.SessionAvgE1rm,
-			TotalVolumeWorking: row.TotalVolumeWorking,
-		})
-	}
-	return points
-}
-
-func mapExerciseMetricsYearRows(rows []db.GetExerciseMetricsHistoryRawYearRow) []exerciseStatsTrendRow {
-	points := make([]exerciseStatsTrendRow, 0, len(rows))
-	for _, row := range rows {
-		if !row.WorkoutDay.Valid {
-			continue
-		}
-		points = append(points, exerciseStatsTrendRow{
-			WorkoutID:          row.WorkoutID,
-			WorkoutDay:         row.WorkoutDay.Time,
-			SessionBestE1RM:    row.SessionBestE1rm,
-			SessionAvgE1RM:     row.SessionAvgE1rm,
-			TotalVolumeWorking: row.TotalVolumeWorking,
-		})
-	}
-	return points
-}
-
 func mapExerciseMetricsAllRows(rows []db.GetExerciseMetricsHistoryRawAllRow) []exerciseStatsTrendRow {
 	points := make([]exerciseStatsTrendRow, 0, len(rows))
 	for _, row := range rows {
@@ -517,20 +489,6 @@ func mapExerciseMetricsAllRows(rows []db.GetExerciseMetricsHistoryRawAllRow) []e
 		})
 	}
 	return points
-}
-
-func filterLastThreeMonths(points []exerciseStatsTrendRow, now time.Time) []exerciseStatsTrendRow {
-	if len(points) == 0 {
-		return nil
-	}
-	cutoff := now.AddDate(0, -3, 0)
-	filtered := make([]exerciseStatsTrendRow, 0, len(points))
-	for _, point := range points {
-		if !point.WorkoutDay.Before(cutoff) {
-			filtered = append(filtered, point)
-		}
-	}
-	return filtered
 }
 
 func compactExerciseStatsTrend(points []exerciseStatsTrendRow, maxPoints int) []ExerciseStatsTrendPoint {
@@ -593,6 +551,14 @@ func formatRecentExerciseStatSet(weight pgtype.Numeric, reps int32) (string, err
 func formatSetWeight(weight float64) string {
 	text := fmt.Sprintf("%.1f", weight)
 	return strings.TrimSuffix(strings.TrimSuffix(text, "0"), ".")
+}
+
+func civilDate(t *time.Time) pgtype.Date {
+	if t == nil {
+		return pgtype.Date{}
+	}
+	y, m, d := t.Date()
+	return pgtype.Date{Time: time.Date(y, m, d, 0, 0, 0, 0, time.UTC), Valid: true}
 }
 
 func formatChatWorkoutDate(value time.Time) string {

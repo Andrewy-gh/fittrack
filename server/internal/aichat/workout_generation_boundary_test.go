@@ -58,7 +58,7 @@ func TestGeneratedDraftModelBoundary(t *testing.T) {
 			})
 			draft, err := generateWorkoutDraft(ctx, g, defaultModelName, WorkoutGenerationToolInput{
 				Equipment: "bodyweight", SessionDuration: 10, WorkoutFocus: "push", Injuries: "none",
-			}, time.Now())
+			}, time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC))
 			require.Len(t, requests, 1, "schema errors do not trigger quality repair")
 			require.NotNil(t, requests[0].Output)
 			schema, marshalErr := json.Marshal(requests[0].Output.Schema)
@@ -140,7 +140,7 @@ func TestGeneratedAndLegacyDraftSaveBoundary(t *testing.T) {
 				g := syntheticDraftModel(ctx, func(*ai.ModelRequest) string { return ordinaryDraftJSON })
 				draft, err = generateWorkoutDraft(ctx, g, defaultModelName, WorkoutGenerationToolInput{
 					Equipment: "bodyweight", SessionDuration: 10, WorkoutFocus: "push", Injuries: "none",
-				}, time.Now())
+				}, time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC))
 			} else {
 				// Simulate a draft written before the model schema was narrowed.
 				draft = new(workout.CreateWorkoutRequest)

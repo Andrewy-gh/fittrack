@@ -288,11 +288,14 @@ func TestGenerateWorkoutDraftWithRepairsQualityFailureOnce(t *testing.T) {
 		nil,
 		"test-model",
 		input,
-		time.Date(2026, 4, 20, 12, 0, 0, 0, time.UTC),
+		time.Date(2026, 4, 14, 19, 30, 0, 0, time.FixedZone("PDT", -7*3600)),
 		generator,
 	)
 	if err != nil {
 		t.Fatalf("generateWorkoutDraftWith() error = %v, want nil", err)
+	}
+	if draft.Date != "2026-04-14T19:30:00-07:00" {
+		t.Fatalf("repaired date = %s", draft.Date)
 	}
 	if draft != repairedDraft {
 		t.Fatalf("generateWorkoutDraftWith() draft = %#v, want repaired draft", draft)

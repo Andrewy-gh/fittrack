@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Andrewy-gh/fittrack/server/internal/workoutday"
 	"time"
 
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
@@ -207,6 +208,9 @@ func (r *repository) SaveLatestWorkoutDraft(ctx context.Context, request SaveLat
 	if request.Edited != nil {
 		draft = request.Edited.Workout.CreateWorkoutRequest
 		draft.FormDateIntent = request.Edited.Workout.DateIntent
+	} else if planned, err := time.Parse(time.RFC3339, draft.Date); err == nil {
+		day := planned.Format(time.DateOnly)
+		draft.FormDateIntent = &workoutday.Intent{Kind: "calendar", Date: &day}
 	}
 	workoutID, err := request.SaveWorkout(ctx, qtx, draft, request.UserID)
 	if err != nil {

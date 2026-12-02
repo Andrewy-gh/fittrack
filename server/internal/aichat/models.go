@@ -42,7 +42,8 @@ const (
 )
 
 type SendMessageRequest struct {
-	Prompt string `json:"prompt"`
+	Prompt   string `json:"prompt"`
+	Timezone string `json:"timezone,omitempty"`
 }
 
 type RecoverMessageResponse struct {
@@ -135,6 +136,7 @@ type PreparedMessageStream struct {
 	Run              *ChatRun
 	Prompt           string
 	LastSequence     int32
+	RequestTimezone  string
 }
 
 type PreparedResumeStream struct {

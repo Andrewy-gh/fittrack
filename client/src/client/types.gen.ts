@@ -100,6 +100,7 @@ export type AichatSaveLatestWorkoutDraftResponse = {
 
 export type AichatSendMessageRequest = {
   prompt?: string;
+  timezone?: string;
 };
 
 export type AichatStopRunResponse = {

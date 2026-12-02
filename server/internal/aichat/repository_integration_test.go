@@ -26,6 +26,38 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestRepositoryRunTimezoneSurvivesRecovery(t *testing.T) {
+	if testing.Short() {
+		t.Skip("database integration")
+	}
+	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
+	if pool == nil {
+		t.Fatal("database unavailable")
+	}
+	defer cleanup()
+	const userID = "aichat-zone-recovery"
+	seedAIChatRepositoryTestUser(t, pool, userID)
+	ctx := context.Background()
+	repo := NewRepository(slog.New(slog.NewTextHandler(io.Discard, nil)), db.New(pool), pool)
+	conversation, err := repo.CreateConversation(ctx, userID)
+	require.NoError(t, err)
+	started := time.Date(2026, 3, 8, 4, 59, 0, 0, time.UTC)
+	zoneCtx, err := withRunDate(ctx, "America/New_York", started)
+	require.NoError(t, err)
+	prepared, err := repo.PrepareMessageStream(zoneCtx, conversation.ID, userID, "hello", defaultModelName, "zone-recovery")
+	require.NoError(t, err)
+	require.Equal(t, "America/New_York", prepared.RequestTimezone)
+	require.Contains(t, prepared.systemPrompt, "Current date: 2026-03-07.")
+	recovered, err := repo.LoadPreparedRunForRecovery(ctx, prepared.Run.ID, userID)
+	require.NoError(t, err)
+	require.Equal(t, prepared.systemPrompt, recovered.systemPrompt)
+	require.Equal(t, "America/New_York", recovered.RequestTimezone)
+	runCtx, err := withRunDate(ctx, recovered.RequestTimezone, recovered.Run.StartedAt)
+	require.NoError(t, err)
+	prompt := buildChatSystemPrompt(nil, nil, runDate(runCtx, started.Add(48*time.Hour)), false)
+	assert.Contains(t, prompt, "Current date: 2026-03-07.")
+}
+
 func TestRepositoryCompleteRun_PersistsWorkoutDraftJSONB(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping database-backed AI chat repository test in short mode")
@@ -1021,6 +1053,8 @@ func cleanupAIChatRepositoryTestUsers(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 
 	testUserIDs := []string{
+		"chat-local-day",
+		"aichat-zone-recovery",
 		"aichat-complete-run-user",
 		"aichat-stop-completion-race-user",
 		"aichat-stop-stale-cleanup-race-user",

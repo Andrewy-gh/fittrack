@@ -63,6 +63,44 @@ func TestRepositoryChatDataReader_FiltersByUserDateAndExercise(t *testing.T) {
 	assert.Equal(t, []string{"225x5 working", "235x3 working"}, workouts[0].Exercises[0].Sets)
 }
 
+func TestChatLocalDayAcrossMidnight(t *testing.T) {
+	if testing.Short() {
+		t.Skip("database integration")
+	}
+	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
+	defer cleanup()
+	const owner = "chat-local-day"
+	ctx := context.Background()
+	seedAIChatRepositoryTestUser(t, pool, owner)
+	_, err := pool.Exec(ctx, `INSERT INTO workout(user_id,date,date_intent,calendar_date) VALUES
+ ($1,'2026-04-15T02:30:00Z','instant',NULL),
+ ($1,'2026-04-15T02:30:00Z','calendar','2026-04-14'),
+ ($1,'2026-03-16T02:30:00Z','calendar','2026-03-15')`, owner)
+	require.NoError(t, err)
+	repo := NewRepository(slog.Default(), db.New(pool), pool)
+	stamp := time.Date(2026, 4, 15, 2, 30, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		zone, day      string
+		matches, count int
+	}{{"America/Los_Angeles", "2026-04-14", 2, 3}, {"Pacific/Auckland", "2026-04-15", 1, 2}, {"", "2026-04-15", 1, 2}} {
+		t.Run(tc.zone, func(t *testing.T) {
+			ctx, err := withRunDate(ctx, tc.zone, stamp)
+			require.NoError(t, err)
+			now := runDate(ctx, time.Now())
+			assert.Contains(t, buildChatSystemPrompt(nil, nil, now, true), "Current date: "+tc.day+".")
+			snapshot, err := repo.TrainingSnapshot(ctx, owner)
+			require.NoError(t, err)
+			assert.EqualValues(t, tc.count, snapshot.WorkoutsLast30D)
+			workouts, err := repo.ListWorkoutsWithSets(ctx, owner, WorkoutHistoryFilter{StartDate: &now, EndDate: &now})
+			require.NoError(t, err)
+			require.Len(t, workouts, tc.matches)
+			for _, w := range workouts {
+				assert.Equal(t, tc.day, w.Date)
+			}
+		})
+	}
+}
+
 func TestRepositoryChatDataReader_ResolveNamesAndSnapshotAreUserScoped(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping database-backed AI chat repository test in short mode")

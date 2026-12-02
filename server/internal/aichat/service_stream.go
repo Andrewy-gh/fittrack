@@ -300,6 +300,10 @@ func (s *Service) executePreparedRun(ctx context.Context, prepared *PreparedMess
 	)
 	firstChunkPersisted := false
 	runtimeCtx := contextWithTrainingProfileSource(ctx, prepared.Conversation.ID, prepared.Run.UserMessageID)
+	runtimeCtx, err := withRunDate(runtimeCtx, prepared.RequestTimezone, prepared.Run.StartedAt)
+	if err != nil {
+		return nil, err
+	}
 	runtimeCtx = context.WithValue(runtimeCtx, admittedSystemPromptKey{}, prepared.systemPrompt)
 	runtimeCtx = context.WithValue(runtimeCtx, providerSelectedKey{}, func(ctx context.Context, model string) error {
 		if prepared.Run.Model == model {

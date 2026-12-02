@@ -143,12 +143,13 @@ func runGetWorkoutsTool(ctx context.Context, reader ChatDataReader, input GetWor
 		WorkoutFocus: strings.TrimSpace(input.WorkoutFocus),
 	}
 	var notes []string
-	if start, note := parseChatToolDate(input.StartDate, false); start != nil {
+	zone := runDate(ctx, time.Now()).Location()
+	if start, note := parseChatToolDate(input.StartDate, zone); start != nil {
 		filter.StartDate = start
 	} else if note != "" {
 		notes = append(notes, note)
 	}
-	if end, note := parseChatToolDate(input.EndDate, true); end != nil {
+	if end, note := parseChatToolDate(input.EndDate, zone); end != nil {
 		filter.EndDate = end
 	} else if note != "" {
 		notes = append(notes, note)
@@ -419,14 +420,16 @@ func resolveExerciseNameForChat(query string, matches []string) (string, []strin
 	return "", append([]string(nil), matches...), false
 }
 
-func parseChatToolDate(value string, endOfDay bool) (*time.Time, string) {
+func parseChatToolDate(value string, zone *time.Location) (*time.Time, string) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
 		return nil, ""
 	}
 
 	if parsed, err := time.Parse(time.RFC3339, trimmed); err == nil {
-		return &parsed, ""
+		local := parsed.In(zone)
+		day := civilDate(&local).Time
+		return &day, ""
 	}
 
 	dateLayouts := []string{
@@ -439,9 +442,6 @@ func parseChatToolDate(value string, endOfDay bool) (*time.Time, string) {
 		parsed, err := time.ParseInLocation(layout, trimmed, time.UTC)
 		if err != nil {
 			continue
-		}
-		if endOfDay {
-			parsed = parsed.Add(24*time.Hour - time.Nanosecond)
 		}
 		return &parsed, ""
 	}
