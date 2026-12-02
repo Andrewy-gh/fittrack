@@ -299,9 +299,10 @@ export function useWorkoutDraftStatus(userId?: string) {
   return { hasWorkoutInProgress, lunaResumeId };
 }
 
-export const clearLocalStorage = (
-  userId?: string,
-  draftStorage: WorkoutDraftStorage = workoutDraftStorage,
-) => {
-  draftStorage.clear(userId);
-};
+/** Clear this device's demo drafts and the requested account's drafts, notifying the workout list. */
+export function clearWorkoutDraftsForDevice(userId?: string): void {
+  workoutDraftStorage.clear();
+  if (!userId) return;
+  workoutDraftStorage.clear(userId);
+  lunaWorkoutDraftStorage.clear(userId);
+}
