@@ -49,11 +49,15 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+const syntheticAccessToken = "synthetic-token";
+
 function syntheticUser(id: string) {
   return {
     id,
     _internalSession: {},
-    getAuthJson: vi.fn().mockResolvedValue({ accessToken: "synthetic-token" }),
+    getAuthJson: vi
+      .fn()
+      .mockResolvedValue({ accessToken: syntheticAccessToken }),
     signOut: vi.fn().mockResolvedValue(undefined),
   };
 }
@@ -91,7 +95,9 @@ describe("ai chat api wrapper", () => {
     const request = latestRequest();
     expect(request.method).toBe("DELETE");
     expect(request.url).toBe("http://localhost/api/ai/conversations");
-    expect(request.headers.get("x-stack-access-token")).toBe("synthetic-token");
+    expect(request.headers.get("x-stack-access-token")).toBe(
+      syntheticAccessToken,
+    );
   });
 
   it("sends related telemetry as one authenticated keepalive request", async () => {
@@ -112,7 +118,9 @@ describe("ai chat api wrapper", () => {
     expect(request.method).toBe("POST");
     expect(request.url).toBe("http://localhost/api/ai/chat/telemetry/batch");
     expect(request.keepalive).toBe(true);
-    expect(request.headers.get("x-stack-access-token")).toBe("token-123");
+    expect(request.headers.get("x-stack-access-token")).toBe(
+      syntheticAccessToken,
+    );
     expect(await request.json()).toEqual([stream, ux]);
   });
 
