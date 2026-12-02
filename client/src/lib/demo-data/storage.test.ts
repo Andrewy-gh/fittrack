@@ -145,7 +145,33 @@ it("returns the three latest exercise sets by workout date and descending set or
   ]);
 });
 
-it("returns one-based exercise and set positions after creating and editing a workout", () => {
+it("compares workout microseconds before falling back to set order", () => {
+  for (const [date, weights] of [
+    ["2026-03-16T06:00:00.123456-04:00", [110]],
+    ["2026-03-16T10:00:00.123455Z", [80, 90]],
+  ] as const) {
+    createWorkout({
+      date,
+      exercises: [
+        {
+          name: "Press",
+          sets: weights.map((weight) => ({
+            reps: 5,
+            weight,
+            setType: "working",
+          })),
+        },
+      ],
+    });
+  }
+  const exercise = getAllExercises()[0];
+  if (!exercise) throw new Error("Missing saved exercise");
+  expect(
+    getExerciseRecentSets(exercise.id).map(({ weight }) => weight),
+  ).toEqual([110, 90, 80]);
+});
+
+it("uses the first exercise position and continuous set numbering across repeated exercises on create and edit", () => {
   const workout = {
     date: "2026-03-15T10:00:00Z",
     exercises: [
@@ -157,6 +183,8 @@ it("returns one-based exercise and set positions after creating and editing a wo
         ],
       },
       { name: "Press", sets: [{ reps: 5, setType: "working" }] },
+      { name: "Squat", sets: [{ reps: 2, setType: "working" }] },
+      { name: "Row", sets: [{ reps: 5, setType: "working" }] },
     ],
   } satisfies import("@/client/types.gen").WorkoutCreateWorkoutHttpBody;
   createWorkout(workout);
@@ -169,22 +197,48 @@ it("returns one-based exercise and set positions after creating and editing a wo
       set.set_order,
     ]);
 
+  const squat = getAllExercises().find(({ name }) => name === "Squat");
+  if (!squat) throw new Error("Missing saved exercise");
+  const recentSquats = () =>
+    getExerciseRecentSets(squat.id).map((set) => [
+      set.reps,
+      set.exercise_order,
+      set.set_order,
+    ]);
+
   expect(exercisePositions()).toEqual([
     ["Squat", 1, 1],
     ["Squat", 1, 2],
+    ["Squat", 1, 3],
     ["Press", 2, 1],
+    ["Row", 3, 1],
+  ]);
+  expect(recentSquats()).toEqual([
+    [2, 1, 3],
+    [3, 1, 2],
+    [5, 1, 1],
   ]);
   updateWorkout(saved.id, {
     ...workout,
-    exercises: [...workout.exercises].reverse(),
+    exercises: [
+      workout.exercises[1],
+      workout.exercises[2],
+      workout.exercises[0],
+      workout.exercises[3],
+    ],
   });
   expect(exercisePositions()).toEqual([
     ["Press", 1, 1],
     ["Squat", 2, 1],
     ["Squat", 2, 2],
+    ["Squat", 2, 3],
+    ["Row", 3, 1],
   ]);
-  const squat = getAllExercises().find(({ name }) => name === "Squat");
-  if (!squat) throw new Error("Missing saved exercise");
+  expect(recentSquats()).toEqual([
+    [3, 2, 3],
+    [5, 2, 2],
+    [2, 2, 1],
+  ]);
   expect(
     getExerciseDetail(squat.id).sets.map((set) => [
       set.exercise_order,
@@ -193,7 +247,49 @@ it("returns one-based exercise and set positions after creating and editing a wo
   ).toEqual([
     [2, 1],
     [2, 2],
+    [2, 3],
   ]);
+});
+
+it("normalizes legacy repeated exercise positions without rewriting storage", () => {
+  const date = "2026-03-16T10:00:00Z";
+  createWorkout({ date, exercises: [] });
+  const workout = getAllWorkouts()[0];
+  if (!workout) throw new Error("Missing saved workout");
+  const storedSets = JSON.stringify(
+    [1, 2, 1, 3].map((exerciseId, index) => ({
+      id: index + 1,
+      exercise_id: exerciseId,
+      workout_id: workout.id,
+      weight: 100 + index,
+      reps: 5,
+      set_type: "working",
+      exercise_order: index,
+      set_order: 0,
+      user_id: workout.user_id,
+      created_at: date,
+    })),
+  );
+  localStorage.setItem(STORAGE_KEYS.SETS, storedSets);
+  expect(
+    getWorkoutById(workout.id).sets.map((set) => [
+      set.exercise_id,
+      set.exercise_order,
+      set.set_order,
+    ]),
+  ).toEqual([
+    [1, 1, 1],
+    [1, 1, 2],
+    [2, 2, 1],
+    [3, 3, 1],
+  ]);
+  expect(
+    getExerciseRecentSets(1).map((set) => [set.weight, set.set_order]),
+  ).toEqual([
+    [102, 2],
+    [100, 1],
+  ]);
+  expect(localStorage.getItem(STORAGE_KEYS.SETS)).toBe(storedSets);
 });
 
 describe("updateExercise", () => {
