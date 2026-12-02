@@ -879,6 +879,7 @@ it.each([
         );
         expect(day.closest("td")).toHaveAttribute("aria-selected", "true");
         fireEvent.click(day);
+        expect(draftStorage.load(user.id)?.dateIntent).toEqual(dateIntent);
         cleanup();
         await mount("/workouts/new", Form);
         await screen.findByText("November 22nd, 2026");
@@ -949,6 +950,10 @@ it.each([true, false])(
         name: /October 9th, 2026/,
       }),
     );
+    expect(lunaWorkoutDraftStorage.load(user.id)?.workout.dateIntent).toEqual({
+      kind: "calendar",
+      date: "2026-10-09",
+    });
     cleanup();
     await load();
     const picked = await screen.findByText("October 9th, 2026");
@@ -1076,7 +1081,14 @@ it("saves a catalog exercise selected before a draft reload", async () => {
     await screen.findByRole("button", { name: "Browse catalog" }),
   );
   fireEvent.click(await screen.findByRole("button", { name: "Pushups" }));
+  const draftStorage = createWorkoutDraftStorage(storage);
+  expect(draftStorage.load(user.id)?.exercises).toMatchObject([
+    { catalog_id: "Pushups", sets: [] },
+  ]);
   fireEvent.click(await screen.findByRole("button", { name: "Log set" }));
+  expect(draftStorage.load(user.id)?.exercises[0]?.sets).toEqual([
+    { reps: 10, setType: "working" },
+  ]);
   // Leaving and re-entering remounts the real workflow and deserializes storage.
   await act(async () => {
     await router.navigate({
