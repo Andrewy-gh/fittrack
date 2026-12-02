@@ -764,8 +764,9 @@ function parseAIChatStreamEvent(rawEventJson: string): AIChatStreamEvent {
         text: parseOptionalStringValue(event, "text") ?? "",
         ...parseDoneEventContext(event),
       };
-      if (parseOptionalStringValue(event, "status") === "stopped") {
-        doneEvent.status = "stopped";
+      const status = parseOptionalStringValue(event, "status");
+      if (status === "completed" || status === "stopped") {
+        doneEvent.status = status;
       }
 
       const workoutDraft = parseOptionalWorkoutDraft(event.workout_draft);
