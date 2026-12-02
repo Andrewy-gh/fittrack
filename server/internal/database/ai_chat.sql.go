@@ -728,17 +728,35 @@ func (q *Queries) GetActiveAIChatRunForConversation(ctx context.Context, arg Get
 	return i, err
 }
 
+const getChatWorkoutDay = `-- name: GetChatWorkoutDay :one
+SELECT chat_workout_day(w.date,w.date_intent,w.calendar_date,$1::text)::date AS workout_day
+FROM workout w WHERE w.id = $2 AND w.user_id = $3
+`
+
+type GetChatWorkoutDayParams struct {
+	Timezone  string `json:"timezone"`
+	WorkoutID int32  `json:"workout_id"`
+	UserID    string `json:"user_id"`
+}
+
+func (q *Queries) GetChatWorkoutDay(ctx context.Context, arg GetChatWorkoutDayParams) (pgtype.Date, error) {
+	row := q.db.QueryRow(ctx, getChatWorkoutDay, arg.Timezone, arg.WorkoutID, arg.UserID)
+	var workout_day pgtype.Date
+	err := row.Scan(&workout_day)
+	return workout_day, err
+}
+
 const getChatWorkoutSnapshotStats = `-- name: GetChatWorkoutSnapshotStats :one
-SELECT
-    MAX(chat_workout_day(w.date, w.date_intent, w.calendar_date, $1::text))::date AS last_workout_date,
-    COUNT(*) FILTER (WHERE chat_workout_day(w.date, w.date_intent, w.calendar_date, $1::text) >= $2::date - 30) AS workouts_last_30d
-FROM workout w
-WHERE user_id = $3
+SELECT MAX(day)::date AS last_workout_date,
+       COUNT(*) FILTER (WHERE day >= $1::date - 29) AS workouts_last_30d
+FROM (SELECT chat_workout_day(date,date_intent,calendar_date,$2::text) AS day
+      FROM workout WHERE user_id = $3) history
+WHERE day <= $1::date
 `
 
 type GetChatWorkoutSnapshotStatsParams struct {
-	Timezone string      `json:"timezone"`
 	Today    pgtype.Date `json:"today"`
+	Timezone string      `json:"timezone"`
 	UserID   string      `json:"user_id"`
 }
 
@@ -748,7 +766,7 @@ type GetChatWorkoutSnapshotStatsRow struct {
 }
 
 func (q *Queries) GetChatWorkoutSnapshotStats(ctx context.Context, arg GetChatWorkoutSnapshotStatsParams) (GetChatWorkoutSnapshotStatsRow, error) {
-	row := q.db.QueryRow(ctx, getChatWorkoutSnapshotStats, arg.Timezone, arg.Today, arg.UserID)
+	row := q.db.QueryRow(ctx, getChatWorkoutSnapshotStats, arg.Today, arg.Timezone, arg.UserID)
 	var i GetChatWorkoutSnapshotStatsRow
 	err := row.Scan(&i.LastWorkoutDate, &i.WorkoutsLast30d)
 	return i, err
@@ -1086,7 +1104,7 @@ FROM "set" s
 JOIN exercise e ON e.id = s.exercise_id AND e.user_id = s.user_id
 JOIN workout w ON w.id = s.workout_id AND w.user_id = s.user_id
 WHERE s.user_id = $1
-  AND chat_workout_day(w.date, w.date_intent, w.calendar_date, $2::text) >= $3::date - 90
+  AND chat_workout_day(w.date, w.date_intent, w.calendar_date, $2::text) BETWEEN $3::date - 89 AND $3::date
 GROUP BY e.name
 ORDER BY workout_count DESC, e.name
 LIMIT 5

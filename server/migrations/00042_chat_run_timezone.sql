@@ -5,7 +5,7 @@ CREATE FUNCTION chat_workout_day(stamp timestamptz, intent text, calendar_day da
 RETURNS date LANGUAGE SQL STABLE AS $$
     SELECT CASE WHEN intent = 'calendar' THEN calendar_day
                 WHEN intent = 'instant' THEN (stamp AT TIME ZONE (':' || zone))::date
-                ELSE (stamp AT TIME ZONE 'UTC')::date END
+                ELSE stamp::date END
 $$;
 -- +goose StatementEnd
 

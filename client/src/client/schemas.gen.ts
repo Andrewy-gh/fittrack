@@ -181,6 +181,9 @@ export const aichat_DraftLoggedWeightsRequestSchema = {
         type: "string",
       },
     },
+    timezone: {
+      type: "string",
+    },
   },
 } as const;
 

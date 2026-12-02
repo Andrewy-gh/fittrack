@@ -535,6 +535,8 @@ func TestHandlerStreamMessage(t *testing.T) {
 	}{
 		{name: "rejects blank prompt before opening stream", body: `{"prompt":"   "}`},
 		{name: "rejects malformed JSON before opening stream", body: `{"prompt":`},
+		{name: "rejects null timezone", body: `{"prompt":"hello","timezone":null}`},
+		{name: "rejects filesystem timezone", body: `{"prompt":"hello","timezone":"America/./New_York"}`},
 		{name: "rejects local timezone", body: `{"prompt":"hello","timezone":"Local"}`},
 		{name: "rejects invalid timezone", body: `{"prompt":"hello","timezone":"Invalid/Zone"}`},
 	} {

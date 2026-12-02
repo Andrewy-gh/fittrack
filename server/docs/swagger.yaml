@@ -118,6 +118,8 @@ definitions:
         items:
           type: string
         type: array
+      timezone:
+        type: string
     type: object
   aichat.LatestWorkoutDraftStatus:
     properties:

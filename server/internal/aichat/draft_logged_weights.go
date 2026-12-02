@@ -17,8 +17,9 @@ import (
 const maxLoggedWeightNames = 100
 
 type DraftLoggedWeightsRequest struct {
-	Date          string   `json:"date"`
-	ExerciseNames []string `json:"exerciseNames"`
+	Timezone      timezoneName `json:"timezone,omitempty" swaggertype:"string"`
+	Date          string       `json:"date"`
+	ExerciseNames []string     `json:"exerciseNames"`
 }
 
 type DraftLoggedWeight struct {
@@ -63,13 +64,14 @@ func (s *Service) DraftLoggedWeights(ctx context.Context, names []string, planne
 			eligible = append(eligible, name)
 		}
 	}
-	now := time.Now().UTC()
-	start := now.AddDate(0, 0, -90)
-	end := now
-	if planned.Before(end) {
-		end = planned
+	today := runDate(ctx, time.Now())
+	start := today.AddDate(0, 0, -89)
+	end := planned
+	plannedDay, todayDay := civilDate(&planned).Time, civilDate(&today).Time
+	if plannedDay.After(todayDay) || (plannedDay.Equal(todayDay) && planned.After(today)) {
+		end = today
 	}
-	if len(eligible) == 0 || end.Before(start) {
+	if len(eligible) == 0 || civilDate(&end).Time.Before(civilDate(&start).Time) {
 		return result, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -79,7 +81,12 @@ func (s *Service) DraftLoggedWeights(ctx context.Context, names []string, planne
 
 func (r *repository) ListDraftLoggedWeights(ctx context.Context, userID string, names []string, catalog map[string]string, start, end time.Time) ([]DraftLoggedWeight, error) {
 	rows, err := r.queries.ListDraftLoggedWeights(ctx, db.ListDraftLoggedWeightsParams{
-		ExerciseNames: names, UserID: userID, HistoryStart: timePtrToPg(&start), HistoryEnd: timePtrToPg(&end),
+		ExerciseNames: names,
+		UserID:        userID,
+		Timezone:      runDate(ctx, time.Now()).Location().String(),
+		HistoryStart:  civilDate(&start),
+		EndDay:        civilDate(&end),
+		EndInstant:    timePtrToPg(&end),
 	})
 	if err != nil {
 		return nil, err
@@ -152,7 +159,12 @@ func (h *Handler) DraftLoggedWeights(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	result, err := h.service.DraftLoggedWeights(r.Context(), req.ExerciseNames, planned)
+	ctx, err := withRunDate(r.Context(), string(req.Timezone), time.Now())
+	if err != nil {
+		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, err.Error(), nil)
+		return
+	}
+	result, err := h.service.DraftLoggedWeights(ctx, req.ExerciseNames, planned)
 	if err != nil {
 		h.writeServiceError(w, r, err, http.StatusInternalServerError, "could not load logged weights")
 		return

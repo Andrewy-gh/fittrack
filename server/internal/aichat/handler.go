@@ -397,7 +397,7 @@ func (h *Handler) StreamMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx, err := withRunDate(r.Context(), req.Timezone, time.Now())
+	ctx, err := withRunDate(r.Context(), string(req.Timezone), time.Now())
 	if err != nil {
 		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "timezone must be an explicit IANA timezone", nil)
 		return

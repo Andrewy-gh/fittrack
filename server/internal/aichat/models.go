@@ -1,6 +1,7 @@
 package aichat
 
 import (
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -41,9 +42,23 @@ const (
 	interruptionReasonAttemptsExhausted = "generation_attempts_exhausted"
 )
 
+type timezoneName string
+
+func (z *timezoneName) UnmarshalJSON(data []byte) error {
+	var name *string
+	if err := json.Unmarshal(data, &name); err != nil {
+		return err
+	}
+	if name == nil {
+		return errors.New("timezone must be a string")
+	}
+	*z = timezoneName(*name)
+	return nil
+}
+
 type SendMessageRequest struct {
-	Prompt   string `json:"prompt"`
-	Timezone string `json:"timezone,omitempty"`
+	Prompt   string       `json:"prompt"`
+	Timezone timezoneName `json:"timezone,omitempty" swaggertype:"string"`
 }
 
 type RecoverMessageResponse struct {

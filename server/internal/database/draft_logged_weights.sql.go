@@ -13,48 +13,54 @@ import (
 
 const listDraftLoggedWeights = `-- name: ListDraftLoggedWeights :many
 SELECT e.id AS exercise_id, e.name, COALESCE(e.catalog_id, '')::text AS catalog_id,
-       latest.date AS workout_date, s.reps, s.set_type, MIN(s.weight)::numeric AS weight
+       latest.day AS workout_date, s.reps, s.set_type, MIN(s.weight)::numeric AS weight
 FROM exercise e
 CROSS JOIN LATERAL (
-    SELECT w.id, w.date
+    SELECT w.id, resolved.day
     FROM "set" prior
     JOIN workout w ON w.id = prior.workout_id AND w.user_id = prior.user_id
+    CROSS JOIN LATERAL (SELECT chat_workout_day(w.date,w.date_intent,w.calendar_date,$1::text)::date AS day) resolved
     WHERE prior.exercise_id = e.id AND prior.user_id = e.user_id
-      AND w.date >= $1::timestamptz
-      AND w.date < $2::timestamptz
-    ORDER BY w.date DESC, w.id DESC
+      AND resolved.day >= $2::date
+      -- Preserve the strict before-draft cutoff for sessions on the same civil day.
+      AND (resolved.day, w.date) < ($3::date, $4::timestamptz)
+    ORDER BY resolved.day DESC, w.date DESC, w.id DESC
     LIMIT 1
 ) latest
 JOIN "set" s ON s.workout_id = latest.id AND s.exercise_id = e.id AND s.user_id = e.user_id
-WHERE e.user_id = $3
+WHERE e.user_id = $5
   AND e.catalog_id IS NOT NULL
-  AND e.name = ANY($4::text[])
-GROUP BY e.id, e.name, e.catalog_id, latest.date, s.reps, s.set_type
+  AND e.name = ANY($6::text[])
+GROUP BY e.id, e.name, e.catalog_id, latest.day, s.reps, s.set_type
 HAVING COUNT(*) = COUNT(s.weight) AND MIN(s.weight) = MAX(s.weight) AND MIN(s.weight) > 0
 ORDER BY e.id, s.set_type, s.reps
 `
 
 type ListDraftLoggedWeightsParams struct {
-	HistoryStart  pgtype.Timestamptz `json:"history_start"`
-	HistoryEnd    pgtype.Timestamptz `json:"history_end"`
+	Timezone      string             `json:"timezone"`
+	HistoryStart  pgtype.Date        `json:"history_start"`
+	EndDay        pgtype.Date        `json:"end_day"`
+	EndInstant    pgtype.Timestamptz `json:"end_instant"`
 	UserID        string             `json:"user_id"`
 	ExerciseNames []string           `json:"exercise_names"`
 }
 
 type ListDraftLoggedWeightsRow struct {
-	ExerciseID  int32              `json:"exercise_id"`
-	Name        string             `json:"name"`
-	CatalogID   string             `json:"catalog_id"`
-	WorkoutDate pgtype.Timestamptz `json:"workout_date"`
-	Reps        int32              `json:"reps"`
-	SetType     string             `json:"set_type"`
-	Weight      pgtype.Numeric     `json:"weight"`
+	ExerciseID  int32          `json:"exercise_id"`
+	Name        string         `json:"name"`
+	CatalogID   string         `json:"catalog_id"`
+	WorkoutDate pgtype.Date    `json:"workout_date"`
+	Reps        int32          `json:"reps"`
+	SetType     string         `json:"set_type"`
+	Weight      pgtype.Numeric `json:"weight"`
 }
 
 func (q *Queries) ListDraftLoggedWeights(ctx context.Context, arg ListDraftLoggedWeightsParams) ([]ListDraftLoggedWeightsRow, error) {
 	rows, err := q.db.Query(ctx, listDraftLoggedWeights,
+		arg.Timezone,
 		arg.HistoryStart,
-		arg.HistoryEnd,
+		arg.EndDay,
+		arg.EndInstant,
 		arg.UserID,
 		arg.ExerciseNames,
 	)

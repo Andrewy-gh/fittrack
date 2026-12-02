@@ -75,7 +75,8 @@ func TestChatLocalDayAcrossMidnight(t *testing.T) {
 	_, err := pool.Exec(ctx, `INSERT INTO workout(user_id,date,date_intent,calendar_date) VALUES
  ($1,'2026-04-15T02:30:00Z','instant',NULL),
  ($1,'2026-04-15T02:30:00Z','calendar','2026-04-14'),
- ($1,'2026-03-16T02:30:00Z','calendar','2026-03-15')`, owner)
+ ($1,'2026-03-16T02:30:00Z','calendar','2026-03-16'),
+ ($1,'2026-04-16T00:00:00Z','calendar','2026-04-16')`, owner)
 	require.NoError(t, err)
 	repo := NewRepository(slog.Default(), db.New(pool), pool)
 	stamp := time.Date(2026, 4, 15, 2, 30, 0, 0, time.UTC)
@@ -91,6 +92,7 @@ func TestChatLocalDayAcrossMidnight(t *testing.T) {
 			snapshot, err := repo.TrainingSnapshot(ctx, owner)
 			require.NoError(t, err)
 			assert.EqualValues(t, tc.count, snapshot.WorkoutsLast30D)
+			assert.Equal(t, tc.day, snapshot.LastWorkoutDate)
 			workouts, err := repo.ListWorkoutsWithSets(ctx, owner, WorkoutHistoryFilter{StartDate: &now, EndDate: &now})
 			require.NoError(t, err)
 			require.Len(t, workouts, tc.matches)
@@ -99,6 +101,32 @@ func TestChatLocalDayAcrossMidnight(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestChatLegacyWorkoutUsesDatabaseSessionDay(t *testing.T) {
+	if testing.Short() {
+		t.Skip("database integration")
+	}
+	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
+	defer cleanup()
+	ctx := context.Background()
+	tx, err := pool.Begin(ctx)
+	require.NoError(t, err)
+	defer tx.Rollback(ctx)
+	_, err = tx.Exec(ctx, "SET LOCAL TIME ZONE 'America/Los_Angeles'")
+	require.NoError(t, err)
+	const owner = "chat-legacy-day"
+	_, err = tx.Exec(ctx, "INSERT INTO users(user_id) VALUES ($1)", owner)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, "INSERT INTO workout(date,user_id) VALUES ('2026-04-15T02:30:00Z',$1)", owner)
+	require.NoError(t, err)
+	ctx, err = withRunDate(ctx, "Pacific/Auckland", time.Date(2026, 4, 15, 2, 30, 0, 0, time.UTC))
+	require.NoError(t, err)
+	repo := NewRepository(slog.Default(), db.New(tx), pool)
+	workouts, err := repo.ListWorkoutsWithSets(ctx, owner, WorkoutHistoryFilter{})
+	require.NoError(t, err)
+	require.Len(t, workouts, 1)
+	require.Equal(t, "2026-04-14", workouts[0].Date)
 }
 
 func TestRepositoryChatDataReader_ResolveNamesAndSnapshotAreUserScoped(t *testing.T) {
@@ -129,6 +157,12 @@ func TestRepositoryChatDataReader_ResolveNamesAndSnapshotAreUserScoped(t *testin
 		{name: "Bench Machine", sets: []chatDataSetSeed{{weight: ptrFloat64(250), reps: 4, setType: "working"}}},
 	})
 
+	for _, item := range []struct {
+		days int
+		name string
+	}{{1, "Future lift"}, {-90, "Expired lift"}, {-89, "Boundary lift"}} {
+		seedAIChatDataWorkout(t, pool, userID, time.Now().UTC().AddDate(0, 0, item.days).Format(time.DateOnly), "pull", []chatDataExerciseSeed{{name: item.name, sets: []chatDataSetSeed{{reps: 5, setType: "working"}}}})
+	}
 	repo := NewRepository(slog.New(slog.NewTextHandler(io.Discard, nil)), db.New(pool), pool)
 	names, err := repo.ResolveExerciseNames(ctx, userID, "bench")
 	require.NoError(t, err)
@@ -141,6 +175,9 @@ func TestRepositoryChatDataReader_ResolveNamesAndSnapshotAreUserScoped(t *testin
 	assert.EqualValues(t, 2, snapshot.WorkoutsLast30D)
 	assert.Contains(t, snapshot.TopExercises, "Bench Press")
 	assert.NotContains(t, snapshot.TopExercises, "Bench Machine")
+	assert.NotContains(t, snapshot.TopExercises, "Future lift")
+	assert.NotContains(t, snapshot.TopExercises, "Expired lift")
+	assert.Contains(t, snapshot.TopExercises, "Boundary lift")
 }
 
 func TestRepositoryChatDataReader_CapsWorkoutLimit(t *testing.T) {

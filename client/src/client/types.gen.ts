@@ -66,6 +66,7 @@ export type AichatDraftLoggedWeight = {
 export type AichatDraftLoggedWeightsRequest = {
   date?: string;
   exerciseNames?: Array<string>;
+  timezone?: string;
 };
 
 export type AichatLatestWorkoutDraftStatus = {

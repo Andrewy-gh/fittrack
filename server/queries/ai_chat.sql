@@ -61,12 +61,16 @@ WHERE user_id = $1
 ORDER BY name
 LIMIT 8;
 
+-- name: GetChatWorkoutDay :one
+SELECT chat_workout_day(w.date,w.date_intent,w.calendar_date,sqlc.arg(timezone)::text)::date AS workout_day
+FROM workout w WHERE w.id = sqlc.arg(workout_id) AND w.user_id = sqlc.arg(user_id);
+
 -- name: GetChatWorkoutSnapshotStats :one
-SELECT
-    MAX(chat_workout_day(w.date, w.date_intent, w.calendar_date, sqlc.arg(timezone)::text))::date AS last_workout_date,
-    COUNT(*) FILTER (WHERE chat_workout_day(w.date, w.date_intent, w.calendar_date, sqlc.arg(timezone)::text) >= sqlc.arg(today)::date - 30) AS workouts_last_30d
-FROM workout w
-WHERE user_id = sqlc.arg(user_id);
+SELECT MAX(day)::date AS last_workout_date,
+       COUNT(*) FILTER (WHERE day >= sqlc.arg(today)::date - 29) AS workouts_last_30d
+FROM (SELECT chat_workout_day(date,date_intent,calendar_date,sqlc.arg(timezone)::text) AS day
+      FROM workout WHERE user_id = sqlc.arg(user_id)) history
+WHERE day <= sqlc.arg(today)::date;
 
 -- name: ListTopExercisesByFrequency :many
 SELECT
@@ -76,7 +80,7 @@ FROM "set" s
 JOIN exercise e ON e.id = s.exercise_id AND e.user_id = s.user_id
 JOIN workout w ON w.id = s.workout_id AND w.user_id = s.user_id
 WHERE s.user_id = sqlc.arg(user_id)
-  AND chat_workout_day(w.date, w.date_intent, w.calendar_date, sqlc.arg(timezone)::text) >= sqlc.arg(today)::date - 90
+  AND chat_workout_day(w.date, w.date_intent, w.calendar_date, sqlc.arg(timezone)::text) BETWEEN sqlc.arg(today)::date - 89 AND sqlc.arg(today)::date
 GROUP BY e.name
 ORDER BY workout_count DESC, e.name
 LIMIT 5;

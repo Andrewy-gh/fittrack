@@ -360,20 +360,11 @@ func hasTrainingProfileContent(profile *TrainingProfile) bool {
 }
 
 func (r *repository) workoutDate(ctx context.Context, userID string, workoutID int32) (string, error) {
-	row, err := r.queries.GetWorkout(ctx, db.GetWorkoutParams{ID: workoutID, UserID: userID})
-	if err != nil {
+	day, err := r.queries.GetChatWorkoutDay(ctx, db.GetChatWorkoutDayParams{WorkoutID: workoutID, UserID: userID, Timezone: runDate(ctx, time.Now()).Location().String()})
+	if err != nil || !day.Valid {
 		return "", err
 	}
-	if !row.Date.Valid {
-		return "", nil
-	}
-	if row.CalendarDate.Valid {
-		return row.CalendarDate.Time.Format(time.DateOnly), nil
-	}
-	if row.DateIntent.String == "instant" {
-		return row.Date.Time.In(runDate(ctx, time.Now()).Location()).Format(time.DateOnly), nil
-	}
-	return formatChatWorkoutDate(row.Date.Time), nil
+	return day.Time.Format(time.DateOnly), nil
 }
 
 type exerciseStatsTrendRow struct {
