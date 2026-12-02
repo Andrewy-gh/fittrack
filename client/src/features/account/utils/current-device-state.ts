@@ -1,4 +1,4 @@
-import { clearExerciseGoals } from "@/features/exercises/utils/exercise-goals";
+import { clearAccountExerciseGoals } from "@/features/exercises/utils/exercise-goals";
 import { clearDemoData } from "@/lib/demo-data/storage";
 import {
   clearLocalStorage,
@@ -8,11 +8,11 @@ import {
 const chatResumeStorageKeyPrefix = "fittrack.ai-chat.resume:";
 
 export function clearCurrentDeviceAccountState(userId?: string): void {
+  if (userId) clearAccountExerciseGoals(userId);
   clearLocalStorage();
   clearLocalStorage(userId);
   if (userId) lunaWorkoutDraftStorage.clear(userId);
   clearDemoData();
-  clearExerciseGoals();
   clearSessionStorageByPrefix(chatResumeStorageKeyPrefix);
 }
 

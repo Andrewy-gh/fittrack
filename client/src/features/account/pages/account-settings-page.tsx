@@ -22,7 +22,7 @@ type AccountSettingsPageProps = {
 };
 
 export const accountDeletionBillingCopy =
-  "Deleting your account cancels your AI chat subscription so it will not renew. Your current billing period may already have been charged. If you recently paid and want FitTrack to review a refund, contact support@fittrack.andrewy.me.";
+  "To manage or cancel your subscription separately, open Billing before deleting your data. Deleting data also cancels an active subscription, but does not cancel one already marked unpaid or erase outstanding charges.";
 
 export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
   const navigate = useNavigate();
@@ -33,6 +33,7 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [isAccountDeleted, setIsAccountDeleted] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [cleanupFailed, setCleanupFailed] = useState(false);
   const [isChatHistoryDeletionConfirmed, setIsChatHistoryDeletionConfirmed] =
     useState(false);
   const [isDeletingChatHistory, setIsDeletingChatHistory] = useState(false);
@@ -66,32 +67,34 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
     try {
       await deleteAccount();
     } catch {
-      setDeleteError("Could not delete your account. Please try again.");
+      setDeleteError("Could not delete your training data. Please try again.");
       setIsDeletingAccount(false);
       return;
     }
 
     setIsAccountDeleted(true);
 
-    let didFinishCurrentDeviceExit = true;
-
     try {
       clearCurrentDeviceAccountState(user.id);
     } catch {
-      didFinishCurrentDeviceExit = false;
+      setCleanupFailed(true);
+      setDeleteError(
+        "Your FitTrack training data was deleted, but local data could not be removed. Allow site storage or free space, then retry cleanup before signing out.",
+      );
+      setIsDeletingAccount(false);
+      return;
     }
+    await finishSignOut();
+    setIsDeletingAccount(false);
+  }
 
+  async function finishSignOut() {
     try {
       await user.signOut();
     } catch {
-      didFinishCurrentDeviceExit = false;
-    }
-
-    if (!didFinishCurrentDeviceExit) {
       setDeleteError(
-        "Your account was deleted, but FitTrack could not finish signing you out on this device. Refresh the page if you still see account details.",
+        "Your FitTrack training data was deleted, but FitTrack could not finish signing you out on this device. Refresh the page if you still see account details.",
       );
-      setIsDeletingAccount(false);
       return;
     }
 
@@ -99,11 +102,22 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
       await navigate({ to: "/" });
     } catch {
       setDeleteError(
-        "Your account was deleted, but FitTrack could not finish signing you out on this device. Refresh the page if you still see account details.",
+        "Your FitTrack training data was deleted, but FitTrack could not finish signing you out on this device. Refresh the page if you still see account details.",
       );
     }
+  }
 
-    setIsDeletingAccount(false);
+  async function retryCleanup() {
+    try {
+      clearCurrentDeviceAccountState(user.id);
+      setCleanupFailed(false);
+      setDeleteError(null);
+      await finishSignOut();
+    } catch {
+      setDeleteError(
+        "Local cleanup still failed. Allow site storage or free space and retry, or sign out and clear this site's data in your browser settings.",
+      );
+    }
   }
 
   async function handleDeleteAllAIChatHistory() {
@@ -134,7 +148,7 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
           Account settings
         </h1>
         <p className="text-sm text-muted-foreground">
-          Manage billing separately from destructive account deletion.
+          Manage your billing, profile, and training data.
         </p>
       </header>
 
@@ -257,11 +271,12 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
         <div className="space-y-4">
           <div className="space-y-2">
             <h2 className="text-lg font-semibold tracking-tight text-destructive">
-              Delete account
+              Delete training data
             </h2>
             <p className="text-sm text-muted-foreground">
-              This permanently deletes FitTrack app data for this signed-in
-              user. If you want a copy of your data, contact
+              This permanently deletes your FitTrack training data and signs you
+              out. Your sign-in account stays active. Signing in again starts a
+              fresh profile. If you want a copy of your data, contact
               privacy@fittrack.andrewy.me before deleting.
             </p>
             <p className="text-sm text-muted-foreground">
@@ -294,14 +309,31 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
           >
             <Trash2 className="size-4" />
             {isAccountDeleted
-              ? "Account deleted"
+              ? "Training data deleted"
               : isDeletingAccount
-                ? "Deleting account..."
-                : "Delete account"}
+                ? "Deleting training data..."
+                : "Delete training data"}
           </Button>
           {deleteError ? (
             <p className="text-sm text-destructive">{deleteError}</p>
           ) : null}
+          {cleanupFailed && (
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                onClick={retryCleanup}
+              >
+                Retry local cleanup
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={finishSignOut}
+              >
+                Sign out without cleanup
+              </Button>
+            </div>
+          )}
         </div>
       </section>
     </main>

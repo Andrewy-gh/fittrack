@@ -122,6 +122,10 @@ function NewWorkoutRouteSession({ user, search }: NewWorkoutRouteProps) {
   const exercises: DbExercise[] = exercisesResponse.map((exercise) => ({
     id: exercise.id,
     name: exercise.name,
+    goalId:
+      "goal_id" in exercise && typeof exercise.goal_id === "string"
+        ? exercise.goal_id
+        : undefined,
   }));
 
   if (search.lunaDraft && !lunaDraft) {
