@@ -1,9 +1,10 @@
 import {
+  classifyChatConversation,
   reportAIChatTelemetry,
   stopAIChatRun,
   type AIChatConversationDetail,
   type AIChatStopResponse,
-} from "@/features/chat/api/ai-chat";
+} from "../api/ai-chat";
 import {
   classifyLoadOutcome,
   classifyRecoveryOutcome,
@@ -27,7 +28,6 @@ import type {
 
 import {
   transitionChatOperation,
-  classifyChatConversation,
   type ChatControllerAttachment,
   type ChatOperation,
   type ChatOperationAttempt,

@@ -27,7 +27,8 @@ const {
   mockToastSuccess: vi.fn(),
 }));
 
-vi.mock("@/features/chat/api/ai-chat", () => ({
+vi.mock(import("@/features/chat/api/ai-chat"), async (importOriginal) => ({
+  ...(await importOriginal()),
   createAIChatConversation: mockCreateConversation,
   getAIChatConversation: mockGetConversation,
   pollAIChatConversationUntilSettled: mockPollConversation,
