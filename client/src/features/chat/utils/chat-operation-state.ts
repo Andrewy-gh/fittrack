@@ -1,7 +1,7 @@
 import type {
-  AIChatConversationDetail,
+  ChatConversationActivity,
   AIChatStopResponse,
-} from "@/features/chat/api/ai-chat";
+} from "../api/ai-chat";
 import type { ChatRequestFailure } from "./chat-session-types";
 
 /** One screen attachment; identity also separates React Strict Mode replays. */
@@ -29,17 +29,7 @@ export type ChatOperationAttempt = {
 /** A known conversation, orphan message, or server run; Stop requires a run. */
 export type ChatOperationTarget =
   | { readonly kind: "conversation"; readonly conversationId: number }
-  | {
-      readonly kind: "message";
-      readonly conversationId: number;
-      readonly assistantMessageId: number;
-    }
-  | {
-      readonly kind: "run";
-      readonly conversationId: number;
-      readonly runId: number;
-      readonly assistantMessageId: number | null;
-    };
+  | Exclude<ChatConversationActivity, { kind: "settled" }>;
 
 /** One Stop request, distinct even when a retry targets the same run. */
 export type ChatStopRequest = {
@@ -53,32 +43,6 @@ export type ChatStopRequest = {
 export type ChatStopOutcome =
   | { readonly kind: "terminal"; readonly result: AIChatStopResponse }
   | { readonly kind: "uncertain"; readonly error: ChatRequestFailure };
-
-/** Persisted activity observed in a detail response, which is not an atomic snapshot. */
-export type ChatConversationActivity =
-  | Exclude<ChatOperationTarget, { kind: "conversation" }>
-  | { readonly kind: "settled" };
-
-/** A run takes precedence over orphan messages; both must be absent to observe settlement. */
-export function classifyChatConversation(
-  detail: AIChatConversationDetail,
-): ChatConversationActivity {
-  const conversationId = detail.conversation.id;
-  if (detail.active_run) {
-    return {
-      kind: "run",
-      conversationId,
-      runId: detail.active_run.id,
-      assistantMessageId: detail.active_run.assistant_message_id,
-    };
-  }
-  const message = detail.messages.find(
-    (candidate) => candidate.status === "streaming",
-  );
-  return message
-    ? { kind: "message", conversationId, assistantMessageId: message.id }
-    : { kind: "settled" };
-}
 
 type Activity =
   | { readonly kind: "waiting" }

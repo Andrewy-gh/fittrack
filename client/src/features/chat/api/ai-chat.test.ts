@@ -28,6 +28,7 @@ vi.mock("@/lib/local-dev-auth", () => ({
 
 import "@/lib/api/client-config";
 import {
+  classifyChatConversation,
   deleteAllAIChatHistory,
   pollAIChatConversationUntilSettled,
   resumeAIChatMessageStream,
@@ -686,6 +687,39 @@ describe("ai chat api wrapper", () => {
       expect(onDelta).not.toHaveBeenCalled();
     },
   );
+
+  it("prefers the active run over an orphan streaming message", () => {
+    const timestamps = {
+      created_at: "2026-03-26T17:00:00Z",
+      updated_at: "2026-03-26T17:00:01Z",
+    };
+    expect(
+      classifyChatConversation({
+        conversation: { id: 41, ...timestamps },
+        active_run: {
+          id: 51,
+          assistant_message_id: 61,
+          status: "streaming",
+          latest_sequence: 1,
+        },
+        messages: [
+          {
+            id: 60,
+            conversation_id: 41,
+            role: "assistant",
+            content: "partial",
+            status: "streaming",
+            ...timestamps,
+          },
+        ],
+      }),
+    ).toEqual({
+      kind: "run",
+      conversationId: 41,
+      runId: 51,
+      assistantMessageId: 61,
+    });
+  });
 
   it.each(["streaming message", "active run with a terminal message"] as const)(
     "keeps polling persisted state while there is a %s",

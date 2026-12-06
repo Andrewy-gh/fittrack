@@ -9,7 +9,8 @@ const { mockGetConversation, mockReportTelemetry, mockStopRun } = vi.hoisted(
   }),
 );
 
-vi.mock("@/features/chat/api/ai-chat", () => ({
+vi.mock(import("@/features/chat/api/ai-chat"), async (importOriginal) => ({
+  ...(await importOriginal()),
   getAIChatConversation: mockGetConversation,
   reportAIChatTelemetry: mockReportTelemetry,
   stopAIChatRun: mockStopRun,

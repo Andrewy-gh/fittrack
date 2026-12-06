@@ -1,4 +1,3 @@
-import { classifyChatConversation } from "../utils/chat-operation-state";
 import {
   deleteAiConversations,
   deleteAiConversationsById,
@@ -74,6 +73,42 @@ export type AIChatConversationDetail = {
   messages: AIChatMessage[];
   active_run?: AIChatActiveRun;
 };
+
+/** Persisted activity observed in a detail response, which is not an atomic snapshot. */
+export type ChatConversationActivity =
+  | {
+      readonly kind: "message";
+      readonly conversationId: number;
+      readonly assistantMessageId: number;
+    }
+  | {
+      readonly kind: "run";
+      readonly conversationId: number;
+      readonly runId: number;
+      readonly assistantMessageId: number | null;
+    }
+  | { readonly kind: "settled" };
+
+/** A run takes precedence over orphan messages; both must be absent to observe settlement. */
+export function classifyChatConversation(
+  detail: AIChatConversationDetail,
+): ChatConversationActivity {
+  const conversationId = detail.conversation.id;
+  if (detail.active_run) {
+    return {
+      kind: "run",
+      conversationId,
+      runId: detail.active_run.id,
+      assistantMessageId: detail.active_run.assistant_message_id,
+    };
+  }
+  const message = detail.messages.find(
+    (candidate) => candidate.status === "streaming",
+  );
+  return message
+    ? { kind: "message", conversationId, assistantMessageId: message.id }
+    : { kind: "settled" };
+}
 
 export type AIChatRecoveryResponse = {
   conversation_id: number;
