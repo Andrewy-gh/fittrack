@@ -25,6 +25,7 @@ client/dist-ssr/
 client/playwright-report/
 client/playwright-auth-report/
 client/test-results/
+client/tests/.unit-isolation-*/
 
 # Misc local OS files
 .DS_Store
