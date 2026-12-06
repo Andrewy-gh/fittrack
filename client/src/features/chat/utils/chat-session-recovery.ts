@@ -5,30 +5,16 @@ import {
   resumeAIChatMessageStream,
   type AIChatConversationDetail,
 } from "@/features/chat/api/ai-chat";
-import {
-  classifyRecoveryOutcome,
-  isAbortError,
-} from "@/features/chat/utils/ai-chat-observability";
-import { getErrorMessage, showErrorToast } from "@/lib/errors";
-import {
-  clearResumeCursor,
-  getResumeAfterSequence,
-  saveResumeCursor,
-} from "./chat-resume";
-import type {
-  ChatOperation,
-  ChatOperationAttempt,
-} from "./chat-operation-state";
-import type { ChatOperationController } from "./chat-operation-controller";
+import { isAbortError } from "@/features/chat/utils/ai-chat-observability";
+import { getErrorMessage } from "@/lib/errors";
+import { clearResumeCursor, getResumeAfterSequence } from "./chat-resume";
 import type {
   ChatSessionState,
   ConversationRequestOptions,
   ConversationRequestResult,
   ConversationResumeResult,
-  RecordChatTelemetry,
 } from "./chat-session-types";
 import { ChatRequestFailure } from "./chat-session-types";
-import { createChatStreamUpdates } from "./chat-stream-updates";
 
 type RequestContext = {
   state: ChatSessionState;
@@ -36,26 +22,9 @@ type RequestContext = {
   isCurrent: () => boolean;
 };
 
-type ResumeContext = {
-  controller: ChatOperationController;
-  state: ChatSessionState;
-};
-
 type RecoveryRequestFailure = {
   readonly cause: unknown;
 };
-
-/** Reload a conversation through the controller-owned request boundary. */
-export type LoadConversation = (
-  id: number,
-  opts?: ConversationRequestOptions,
-) => Promise<ConversationRequestResult>;
-
-/** Recover and poll persisted state through the operation-owned request boundary. */
-export type RecoverConversation = (
-  id: number,
-  opts?: ConversationRequestOptions,
-) => Promise<ConversationRequestResult>;
 
 /** Load detail only while this route/request still owns its callbacks. */
 export async function loadConversation(
@@ -143,65 +112,30 @@ export async function recoverConversation(
 /** Resume the loaded active run without taking ownership of its lifecycle. */
 export async function resumeConversation(
   detail: AIChatConversationDetail,
-  loadConversation: LoadConversation,
-  { controller, state }: ResumeContext,
-  operation: ChatOperation,
-  attempt: ChatOperationAttempt,
+  runId: number,
+  signal: AbortSignal,
+  ownsAttempt: () => boolean,
+  callbacks: Omit<
+    NonNullable<Parameters<typeof resumeAIChatMessageStream>[3]>,
+    "signal"
+  >,
+  reload: () => Promise<ConversationRequestResult>,
 ): Promise<ConversationResumeResult> {
-  const activeRun = detail.active_run;
-  if (!activeRun) return { kind: "not-needed", detail };
-
-  const afterSequence = getResumeAfterSequence(detail);
-  const ownsAttempt = () => controller.ownsAttempt(operation, attempt);
-
   try {
     const streamResult = await resumeAIChatMessageStream(
       detail.conversation.id,
-      activeRun.id,
-      afterSequence,
+      runId,
+      getResumeAfterSequence(detail),
       {
-        onStart: (event) => {
-          if (!ownsAttempt()) return;
-          const assistantMessageId =
-            event.message_id ?? activeRun.assistant_message_id;
-          controller.markStreaming(
-            operation,
-            attempt,
-            activeRun.id,
-            assistantMessageId,
-          );
-          if (event.sequence !== undefined) {
-            saveResumeCursor(detail.conversation.id, {
-              runId: activeRun.id,
-              sequence: event.sequence,
-              assistantMessageId,
-            });
-          }
-        },
-        ...createChatStreamUpdates({
-          conversationId: detail.conversation.id,
-          state,
-          ownsAttempt,
-          getMessageId: () =>
-            controller.getSnapshot().assistantMessageId ??
-            activeRun.assistant_message_id,
-          getRunId: () => activeRun.id,
-        }),
-        // Replay/read errors do not establish persisted failure. Keep the
-        // partial message and cursor until a reload or terminal event resolves it.
-        onErrorEvent: (event) => {
-          if (ownsAttempt()) state.setLoadError(event.message);
-        },
-        signal: attempt.controller.signal,
+        ...callbacks,
+        signal,
       },
     );
-    if (attempt.controller.signal.aborted || !ownsAttempt()) {
+    if (signal.aborted || !ownsAttempt()) {
       return { kind: "cancelled" };
     }
 
-    const refreshed = await loadConversation(detail.conversation.id, {
-      silent: true,
-    });
+    const refreshed = await reload();
     if (refreshed.kind === "cancelled" || !ownsAttempt())
       return { kind: "cancelled" };
     // An SSE error can mean a replay/read failure. Only a done event carries
@@ -226,59 +160,9 @@ export async function resumeConversation(
             },
     };
   } catch (error) {
-    if (
-      attempt.controller.signal.aborted ||
-      !ownsAttempt() ||
-      isAbortError(error)
-    ) {
+    if (signal.aborted || !ownsAttempt() || isAbortError(error)) {
       return { kind: "cancelled" };
     }
     return { kind: "failed", error: new ChatRequestFailure("resume", error) };
   }
-}
-
-/** Report recovery outcomes without transferring lifecycle ownership. */
-export async function recoverLoadedConversation({
-  id,
-  recoverConversation,
-  recordTelemetry,
-  setLoadError,
-}: {
-  id: number;
-  recoverConversation: RecoverConversation;
-  recordTelemetry: RecordChatTelemetry;
-  setLoadError: ChatSessionState["setLoadError"];
-}) {
-  const recoveryResult = await recoverConversation(id, { silent: true });
-  const recoveryOutcome = classifyRecoveryOutcome({
-    messages:
-      recoveryResult.kind === "loaded"
-        ? recoveryResult.detail.messages
-        : undefined,
-    aborted: recoveryResult.kind === "cancelled",
-    error: recoveryResult.kind === "failed" ? recoveryResult.error : undefined,
-  });
-  recordTelemetry({ category: "recovery", outcome: recoveryOutcome });
-
-  if (
-    recoveryOutcome !== "recovered_completed" &&
-    recoveryOutcome !== "recovery_aborted"
-  ) {
-    const recoveryError =
-      recoveryResult.kind === "failed"
-        ? recoveryResult.error.cause
-        : new Error("Failed to recover AI chat conversation");
-    recordTelemetry({ category: "ux", outcome: "failure_toast_shown" });
-    if (recoveryResult.kind !== "loaded") {
-      setLoadError(
-        getErrorMessage(
-          recoveryError,
-          "Failed to recover AI chat conversation",
-        ),
-      );
-    }
-    showErrorToast(recoveryError, "Failed to recover AI chat conversation");
-  }
-
-  return recoveryResult;
 }
