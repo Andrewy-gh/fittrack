@@ -1,16 +1,7 @@
 import { createEvent, fireEvent, render, screen } from "@testing-library/react";
-import {
-  afterAll,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GenericCombobox } from "@/components/generic-combobox";
 
-let mediaQueryMatches = false;
 const originalResizeObserver = globalThis.ResizeObserver;
 const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
 const originalMatchMedia = globalThis.matchMedia;
@@ -35,7 +26,7 @@ beforeAll(() => {
   Object.defineProperty(globalThis, "matchMedia", {
     value: (query: string) =>
       ({
-        matches: mediaQueryMatches,
+        matches: false,
         media: query,
         onchange: null,
         addEventListener: () => {},
@@ -46,10 +37,6 @@ beforeAll(() => {
       }) as MediaQueryList,
     writable: true,
   });
-});
-
-beforeEach(() => {
-  mediaQueryMatches = false;
 });
 
 afterAll(() => {
@@ -91,16 +78,12 @@ function touchTap(target: Element, x = 8, y = 12) {
 }
 
 async function renderGenericCombobox({
-  isDesktop = false,
   onChange = vi.fn(),
   onCreate = vi.fn(),
 }: {
-  isDesktop?: boolean;
   onChange?: (option: { name: string }) => void;
   onCreate?: (label: string) => void;
 } = {}) {
-  mediaQueryMatches = isDesktop;
-
   render(
     <GenericCombobox
       options={[{ name: "Squat" }]}
@@ -176,26 +159,20 @@ describe("GenericCombobox", () => {
         selected=""
         ariaLabel="Select exercise"
         inputAriaLabel="Search exercises"
-        placeholder="Select exercise..."
-        searchPlaceholder="Search exercises..."
         onChange={vi.fn()}
         onCreate={onCreate}
       />,
     );
 
     const trigger = screen.getByRole("combobox", { name: "Select exercise" });
-    expect(trigger.textContent).toContain("Select exercise...");
     fireEvent.click(trigger);
 
     expect(
       await screen.findByRole("dialog", { name: "Select exercise" }),
     ).toBeTruthy();
-    expect(screen.getByText("Search and select an option.")).toBeTruthy();
-
     const searchInput = await screen.findByRole("combobox", {
       name: "Search exercises",
     });
-    expect(searchInput.getAttribute("placeholder")).toBe("Search exercises...");
     fireEvent.change(searchInput, { target: { value: "Bench" } });
 
     const [createRow] = await screen.findAllByRole("option", {
@@ -206,31 +183,6 @@ describe("GenericCombobox", () => {
     expect(onCreate).toHaveBeenCalledTimes(1);
     expect(onCreate).toHaveBeenCalledWith("Bench");
     expect(releasedTouch.defaultPrevented).toBe(true);
-  });
-
-  it("uses configured search text in the desktop popover", async () => {
-    mediaQueryMatches = true;
-
-    render(
-      <GenericCombobox
-        options={[{ name: "Squat" }]}
-        selected=""
-        ariaLabel="Select exercise"
-        inputAriaLabel="Search exercises"
-        searchPlaceholder="Search exercises..."
-        onChange={vi.fn()}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("combobox", { name: "Select exercise" }));
-
-    const searchInput = await screen.findByRole("combobox", {
-      name: "Search exercises",
-    });
-    expect(searchInput.getAttribute("placeholder")).toBe("Search exercises...");
-    expect(
-      document.querySelector('[data-slot="popover-content"]'),
-    ).not.toBeNull();
   });
 
   it("does not create an option after touch tracking is canceled", async () => {

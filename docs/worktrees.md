@@ -205,10 +205,7 @@ worker are allowed; explicit client/fetch mocks remain available. The guard
 persists through worker teardown and does not replace jsdom DOM/storage.
 This is a test-process boundary, **not an OS network sandbox**: it does not
 contain browser/subprocess traffic, raw UDP/DNS APIs, native addons, or sockets
-opened before setup. The separate Playwright auth-readiness tests retain their
-owned local HTTP/browser fixtures; do not use them to probe live providers.
-`tests/unit-isolation.test.ts` checks the entrypoint with synthetic inherited and
-throwaway env-file settings behind an independent offline interception fuse.
+opened before setup.
 Native reports have
 `version:1`, `ready`, `checks`, and source labels; exit 1 indicates a blocker.
 Statuses distinguish missing/inaccessible/failed/passed/not_required. The adapter
@@ -493,8 +490,7 @@ It does not disable hooks or change global/repository Git configuration.
 
 Keep that approved database available until the hook finishes. A missing
 runtime, Node, allocation, credentials or prepared database is a blocker, not a
-reason to bypass hooks. Hook fixtures need no runtime/database and never use
-host credentials: `node --test scripts/pre-push.test.mjs`.
+reason to bypass hooks.
 
 ## Ports, frontend, and auth
 
@@ -559,12 +555,7 @@ test files from the repository root:
 ```bash
 node client/node_modules/typescript/bin/tsc -p scripts/tsconfig.json
 node --test scripts/worktree.test.ts
-node --test scripts/worktree.client.test.ts
 ```
-
-The client boundary check reuses the billing transport tests under the adapter's
-unit environment. CI runs it after installing client dependencies; it requires
-neither the native runtime nor database, auth or Stripe credentials.
 
 With `WORKTREE_RUNTIME` pointing to the separately built executable, also run
 `node --test scripts/worktree.runtime.test.ts` for the real Node-to-Go boundary,
@@ -574,28 +565,7 @@ Windows/Linux lifecycle and allocation suite in its own source repository.
 Node strips types at runtime; the separate strict TypeScript check runs in CI.
 The standalone tool owns native process/socket and real clone/worktree lifecycle
 tests (`go test ./...` in its source checkout). FitTrack's Node suite owns URL,
-RLS and service-endpoint mapping. For the disposable PostgreSQL test, ensure
-the external runtime is available and 55432 is
-unused, set `FITTRACK_TEST_DOCKER=1` for the pinned Docker image (or
-`FITTRACK_TEST_POSTGRES_BIN` for a native PostgreSQL bin directory), and
-`FITTRACK_GOOSE` to v3.24.3, then run:
-
-```bash
-node --test scripts/worktree.database.test.ts
-```
-
-This opt-in test creates a fresh temporary cluster and eight databases in two
-real linked worktrees, exercises migration/write/read/reuse and refusal paths,
-then stops/removes its own resources. A skipped database test or green unit
-tests do not prove database isolation. For live API/proxy verification too,
-build this checkout's API (`go build -p=1 -o ../.worktree/api.exe ./cmd/api`
-from `server/`), install the client's locked dependencies, and set
-`FITTRACK_TEST_API` to that executable. Set `FITTRACK_TEST_PROJECT_ID` to your
-existing local Stack project ID: API initialization requires public JWKS access
-even with local E2E authentication. The test uses two temporary frontend
-checkouts and links their dependencies; it does not regenerate files in your
-checkout. It checks real auth/API/metrics/proxy endpoints and loads Playwright's
-actual configuration, but does not execute the full browser E2E suite.
+RLS and service-endpoint mapping.
 
 References: [atomic Job Object assignment](https://devblogs.microsoft.com/oldnewthing/20230209-00/?p=107812),
 [Job Object lifecycle](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects),

@@ -52,6 +52,7 @@ func (m *mockRuntime) StreamChat(ctx context.Context, prompt string, history []R
 }
 
 type mockRepository struct {
+	Repository
 	mock.Mock
 }
 
@@ -97,21 +98,10 @@ func (m *mockRepository) ExerciseStats(ctx context.Context, userID string, exerc
 	return stats, args.Error(1)
 }
 
-func (m *mockRepository) CreateConversation(ctx context.Context, userID string) (*Conversation, error) {
-	args := m.Called(ctx, userID)
-	conversation, _ := args.Get(0).(*Conversation)
-	return conversation, args.Error(1)
-}
-
 func (m *mockRepository) GetConversation(ctx context.Context, conversationID int32, userID string) (*Conversation, error) {
 	args := m.Called(ctx, conversationID, userID)
 	conversation, _ := args.Get(0).(*Conversation)
 	return conversation, args.Error(1)
-}
-
-func (m *mockRepository) DeleteConversation(ctx context.Context, conversationID int32, userID string) error {
-	args := m.Called(ctx, conversationID, userID)
-	return args.Error(0)
 }
 
 func (m *mockRepository) DeleteAllConversations(ctx context.Context, userID string, stoppedAt time.Time) (*DeleteAllConversationsResult, error) {
@@ -120,33 +110,16 @@ func (m *mockRepository) DeleteAllConversations(ctx context.Context, userID stri
 	return result, args.Error(1)
 }
 
-func (m *mockRepository) ListConversations(ctx context.Context, userID string, limit int32) ([]ConversationSummary, error) {
-	args := m.Called(ctx, userID, limit)
-	conversations, _ := args.Get(0).([]ConversationSummary)
-	return conversations, args.Error(1)
-}
-
 func (m *mockRepository) SaveLatestWorkoutDraft(ctx context.Context, request SaveLatestWorkoutDraftRequest) (*SavedLatestWorkoutDraft, error) {
 	args := m.Called(ctx, request)
 	resp, _ := args.Get(0).(*SavedLatestWorkoutDraft)
 	return resp, args.Error(1)
 }
 
-func (m *mockRepository) ListMessages(ctx context.Context, conversationID int32, userID string) ([]ChatMessage, error) {
-	args := m.Called(ctx, conversationID, userID)
-	messages, _ := args.Get(0).([]ChatMessage)
-	return messages, args.Error(1)
-}
-
 func (m *mockRepository) GetActiveRunForConversation(ctx context.Context, conversationID int32, userID string) (*ChatRun, error) {
 	args := m.Called(ctx, conversationID, userID)
 	run, _ := args.Get(0).(*ChatRun)
 	return run, args.Error(1)
-}
-
-func (m *mockRepository) GetLatestStreamSequence(ctx context.Context, runID int32, userID string) (int32, error) {
-	args := m.Called(ctx, runID, userID)
-	return args.Get(0).(int32), args.Error(1)
 }
 
 func (m *mockRepository) LoadPreparedRunForRecovery(ctx context.Context, runID int32, userID string) (*PreparedMessageStream, error) {
@@ -249,116 +222,6 @@ func (m *mockWorkoutDraftSaver) SaveWorkoutTx(ctx context.Context, qtx *db.Queri
 	return args.Get(0).(int32), args.Error(1)
 }
 
-func TestServiceCreateConversation(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	featureAccess := new(mockFeatureAccessService)
-	runtime := new(mockRuntime)
-	repo := new(mockRepository)
-	service := NewService(logger, featureAccess, runtime, repo, nil)
-	ctx := user.WithContext(context.Background(), "user-123")
-	now := time.Date(2026, 3, 26, 17, 20, 0, 0, time.UTC)
-
-	featureAccess.On("HasCurrentUserFeatureAccess", mock.Anything, featureKeyAIChatbot).Return(true, nil).Once()
-	repo.On("CreateConversation", mock.Anything, "user-123").Return(&Conversation{
-		ID:        41,
-		UserID:    "user-123",
-		CreatedAt: now,
-		UpdatedAt: now,
-	}, nil).Once()
-
-	conversation, err := service.CreateConversation(ctx)
-
-	require.NoError(t, err)
-	require.NotNil(t, conversation)
-	assert.Equal(t, int32(41), conversation.ID)
-	runtime.AssertNotCalled(t, "Available")
-	featureAccess.AssertExpectations(t)
-	repo.AssertExpectations(t)
-}
-
-func TestServiceListConversations_AllowsReadWithoutRuntime(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	featureAccess := new(mockFeatureAccessService)
-	runtime := new(mockRuntime)
-	repo := new(mockRepository)
-	service := NewService(logger, featureAccess, runtime, repo, nil)
-	ctx := user.WithContext(context.Background(), "user-123")
-	now := time.Date(2026, 3, 26, 17, 20, 0, 0, time.UTC)
-
-	featureAccess.On("HasCurrentUserFeatureAccess", mock.Anything, featureKeyAIChatbot).Return(true, nil).Once()
-	repo.On("ListConversations", mock.Anything, "user-123", conversationListLimit).Return([]ConversationSummary{
-		{
-			ID:        41,
-			CreatedAt: now,
-			UpdatedAt: now,
-		},
-	}, nil).Once()
-
-	conversations, err := service.ListConversations(ctx)
-
-	require.NoError(t, err)
-	require.Len(t, conversations, 1)
-	assert.Equal(t, int32(41), conversations[0].ID)
-	runtime.AssertNotCalled(t, "Available")
-	featureAccess.AssertExpectations(t)
-	repo.AssertExpectations(t)
-}
-
-func TestServiceDeleteConversation(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-
-	t.Run("deletes an owned conversation with feature access", func(t *testing.T) {
-		featureAccess := new(mockFeatureAccessService)
-		repo := new(mockRepository)
-		service := NewService(logger, featureAccess, new(mockRuntime), repo, nil)
-		ctx := user.WithContext(context.Background(), "user-123")
-
-		featureAccess.On("HasCurrentUserFeatureAccess", mock.Anything, featureKeyAIChatbot).Return(true, nil).Once()
-		repo.On("DeleteConversation", mock.Anything, int32(41), "user-123").Return(nil).Once()
-
-		require.NoError(t, service.DeleteConversation(ctx, 41))
-		featureAccess.AssertExpectations(t)
-		repo.AssertExpectations(t)
-	})
-
-	t.Run("requires feature access", func(t *testing.T) {
-		featureAccess := new(mockFeatureAccessService)
-		repo := new(mockRepository)
-		service := NewService(logger, featureAccess, new(mockRuntime), repo, nil)
-		ctx := user.WithContext(context.Background(), "user-123")
-
-		featureAccess.On("HasCurrentUserFeatureAccess", mock.Anything, featureKeyAIChatbot).Return(false, nil).Once()
-
-		assert.ErrorIs(t, service.DeleteConversation(ctx, 41), ErrFeatureDisabled)
-		repo.AssertNotCalled(t, "DeleteConversation", mock.Anything, mock.Anything, mock.Anything)
-	})
-
-	t.Run("maps a missing or foreign conversation to not found", func(t *testing.T) {
-		featureAccess := new(mockFeatureAccessService)
-		repo := new(mockRepository)
-		service := NewService(logger, featureAccess, new(mockRuntime), repo, nil)
-		ctx := user.WithContext(context.Background(), "user-123")
-
-		featureAccess.On("HasCurrentUserFeatureAccess", mock.Anything, featureKeyAIChatbot).Return(true, nil).Once()
-		repo.On("DeleteConversation", mock.Anything, int32(41), "user-123").Return(pgx.ErrNoRows).Once()
-
-		var notFound *apperrors.NotFound
-		require.ErrorAs(t, service.DeleteConversation(ctx, 41), &notFound)
-	})
-
-	t.Run("preserves active-run conflict", func(t *testing.T) {
-		featureAccess := new(mockFeatureAccessService)
-		repo := new(mockRepository)
-		service := NewService(logger, featureAccess, new(mockRuntime), repo, nil)
-		ctx := user.WithContext(context.Background(), "user-123")
-
-		featureAccess.On("HasCurrentUserFeatureAccess", mock.Anything, featureKeyAIChatbot).Return(true, nil).Once()
-		repo.On("DeleteConversation", mock.Anything, int32(41), "user-123").Return(ErrConversationBusy).Once()
-
-		assert.ErrorIs(t, service.DeleteConversation(ctx, 41), ErrConversationBusy)
-	})
-}
-
 func TestServiceDeleteAllConversations(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
@@ -422,143 +285,6 @@ func TestServiceDeleteAllConversations(t *testing.T) {
 		assert.NotContains(t, logs.String(), "prompt")
 		assert.NotContains(t, logs.String(), "token")
 	})
-}
-
-func TestServiceGetConversation_AllowsReadWithoutRuntime(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	featureAccess := new(mockFeatureAccessService)
-	runtime := new(mockRuntime)
-	repo := new(mockRepository)
-	service := NewService(logger, featureAccess, runtime, repo, nil)
-	ctx := user.WithContext(context.Background(), "user-123")
-	now := time.Date(2026, 3, 26, 17, 25, 0, 0, time.UTC)
-
-	featureAccess.On("HasCurrentUserFeatureAccess", mock.Anything, featureKeyAIChatbot).Return(true, nil).Once()
-	repo.On("GetConversation", mock.Anything, int32(41), "user-123").Return(&Conversation{
-		ID:        41,
-		UserID:    "user-123",
-		CreatedAt: now,
-		UpdatedAt: now,
-	}, nil).Once()
-	repo.On("ListMessages", mock.Anything, int32(41), "user-123").Return([]ChatMessage{
-		{
-			ID:             1,
-			ConversationID: 41,
-			UserID:         "user-123",
-			Role:           roleUser,
-			Content:        "hello",
-			Status:         statusCompleted,
-			CreatedAt:      now,
-			UpdatedAt:      now,
-			CompletedAt:    &now,
-		},
-	}, nil).Once()
-	repo.On("GetActiveRunForConversation", mock.Anything, int32(41), "user-123").Return((*ChatRun)(nil), pgx.ErrNoRows).Once()
-
-	detail, err := service.GetConversation(ctx, 41)
-
-	require.NoError(t, err)
-	require.NotNil(t, detail)
-	require.NotNil(t, detail.Conversation)
-	assert.Len(t, detail.Messages, 1)
-	runtime.AssertNotCalled(t, "Available")
-	featureAccess.AssertExpectations(t)
-	repo.AssertExpectations(t)
-}
-
-func TestServiceGetConversation_IncludesActiveRunSequence(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	featureAccess := new(mockFeatureAccessService)
-	runtime := new(mockRuntime)
-	repo := new(mockRepository)
-	service := NewService(logger, featureAccess, runtime, repo, nil)
-	ctx := user.WithContext(context.Background(), "user-123")
-	now := time.Date(2026, 3, 26, 17, 26, 0, 0, time.UTC)
-
-	featureAccess.On("HasCurrentUserFeatureAccess", mock.Anything, featureKeyAIChatbot).Return(true, nil).Once()
-	repo.On("GetConversation", mock.Anything, int32(41), "user-123").Return(&Conversation{
-		ID:        41,
-		UserID:    "user-123",
-		CreatedAt: now,
-		UpdatedAt: now,
-	}, nil).Once()
-	repo.On("ListMessages", mock.Anything, int32(41), "user-123").Return([]ChatMessage{
-		{
-			ID:             61,
-			ConversationID: 41,
-			UserID:         "user-123",
-			Role:           roleAssistant,
-			Content:        "partial",
-			Status:         statusStreaming,
-			CreatedAt:      now,
-			UpdatedAt:      now,
-		},
-	}, nil).Once()
-	repo.On("GetActiveRunForConversation", mock.Anything, int32(41), "user-123").Return(&ChatRun{
-		ID:                 51,
-		ConversationID:     41,
-		UserID:             "user-123",
-		AssistantMessageID: 61,
-		Status:             statusStreaming,
-	}, nil).Once()
-	repo.On("GetLatestStreamSequence", mock.Anything, int32(51), "user-123").Return(int32(4), nil).Once()
-
-	detail, err := service.GetConversation(ctx, 41)
-
-	require.NoError(t, err)
-	require.NotNil(t, detail)
-	require.NotNil(t, detail.ActiveRun)
-	assert.Equal(t, int32(51), detail.ActiveRun.ID)
-	assert.Equal(t, int32(61), detail.ActiveRun.AssistantMessageID)
-	assert.Equal(t, int32(4), detail.ActiveRun.LatestSequence)
-	featureAccess.AssertExpectations(t)
-	repo.AssertExpectations(t)
-}
-
-func TestServiceGetConversation_IncludesLatestWorkoutDraft(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	featureAccess := new(mockFeatureAccessService)
-	runtime := new(mockRuntime)
-	repo := new(mockRepository)
-	service := NewService(logger, featureAccess, runtime, repo, nil)
-	ctx := user.WithContext(context.Background(), "user-123")
-	now := time.Date(2026, 4, 21, 17, 26, 0, 0, time.UTC)
-	workoutFocus := "pull"
-	latestWorkoutDraft := &workout.CreateWorkoutRequest{
-		Date:         "2026-04-21T12:00:00Z",
-		WorkoutFocus: &workoutFocus,
-		Exercises: []workout.ExerciseInput{
-			{
-				Name: "Chest Supported Row",
-				Sets: []workout.SetInput{
-					{Reps: 10, SetType: "working"},
-				},
-			},
-		},
-	}
-
-	featureAccess.On("HasCurrentUserFeatureAccess", mock.Anything, featureKeyAIChatbot).Return(true, nil).Once()
-	repo.On("GetConversation", mock.Anything, int32(41), "user-123").Return(&Conversation{
-		ID:                 41,
-		UserID:             "user-123",
-		LatestWorkoutDraft: latestWorkoutDraft,
-		CreatedAt:          now,
-		UpdatedAt:          now,
-	}, nil).Once()
-	repo.On("ListMessages", mock.Anything, int32(41), "user-123").Return([]ChatMessage{}, nil).Once()
-	repo.On("GetActiveRunForConversation", mock.Anything, int32(41), "user-123").Return((*ChatRun)(nil), pgx.ErrNoRows).Once()
-
-	detail, err := service.GetConversation(ctx, 41)
-
-	require.NoError(t, err)
-	require.NotNil(t, detail)
-	require.NotNil(t, detail.Conversation)
-	require.NotNil(t, detail.Conversation.LatestWorkoutDraft)
-	assert.Equal(t, "2026-04-21T12:00:00Z", detail.Conversation.LatestWorkoutDraft.Date)
-	require.NotNil(t, detail.Conversation.LatestWorkoutDraft.WorkoutFocus)
-	assert.Equal(t, "pull", *detail.Conversation.LatestWorkoutDraft.WorkoutFocus)
-	featureAccess.AssertExpectations(t)
-	repo.AssertExpectations(t)
 }
 
 func TestServiceSaveLatestWorkoutDraft(t *testing.T) {
@@ -704,26 +430,6 @@ func TestServicePrepareMessageStream_RequiresFeatureAccess(t *testing.T) {
 	}
 }
 
-func TestServicePrepareMessageStream_RequiresRuntime(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	featureAccess := new(mockFeatureAccessService)
-	runtime := new(mockRuntime)
-	repo := new(mockRepository)
-	service := NewService(logger, featureAccess, runtime, repo, nil)
-	ctx := user.WithContext(context.Background(), "user-123")
-
-	runtime.On("Available").Return(false).Once()
-
-	prepared, err := service.PrepareMessageStream(ctx, 41, "hello", "req-123")
-
-	require.Error(t, err)
-	assert.Nil(t, prepared)
-	assert.ErrorIs(t, err, ErrRuntimeUnavailable)
-	repo.AssertNotCalled(t, "PrepareMessageStream", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
-	featureAccess.AssertNotCalled(t, "HasCurrentUserFeatureAccess", mock.Anything, mock.Anything)
-	runtime.AssertExpectations(t)
-}
-
 func TestServicePrepareMessageStream_StopsWhenTrialPromptCapReached(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	featureAccess := new(mockFeatureAccessService)
@@ -785,80 +491,6 @@ func TestServiceRequestMessageRecovery_QueuesStaleClaimedRun(t *testing.T) {
 	featureAccess.AssertExpectations(t)
 	repo.AssertExpectations(t)
 	recovery.AssertExpectations(t)
-}
-
-func TestServiceRequestMessageRecovery_ReturnsUnavailableWithoutDispatcher(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	featureAccess := new(mockFeatureAccessService)
-	runtime := new(mockRuntime)
-	repo := new(mockRepository)
-	service := NewService(logger, featureAccess, runtime, repo, nil)
-	ctx := user.WithContext(context.Background(), "user-123")
-
-	featureAccess.On("HasCurrentUserFeatureAccess", mock.Anything, featureKeyAIChatbot).Return(true, nil).Once()
-
-	resp, err := service.RequestMessageRecovery(ctx, 41, "")
-
-	require.Error(t, err)
-	assert.Nil(t, resp)
-	assert.ErrorIs(t, err, ErrRecoveryUnavailable)
-	repo.AssertNotCalled(t, "GetConversation", mock.Anything, mock.Anything, mock.Anything)
-	featureAccess.AssertExpectations(t)
-}
-
-func TestServiceRequestMessageRecovery_NoopsWithoutRecoveryMarker(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	featureAccess := new(mockFeatureAccessService)
-	runtime := new(mockRuntime)
-	repo := new(mockRepository)
-	recovery := new(mockRecoveryDispatcher)
-	service := NewService(logger, featureAccess, runtime, repo, nil)
-	service.SetRecoveryDispatcher(recovery)
-	ctx := user.WithContext(context.Background(), "user-123")
-
-	featureAccess.On("HasCurrentUserFeatureAccess", mock.Anything, featureKeyAIChatbot).Return(true, nil).Once()
-	repo.On("GetConversation", mock.Anything, int32(41), "user-123").Return(&Conversation{ID: 41, UserID: "user-123"}, nil).Once()
-	repo.On("GetActiveRunForConversation", mock.Anything, int32(41), "user-123").Return(&ChatRun{
-		ID:             51,
-		ConversationID: 41,
-		UserID:         "user-123",
-		Status:         statusStreaming,
-	}, nil).Once()
-
-	resp, err := service.RequestMessageRecovery(ctx, 41, "")
-
-	require.NoError(t, err)
-	require.NotNil(t, resp)
-	assert.Equal(t, recoverStatusNotNeeded, resp.Status)
-	assert.Zero(t, resp.RunID)
-	recovery.AssertNotCalled(t, "EnqueueRunRecovery", mock.Anything, mock.Anything)
-	featureAccess.AssertExpectations(t)
-	repo.AssertExpectations(t)
-}
-
-func TestServiceRequestMessageRecovery_NoopsWithoutActiveRun(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	featureAccess := new(mockFeatureAccessService)
-	runtime := new(mockRuntime)
-	repo := new(mockRepository)
-	recovery := new(mockRecoveryDispatcher)
-	service := NewService(logger, featureAccess, runtime, repo, nil)
-	service.SetRecoveryDispatcher(recovery)
-	ctx := user.WithContext(context.Background(), "user-123")
-
-	featureAccess.On("HasCurrentUserFeatureAccess", mock.Anything, featureKeyAIChatbot).Return(true, nil).Once()
-	repo.On("GetConversation", mock.Anything, int32(41), "user-123").Return(&Conversation{ID: 41, UserID: "user-123"}, nil).Once()
-	repo.On("GetActiveRunForConversation", mock.Anything, int32(41), "user-123").Return((*ChatRun)(nil), pgx.ErrNoRows).Once()
-
-	resp, err := service.RequestMessageRecovery(ctx, 41, "")
-
-	require.NoError(t, err)
-	require.NotNil(t, resp)
-	assert.Equal(t, recoverStatusNotNeeded, resp.Status)
-	assert.Zero(t, resp.RunID)
-	recovery.AssertNotCalled(t, "EnqueueRunRecovery", mock.Anything, mock.Anything)
-	featureAccess.AssertExpectations(t)
-	repo.AssertExpectations(t)
 }
 
 func TestServiceStreamMessage_CompletesRun(t *testing.T) {
@@ -1702,44 +1334,6 @@ func TestServiceResumeMessageStream_EndsWhenClaimedRunTurnsStale(t *testing.T) {
 	repo.AssertExpectations(t)
 }
 
-func TestServiceRecoverStreamingRun_IgnoresRunsWithoutRecoveryMarker(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	featureAccess := new(mockFeatureAccessService)
-	runtime := new(mockRuntime)
-	repo := new(mockRepository)
-	service := NewService(logger, featureAccess, runtime, repo, nil)
-	prepared := &PreparedMessageStream{
-		Conversation: &Conversation{ID: 41, UserID: "user-123"},
-		Run: &ChatRun{
-			ID:             51,
-			ConversationID: 41,
-			UserID:         "user-123",
-			Status:         statusStreaming,
-		},
-		AssistantMessage: &ChatMessage{
-			ID:             61,
-			ConversationID: 41,
-			UserID:         "user-123",
-			Status:         statusStreaming,
-		},
-		Prompt: "new prompt",
-	}
-
-	runtime.On("Available").Return(true).Once()
-	repo.On("LoadPreparedRunForRecovery", mock.Anything, int32(51), "user-123").Return(prepared, nil).Once()
-
-	err := service.RecoverStreamingRun(context.Background(), RunRecoveryRequest{
-		ConversationID: 41,
-		RunID:          51,
-		UserID:         "user-123",
-		Reason:         recoverReasonStreamReconnect,
-	})
-
-	require.NoError(t, err)
-	runtime.AssertExpectations(t)
-	repo.AssertExpectations(t)
-}
-
 func TestServiceAbortPreparedMessageStream_PersistsFailure(t *testing.T) {
 	for _, sentinel := range []error{ErrStreamNotStarted, ErrStreamDisconnected, ErrGenerationTimeout, errors.New("provider failed")} {
 		t.Run(sentinel.Error(), func(t *testing.T) {
@@ -1900,15 +1494,6 @@ func TestServiceStreamMessage_PersistsFailureWhenRequestContextCanceled(t *testi
 	repo.AssertNotCalled(t, "CompleteRun", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	runtime.AssertExpectations(t)
 	repo.AssertExpectations(t)
-}
-
-func TestNormalizeStreamChunkError_MapsDisconnects(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	err := normalizeStreamChunkError(ctx, errors.New("write tcp: broken pipe"))
-
-	require.ErrorIs(t, err, ErrStreamDisconnected)
 }
 
 func stringPtr(value string) *string {

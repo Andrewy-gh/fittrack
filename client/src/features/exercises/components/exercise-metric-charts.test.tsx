@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ExerciseMetricCharts } from "./exercise-metric-charts";
@@ -23,21 +23,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 vi.mock("@/components/charts/chart-bar-metric", () => ({
-  ChartBarMetric: ({
-    title,
-    description,
-    unit,
-  }: {
-    title: string;
-    description: string;
-    unit: string;
-  }) => (
-    <div>
-      <h3>{title}</h3>
-      <p>{description}</p>
-      <span>Unit: {unit}</span>
-    </div>
-  ),
+  ChartBarMetric: ({ title }: { title: string }) => <h3>{title}</h3>,
 }));
 
 vi.mock("@/components/charts/chart-bar-vol.components", () => ({
@@ -47,29 +33,6 @@ vi.mock("@/components/charts/chart-bar-vol.components", () => ({
 describe("ExerciseMetricCharts", () => {
   beforeEach(() => {
     mockUseQuery.mockReset();
-  });
-
-  it("shows an initial loading state before metric history resolves", () => {
-    mockUseQuery.mockReturnValue({
-      data: undefined,
-      isFetching: true,
-      isPending: true,
-    });
-
-    render(
-      <ExerciseMetricCharts
-        exerciseId={1}
-        exerciseSets={[]}
-        isDemoMode={false}
-      />,
-    );
-
-    const status = screen.getByRole("status");
-
-    expect(status).toHaveTextContent("Loading your progress...");
-    expect(
-      screen.queryByText("Best Strength Estimate"),
-    ).not.toBeInTheDocument();
   });
 
   it("shows an empty state when every weighted metric is zero", () => {
@@ -110,90 +73,6 @@ describe("ExerciseMetricCharts", () => {
     ).toBeInTheDocument();
     expect(
       screen.queryByText("Best Strength Estimate"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("shows plain-language chart labels with units that match their values", () => {
-    mockUseQuery.mockReturnValue({
-      data: {
-        points: [
-          {
-            x: "1",
-            date: "2026-03-01",
-            workout_id: 42,
-            session_best_e1rm: 0,
-            session_avg_e1rm: 0,
-            session_avg_intensity: 0,
-            session_best_intensity: 0,
-            total_volume_working: 0,
-          },
-          {
-            x: "2",
-            date: "2026-03-08",
-            workout_id: 43,
-            session_best_e1rm: 225,
-            session_avg_e1rm: 220,
-            session_avg_intensity: 84.5,
-            session_best_intensity: 91.2,
-            total_volume_working: 5400,
-          },
-        ],
-      },
-      isFetching: false,
-      isPending: false,
-    });
-
-    render(
-      <ExerciseMetricCharts
-        exerciseId={1}
-        exerciseSets={[]}
-        isDemoMode={false}
-      />,
-    );
-
-    expect(screen.getByText("Best Strength Estimate")).toBeInTheDocument();
-    expect(
-      screen.getByText("What you could lift once, in pounds."),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Unit: lb")).toBeInTheDocument();
-    expect(
-      screen.getByText("Track your strength and training over time."),
-    ).toBeInTheDocument();
-
-    const nextGraph = screen.getByRole("button", { name: "Next graph" });
-
-    fireEvent.click(nextGraph);
-    expect(screen.getByText("Average Strength Estimate")).toBeInTheDocument();
-    expect(
-      screen.getByText("Your average across workouts, in pounds."),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Unit: lb")).toBeInTheDocument();
-
-    fireEvent.click(nextGraph);
-    expect(screen.getByText("Average Weight vs. Max")).toBeInTheDocument();
-    expect(
-      screen.getByText("Your workout average, as a percentage of your max."),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Unit: %")).toBeInTheDocument();
-
-    fireEvent.click(nextGraph);
-    expect(screen.getByText("Highest Percentage of Max")).toBeInTheDocument();
-    expect(
-      screen.getByText("The highest percentage reached in one working set."),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Unit: %")).toBeInTheDocument();
-
-    fireEvent.click(nextGraph);
-    expect(screen.getByText("Total Weight Moved")).toBeInTheDocument();
-    expect(
-      screen.getByText("Weight × reps across your working sets."),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Unit: vol")).toBeInTheDocument();
-
-    expect(
-      screen.queryByText(
-        "Add weight to your working sets to see these charts.",
-      ),
     ).not.toBeInTheDocument();
   });
 

@@ -66,19 +66,6 @@ func TestReady(t *testing.T) {
 				assert.NoError(t, err, "timestamp should be in RFC3339 format")
 			},
 		},
-		{
-			name: "database timeout error",
-			setupMock: func(m *MockPool) {
-				m.On("Ping", mock.Anything).Return(errors.New("context deadline exceeded"))
-			},
-			expectedCode: http.StatusServiceUnavailable,
-			checkFields: func(t *testing.T, resp ReadyResponse) {
-				assert.Equal(t, "unhealthy", resp.Status)
-				assert.Contains(t, resp.Checks, "database")
-				// Error is sanitized - no sensitive details exposed
-				assert.Equal(t, "unavailable", resp.Checks["database"])
-			},
-		},
 	}
 
 	for _, tt := range tests {

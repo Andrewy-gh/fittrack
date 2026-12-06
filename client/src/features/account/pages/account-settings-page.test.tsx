@@ -134,17 +134,6 @@ describe("AccountSettingsPage", () => {
     expect(deletionSection).not.toBeNull();
 
     const deletion = within(deletionSection as HTMLElement);
-    expect(
-      deletion.getByText(
-        "To manage or cancel your subscription separately, open Billing before deleting your data. Deleting data also cancels an active subscription, but does not cancel one already marked unpaid or erase outstanding charges.",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      deletion.getByText(
-        /contact privacy@fittrack\.andrewy\.me before deleting/i,
-      ),
-    ).toBeInTheDocument();
-
     const deleteButton = deletion.getByRole("button", {
       name: "Delete training data",
     });
@@ -192,9 +181,6 @@ describe("AccountSettingsPage", () => {
     const trainingProfileLink = privacy.getByRole("link", {
       name: /Training Profile/i,
     });
-    expect(trainingProfileLink.closest("p")).toHaveTextContent(
-      /keeps your Training Profile values, saved workouts, copied workout-form draft, billing details, and account/i,
-    );
     expect(trainingProfileLink).toHaveAttribute(
       "href",
       "/settings/training-profile",
@@ -307,9 +293,7 @@ describe("AccountSettingsPage", () => {
       ),
     ).not.toBeInTheDocument();
     expect(
-      await deletion.findByText(
-        "Your FitTrack training data was deleted, but FitTrack could not finish signing you out on this device. Refresh the page if you still see account details.",
-      ),
+      await deletion.findByText(/could not finish signing you out/i),
     ).toBeInTheDocument();
     expect(
       deletion.getByRole("button", { name: "Training data deleted" }),

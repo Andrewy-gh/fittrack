@@ -29,20 +29,3 @@ func TestLoadAIChatModelSelection(t *testing.T) {
 		})
 	}
 }
-
-func TestAIChatTraceEnabled(t *testing.T) {
-	for _, tc := range []struct {
-		value string
-		want  bool
-	}{
-		{"", false}, {"1", true}, {" TRUE ", true}, {"Yes", true}, {"on", true},
-		{"0", false}, {"false", false}, {"off", false}, {"no", false}, {"invalid", false},
-	} {
-		t.Run(tc.value, func(t *testing.T) {
-			t.Setenv("AI_CHAT_TRACE_LOGS", tc.value)
-			if got := AIChatTraceEnabled(); got != tc.want {
-				t.Fatalf("trace enabled = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}

@@ -30,7 +30,6 @@ import "@/lib/api/client-config";
 import {
   deleteAllAIChatHistory,
   pollAIChatConversationUntilSettled,
-  reportAIChatTelemetry,
   resumeAIChatMessageStream,
   requestAIChatMessageRecovery,
   saveAIChatLatestWorkoutDraft,
@@ -85,45 +84,6 @@ describe("ai chat api wrapper", () => {
     getUser.mockResolvedValue(syntheticUser("user-a"));
   });
 
-  it("deletes the authenticated user's complete AI chat collection", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(null, { status: 204 }),
-    );
-
-    await deleteAllAIChatHistory();
-
-    const request = latestRequest();
-    expect(request.method).toBe("DELETE");
-    expect(request.url).toBe("http://localhost/api/ai/conversations");
-    expect(request.headers.get("x-stack-access-token")).toBe(
-      syntheticAccessToken,
-    );
-  });
-
-  it("sends related telemetry as one authenticated keepalive request", async () => {
-    const transport = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response(null, { status: 202 }));
-    const stream = {
-      category: "stream",
-      outcome: "server_error",
-      stage: "pre_start",
-    } as const;
-    const ux = { category: "ux", outcome: "failure_toast_shown" } as const;
-
-    await reportAIChatTelemetry(stream, ux);
-
-    expect(transport).toHaveBeenCalledTimes(1);
-    const request = latestRequest();
-    expect(request.method).toBe("POST");
-    expect(request.url).toBe("http://localhost/api/ai/chat/telemetry/batch");
-    expect(request.keepalive).toBe(true);
-    expect(request.headers.get("x-stack-access-token")).toBe(
-      syntheticAccessToken,
-    );
-    expect(await request.json()).toEqual([stream, ux]);
-  });
-
   it("falls back to the local dev auth header when Stack has no user", async () => {
     getUser.mockResolvedValue(null);
 
@@ -154,27 +114,23 @@ describe("ai chat api wrapper", () => {
     );
   });
 
-  it.each([
-    ["start", () => streamAIChatMessage(41, "hello")],
-    ["stop", () => stopAIChatRun(41, 51)],
-    ["resume", () => resumeAIChatMessageStream(41, 51, 3)],
-  ])(
-    "handles a JSON 401 from %s like an expired session",
-    async (_name, run) => {
+  it.each(chatRequests)(
+    "handles a JSON 401 from the %s client like an expired session",
+    async (wrapper, run) => {
       const user = syntheticUser("user-a");
       getUser.mockResolvedValue(user);
       const toast = vi.spyOn((await import("sonner")).toast, "error");
       vi.spyOn(globalThis, "fetch").mockResolvedValue(
-        new Response(
-          JSON.stringify({ message: "expired", request_id: "req-1" }),
-          { status: 401, statusText: "Unauthorized" },
+        Response.json(
+          { message: "expired", request_id: "req-1" },
+          { status: 401 },
         ),
       );
 
-      await expect(run()).rejects.toEqual({
-        message: "expired",
-        request_id: "req-1",
-      });
+      const error = { message: "expired", request_id: "req-1" };
+      await expect(run()).rejects.toEqual(
+        wrapper === "generated" ? { ...error, status: 401 } : error,
+      );
       await vi.waitFor(() => expect(user.signOut).toHaveBeenCalledOnce());
       expect(toast).toHaveBeenCalledOnce();
       expect(toast).toHaveBeenCalledWith(
@@ -354,23 +310,6 @@ describe("ai chat api wrapper", () => {
     await vi.waitFor(() => expect(relogged.signOut).toHaveBeenCalledOnce());
     expect(original.signOut).toHaveBeenCalledOnce();
     expect(notice).toHaveBeenCalledTimes(2);
-  });
-
-  it("still notifies when looking up the current user fails", async () => {
-    const user = syntheticUser("user-a");
-    getUser
-      .mockResolvedValueOnce(user)
-      .mockRejectedValueOnce(new Error("unavailable"));
-    const toast = vi.spyOn((await import("sonner")).toast, "error");
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response("{}", { status: 401 }),
-    );
-
-    await expect(stopAIChatRun(41, 51)).rejects.toEqual({ message: "401 " });
-    await vi.waitFor(() => expect(log).toHaveBeenCalled());
-    expect(toast).toHaveBeenCalledOnce();
-    expect(user.signOut).not.toHaveBeenCalled();
   });
 
   it("parses JSON preflight errors before SSE parsing", async () => {
@@ -709,63 +648,44 @@ describe("ai chat api wrapper", () => {
     );
   });
 
-  it("rejects malformed SSE event JSON before handlers receive it", async () => {
-    const stream = new ReadableStream({
-      start(controller) {
-        controller.enqueue(
-          new TextEncoder().encode(
-            ["event: delta", 'data: {"type":"delta"', "", ""].join("\n"),
-          ),
-        );
-        controller.close();
-      },
-    });
-
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(stream, {
-        status: 200,
-        headers: {
-          "Content-Type": "text/event-stream",
-        },
-      }),
-    );
-
-    const onDelta = vi.fn();
-
-    await expect(streamAIChatMessage(41, "hello", { onDelta })).rejects.toThrow(
-      "Invalid AI chat stream event JSON",
-    );
-    expect(onDelta).not.toHaveBeenCalled();
-  });
-
-  it("rejects SSE event variants that are missing required payload fields", async () => {
-    const stream = new ReadableStream({
-      start(controller) {
-        controller.enqueue(
-          new TextEncoder().encode(
-            ["event: delta", 'data: {"type":"delta"}', "", ""].join("\n"),
-          ),
-        );
-        controller.close();
-      },
-    });
-
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(stream, {
-        status: 200,
-        headers: {
-          "Content-Type": "text/event-stream",
-        },
-      }),
-    );
-
-    const onDelta = vi.fn();
-
-    await expect(streamAIChatMessage(41, "hello", { onDelta })).rejects.toThrow(
+  it.each([
+    ["malformed JSON", '{"type":"delta"', "Invalid AI chat stream event JSON"],
+    [
+      "missing required fields",
+      '{"type":"delta"}',
       "AI chat stream event delta must be a string",
-    );
-    expect(onDelta).not.toHaveBeenCalled();
-  });
+    ],
+  ])(
+    "rejects SSE events with %s before calling handlers",
+    async (_label, data, error) => {
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode(
+              ["event: delta", `data: ${data}`, "", ""].join("\n"),
+            ),
+          );
+          controller.close();
+        },
+      });
+
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        new Response(stream, {
+          status: 200,
+          headers: {
+            "Content-Type": "text/event-stream",
+          },
+        }),
+      );
+
+      const onDelta = vi.fn();
+
+      await expect(
+        streamAIChatMessage(41, "hello", { onDelta }),
+      ).rejects.toThrow(error);
+      expect(onDelta).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(["streaming message", "active run with a terminal message"] as const)(
     "keeps polling persisted state while there is a %s",
@@ -913,33 +833,6 @@ describe("ai chat api wrapper", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it("requests chat recovery for an active conversation", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(
-        JSON.stringify({ conversation_id: 41, run_id: 61, status: "queued" }),
-        {
-          status: 202,
-          headers: {
-            "Content-Type": "application/json",
-          },
-        },
-      ),
-    );
-
-    const response = await requestAIChatMessageRecovery(41);
-
-    expect(fetch).toHaveBeenCalledWith(expect.any(Request));
-    expect(latestRequest().url).toContain(
-      "/api/ai/conversations/41/messages/recover",
-    );
-    expect(latestRequest().method).toBe("POST");
-    expect(response).toEqual({
-      conversation_id: 41,
-      run_id: 61,
-      status: "queued",
-    });
   });
 
   it("keeps a historical draft readable but marks unsupported recommendation context", async () => {

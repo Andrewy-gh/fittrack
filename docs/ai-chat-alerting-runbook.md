@@ -14,7 +14,6 @@ Edit `ops/prometheus/ai-chat-alerts.yml`, not the generated Mimir file. From the
 ```sh
 node scripts/generate-ai-chat-mimir.mjs
 node scripts/generate-ai-chat-mimir.mjs --check
-node --test scripts/generate-ai-chat-mimir.test.mjs
 ```
 
 Commit the source and generated file together. The check exits nonzero if the generated file is missing or differs; it does not rewrite it. These commands are local and do not load or change remote rules. Continue with the validation and loading steps below only when authorized.

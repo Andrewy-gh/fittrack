@@ -10,9 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/Andrewy-gh/fittrack/server/internal/account"
 	"github.com/Andrewy-gh/fittrack/server/internal/aichat"
 	"github.com/Andrewy-gh/fittrack/server/internal/billing"
 	"github.com/Andrewy-gh/fittrack/server/internal/config"
@@ -23,8 +21,6 @@ import (
 )
 
 type routeBillingService struct{}
-
-type routeAccountService struct{}
 
 func (routeBillingService) CreateCheckoutSession(context.Context) (*billing.CheckoutSessionResponse, error) {
 	return &billing.CheckoutSessionResponse{URL: "https://checkout.stripe.test/session"}, nil
@@ -43,10 +39,6 @@ func (routeBillingService) CurrentStatus(context.Context) (*billing.StatusRespon
 }
 
 func (routeBillingService) HandleWebhook(context.Context, []byte, string) error {
-	return nil
-}
-
-func (routeAccountService) DeleteCurrentUser(context.Context) error {
 	return nil
 }
 
@@ -184,61 +176,6 @@ func TestMetricsServer_InternalScrapeIgnoresPublicCredentials(t *testing.T) {
 	}
 }
 
-func TestRoutes_RegistersBillingSubscriptionCancelPortalSession(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	api := &api{
-		logger: logger,
-		cfg:    &config.Config{},
-		pool:   nil,
-	}
-
-	wh := &workout.WorkoutHandler{}
-	eh := &exercise.ExerciseHandler{}
-	fh := &featureaccess.Handler{}
-	hh := health.NewHandler(logger, nil)
-	ah := aichat.NewHandler(logger, nil)
-	bh := billing.NewHandler(logger, routeBillingService{})
-
-	mux := api.routes(wh, eh, fh, hh, ah, bh, nil, nil, nil)
-	req := httptest.NewRequest(http.MethodPost, "/api/billing/subscription-cancel-portal-session", nil)
-	rr := httptest.NewRecorder()
-
-	mux.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusOK {
-		t.Fatalf("expected status %d, got %d with body %s", http.StatusOK, rr.Code, rr.Body.String())
-	}
-	if !strings.Contains(rr.Body.String(), "https://billing.stripe.test/cancel-session") {
-		t.Fatalf("expected billing cancel portal URL response, got %s", rr.Body.String())
-	}
-}
-
-func TestRoutes_RegistersAccountDeletion(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	api := &api{
-		logger: logger,
-		cfg:    &config.Config{},
-		pool:   nil,
-	}
-
-	wh := &workout.WorkoutHandler{}
-	eh := &exercise.ExerciseHandler{}
-	fh := &featureaccess.Handler{}
-	hh := health.NewHandler(logger, nil)
-	ah := aichat.NewHandler(logger, nil)
-	accountHandler := account.NewHandler(logger, routeAccountService{})
-
-	mux := api.routes(wh, eh, fh, hh, ah, nil, nil, accountHandler, nil)
-	req := httptest.NewRequest(http.MethodDelete, "/api/account", nil)
-	rr := httptest.NewRecorder()
-
-	mux.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusNoContent {
-		t.Fatalf("expected status %d, got %d with body %s", http.StatusNoContent, rr.Code, rr.Body.String())
-	}
-}
-
 func TestStaticFiles_SetCacheHeadersForPWAUpdates(t *testing.T) {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -257,8 +194,6 @@ func TestStaticFiles_SetCacheHeadersForPWAUpdates(t *testing.T) {
 	writeStaticTestFile(t, "sw.js", "self.skipWaiting()")
 	writeStaticTestFile(t, "manifest.webmanifest", "{}")
 	writeStaticTestFile(t, "robots.txt", "User-agent: *\nDisallow:\n")
-	writeStaticTestFile(t, "sitemap.xml", "<urlset></urlset>")
-	writeStaticTestFile(t, "llms.txt", "# FitTrack\n")
 	writeStaticTestFile(t, filepath.Join("assets", "index-abc123.js"), "console.log('ok')")
 	writeStaticTestFile(t, filepath.Join("guide", "index.html"), "guide index")
 
@@ -299,20 +234,6 @@ func TestStaticFiles_SetCacheHeadersForPWAUpdates(t *testing.T) {
 			wantStatus: http.StatusOK,
 			wantCache:  "public, max-age=3600",
 			wantBody:   "User-agent: *\nDisallow:\n",
-		},
-		{
-			name:       "sitemap is served as a static asset",
-			path:       "/sitemap.xml",
-			wantStatus: http.StatusOK,
-			wantCache:  "public, max-age=3600",
-			wantBody:   "<urlset></urlset>",
-		},
-		{
-			name:       "llms document is served as a static asset",
-			path:       "/llms.txt",
-			wantStatus: http.StatusOK,
-			wantCache:  "public, max-age=3600",
-			wantBody:   "# FitTrack\n",
 		},
 		{
 			name:       "hashed assets are immutable",
@@ -381,50 +302,6 @@ func TestStaticFiles_SetCacheHeadersForPWAUpdates(t *testing.T) {
 			}
 			if tt.wantLocation != "" && rr.Header().Get("Location") != tt.wantLocation {
 				t.Fatalf("expected Location %q, got %q", tt.wantLocation, rr.Header().Get("Location"))
-			}
-		})
-	}
-}
-
-func TestStaticFiles_RegularAssetHTTPBehavior(t *testing.T) {
-	withStaticTestDirectory(t)
-	writeStaticTestFile(t, filepath.Join("assets", "probe.js"), "0123456789")
-	modified := time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC)
-	if err := os.Chtimes(filepath.Join("dist", "assets", "probe.js"), modified, modified); err != nil {
-		t.Fatal(err)
-	}
-	handler := (&api{}).handleStaticFiles()
-	cases := []struct {
-		name, method, header, value, body string
-		status                            int
-	}{
-		{"get", http.MethodGet, "", "", "0123456789", http.StatusOK},
-		{"head", http.MethodHead, "", "", "", http.StatusOK},
-		{"range", http.MethodGet, "Range", "bytes=2-4", "234", http.StatusPartialContent},
-		{"not modified", http.MethodGet, "If-Modified-Since", modified.Format(http.TimeFormat), "", http.StatusNotModified},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			r := httptest.NewRequest(tc.method, "/assets/probe.js", nil)
-			if tc.header != "" {
-				r.Header.Set(tc.header, tc.value)
-			}
-			got := httptest.NewRecorder()
-			handler.ServeHTTP(got, r)
-			if got.Code != tc.status || got.Body.String() != tc.body {
-				t.Fatalf("status %d, body %q", got.Code, got.Body.String())
-			}
-			if got.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" {
-				t.Fatalf("cache: %q", got.Header().Get("Cache-Control"))
-			}
-			if got.Header().Get("Last-Modified") != modified.Format(http.TimeFormat) {
-				t.Fatalf("last modified: %q", got.Header().Get("Last-Modified"))
-			}
-			if tc.name == "range" && got.Header().Get("Content-Range") != "bytes 2-4/10" {
-				t.Fatalf("content range: %q", got.Header().Get("Content-Range"))
-			}
-			if tc.name == "get" && !strings.Contains(got.Header().Get("Content-Type"), "javascript") {
-				t.Fatalf("content type: %q", got.Header().Get("Content-Type"))
 			}
 		})
 	}

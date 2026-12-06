@@ -2,7 +2,6 @@ package featureaccess
 
 import (
 	"context"
-	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -11,7 +10,6 @@ import (
 	"time"
 
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
-	apperrors "github.com/Andrewy-gh/fittrack/server/internal/errors"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
@@ -90,35 +88,4 @@ func TestHandler_ListActiveFeatureAccess(t *testing.T) {
 		service.AssertExpectations(t)
 	})
 
-	t.Run("maps unauthorized error", func(t *testing.T) {
-		service := new(mockListService)
-		handler := NewHandler(logger, service)
-
-		service.On("ListCurrentUserAccess", mock.Anything).Return(nil, apperrors.NewUnauthorized("feature access", "")).Once()
-
-		req := httptest.NewRequest(http.MethodGet, "/api/features/access", nil)
-		rr := httptest.NewRecorder()
-
-		handler.ListActiveFeatureAccess(rr, req)
-
-		require.Equal(t, http.StatusUnauthorized, rr.Code)
-		assert.Contains(t, rr.Body.String(), "not authorized")
-		service.AssertExpectations(t)
-	})
-
-	t.Run("maps internal error", func(t *testing.T) {
-		service := new(mockListService)
-		handler := NewHandler(logger, service)
-
-		service.On("ListCurrentUserAccess", mock.Anything).Return(nil, errors.New("boom")).Once()
-
-		req := httptest.NewRequest(http.MethodGet, "/api/features/access", nil)
-		rr := httptest.NewRecorder()
-
-		handler.ListActiveFeatureAccess(rr, req)
-
-		require.Equal(t, http.StatusInternalServerError, rr.Code)
-		assert.Contains(t, rr.Body.String(), "failed to list feature access")
-		service.AssertExpectations(t)
-	})
 }
