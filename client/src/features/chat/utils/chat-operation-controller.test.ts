@@ -1,9 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { streamAIChatMessage } from "../api/ai-chat";
+import type {
+  AIChatMessage,
+  AIChatStreamResult,
+  resumeAIChatMessageStream,
+  streamAIChatMessage,
+} from "../api/ai-chat";
 import type { ChatSessionState } from "./chat-session-types";
 
 const {
   mockStream,
+  mockResume,
   mockCreate,
   mockRecovery,
   mockGetConversation,
@@ -11,6 +17,7 @@ const {
   mockStopRun,
 } = vi.hoisted(() => ({
   mockStream: vi.fn<typeof streamAIChatMessage>(),
+  mockResume: vi.fn<typeof resumeAIChatMessageStream>(),
   mockCreate: vi.fn(),
   mockRecovery: vi.fn(),
   mockGetConversation: vi.fn(),
@@ -21,6 +28,7 @@ const {
 vi.mock(import("@/features/chat/api/ai-chat"), async (importOriginal) => ({
   ...(await importOriginal()),
   streamAIChatMessage: mockStream,
+  resumeAIChatMessageStream: mockResume,
   createAIChatConversation: mockCreate,
   requestAIChatMessageRecovery: mockRecovery,
   getAIChatConversation: mockGetConversation,
@@ -130,6 +138,76 @@ describe("ChatOperationController", () => {
       runId: null,
     });
     expect(state.setMessages).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps same-run replay active when the original submission settles after a failed Stop", async () => {
+    let rejectOriginal!: (reason: Error) => void;
+    mockStream.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectOriginal = reject;
+        }),
+    );
+    let finishReplay!: (result: AIChatStreamResult) => void;
+    mockResume.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishReplay = resolve;
+        }),
+    );
+    mockStopRun.mockRejectedValueOnce(new Error("Stop failed"));
+    const assistant: AIChatMessage = {
+      id: 61,
+      conversation_id: 41,
+      role: "assistant",
+      content: "Partial",
+      status: "streaming",
+      created_at: "2026-01-01",
+      updated_at: "2026-01-01",
+    };
+    mockGetConversation
+      .mockResolvedValueOnce({
+        conversation: { id: 41 },
+        messages: [assistant],
+        active_run: {
+          id: 91,
+          assistant_message_id: 61,
+          latest_sequence: 2,
+          status: "streaming",
+        },
+      })
+      .mockResolvedValueOnce({
+        conversation: { id: 41 },
+        messages: [{ ...assistant, status: "completed" }],
+      });
+    const { controller, state } = createController();
+    let messages: AIChatMessage[] = [];
+    vi.mocked(state.setMessages).mockImplementation((update) => {
+      messages = typeof update === "function" ? update(messages) : update;
+    });
+    controller.attach();
+    const submission = startStream(controller);
+    const stopping = controller.stopRun();
+    await vi.waitFor(() =>
+      expect(mockResume).toHaveBeenCalledWith(41, 91, 2, expect.anything()),
+    );
+    rejectOriginal(new Error("original stream aborted"));
+    await submission;
+    mockResume.mock.lastCall?.[3]?.onDelta?.({
+      type: "delta",
+      delta: " replayed",
+      sequence: 3,
+    });
+    expect(messages).toEqual([{ ...assistant, content: "Partial replayed" }]);
+    finishReplay({
+      endedWithError: false,
+      doneEvent: {
+        type: "done",
+        status: "completed",
+        text: "Partial replayed",
+      },
+    });
+    await stopping;
   });
 
   it("adopts the created route but detaches for different navigation", async () => {
