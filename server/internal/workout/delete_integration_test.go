@@ -192,6 +192,73 @@ func TestWorkoutDeletionIntegration(t *testing.T) {
 	})
 }
 
+func TestWorkoutDeletionRLSSecurity(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping RLS security test in short mode")
+	}
+
+	// Setup real database connection
+	pool, cleanup := setupTestDatabaseForDeletion(t)
+	defer cleanup()
+
+	t.Run("HTTPEndpoint_CrossUserAccess", func(t *testing.T) {
+		// Test data - create fresh users for this specific test
+		userA := "rls-http-user-a"
+		userB := "rls-http-user-b"
+
+		// Setup users
+		setupSpecificTestUsers(t, pool, []string{userA, userB})
+
+		// Initialize handler
+		logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+		validator := validator.New()
+		queries := db.New(pool)
+		exerciseRepo := exercise.NewRepository(logger, queries, pool)
+		workoutRepo := NewRepository(logger, queries, pool, exerciseRepo)
+		workoutService := NewService(logger, workoutRepo)
+		handler := NewHandler(logger, validator, workoutService)
+
+		// Create test data
+		workoutAID, _ := setupCompleteWorkoutWithSets(t, pool, userA, "User A's HTTP test workout")
+
+		// User B tries to delete User A's workout via HTTP endpoint
+		ctxB := testutils.SetTestUserContext(context.Background(), t, pool, userB)
+		ctxB = user.WithContext(ctxB, userB)
+
+		req := httptest.NewRequest("DELETE", fmt.Sprintf("/api/workouts/%d", workoutAID), nil).WithContext(ctxB)
+		req.SetPathValue("id", fmt.Sprintf("%d", workoutAID))
+		w := httptest.NewRecorder()
+
+		handler.DeleteWorkout(w, req)
+
+		// Should return 404 Not Found (not 403 Forbidden) to avoid information leakage
+		assert.Equal(t, http.StatusNotFound, w.Code, "Should return 404 to avoid information leakage")
+
+		var errorResp errorResponse
+		err := json.Unmarshal(w.Body.Bytes(), &errorResp)
+		require.NoError(t, err)
+		assert.Contains(t, errorResp.Message, "not found")
+
+		// Verify User A's workout still exists
+		ctxA := testutils.SetTestUserContext(context.Background(), t, pool, userA)
+		ctxA = user.WithContext(ctxA, userA)
+
+		listReq := httptest.NewRequest("GET", "/api/workouts", nil).WithContext(ctxA)
+		listW := httptest.NewRecorder()
+		handler.ListWorkouts(listW, listReq)
+
+		require.Equal(t, http.StatusOK, listW.Code)
+		var workouts []db.Workout
+		err = json.Unmarshal(listW.Body.Bytes(), &workouts)
+		require.NoError(t, err)
+		assert.Len(t, workouts, 1, "User A should have exactly 1 workout")
+		assert.Equal(t, workoutAID, workouts[0].ID)
+
+		// Cleanup this test's data
+		cleanupSpecificTestUsers(t, pool, []string{userA, userB})
+	})
+}
+
 // Helper functions for deletion integration tests
 
 func setupTestDatabaseForDeletion(t *testing.T) (*pgxpool.Pool, func()) {

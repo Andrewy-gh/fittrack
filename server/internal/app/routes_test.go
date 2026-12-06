@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Andrewy-gh/fittrack/server/internal/account"
 	"github.com/Andrewy-gh/fittrack/server/internal/aichat"
 	"github.com/Andrewy-gh/fittrack/server/internal/billing"
 	"github.com/Andrewy-gh/fittrack/server/internal/config"
@@ -21,6 +22,12 @@ import (
 )
 
 type routeBillingService struct{}
+
+type routeAccountService struct{}
+
+func (routeAccountService) DeleteCurrentUser(context.Context) error {
+	return nil
+}
 
 func (routeBillingService) CreateCheckoutSession(context.Context) (*billing.CheckoutSessionResponse, error) {
 	return &billing.CheckoutSessionResponse{URL: "https://checkout.stripe.test/session"}, nil
@@ -173,6 +180,32 @@ func TestMetricsServer_InternalScrapeIgnoresPublicCredentials(t *testing.T) {
 		if rr.Code != http.StatusOK || !strings.Contains(rr.Header().Get("Content-Type"), "text/plain") || !strings.Contains(rr.Body.String(), "go_goroutines") {
 			t.Fatalf("internal scrape: status %d, content type %q, expected Prometheus exposition", rr.Code, rr.Header().Get("Content-Type"))
 		}
+	}
+}
+
+func TestRoutes_RegistersAccountDeletion(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	api := &api{
+		logger: logger,
+		cfg:    &config.Config{},
+		pool:   nil,
+	}
+
+	wh := &workout.WorkoutHandler{}
+	eh := &exercise.ExerciseHandler{}
+	fh := &featureaccess.Handler{}
+	hh := health.NewHandler(logger, nil)
+	ah := aichat.NewHandler(logger, nil)
+	accountHandler := account.NewHandler(logger, routeAccountService{})
+
+	mux := api.routes(wh, eh, fh, hh, ah, nil, nil, accountHandler, nil)
+	req := httptest.NewRequest(http.MethodDelete, "/api/account", nil)
+	rr := httptest.NewRecorder()
+
+	mux.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusNoContent {
+		t.Fatalf("expected status %d, got %d with body %s", http.StatusNoContent, rr.Code, rr.Body.String())
 	}
 }
 

@@ -5,6 +5,7 @@ import {
   ChatRouteComponent,
   conversationDetail,
   mockBillingQueryResult,
+  mockCheckoutAccessQueryResult,
   mockCreateBillingCheckoutSession,
   mockCreateBillingCustomerPortalSession,
   mockFeatureAccessQueryResult,
@@ -73,6 +74,110 @@ describe("ChatRouteComponent", () => {
         "Ask about training, recovery, exercise choices, or FitTrack usage...",
       ),
     ).toBeDisabled();
+  });
+
+  it("confirms payment without offering Checkout when the checkout poll has not received billing access yet", async () => {
+    const user = userEvent.setup();
+    mockSearch.checkout = "success";
+    mockBillingQueryResult.value = {
+      data: {
+        feature_key: "ai_chatbot",
+        has_access: false,
+      },
+      isLoading: false,
+      isPending: false,
+      refetch: mockRefetchBillingStatus,
+    };
+    mockFeatureAccessQueryResult.value = {
+      data: [],
+      isLoading: false,
+      isPending: false,
+      refetch: mockRefetchFeatureAccess,
+    };
+    mockCheckoutAccessQueryResult.value = {
+      data: {
+        billingStatus: {
+          feature_key: "ai_chatbot",
+          has_access: false,
+        },
+        featureAccess: [],
+      },
+      isFetching: false,
+      isError: false,
+      isSuccess: true,
+    };
+    mockGetConversation.mockResolvedValue(conversationDetail([]));
+
+    render(<ChatRouteComponent />);
+
+    expect(await screen.findByText("Confirming")).toBeInTheDocument();
+    expect(
+      screen.getByText("Checking access after payment."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Start 7-day trial" }),
+    ).not.toBeInTheDocument();
+
+    const billingRefreshesBeforeClick =
+      mockRefetchBillingStatus.mock.calls.length;
+    const featureAccessRefreshesBeforeClick =
+      mockRefetchFeatureAccess.mock.calls.length;
+
+    await user.click(screen.getByRole("button", { name: "Refresh access" }));
+
+    expect(mockRefetchBillingStatus.mock.calls.length).toBeGreaterThanOrEqual(
+      billingRefreshesBeforeClick + 1,
+    );
+    expect(mockRefetchFeatureAccess.mock.calls.length).toBeGreaterThanOrEqual(
+      featureAccessRefreshesBeforeClick + 1,
+    );
+    expect(mockCreateBillingCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it("offers refresh instead of Checkout when checkout activation verification fails", async () => {
+    const user = userEvent.setup();
+    mockSearch.checkout = "success";
+    mockBillingQueryResult.value = {
+      data: {
+        feature_key: "ai_chatbot",
+        has_access: false,
+      },
+      isLoading: false,
+      isPending: false,
+      refetch: mockRefetchBillingStatus,
+    };
+    mockFeatureAccessQueryResult.value = {
+      data: [],
+      isLoading: false,
+      isPending: false,
+      refetch: mockRefetchFeatureAccess,
+    };
+    mockCheckoutAccessQueryResult.value = {
+      data: undefined,
+      error: new Error("billing status unavailable"),
+      isFetching: false,
+      isError: true,
+      isSuccess: false,
+    };
+    mockGetConversation.mockResolvedValue(conversationDetail([]));
+
+    render(<ChatRouteComponent />);
+
+    expect(
+      await screen.findByText(
+        "Checkout finished, but we could not refresh AI chat access. Try refreshing access.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Unavailable")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Start 7-day trial" }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Refresh access" }));
+
+    expect(mockRefetchBillingStatus).toHaveBeenCalledTimes(1);
+    expect(mockRefetchFeatureAccess).toHaveBeenCalledTimes(1);
+    expect(mockCreateBillingCheckoutSession).not.toHaveBeenCalled();
   });
 
   it("keeps ordinary billing management out of AI chat for active subscribers", async () => {

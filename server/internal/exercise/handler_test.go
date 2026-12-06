@@ -45,6 +45,16 @@ func (m *MockExerciseRepository) GetExercise(ctx context.Context, id int32, user
 	return args.Get(0).(db.Exercise), args.Error(1)
 }
 
+func (m *MockExerciseRepository) GetExerciseDetail(ctx context.Context, id int32, userID string) (db.GetExerciseDetailRow, error) {
+	args := m.Called(ctx, id, userID)
+	return args.Get(0).(db.GetExerciseDetailRow), args.Error(1)
+}
+
+func (m *MockExerciseRepository) GetExerciseWithSets(ctx context.Context, id int32, userID string) ([]db.GetExerciseWithSetsRow, error) {
+	args := m.Called(ctx, id, userID)
+	return args.Get(0).([]db.GetExerciseWithSetsRow), args.Error(1)
+}
+
 func (m *MockExerciseRepository) GetExerciseBestE1rmWithWorkout(ctx context.Context, exerciseID int32, userID string) (db.GetExerciseBestE1rmWithWorkoutRow, error) {
 	args := m.Called(ctx, exerciseID, userID)
 	return args.Get(0).(db.GetExerciseBestE1rmWithWorkoutRow), args.Error(1)
