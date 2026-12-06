@@ -1,4 +1,6 @@
 import {
+  createAIChatConversation,
+  streamAIChatMessage,
   classifyChatConversation,
   reportAIChatTelemetry,
   stopAIChatRun,
@@ -6,18 +8,19 @@ import {
   type AIChatStopResponse,
 } from "../api/ai-chat";
 import {
+  classifyStreamInterruption,
+  terminalStreamStage,
   classifyLoadOutcome,
   classifyRecoveryOutcome,
 } from "@/features/chat/utils/ai-chat-observability";
-import { showErrorToast } from "@/lib/errors";
-import { clearResumeCursor } from "./chat-resume";
+import { getErrorMessage, showErrorToast } from "@/lib/errors";
+import { clearResumeCursor, saveResumeCursor } from "./chat-resume";
 import {
   loadConversation as loadConversationRequest,
   recoverConversation as recoverConversationRequest,
-  recoverLoadedConversation,
   resumeConversation as resumeConversationRequest,
 } from "./chat-session-recovery";
-import { submitPrompt as submitPromptRequest } from "./chat-session-submit";
+import { createChatStreamUpdates } from "./chat-stream-updates";
 import type {
   ChatSessionState,
   ConversationRequestOptions,
@@ -119,7 +122,7 @@ function boundRequest<T>(
 /** Owns the browser-side lifecycle of the chat operation shown by one chat screen. */
 export class ChatOperationController {
   /** UI state sinks owned by this screen. */
-  readonly state: ChatSessionState;
+  private readonly state: ChatSessionState;
   private readonly onConversationCreatedCallback: (
     conversationId: number,
   ) => Promise<void>;
@@ -213,7 +216,7 @@ export class ChatOperationController {
   }
 
   /** Reserve this attached screen for a new prompt. */
-  beginOperation(conversationId: number | null): ChatOperation | null {
+  private beginOperation(conversationId: number | null): ChatOperation | null {
     const attachment = this.attachment;
     if (!attachment?.active || this.operation) return null;
     const operation: ChatOperation = { attachment };
@@ -232,7 +235,7 @@ export class ChatOperationController {
   }
 
   /** Replace the active transport attempt without transferring operation ownership. */
-  beginAttempt(
+  private beginAttempt(
     operation: ChatOperation,
     kind: ChatOperationAttemptKind,
   ): ChatOperationAttempt | null {
@@ -249,7 +252,7 @@ export class ChatOperationController {
   }
 
   /** Whether a callback still belongs to the attached screen's operation. */
-  ownsOperation(operation: ChatOperation): boolean {
+  private ownsOperation(operation: ChatOperation): boolean {
     return (
       this.operation === operation &&
       this.attachment === operation.attachment &&
@@ -258,7 +261,7 @@ export class ChatOperationController {
   }
 
   /** Whether an asynchronous callback still belongs to the current attempt. */
-  ownsAttempt(
+  private ownsAttempt(
     operation: ChatOperation,
     attempt: ChatOperationAttempt,
   ): boolean {
@@ -271,7 +274,7 @@ export class ChatOperationController {
   }
 
   /** End an attempt without releasing a retained Stop-resolution operation. */
-  finishAttempt(
+  private finishAttempt(
     operation: ChatOperation,
     attempt: ChatOperationAttempt,
   ): boolean {
@@ -282,7 +285,7 @@ export class ChatOperationController {
   }
 
   /** Ordinary workflow cleanup cannot release an unresolved Stop. */
-  finishOperation(operation: ChatOperation): boolean {
+  private finishOperation(operation: ChatOperation): boolean {
     return (
       this.ownsOperation(operation) &&
       this.transition({ type: "workflow-finished", operation })
@@ -290,7 +293,7 @@ export class ChatOperationController {
   }
 
   /** Accept server stream identity only from the active attempt. */
-  markStreaming(
+  private markStreaming(
     operation: ChatOperation,
     attempt: ChatOperationAttempt,
     runId: number | null,
@@ -308,7 +311,7 @@ export class ChatOperationController {
   }
 
   /** Associate an optimistic assistant message with its transport attempt. */
-  setAssistantMessage(
+  private setAssistantMessage(
     operation: ChatOperation,
     attempt: ChatOperationAttempt,
     assistantMessageId: number,
@@ -324,7 +327,10 @@ export class ChatOperationController {
   }
 
   /** Keep a newly created conversation's route change attached to its operation. */
-  adoptConversation(operation: ChatOperation, conversationId: number): boolean {
+  private adoptConversation(
+    operation: ChatOperation,
+    conversationId: number,
+  ): boolean {
     if (!this.ownsOperation(operation)) return false;
     // Route adoption is independent of transport state and survives its updates.
     this.adoptedConversation = { operation, id: conversationId };
@@ -335,36 +341,245 @@ export class ChatOperationController {
     });
   }
 
-  /** Notify the screen when a prompt has been acknowledged. */
-  onPromptStarted(conversationId: number): void {
-    this.onPromptStartedCallback(conversationId);
-  }
-
-  /** Migrate the draft into the newly created conversation. */
-  onNewConversationCreated(conversationId: number): void {
-    this.onNewConversationCreatedCallback(conversationId);
-  }
-
-  /** Navigate to a created conversation through the screen callback. */
-  onConversationCreated(conversationId: number): Promise<void> {
-    return this.onConversationCreatedCallback(conversationId);
-  }
-
   /** Start the submission workflow while this controller owns the screen. */
-  submitPrompt = ({
+  submitPrompt = async ({
     conversationId,
     prompt,
   }: {
     conversationId: number | null;
     prompt: string;
-  }): Promise<void> =>
-    submitPromptRequest({
-      conversationId,
-      prompt,
-      controller: this,
-      recordTelemetry: this.recordTelemetry,
-      state: this.state,
+  }): Promise<void> => {
+    const state = this.state;
+    const nextPrompt = prompt.trim();
+    if (!nextPrompt) return;
+
+    const operation = this.beginOperation(conversationId);
+    if (!operation) return;
+    this.abortRouteLoad();
+    state.setPrompt("");
+    let activeConversationId = conversationId;
+
+    try {
+      if (!activeConversationId) {
+        const createdConversation = await createAIChatConversation();
+        if (!this.ownsOperation(operation)) return;
+        activeConversationId = createdConversation.id;
+        this.adoptConversation(operation, activeConversationId);
+        this.onNewConversationCreatedCallback(activeConversationId);
+        state.setConversation(createdConversation);
+        await this.onConversationCreatedCallback(activeConversationId);
+        if (!this.ownsOperation(operation)) return;
+      }
+    } catch (error) {
+      if (!this.ownsOperation(operation)) return;
+      state.setPrompt(nextPrompt);
+      this.finishOperation(operation);
+      showErrorToast(error, "Failed to create chat conversation");
+      return;
+    }
+
+    if (!activeConversationId) {
+      state.setPrompt(nextPrompt);
+      this.finishOperation(operation);
+      return;
+    }
+
+    const baseTimestamp = new Date().toISOString();
+    const tempUserId = -Date.now();
+    const tempAssistantId = tempUserId - 1;
+    let streamStarted = false;
+    let shouldRefreshConversation = false;
+    const attempt = this.beginAttempt(operation, "stream");
+    if (!attempt) return;
+    this.setAssistantMessage(operation, attempt, tempAssistantId);
+    clearResumeCursor(activeConversationId);
+
+    state.setMessages((current) => [
+      ...current,
+      {
+        id: tempUserId,
+        conversation_id: activeConversationId,
+        role: "user",
+        content: nextPrompt,
+        status: "completed",
+        created_at: baseTimestamp,
+        updated_at: baseTimestamp,
+        completed_at: baseTimestamp,
+      },
+      {
+        id: tempAssistantId,
+        conversation_id: activeConversationId,
+        role: "assistant",
+        content: "",
+        status: "streaming",
+        created_at: baseTimestamp,
+        updated_at: baseTimestamp,
+      },
+    ]);
+
+    try {
+      const streamResult = await streamAIChatMessage(
+        activeConversationId,
+        nextPrompt,
+        {
+          onStart: (event) => {
+            if (!this.ownsAttempt(operation, attempt)) return;
+            streamStarted = true;
+            this.onPromptStartedCallback(activeConversationId);
+            const assistantMessageId = event.message_id ?? tempAssistantId;
+            this.markStreaming(
+              operation,
+              attempt,
+              event.run_id ?? null,
+              assistantMessageId,
+            );
+            state.setMessages((current) =>
+              current.map((message) =>
+                message.id === tempAssistantId
+                  ? { ...message, id: assistantMessageId }
+                  : message,
+              ),
+            );
+            saveResumeCursor(activeConversationId, {
+              runId: event.run_id ?? 0,
+              sequence: event.sequence ?? 0,
+              assistantMessageId,
+            });
+          },
+          ...createChatStreamUpdates({
+            conversationId: activeConversationId,
+            state,
+            ownsAttempt: () => this.ownsAttempt(operation, attempt),
+            getMessageId: () =>
+              this.getSnapshot().assistantMessageId ?? tempAssistantId,
+            // Parsed deltas carry sequence/text; the start event owns run identity.
+            getRunId: () => this.getSnapshot().runId ?? 0,
+          }),
+          // An error frame does not prove that the server persisted failure.
+          onErrorEvent: (event) => {
+            if (!this.ownsAttempt(operation, attempt)) return;
+            state.setLoadError(event.message);
+            showErrorToast(
+              { message: event.message },
+              "AI chat streaming failed",
+            );
+          },
+          signal: attempt.controller.signal,
+        },
+      );
+
+      if (!this.ownsAttempt(operation, attempt)) return;
+      this.recordTelemetry(
+        {
+          category: "stream",
+          outcome: streamResult.endedWithError ? "server_error" : "completed",
+          stage: terminalStreamStage(),
+        },
+        streamResult.endedWithError
+          ? { category: "ux", outcome: "failure_toast_shown" }
+          : undefined,
+      );
+      shouldRefreshConversation = true;
+    } catch (error) {
+      if (!this.ownsAttempt(operation, attempt)) return;
+      if (!streamStarted && isPreflightAPIError(error)) {
+        removeOptimisticMessages(state, tempUserId, tempAssistantId);
+        state.setPrompt(nextPrompt);
+        this.recordTelemetry(
+          { category: "stream", outcome: "server_error", stage: "pre_start" },
+          { category: "ux", outcome: "failure_toast_shown" },
+        );
+        showErrorToast(error, "Failed to stream AI chat response");
+        return;
+      }
+
+      const streamTelemetry = classifyStreamInterruption(error, streamStarted);
+      this.recordTelemetry({
+        category: "stream",
+        outcome: streamTelemetry.outcome,
+        stage: streamTelemetry.stage,
+      });
+      if (streamTelemetry.outcome === "client_aborted") return;
+
+      await this.handleStreamFailureRecovery({
+        activeConversationId,
+        nextPrompt,
+        streamStarted,
+        tempAssistantId,
+        error,
+        operation,
+        streamAttempt: attempt,
+      });
+    } finally {
+      this.finishAttempt(operation, attempt);
+      this.finishOperation(operation);
+    }
+
+    if (shouldRefreshConversation) {
+      await this.loadConversation(activeConversationId, { silent: true });
+    }
+  };
+
+  private async handleStreamFailureRecovery({
+    activeConversationId,
+    nextPrompt,
+    streamStarted,
+    tempAssistantId,
+    error,
+    operation,
+    streamAttempt,
+  }: {
+    activeConversationId: number;
+    nextPrompt: string;
+    streamStarted: boolean;
+    tempAssistantId: number;
+    error: unknown;
+    operation: ChatOperation;
+    streamAttempt: ChatOperationAttempt;
+  }) {
+    const state = this.state;
+    if (!this.ownsAttempt(operation, streamAttempt)) return;
+    const recovery = await this.recoverConversation(
+      activeConversationId,
+      operation,
+      { silent: true },
+    );
+    const recoveredDetail = recovery.kind === "loaded" ? recovery.detail : null;
+    const recoveryAborted = recovery.kind === "cancelled";
+    const recoveryError =
+      recovery.kind === "failed" ? recovery.error.cause : undefined;
+    const submitFailure = recoveryError ?? error;
+    const recoveryOutcome = classifyRecoveryOutcome({
+      messages: recoveredDetail?.messages,
+      prompt: nextPrompt,
+      aborted: recoveryAborted,
+      error: recoveryError,
     });
+    this.recordTelemetry({ category: "recovery", outcome: recoveryOutcome });
+    if (recoveryAborted || !this.ownsOperation(operation)) return;
+
+    if (!recoveredDetail) {
+      // A disconnected stream and failed recovery reveal no persisted outcome.
+      // Only a pre-start optimistic placeholder can be locally marked failed.
+      if (streamStarted) {
+        state.setLoadError(getErrorMessage(submitFailure));
+        this.retainUnresolvedSubmittedRun(operation, activeConversationId);
+      } else markAssistantMessageFailed(state, tempAssistantId, submitFailure);
+    }
+
+    if (recoveryOutcome !== "recovered_completed") {
+      if (!streamStarted) state.setPrompt(nextPrompt);
+      this.recordTelemetry({ category: "ux", outcome: "failure_toast_shown" });
+      showErrorToast(submitFailure, "Failed to stream AI chat response");
+      return;
+    }
+
+    if (!streamStarted) this.onPromptStartedCallback(activeConversationId);
+    this.recordTelemetry({
+      category: "ux",
+      outcome: "failure_toast_suppressed_due_to_successful_recovery",
+    });
+  }
 
   /** Adopt an expected creation route or load a different conversation. */
   handleRoute = (conversationId: number | null, prompt = ""): void => {
@@ -386,11 +601,6 @@ export class ChatOperationController {
     void this.loadRouteConversation(conversationId);
   };
 
-  /** Invalidate and cancel the current detail request. */
-  cancelRouteLoad(): void {
-    this.abortRouteLoad();
-  }
-
   /** Clear local ownership and presentation without issuing a server Stop. */
   resetConversation = (prompt = ""): void => {
     this.abortRouteLoad();
@@ -404,7 +614,7 @@ export class ChatOperationController {
   };
 
   /** Load a route and recover any observed server work under fresh ownership. */
-  async loadRouteConversation(conversationId: number): Promise<void> {
+  private async loadRouteConversation(conversationId: number): Promise<void> {
     this.detachOperation();
     const loadResult = await this.loadConversation(conversationId);
     this.recordTelemetry({
@@ -435,7 +645,7 @@ export class ChatOperationController {
   }
 
   /** Reload detail while the attachment, route request and optional owner remain current. */
-  async loadConversation(
+  private async loadConversation(
     id: number,
     opts?: ConversationRequestOptions,
     guard?: () => boolean,
@@ -490,7 +700,7 @@ export class ChatOperationController {
   }
 
   /** Poll recovery under an attempt that navigation or Stop can invalidate. */
-  async recoverConversation(
+  private async recoverConversation(
     id: number,
     operation: ChatOperation,
     opts?: ConversationRequestOptions,
@@ -715,24 +925,8 @@ export class ChatOperationController {
     detail: AIChatConversationDetail,
     operation: ChatOperation,
   ): Promise<void> {
-    const attempt = this.beginAttempt(operation, "resume");
-    if (!attempt) return;
-    let resumeResult: ConversationResumeResult;
-    try {
-      resumeResult = await resumeConversationRequest(
-        detail,
-        (id, opts) =>
-          this.loadConversation(id, opts, () =>
-            this.ownsAttempt(operation, attempt),
-          ),
-        { controller: this, state: this.state },
-        operation,
-        attempt,
-      );
-    } finally {
-      this.finishAttempt(operation, attempt);
-    }
-
+    const resumeResult = await this.resumeAttempt(detail, operation);
+    if (!resumeResult) return;
     if (!this.ownsOperation(operation) || resumeResult.kind === "cancelled")
       return;
     const observed =
@@ -832,7 +1026,7 @@ export class ChatOperationController {
   }
 
   /** Retain a known submitted run when recovery cannot establish its outcome. */
-  retainUnresolvedSubmittedRun(
+  private retainUnresolvedSubmittedRun(
     operation: ChatOperation,
     conversationId: number,
   ): void {
@@ -875,29 +1069,74 @@ export class ChatOperationController {
     }
   }
 
+  private async resumeAttempt(
+    detail: AIChatConversationDetail,
+    operation: ChatOperation,
+  ): Promise<ConversationResumeResult | undefined> {
+    const attempt = this.beginAttempt(operation, "resume");
+    if (!attempt) return;
+    try {
+      const activeRun = detail.active_run;
+      if (!activeRun) return { kind: "not-needed", detail };
+      const ownsAttempt = () => this.ownsAttempt(operation, attempt);
+      return await resumeConversationRequest(
+        detail,
+        activeRun.id,
+        attempt.controller.signal,
+        ownsAttempt,
+        {
+          onStart: (event) => {
+            if (!ownsAttempt()) return;
+            const assistantMessageId =
+              event.message_id ?? activeRun.assistant_message_id;
+            this.markStreaming(
+              operation,
+              attempt,
+              activeRun.id,
+              assistantMessageId,
+            );
+            if (event.sequence !== undefined) {
+              saveResumeCursor(detail.conversation.id, {
+                runId: activeRun.id,
+                sequence: event.sequence,
+                assistantMessageId,
+              });
+            }
+          },
+          ...createChatStreamUpdates({
+            conversationId: detail.conversation.id,
+            state: this.state,
+            ownsAttempt,
+            getMessageId: () =>
+              this.getSnapshot().assistantMessageId ??
+              activeRun.assistant_message_id,
+            getRunId: () => activeRun.id,
+          }),
+          // Replay/read errors do not establish persisted failure. Keep the
+          // partial message and cursor until a reload or terminal event resolves it.
+          onErrorEvent: (event) => {
+            if (ownsAttempt()) this.state.setLoadError(event.message);
+          },
+        },
+        () =>
+          this.loadConversation(
+            detail.conversation.id,
+            { silent: true },
+            ownsAttempt,
+          ),
+      );
+    } finally {
+      this.finishAttempt(operation, attempt);
+    }
+  }
+
   private async resumeOrRecoverActiveRun(
     conversationId: number,
     detail: AIChatConversationDetail,
     operation: ChatOperation,
   ): Promise<void> {
-    const attempt = this.beginAttempt(operation, "resume");
-    if (!attempt) return;
-    let resumeResult: ConversationResumeResult;
-    try {
-      resumeResult = await resumeConversationRequest(
-        detail,
-        (id, opts) =>
-          this.loadConversation(id, opts, () =>
-            this.ownsAttempt(operation, attempt),
-          ),
-        { controller: this, state: this.state },
-        operation,
-        attempt,
-      );
-    } finally {
-      this.finishAttempt(operation, attempt);
-    }
-
+    const resumeResult = await this.resumeAttempt(detail, operation);
+    if (!resumeResult) return;
     if (!this.ownsOperation(operation)) return;
     if (
       resumeResult.kind === "cancelled" ||
@@ -981,13 +1220,41 @@ export class ChatOperationController {
     id: number,
     operation: ChatOperation,
   ) {
-    return recoverLoadedConversation({
-      id,
-      recoverConversation: (conversationId, opts) =>
-        this.recoverConversation(conversationId, operation, opts),
-      recordTelemetry: this.recordTelemetry,
-      setLoadError: this.state.setLoadError,
+    const recoveryResult = await this.recoverConversation(id, operation, {
+      silent: true,
     });
+    const recoveryOutcome = classifyRecoveryOutcome({
+      messages:
+        recoveryResult.kind === "loaded"
+          ? recoveryResult.detail.messages
+          : undefined,
+      aborted: recoveryResult.kind === "cancelled",
+      error:
+        recoveryResult.kind === "failed" ? recoveryResult.error : undefined,
+    });
+    this.recordTelemetry({ category: "recovery", outcome: recoveryOutcome });
+
+    if (
+      recoveryOutcome !== "recovered_completed" &&
+      recoveryOutcome !== "recovery_aborted"
+    ) {
+      const recoveryError =
+        recoveryResult.kind === "failed"
+          ? recoveryResult.error.cause
+          : new Error("Failed to recover AI chat conversation");
+      this.recordTelemetry({ category: "ux", outcome: "failure_toast_shown" });
+      if (recoveryResult.kind !== "loaded") {
+        this.state.setLoadError(
+          getErrorMessage(
+            recoveryError,
+            "Failed to recover AI chat conversation",
+          ),
+        );
+      }
+      showErrorToast(recoveryError, "Failed to recover AI chat conversation");
+    }
+
+    return recoveryResult;
   }
 
   private readonly recordTelemetry: RecordChatTelemetry = (event, related) => {
@@ -1058,4 +1325,44 @@ export class ChatOperationController {
     this.snapshot = Object.freeze(next);
     for (const listener of this.listeners) listener();
   }
+}
+
+function removeOptimisticMessages(
+  state: ChatSessionState,
+  tempUserId: number,
+  tempAssistantId: number,
+) {
+  state.setMessages((current) =>
+    current.filter(
+      (message) => message.id !== tempUserId && message.id !== tempAssistantId,
+    ),
+  );
+}
+
+function markAssistantMessageFailed(
+  state: ChatSessionState,
+  messageId: number,
+  error: unknown,
+) {
+  state.setMessages((current) =>
+    current.map((message) =>
+      message.id === messageId
+        ? {
+            ...message,
+            status: "failed",
+            error_message: getErrorMessage(error),
+          }
+        : message,
+    ),
+  );
+}
+
+function isPreflightAPIError(error: unknown): error is { message: string } {
+  return (
+    !(error instanceof Error) &&
+    typeof error === "object" &&
+    error !== null &&
+    "message" in error &&
+    typeof error.message === "string"
+  );
 }
