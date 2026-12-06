@@ -20,7 +20,10 @@ func (d *deadlineRecorder) SetWriteDeadline(deadline time.Time) error {
 }
 
 func TestSSEWriterDisableWriteTimeout(t *testing.T) {
-	recorder := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+	recorder := &deadlineRecorder{
+		ResponseRecorder: httptest.NewRecorder(),
+		writeDeadline:    time.Now().Add(10 * time.Second),
+	}
 	writer := newSSEWriter(recorder)
 
 	if err := writer.disableWriteTimeout(); err != nil {

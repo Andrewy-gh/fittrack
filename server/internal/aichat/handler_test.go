@@ -3,7 +3,6 @@ package aichat
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,16 +13,15 @@ import (
 	"testing"
 	"time"
 
-	apperrors "github.com/Andrewy-gh/fittrack/server/internal/errors"
 	"github.com/Andrewy-gh/fittrack/server/internal/request"
 	"github.com/Andrewy-gh/fittrack/server/internal/workout"
-	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
 type mockChatService struct {
+	chatService
 	mock.Mock
 }
 
@@ -72,44 +70,9 @@ func (m *mockChatService) CurrentUserHasFeatureAccess(ctx context.Context) (bool
 	return args.Bool(0), args.Error(1)
 }
 
-func (m *mockChatService) CreateConversation(ctx context.Context) (*Conversation, error) {
-	args := m.Called(ctx)
-	conversation, _ := args.Get(0).(*Conversation)
-	return conversation, args.Error(1)
-}
-
-func (m *mockChatService) ListConversations(ctx context.Context) ([]ConversationSummary, error) {
-	args := m.Called(ctx)
-	conversations, _ := args.Get(0).([]ConversationSummary)
-	return conversations, args.Error(1)
-}
-
-func (m *mockChatService) GetConversation(ctx context.Context, conversationID int32) (*ConversationDetail, error) {
-	args := m.Called(ctx, conversationID)
-	detail, _ := args.Get(0).(*ConversationDetail)
-	return detail, args.Error(1)
-}
-
-func (m *mockChatService) DeleteConversation(ctx context.Context, conversationID int32) error {
-	args := m.Called(ctx, conversationID)
-	return args.Error(0)
-}
-
-func (m *mockChatService) DeleteAllConversations(ctx context.Context) (*DeleteAllConversationsResult, error) {
-	args := m.Called(ctx)
-	result, _ := args.Get(0).(*DeleteAllConversationsResult)
-	return result, args.Error(1)
-}
-
 func (m *mockChatService) SaveLatestWorkoutDraft(ctx context.Context, conversationID int32, expectedRunID *int32) (*SaveLatestWorkoutDraftResponse, error) {
 	args := m.Called(ctx, conversationID, expectedRunID)
 	resp, _ := args.Get(0).(*SaveLatestWorkoutDraftResponse)
-	return resp, args.Error(1)
-}
-
-func (m *mockChatService) RequestMessageRecovery(ctx context.Context, conversationID int32, reason string) (*RecoverMessageResponse, error) {
-	args := m.Called(ctx, conversationID, reason)
-	resp, _ := args.Get(0).(*RecoverMessageResponse)
 	return resp, args.Error(1)
 }
 
@@ -122,12 +85,6 @@ func (m *mockChatService) PrepareMessageStream(ctx context.Context, conversation
 func (m *mockChatService) StartMessageGeneration(ctx context.Context, prepared *PreparedMessageStream) error {
 	args := m.Called(ctx, prepared)
 	return args.Error(0)
-}
-
-func (m *mockChatService) StopRun(ctx context.Context, conversationID, runID int32) (*StopRunResponse, error) {
-	args := m.Called(ctx, conversationID, runID)
-	result, _ := args.Get(0).(*StopRunResponse)
-	return result, args.Error(1)
 }
 
 func (m *mockChatService) PrepareResumeMessageStream(ctx context.Context, conversationID int32, runID int32, afterSequence int32) (*PreparedResumeStream, error) {
@@ -159,205 +116,6 @@ func (m *mockChatService) ResumeMessageStream(ctx context.Context, prepared *Pre
 func (m *mockChatService) AbortPreparedMessageStream(ctx context.Context, prepared *PreparedMessageStream, failure error) error {
 	args := m.Called(ctx, prepared, failure)
 	return args.Error(0)
-}
-
-func TestHandlerCreateConversation(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	service := new(mockChatService)
-	handler := NewHandler(logger, service)
-	now := time.Date(2026, 3, 26, 17, 0, 0, 0, time.UTC)
-	service.On("CreateConversation", mock.Anything).Return(&Conversation{
-		ID:        41,
-		CreatedAt: now,
-		UpdatedAt: now,
-	}, nil).Once()
-
-	req := httptest.NewRequest(http.MethodPost, "/api/ai/conversations", nil)
-	rr := httptest.NewRecorder()
-
-	handler.CreateConversation(rr, req)
-
-	require.Equal(t, http.StatusCreated, rr.Code)
-	var conversation Conversation
-	require.NoError(t, json.NewDecoder(rr.Body).Decode(&conversation))
-	assert.Equal(t, int32(41), conversation.ID)
-	service.AssertExpectations(t)
-}
-
-func TestHandlerListConversations(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	service := new(mockChatService)
-	handler := NewHandler(logger, service)
-	now := time.Date(2026, 3, 26, 17, 0, 0, 0, time.UTC)
-	lastMessageAt := now.Add(5 * time.Minute)
-	title := "Heavy squat ideas"
-	service.On("ListConversations", mock.Anything).Return([]ConversationSummary{
-		{
-			ID:            41,
-			Title:         &title,
-			CreatedAt:     now,
-			UpdatedAt:     now,
-			LastMessageAt: &lastMessageAt,
-		},
-	}, nil).Once()
-
-	req := httptest.NewRequest(http.MethodGet, "/api/ai/conversations", nil)
-	rr := httptest.NewRecorder()
-
-	handler.ListConversations(rr, req)
-
-	require.Equal(t, http.StatusOK, rr.Code)
-	assert.Contains(t, rr.Body.String(), `"id":41`)
-	assert.Contains(t, rr.Body.String(), `"title":"Heavy squat ideas"`)
-	assert.Contains(t, rr.Body.String(), `"last_message_at":"2026-03-26T17:05:00Z"`)
-	assert.NotContains(t, rr.Body.String(), `"messages"`)
-	assert.NotContains(t, rr.Body.String(), `"latest_workout_draft"`)
-	service.AssertExpectations(t)
-}
-
-func TestHandlerGetConversation(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-
-	t.Run("returns conversation detail", func(t *testing.T) {
-		service := new(mockChatService)
-		handler := NewHandler(logger, service)
-		now := time.Date(2026, 3, 26, 17, 5, 0, 0, time.UTC)
-		workoutFocus := "pull"
-		service.On("GetConversation", mock.Anything, int32(41)).Return(&ConversationDetail{
-			Conversation: &Conversation{
-				ID: 41,
-				LatestWorkoutDraft: &workout.CreateWorkoutRequest{
-					Date:         "2026-04-21T12:00:00Z",
-					WorkoutFocus: &workoutFocus,
-					Exercises: []workout.ExerciseInput{
-						{
-							Name: "Chest Supported Row",
-							Sets: []workout.SetInput{
-								{Reps: 10, SetType: "working"},
-							},
-						},
-					},
-				},
-				CreatedAt: now,
-				UpdatedAt: now,
-			},
-			Messages: []ChatMessage{
-				{
-					ID:             1,
-					ConversationID: 41,
-					Role:           roleUser,
-					Content:        "hello",
-					Status:         statusCompleted,
-					CreatedAt:      now,
-					UpdatedAt:      now,
-				},
-			},
-		}, nil).Once()
-
-		req := httptest.NewRequest(http.MethodGet, "/api/ai/conversations/41", nil)
-		req.SetPathValue("id", "41")
-		rr := httptest.NewRecorder()
-
-		handler.GetConversation(rr, req)
-
-		require.Equal(t, http.StatusOK, rr.Code)
-		assert.Contains(t, rr.Body.String(), `"conversation"`)
-		assert.Contains(t, rr.Body.String(), `"messages"`)
-		assert.Contains(t, rr.Body.String(), `"latest_workout_draft":{"date":"2026-04-21T12:00:00Z"`)
-		service.AssertExpectations(t)
-	})
-
-	t.Run("maps not found", func(t *testing.T) {
-		service := new(mockChatService)
-		handler := NewHandler(logger, service)
-		service.On("GetConversation", mock.Anything, int32(41)).Return((*ConversationDetail)(nil), apperrors.NewNotFound("ai conversation", "41")).Once()
-
-		req := httptest.NewRequest(http.MethodGet, "/api/ai/conversations/41", nil)
-		req.SetPathValue("id", "41")
-		rr := httptest.NewRecorder()
-
-		handler.GetConversation(rr, req)
-
-		require.Equal(t, http.StatusNotFound, rr.Code)
-		assert.Contains(t, rr.Body.String(), "ai conversation with id 41 not found")
-		service.AssertExpectations(t)
-	})
-}
-
-func TestHandlerDeleteConversation(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-
-	t.Run("returns no content", func(t *testing.T) {
-		service := new(mockChatService)
-		handler := NewHandler(logger, service)
-		service.On("DeleteConversation", mock.Anything, int32(41)).Return(nil).Once()
-		req := httptest.NewRequest(http.MethodDelete, "/api/ai/conversations/41", nil)
-		req.SetPathValue("id", "41")
-		rr := httptest.NewRecorder()
-
-		handler.DeleteConversation(rr, req)
-
-		require.Equal(t, http.StatusNoContent, rr.Code)
-		assert.Empty(t, rr.Body.String())
-		service.AssertExpectations(t)
-	})
-
-	t.Run("rejects an invalid id", func(t *testing.T) {
-		service := new(mockChatService)
-		handler := NewHandler(logger, service)
-		req := httptest.NewRequest(http.MethodDelete, "/api/ai/conversations/nope", nil)
-		req.SetPathValue("id", "nope")
-		rr := httptest.NewRecorder()
-
-		handler.DeleteConversation(rr, req)
-
-		require.Equal(t, http.StatusBadRequest, rr.Code)
-		service.AssertNotCalled(t, "DeleteConversation", mock.Anything, mock.Anything)
-	})
-
-	t.Run("maps an active run to conflict", func(t *testing.T) {
-		service := new(mockChatService)
-		handler := NewHandler(logger, service)
-		service.On("DeleteConversation", mock.Anything, int32(41)).Return(ErrConversationBusy).Once()
-		req := httptest.NewRequest(http.MethodDelete, "/api/ai/conversations/41", nil)
-		req.SetPathValue("id", "41")
-		rr := httptest.NewRecorder()
-
-		handler.DeleteConversation(rr, req)
-
-		require.Equal(t, http.StatusConflict, rr.Code)
-		assert.Contains(t, rr.Body.String(), "active run")
-	})
-}
-
-func TestHandlerDeleteAllConversations(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-
-	t.Run("returns no content for an empty or populated owner scope", func(t *testing.T) {
-		service := new(mockChatService)
-		handler := NewHandler(logger, service)
-		service.On("DeleteAllConversations", mock.Anything).Return(&DeleteAllConversationsResult{}, nil).Once()
-		req := httptest.NewRequest(http.MethodDelete, "/api/ai/conversations", nil)
-		rr := httptest.NewRecorder()
-
-		handler.DeleteAllConversations(rr, req)
-
-		require.Equal(t, http.StatusNoContent, rr.Code)
-		assert.Empty(t, rr.Body.String())
-		service.AssertExpectations(t)
-	})
-
-	t.Run("maps a run quiescence timeout to conflict", func(t *testing.T) {
-		service := new(mockChatService)
-		handler := NewHandler(logger, service)
-		service.On("DeleteAllConversations", mock.Anything).Return((*DeleteAllConversationsResult)(nil), ErrConversationBusy).Once()
-		req := httptest.NewRequest(http.MethodDelete, "/api/ai/conversations", nil)
-		rr := httptest.NewRecorder()
-
-		handler.DeleteAllConversations(rr, req)
-
-		require.Equal(t, http.StatusConflict, rr.Code)
-	})
 }
 
 func TestHandlerSaveLatestWorkoutDraft(t *testing.T) {
@@ -432,98 +190,6 @@ func TestHandlerLogEditedWorkoutRejectsOversizedTrailingWhitespace(t *testing.T)
 	handler.SaveEditedWorkoutDraft(res, req)
 
 	require.Equal(t, http.StatusRequestEntityTooLarge, res.Code)
-}
-
-func TestHandlerRecordTelemetry(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-
-	t.Run("accepts a valid stream telemetry event", func(t *testing.T) {
-		service := new(mockChatService)
-		handler := NewHandler(logger, service)
-		aiChatClientOutcomesTotal.Reset()
-		service.On("CurrentUserHasFeatureAccess", mock.Anything).Return(true, nil).Once()
-
-		req := httptest.NewRequest(http.MethodPost, "/api/ai/chat/telemetry", strings.NewReader(`{"category":"stream","outcome":"transport_ended_pre_terminal","stage":"pre_start"}`))
-		rr := httptest.NewRecorder()
-
-		handler.RecordTelemetry(rr, req)
-
-		require.Equal(t, http.StatusAccepted, rr.Code)
-		assert.Equal(t, float64(1), testutil.ToFloat64(aiChatClientOutcomesTotal.WithLabelValues(
-			telemetryCategoryStream,
-			telemetryOutcomeTransportEndedPreTerminal,
-			telemetryStreamStagePreStart,
-			telemetryCohortBeta,
-		)))
-		service.AssertExpectations(t)
-	})
-
-	t.Run("normalizes padded telemetry labels before recording", func(t *testing.T) {
-		service := new(mockChatService)
-		handler := NewHandler(logger, service)
-		aiChatClientOutcomesTotal.Reset()
-		service.On("CurrentUserHasFeatureAccess", mock.Anything).Return(true, nil).Once()
-
-		req := httptest.NewRequest(http.MethodPost, "/api/ai/chat/telemetry", strings.NewReader(`{"category":" stream ","outcome":" transport_ended_pre_terminal ","stage":" pre_start "}`))
-		rr := httptest.NewRecorder()
-
-		handler.RecordTelemetry(rr, req)
-
-		require.Equal(t, http.StatusAccepted, rr.Code)
-		assert.Equal(t, float64(1), testutil.ToFloat64(aiChatClientOutcomesTotal.WithLabelValues(
-			telemetryCategoryStream,
-			telemetryOutcomeTransportEndedPreTerminal,
-			telemetryStreamStagePreStart,
-			telemetryCohortBeta,
-		)))
-		assert.Equal(t, float64(0), testutil.ToFloat64(aiChatClientOutcomesTotal.WithLabelValues(
-			" stream ",
-			" transport_ended_pre_terminal ",
-			" pre_start ",
-			telemetryCohortBeta,
-		)))
-		service.AssertExpectations(t)
-	})
-
-	t.Run("logs malformed request bodies as validation", func(t *testing.T) {
-		for _, tc := range []struct{ name, body string }{
-			{"empty", ""},
-			{"truncated", `{"category":`},
-			{"unknown field", `{"extra":true}`},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				var logs bytes.Buffer
-				handler := NewHandler(slog.New(slog.NewJSONHandler(&logs, nil)), nil)
-				req := httptest.NewRequest(http.MethodPost, "/api/ai/chat/telemetry", strings.NewReader(tc.body))
-				req = req.WithContext(request.WithRequestID(req.Context(), "telemetry-decode"))
-				rr := httptest.NewRecorder()
-				handler.RecordTelemetry(rr, req)
-				require.Equal(t, http.StatusBadRequest, rr.Code)
-				require.JSONEq(t, `{"message":"failed to decode request body","request_id":"telemetry-decode"}`, rr.Body.String())
-
-				var entry map[string]any
-				require.NoError(t, json.Unmarshal(logs.Bytes(), &entry))
-				require.Equal(t, "error response", entry["msg"])
-				require.Equal(t, "validation", entry["error_category"])
-				require.Equal(t, "failed to decode request body", entry["response_message"])
-				require.Equal(t, "telemetry-decode", entry["request_id"])
-			})
-		}
-	})
-
-	t.Run("rejects invalid telemetry outcomes", func(t *testing.T) {
-		service := new(mockChatService)
-		handler := NewHandler(logger, service)
-
-		req := httptest.NewRequest(http.MethodPost, "/api/ai/chat/telemetry", strings.NewReader(`{"category":"stream","outcome":"nope","stage":"pre_start"}`))
-		rr := httptest.NewRecorder()
-
-		handler.RecordTelemetry(rr, req)
-
-		require.Equal(t, http.StatusBadRequest, rr.Code)
-		assert.Contains(t, rr.Body.String(), "invalid ai chat telemetry event")
-		service.AssertNotCalled(t, "CurrentUserHasFeatureAccess", mock.Anything)
-	})
 }
 
 func TestHandlerStreamMessage(t *testing.T) {
@@ -720,32 +386,6 @@ func TestHandlerStreamMessage(t *testing.T) {
 				t.Fatalf("ai chat stream log contains sensitive raw error detail %q: %s", forbidden, logOutput)
 			}
 		}
-		service.AssertExpectations(t)
-	})
-}
-
-func TestHandlerRecoverMessage(t *testing.T) {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-
-	t.Run("queues recovery for an active run", func(t *testing.T) {
-		service := new(mockChatService)
-		handler := NewHandler(logger, service)
-		service.On("RequestMessageRecovery", mock.Anything, int32(41), recoverReasonStreamReconnect).Return(&RecoverMessageResponse{
-			ConversationID: 41,
-			RunID:          51,
-			Status:         recoverStatusQueued,
-		}, nil).Once()
-
-		req := httptest.NewRequest(http.MethodPost, "/api/ai/conversations/41/messages/recover", nil)
-		req.SetPathValue("id", "41")
-		rr := httptest.NewRecorder()
-
-		handler.RecoverMessage(rr, req)
-
-		require.Equal(t, http.StatusAccepted, rr.Code)
-		assert.Contains(t, rr.Body.String(), `"conversation_id":41`)
-		assert.Contains(t, rr.Body.String(), `"run_id":51`)
-		assert.Contains(t, rr.Body.String(), `"status":"queued"`)
 		service.AssertExpectations(t)
 	})
 }

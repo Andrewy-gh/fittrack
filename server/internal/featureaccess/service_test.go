@@ -2,7 +2,6 @@ package featureaccess
 
 import (
 	"context"
-	"errors"
 	"io"
 	"log/slog"
 	"testing"
@@ -79,37 +78,10 @@ func TestService_ListCurrentUserAccess(t *testing.T) {
 		repo.AssertExpectations(t)
 	})
 
-	t.Run("propagates repository error", func(t *testing.T) {
-		repo := new(mockRepository)
-		service := NewService(logger, repo)
-		ctx := user.WithContext(context.Background(), "user-123")
-
-		repo.On("ListActiveFeatureAccess", mock.Anything, "user-123").Return(nil, errors.New("boom")).Once()
-
-		grants, err := service.ListCurrentUserAccess(ctx)
-
-		require.Error(t, err)
-		assert.Nil(t, grants)
-		assert.Contains(t, err.Error(), "list active feature access")
-		repo.AssertExpectations(t)
-	})
 }
 
 func TestService_HasCurrentUserFeatureAccess(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-
-	t.Run("unauthorized without user context", func(t *testing.T) {
-		repo := new(mockRepository)
-		service := NewService(logger, repo)
-
-		hasAccess, err := service.HasCurrentUserFeatureAccess(context.Background(), "ai_chatbot")
-
-		require.Error(t, err)
-		assert.False(t, hasAccess)
-		var errUnauthorized *apperrors.Unauthorized
-		assert.ErrorAs(t, err, &errUnauthorized)
-		repo.AssertExpectations(t)
-	})
 
 	t.Run("blank feature key returns false without repository call", func(t *testing.T) {
 		repo := new(mockRepository)

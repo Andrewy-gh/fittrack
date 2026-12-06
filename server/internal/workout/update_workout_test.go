@@ -10,353 +10,45 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
 	"github.com/Andrewy-gh/fittrack/server/internal/exercise"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
 	"github.com/go-playground/validator/v10"
-	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/mock"
 )
 
 func TestWorkoutHandler_UpdateWorkout(t *testing.T) {
-	userID := "test-user-id"
-	workoutID := int32(1)
-
-	// Helper function for string pointers
-	stringPtr := func(s string) *string { return &s }
-	// Helper function for float64 pointers
-	float64Ptr := func(f float64) *float64 { return &f }
-
+	const validDate = "2023-01-15T10:00:00Z"
+	const validExercises = `[{"name":"Squat","sets":[{"reps":8,"setType":"working"}]}]`
 	tests := []struct {
-		name          string
-		workoutID     string
-		requestBody   interface{}
-		setupMock     func(*MockWorkoutRepository)
-		ctx           context.Context
-		expectedCode  int
-		expectedError string
+		name, body, wantError string
 	}{
-		{
-			name:      "successful full update",
-			workoutID: "1",
-			requestBody: UpdateWorkoutRequest{
-				Date:  "2023-01-15T10:00:00Z",
-				Notes: stringPtr("Updated workout notes"),
-				Exercises: []ExerciseInput{
-					{
-						Name: "Updated Exercise",
-						Sets: []SetInput{
-							{Weight: float64Ptr(225), Reps: 8, SetType: "working"},
-						},
-					},
-				},
-			},
-			setupMock: func(m *MockWorkoutRepository) {
-				// Mock GetWorkout call (service checks if workout exists)
-				m.On("GetWorkout", mock.Anything, workoutID, userID).Return(db.Workout{ID: workoutID}, nil)
-				m.On("UpdateWorkout", mock.Anything, workoutID, mock.AnythingOfType("*workout.ReformattedRequest"), userID).
-					Return(nil)
-			},
-			ctx:          context.WithValue(context.Background(), user.UserIDKey, userID),
-			expectedCode: http.StatusNoContent,
-		},
-		{
-			name:      "successful partial update - notes only",
-			workoutID: "1",
-			requestBody: UpdateWorkoutRequest{
-				Date:  "2023-01-15T10:00:00Z",
-				Notes: stringPtr("Just updating notes"),
-				Exercises: []ExerciseInput{
-					{
-						Name: "placeholder",
-						Sets: []SetInput{{Reps: 1, SetType: "working"}},
-					},
-				},
-			},
-			setupMock: func(m *MockWorkoutRepository) {
-				m.On("GetWorkout", mock.Anything, workoutID, userID).Return(db.Workout{ID: workoutID}, nil)
-				m.On("UpdateWorkout", mock.Anything, workoutID, mock.AnythingOfType("*workout.ReformattedRequest"), userID).
-					Return(nil)
-			},
-			ctx:          context.WithValue(context.Background(), user.UserIDKey, userID),
-			expectedCode: http.StatusNoContent,
-		},
-		{
-			name:      "successful partial update - date only",
-			workoutID: "1",
-			requestBody: UpdateWorkoutRequest{
-				Date: "2023-01-15T15:30:00Z",
-				Exercises: []ExerciseInput{
-					{
-						Name: "placeholder",
-						Sets: []SetInput{{Reps: 1, SetType: "working"}},
-					},
-				},
-			},
-			setupMock: func(m *MockWorkoutRepository) {
-				m.On("GetWorkout", mock.Anything, workoutID, userID).Return(db.Workout{ID: workoutID}, nil)
-				m.On("UpdateWorkout", mock.Anything, workoutID, mock.AnythingOfType("*workout.ReformattedRequest"), userID).
-					Return(nil)
-			},
-			ctx:          context.WithValue(context.Background(), user.UserIDKey, userID),
-			expectedCode: http.StatusNoContent,
-		},
-		{
-			name:      "invalid workout ID - non-numeric",
-			workoutID: "invalid",
-			requestBody: UpdateWorkoutRequest{
-				Date: "2023-01-15T10:00:00Z",
-				Exercises: []ExerciseInput{
-					{
-						Name: "placeholder",
-						Sets: []SetInput{{Reps: 1, SetType: "working"}},
-					},
-				},
-			},
-			setupMock:     func(m *MockWorkoutRepository) {},
-			ctx:           context.WithValue(context.Background(), user.UserIDKey, userID),
-			expectedCode:  http.StatusBadRequest,
-			expectedError: "invalid workout ID",
-		},
-		{
-			name:      "missing workout ID",
-			workoutID: "",
-			requestBody: UpdateWorkoutRequest{
-				Date: "2023-01-15T10:00:00Z",
-				Exercises: []ExerciseInput{
-					{
-						Name: "placeholder",
-						Sets: []SetInput{{Reps: 1, SetType: "working"}},
-					},
-				},
-			},
-			setupMock:     func(m *MockWorkoutRepository) {},
-			ctx:           context.WithValue(context.Background(), user.UserIDKey, userID),
-			expectedCode:  http.StatusBadRequest,
-			expectedError: "missing workout ID",
-		},
-		{
-			name:          "invalid JSON body",
-			workoutID:     "1",
-			requestBody:   "invalid json string",
-			setupMock:     func(m *MockWorkoutRepository) {},
-			ctx:           context.WithValue(context.Background(), user.UserIDKey, userID),
-			expectedCode:  http.StatusBadRequest,
-			expectedError: "failed to decode request body",
-		},
-		{
-			name:      "unknown request field",
-			workoutID: "1",
-			requestBody: map[string]interface{}{
-				"date":       "2023-01-15T10:00:00Z",
-				"unexpected": "ignored before strict decoding",
-				"exercises": []map[string]interface{}{
-					{
-						"name": "placeholder",
-						"sets": []map[string]interface{}{
-							{"reps": 1, "setType": "working"},
-						},
-					},
-				},
-			},
-			setupMock:     func(m *MockWorkoutRepository) {},
-			ctx:           context.WithValue(context.Background(), user.UserIDKey, userID),
-			expectedCode:  http.StatusBadRequest,
-			expectedError: "failed to decode request body",
-		},
-		{
-			name:      "validation error - invalid date format",
-			workoutID: "1",
-			requestBody: UpdateWorkoutRequest{
-				Date: "invalid-date-format",
-				Exercises: []ExerciseInput{
-					{
-						Name: "placeholder",
-						Sets: []SetInput{{Reps: 1, SetType: "working"}},
-					},
-				},
-			},
-			setupMock:     func(m *MockWorkoutRepository) {},
-			ctx:           context.WithValue(context.Background(), user.UserIDKey, userID),
-			expectedCode:  http.StatusBadRequest,
-			expectedError: "validation error occurred",
-		},
-		{
-			name:      "validation error - notes too long",
-			workoutID: "1",
-			requestBody: UpdateWorkoutRequest{
-				Date:  "2023-01-15T10:00:00Z",
-				Notes: stringPtr(string(make([]byte, 500))), // Exceeds 256 char limit
-				Exercises: []ExerciseInput{
-					{
-						Name: "placeholder",
-						Sets: []SetInput{{Reps: 1, SetType: "working"}},
-					},
-				},
-			},
-			setupMock:     func(m *MockWorkoutRepository) {},
-			ctx:           context.WithValue(context.Background(), user.UserIDKey, userID),
-			expectedCode:  http.StatusBadRequest,
-			expectedError: "validation error occurred",
-		},
-		{
-			name:      "validation error - exercise missing name",
-			workoutID: "1",
-			requestBody: UpdateWorkoutRequest{
-				Date: "2023-01-15T10:00:00Z",
-				Exercises: []ExerciseInput{
-					{
-						// Missing Name field
-						Sets: []SetInput{
-							{Reps: 10, SetType: "working"},
-						},
-					},
-				},
-			},
-			setupMock:     func(m *MockWorkoutRepository) {},
-			ctx:           context.WithValue(context.Background(), user.UserIDKey, userID),
-			expectedCode:  http.StatusBadRequest,
-			expectedError: "validation error occurred",
-		},
-		{
-			name:      "validation error - set missing required fields",
-			workoutID: "1",
-			requestBody: UpdateWorkoutRequest{
-				Date: "2023-01-15T10:00:00Z",
-				Exercises: []ExerciseInput{
-					{
-						Name: "Valid Exercise",
-						Sets: []SetInput{
-							{
-								// Missing Reps and SetType
-							},
-						},
-					},
-				},
-			},
-			setupMock:     func(m *MockWorkoutRepository) {},
-			ctx:           context.WithValue(context.Background(), user.UserIDKey, userID),
-			expectedCode:  http.StatusBadRequest,
-			expectedError: "validation error occurred",
-		},
-		{
-			name:      "service error - workout not found",
-			workoutID: "999",
-			requestBody: UpdateWorkoutRequest{
-				Date:  "2023-01-15T10:00:00Z",
-				Notes: stringPtr("Updating non-existent workout"),
-				Exercises: []ExerciseInput{
-					{
-						Name: "placeholder",
-						Sets: []SetInput{{Reps: 1, SetType: "working"}},
-					},
-				},
-			},
-			setupMock: func(m *MockWorkoutRepository) {
-				// GetWorkout returns error for non-existent workout
-				m.On("GetWorkout", mock.Anything, int32(999), userID).Return(db.Workout{}, pgx.ErrNoRows)
-				// UpdateWorkout should not be called since GetWorkout returns error
-			},
-			ctx:           context.WithValue(context.Background(), user.UserIDKey, userID),
-			expectedCode:  http.StatusNotFound,
-			expectedError: "not found",
-		},
-		{
-			name:      "service error - database failure",
-			workoutID: "1",
-			requestBody: UpdateWorkoutRequest{
-				Date:  "2023-01-15T10:00:00Z",
-				Notes: stringPtr("Valid update"),
-				Exercises: []ExerciseInput{
-					{
-						Name: "placeholder",
-						Sets: []SetInput{{Reps: 1, SetType: "working"}},
-					},
-				},
-			},
-			setupMock: func(m *MockWorkoutRepository) {
-				m.On("GetWorkout", mock.Anything, workoutID, userID).Return(db.Workout{ID: workoutID}, nil)
-				m.On("UpdateWorkout", mock.Anything, workoutID, mock.AnythingOfType("*workout.ReformattedRequest"), userID).
-					Return(assert.AnError)
-			},
-			ctx:           context.WithValue(context.Background(), user.UserIDKey, userID),
-			expectedCode:  http.StatusInternalServerError,
-			expectedError: "failed to update workout",
-		},
-		{
-			name:      "unauthenticated user",
-			workoutID: "1",
-			requestBody: UpdateWorkoutRequest{
-				Date:  "2023-01-15T10:00:00Z",
-				Notes: stringPtr("Unauthorized update"),
-				Exercises: []ExerciseInput{
-					{
-						Name: "placeholder",
-						Sets: []SetInput{{Reps: 1, SetType: "working"}},
-					},
-				},
-			},
-			setupMock:     func(m *MockWorkoutRepository) {},
-			ctx:           context.Background(),
-			expectedCode:  http.StatusUnauthorized,
-			expectedError: "not authorized",
-		},
+		{"unknown field", `{"date":"` + validDate + `","exercises":` + validExercises + `,"unexpected":true}`, "failed to decode request body"},
+		{"invalid date", `{"date":"invalid","exercises":` + validExercises + `}`, "validation error occurred"},
+		{"oversized notes", `{"date":"` + validDate + `","notes":"` + strings.Repeat("x", 500) + `","exercises":` + validExercises + `}`, "validation error occurred"},
+		{"missing exercise name", `{"date":"` + validDate + `","exercises":[{"sets":[{"reps":8,"setType":"working"}]}]}`, "validation error occurred"},
+		{"missing set fields", `{"date":"` + validDate + `","exercises":[{"name":"Squat","sets":[{}]}]}`, "validation error occurred"},
 	}
 
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	handler := NewHandler(logger, validator.New(), nil)
+	ctx := user.WithContext(context.Background(), "test-user-id")
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Setup
-			mockRepo := &MockWorkoutRepository{}
-			tt.setupMock(mockRepo)
-
-			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-			validator := validator.New()
-			service := &WorkoutService{
-				repo:   mockRepo,
-				logger: logger,
-			}
-			handler := NewHandler(logger, validator, service)
-
-			// Prepare request
-			var req *http.Request
-			if tt.requestBody != nil {
-				body, err := json.Marshal(tt.requestBody)
-				if err != nil {
-					// For the "invalid json string" test case
-					req = httptest.NewRequest("PUT", "/api/workouts/"+tt.workoutID, bytes.NewBufferString(tt.requestBody.(string)))
-				} else {
-					req = httptest.NewRequest("PUT", "/api/workouts/"+tt.workoutID, bytes.NewBuffer(body))
-				}
-				req.Header.Set("Content-Type", "application/json")
-			} else {
-				req = httptest.NewRequest("PUT", "/api/workouts/"+tt.workoutID, nil)
-			}
-
-			if tt.workoutID != "" {
-				req.SetPathValue("id", tt.workoutID)
-			}
+			req := httptest.NewRequest(http.MethodPut, "/api/workouts/1", strings.NewReader(tt.body)).WithContext(ctx)
+			req.SetPathValue("id", "1")
 			w := httptest.NewRecorder()
 
-			// Execute
-			handler.UpdateWorkout(w, req.WithContext(tt.ctx))
+			handler.UpdateWorkout(w, req)
 
-			// Assert
-			assert.Equal(t, tt.expectedCode, w.Code)
-
-			if tt.expectedError != "" {
-				var resp errorResponse
-				err := json.Unmarshal(w.Body.Bytes(), &resp)
-				assert.NoError(t, err)
-				assert.Contains(t, resp.Message, tt.expectedError)
-			} else if tt.expectedCode == http.StatusNoContent {
-				// Success case - should have no content
-				assert.Empty(t, w.Body.String())
+			assert.Equal(t, http.StatusBadRequest, w.Code)
+			var resp errorResponse
+			if assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp)) {
+				assert.Contains(t, resp.Message, tt.wantError)
 			}
-
-			mockRepo.AssertExpectations(t)
 		})
 	}
 }

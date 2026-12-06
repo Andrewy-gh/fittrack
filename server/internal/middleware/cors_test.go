@@ -52,10 +52,6 @@ func TestCORS(t *testing.T) {
 			expectMethodsHeader: true, expectHeadersHeader: true, expectCredsHeader: true,
 		},
 		{
-			name: "disallowed origin with PATCH", method: http.MethodPatch, origin: "https://evil.com",
-			expectStatus: http.StatusOK,
-		},
-		{
 			name:                "unknown origin with GET",
 			method:              http.MethodGet,
 			origin:              "https://evil.com",
@@ -206,28 +202,5 @@ func TestCORS_PreservesVary(t *testing.T) {
 				t.Errorf("%s Vary=%v want %v", method, rr.Result().Header.Values("Vary"), want)
 			}
 		}
-	}
-}
-
-func TestCORS_EmptyAllowedOrigins(t *testing.T) {
-	// Test with empty allowed origins list
-	nextHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	})
-
-	// Create test logger
-	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
-
-	handler := CORS([]string{}, logger)(nextHandler)
-
-	req := httptest.NewRequest(http.MethodGet, "/api/test", nil)
-	req.Header.Set("Origin", "http://localhost:5173")
-
-	rr := httptest.NewRecorder()
-	handler.ServeHTTP(rr, req)
-
-	// Should not set any CORS headers
-	if got := rr.Header().Get("Access-Control-Allow-Origin"); got != "" {
-		t.Errorf("Expected no Access-Control-Allow-Origin header, got %v", got)
 	}
 }

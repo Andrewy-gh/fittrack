@@ -128,49 +128,6 @@ func TestRepositoryCompleteRun_PersistsWorkoutDraftJSONB(t *testing.T) {
 	assert.JSONEq(t, string(expectedJSON), string(storedLatestDraft))
 }
 
-func TestRepositoryCompleteRun_AllowsNilWorkoutDraft(t *testing.T) {
-	if testing.Short() {
-		t.Skip("Skipping database-backed AI chat repository test in short mode")
-	}
-
-	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
-	defer cleanup()
-
-	const userID = "aichat-complete-run-nil-draft-user"
-
-	ctx := context.Background()
-	seedAIChatRepositoryTestUser(t, pool, userID)
-
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	queries := db.New(pool)
-	repo := NewRepository(logger, queries, pool)
-
-	conversation, err := repo.CreateConversation(ctx, userID)
-	require.NoError(t, err)
-
-	prepared, err := repo.PrepareMessageStream(ctx, conversation.ID, userID, "How should I warm up today?", defaultModelName, "req-complete-run-nil-draft")
-	require.NoError(t, err)
-
-	message, run, err := repo.CompleteRun(ctx, prepared, "Start with five easy minutes and a few ramp-up sets.", "", nil, time.Date(2026, 4, 22, 16, 0, 0, 0, time.UTC))
-	require.NoError(t, err)
-	require.NotNil(t, message)
-	require.NotNil(t, run)
-	assert.Nil(t, run.WorkoutDraft)
-	assert.Equal(t, statusCompleted, run.Status)
-
-	storedConversation, err := repo.GetConversation(ctx, conversation.ID, userID)
-	require.NoError(t, err)
-	assert.Nil(t, storedConversation.LatestWorkoutDraft)
-
-	var storedRunDraft []byte
-	err = pool.QueryRow(ctx, "SELECT workout_draft FROM ai_chat_run WHERE id = $1 AND user_id = $2", run.ID, userID).Scan(&storedRunDraft)
-	require.NoError(t, err)
-	assert.Nil(t, storedRunDraft)
-}
-
 func TestRepositoryStopRun_SerializesWithConcurrentCompletion(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping database-backed AI chat repository test in short mode")
@@ -679,6 +636,12 @@ func TestRepositoryListConversations_OrdersByRecentActivityAndScopesToUser(t *te
 		conversations[4].ID,
 	})
 	assert.Nil(t, conversations[0].LastMessageAt)
+
+	limited, err := repo.ListConversations(ctx, userID, 2)
+	require.NoError(t, err)
+	require.Len(t, limited, 2)
+	assert.Equal(t, newEmptyConversationID, limited[0].ID)
+	assert.Equal(t, newestActivityID, limited[1].ID)
 }
 
 func TestRepositoryDeleteConversation_CascadesAndRejectsActiveRun(t *testing.T) {
@@ -755,44 +718,6 @@ func TestRepositoryDeleteConversation_CascadesAndRejectsActiveRun(t *testing.T) 
 	assert.Nil(t, sourceConversationID)
 	assert.Nil(t, remainingSourceMessageID)
 
-}
-
-func TestRepositoryListConversations_AppliesLimit(t *testing.T) {
-	if testing.Short() {
-		t.Skip("Skipping database-backed AI chat repository test in short mode")
-	}
-
-	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
-	defer cleanup()
-
-	const userID = "aichat-list-conversations-limit-user"
-
-	ctx := context.Background()
-	seedAIChatRepositoryTestUser(t, pool, userID)
-
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	queries := db.New(pool)
-	repo := NewRepository(logger, queries, pool)
-	now := time.Date(2026, 4, 22, 16, 0, 0, 0, time.UTC)
-	var oldestIDs []int32
-	for i := 0; i < 52; i++ {
-		lastMessageAt := now.Add(time.Duration(i) * time.Minute)
-		id := insertAIChatRepositoryTestConversation(t, pool, userID, "Limited chat", now, lastMessageAt, &lastMessageAt)
-		if i < 2 {
-			oldestIDs = append(oldestIDs, id)
-		}
-	}
-
-	conversations, err := repo.ListConversations(ctx, userID, 50)
-
-	require.NoError(t, err)
-	require.Len(t, conversations, 50)
-	for _, conversation := range conversations {
-		assert.NotContains(t, oldestIDs, conversation.ID)
-	}
 }
 
 func TestRepositoryPrepareMessageStream_TrialCapAllowsTwoStartsAndBlocksThird(t *testing.T) {

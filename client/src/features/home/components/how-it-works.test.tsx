@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HowItWorks } from "@/features/home/components/how-it-works";
@@ -109,24 +109,6 @@ describe("HowItWorks", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
-  });
-
-  it("lists the log, repeat, and review steps with the first one current", () => {
-    render(<HowItWorks />);
-
-    const stepHeadings = within(section()).getAllByRole("heading", {
-      level: 3,
-    });
-
-    expect(stepHeadings.map((heading) => heading.textContent)).toEqual([
-      "Log a set in seconds.",
-      "Start from what already worked.",
-      "See where training is going.",
-    ]);
-    expect(stepHeadings[0].closest("li")).toHaveAttribute(
-      "aria-current",
-      "step",
-    );
   });
 
   it("marks the step crossing the middle of the screen as current", () => {

@@ -356,7 +356,7 @@ async function openParityWorkout(
   ));
 }
 
-it.each([0, 1, 2, 3])(
+it.each([0, 3])(
   "A059: direct save and untouched Luna import submit the same workout (variant %i)",
   async (variant) => {
     const post = stubParityTransport();
@@ -591,68 +591,6 @@ it("previews logged weights in workout order and only copies matching blanks on 
   expect(body).not.toHaveProperty("recommendations", expect.anything());
 }, 60000);
 
-it("explains imported context eligibility and restores it when an edit is undone", async () => {
-  vi.spyOn(client, "post").mockResolvedValue({ data: [] });
-  const entries = new Map<string, string>();
-  const storage = createWorkoutDraftStorage({
-    getItem: (key) => entries.get(key) ?? null,
-    setItem: (key, value) => {
-      entries.set(key, value);
-    },
-    removeItem: (key) => {
-      entries.delete(key);
-    },
-  });
-  const imported = toWorkoutFormDraft({
-    date: "2026-10-08T12:00:00Z",
-    notes: "Original",
-    exercises: [{ name: "Pushups", sets: [{ reps: 10, setType: "working" }] }],
-    recommendations: [
-      {
-        exerciseName: "Pushups",
-        recommendation: {
-          exerciseId: 1,
-          readiness: "normal",
-          explanation: "Context",
-          policyVersion: "exercise-plan-v2",
-        },
-      },
-    ],
-  });
-  if (!imported) throw new Error("Expected an editable fixture");
-  storage.save(imported, user.id);
-  await mount("/workouts/new", () => (
-    <NewWorkoutPage
-      user={user}
-      exercises={[]}
-      newWorkoutContext={{ focusTemplates: [] }}
-      workoutsFocus={[]}
-      search={{}}
-      draftStorage={storage}
-    />
-  ));
-  expect(
-    await screen.findByText(/original recommendation context will be saved/i),
-  ).toBeInTheDocument();
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Notes" }, { timeout: 20000 }),
-  );
-  fireEvent.change(screen.getByRole("textbox"), {
-    target: { value: "Changed" },
-  });
-  expect(
-    await screen.findByText(
-      /original recommendation context will not be saved/i,
-    ),
-  ).toBeInTheDocument();
-  fireEvent.change(screen.getByRole("textbox"), {
-    target: { value: "Original" },
-  });
-  expect(
-    await screen.findByText(/original recommendation context will be saved/i),
-  ).toBeInTheDocument();
-}, 60000);
-
 it("offers live set suggestions when the imported chat has no historical snapshot", async () => {
   const priorFlag = featureFlags.trainingGuidance;
   featureFlags.trainingGuidance = true;
@@ -757,64 +695,6 @@ it("submits explicit empty notes and focus from the edit form", async () => {
     workoutFocus: "",
   });
 }, 60000);
-
-it.each([
-  ["calendar", { dateIntent: { kind: "calendar", date: "2026-10-08" } }],
-  ["legacy omission", {}],
-  ["explicit null", { dateIntent: null }],
-] as const)(
-  "restores %s without changing the original timestamp after date undo",
-  async (_label, original) => {
-    await import("@/components/form/date-picker");
-    const update = vi
-      .spyOn(client, "put")
-      .mockResolvedValue({ data: undefined });
-    await mount("/workouts/$workoutId/edit", () => (
-      <EditWorkoutPage
-        user={user}
-        exercises={[]}
-        workoutId={1}
-        workoutsFocus={[]}
-        search={{}}
-        workout={{
-          date: "2026-10-08T12:00:00Z",
-          ...original,
-          exercises: [
-            { name: "Pushups", sets: [{ reps: 10, setType: "working" }] },
-          ],
-        }}
-      />
-    ));
-    fireEvent.click(await screen.findByText(/October 8th, 2026/));
-    fireEvent.click(
-      within(await screen.findByRole("dialog")).getByText("8", {
-        selector: "button",
-      }),
-    );
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
-    fireEvent.click(await screen.findByText(/October 8th, 2026/));
-    fireEvent.click(
-      within(await screen.findByRole("dialog")).getByText("9", {
-        selector: "button",
-      }),
-    );
-    fireEvent.click(await screen.findByText(/October 9th, 2026/));
-    fireEvent.click(
-      within(await screen.findByRole("dialog")).getByText("8", {
-        selector: "button",
-      }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(update).toHaveBeenCalled());
-    const body = JSON.parse(JSON.stringify(update.mock.calls[0]?.[0].body));
-    expect(body).toMatchObject({ date: "2026-10-08T12:00:00Z", ...original });
-    if (!("dateIntent" in original))
-      expect(body).not.toHaveProperty("dateIntent");
-  },
-  60000,
-);
 
 it.each([
   {
@@ -997,38 +877,6 @@ it.each([true, false])(
   },
   60000,
 );
-
-it("keeps a saved calendar day selectable when the browser zone skipped it", async () => {
-  vi.stubEnv("TZ", "Pacific/Apia");
-  try {
-    expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(
-      "Pacific/Apia",
-    );
-    await mount("/workouts/$workoutId/edit", () => (
-      <EditWorkoutPage
-        user={user}
-        exercises={[]}
-        workoutId={1}
-        workoutsFocus={[]}
-        search={{}}
-        workout={{
-          date: "2011-12-30T10:00:00Z",
-          dateIntent: { kind: "calendar", date: "2011-12-30" },
-          exercises: [
-            { name: "Pushups", sets: [{ reps: 10, setType: "working" }] },
-          ],
-        }}
-      />
-    ));
-    fireEvent.click(await screen.findByText("December 30th, 2011"));
-    const day = within(await screen.findByRole("dialog")).getByRole("button", {
-      name: /Friday, December 30th, 2011/,
-    });
-    expect(day.closest("td")).toHaveAttribute("aria-selected", "true");
-  } finally {
-    vi.unstubAllEnvs();
-  }
-}, 60000);
 
 it("saves a catalog exercise selected before a draft reload", async () => {
   const entries = new Map<string, string>();

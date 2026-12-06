@@ -31,9 +31,7 @@ verification and the rollback-only SQL smoke test as `fittrack_app`. It also run
 
 For local execution, first follow [linked-worktree setup](../../docs/worktrees.md).
 Its `rls` mode supplies the isolated runtime and admin URLs; use the dedicated
-restricted checks, not the full Go suite or migrations in that mode. The opt-in
-`scripts/worktree.database.test.ts` creates its own temporary cluster and runs
-the retained SQL checks; its prerequisites are documented in the same guide.
+restricted checks, not the full Go suite or migrations in that mode.
 The general database tests include owner/superuser-sensitive checks that can
 skip, so a green general suite alone is not restricted-role proof.
 

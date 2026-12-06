@@ -40,55 +40,16 @@ describe("ChatRouteComponent", () => {
     });
   });
 
-  it("uses checkout access polling results when the webhook grant appears", async () => {
-    mockSearch.checkout = "success";
-    mockFeatureAccessQueryResult.value = {
-      data: [],
-      isLoading: false,
-      isPending: false,
-      refetch: mockRefetchFeatureAccess,
-    };
-    mockCheckoutAccessQueryResult.value = {
-      data: {
-        billingStatus: {
-          feature_key: "ai_chatbot",
-          has_access: true,
-          subscription: {
-            stripe_subscription_id: "sub_123",
-            status: "active",
-            cancellation_scheduled: false,
-          },
-        },
-        featureAccess: [{ feature_key: "ai_chatbot" }],
-      },
-      isFetching: false,
-      isError: false,
-      isSuccess: true,
-    };
-    mockGetConversation.mockResolvedValue(conversationDetail([]));
-
-    render(<ChatRouteComponent />);
-
-    expect(
-      await screen.findByPlaceholderText(
-        "Ask about training, recovery, exercise choices, or FitTrack usage...",
-      ),
-    ).toBeEnabled();
-    expect(screen.queryByText("Premium")).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Start 7-day trial" }),
-    ).not.toBeInTheDocument();
-    expect(mockRefetchFeatureAccess).not.toHaveBeenCalled();
-    expect(mockRefetchBillingStatus).not.toHaveBeenCalled();
-  });
-
-  it("shows an activation recovery action when checkout polling returns active billing before the feature grant", async () => {
-    const user = userEvent.setup();
-    mockSearch.checkout = "success";
+  it("does not offer Checkout when billing status is active but the feature grant has not refreshed", async () => {
     mockBillingQueryResult.value = {
       data: {
         feature_key: "ai_chatbot",
-        has_access: false,
+        has_access: true,
+        subscription: {
+          stripe_subscription_id: "sub_active",
+          status: "active",
+          cancellation_scheduled: false,
+        },
       },
       isLoading: false,
       isPending: false,
@@ -100,50 +61,19 @@ describe("ChatRouteComponent", () => {
       isPending: false,
       refetch: mockRefetchFeatureAccess,
     };
-    mockCheckoutAccessQueryResult.value = {
-      data: {
-        billingStatus: {
-          feature_key: "ai_chatbot",
-          has_access: true,
-          subscription: {
-            stripe_subscription_id: "sub_active",
-            status: "active",
-            cancellation_scheduled: false,
-          },
-        },
-        featureAccess: [],
-      },
-      isFetching: false,
-      isError: false,
-      isSuccess: true,
-    };
     mockGetConversation.mockResolvedValue(conversationDetail([]));
 
     render(<ChatRouteComponent />);
 
     expect(await screen.findByText("Activating")).toBeInTheDocument();
-    expect(screen.getByText("Finishing activation.")).toBeInTheDocument();
-    expect(
-      screen.queryByText("Checking your AI chat access..."),
-    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Start 7-day trial" }),
     ).not.toBeInTheDocument();
-
-    const billingRefreshesBeforeClick =
-      mockRefetchBillingStatus.mock.calls.length;
-    const featureAccessRefreshesBeforeClick =
-      mockRefetchFeatureAccess.mock.calls.length;
-
-    await user.click(screen.getByRole("button", { name: "Refresh access" }));
-
-    expect(mockRefetchBillingStatus.mock.calls.length).toBeGreaterThanOrEqual(
-      billingRefreshesBeforeClick + 1,
-    );
-    expect(mockRefetchFeatureAccess.mock.calls.length).toBeGreaterThanOrEqual(
-      featureAccessRefreshesBeforeClick + 1,
-    );
-    expect(mockCreateBillingCheckoutSession).not.toHaveBeenCalled();
+    expect(
+      screen.getByPlaceholderText(
+        "Ask about training, recovery, exercise choices, or FitTrack usage...",
+      ),
+    ).toBeDisabled();
   });
 
   it("confirms payment without offering Checkout when the checkout poll has not received billing access yet", async () => {
@@ -248,42 +178,6 @@ describe("ChatRouteComponent", () => {
     expect(mockRefetchBillingStatus).toHaveBeenCalledTimes(1);
     expect(mockRefetchFeatureAccess).toHaveBeenCalledTimes(1);
     expect(mockCreateBillingCheckoutSession).not.toHaveBeenCalled();
-  });
-
-  it("does not offer Checkout when billing status is active but the feature grant has not refreshed", async () => {
-    mockBillingQueryResult.value = {
-      data: {
-        feature_key: "ai_chatbot",
-        has_access: true,
-        subscription: {
-          stripe_subscription_id: "sub_active",
-          status: "active",
-          cancellation_scheduled: false,
-        },
-      },
-      isLoading: false,
-      isPending: false,
-      refetch: mockRefetchBillingStatus,
-    };
-    mockFeatureAccessQueryResult.value = {
-      data: [],
-      isLoading: false,
-      isPending: false,
-      refetch: mockRefetchFeatureAccess,
-    };
-    mockGetConversation.mockResolvedValue(conversationDetail([]));
-
-    render(<ChatRouteComponent />);
-
-    expect(await screen.findByText("Activating")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Start 7-day trial" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByPlaceholderText(
-        "Ask about training, recovery, exercise choices, or FitTrack usage...",
-      ),
-    ).toBeDisabled();
   });
 
   it("keeps ordinary billing management out of AI chat for active subscribers", async () => {

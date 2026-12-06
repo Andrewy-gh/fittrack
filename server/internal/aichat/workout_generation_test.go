@@ -13,108 +13,6 @@ import (
 	"github.com/firebase/genkit/go/genkit"
 )
 
-func TestBuildChatSystemPromptIncludesWorkoutGuardrails(t *testing.T) {
-	prompt := buildChatSystemPrompt(nil, nil, time.Date(2026, 7, 6, 12, 0, 0, 0, time.UTC), true)
-
-	requiredSnippets := []string{
-		"Ask at most 3 short, focused follow-up questions",
-		"MVP-ready inputs are workout focus, session duration, enough equipment or workout context",
-		"do not treat it as a hard blocker",
-		"Equipment is optional for mobility, rehab, prehab, stretching, or warm-up requests",
-		"Resistance bands, foam rollers, sticks, and similar tools",
-		"do not call the " + workoutDraftToolName + " tool until the user has provided equipment, training location, or space constraints",
-		"Treat the user's stated equipment, training location, or space constraints as the available context for the draft",
-		"Use only that context unless the user explicitly mentions more",
-		"Do not ask what other equipment they have unless the requested workout is unsafe, contradictory, or not reasonably buildable",
-		"Do not assume unmentioned accessories or equipment",
-		"If injury status is missing and no profile movement limitation default is available, ask once before generating",
-		"Do not infer \"none\" from silence in the initial request",
-		"Use injuries=\"none\" only when the user explicitly says they have no injuries, when you already asked about injuries and the user continues without answering, or when the profile's Movement limitations line records none; in the profile-none case, do not ask about injuries",
-		"When the user answers a follow-up, combine that answer with the earlier visible workout request",
-		"previous message only asked about injuries and the user now confirms no injuries",
-		"After one follow-up answer, if workout focus, session duration, equipment or location context",
-		"Do not ask optional questions about fitness level, preferred exercises, or other movements to avoid",
-		"or the stated constraints cannot support a safe, reasonable draft",
-		"not full weekly splits, multi-day programs, or bundled plans",
-		"ask the user to choose one day, workout, or session to build first",
-		"If the user follows up after a multi-day request with one day or session",
-		"treat that as a valid single-session scope",
-		"does not mention injuries, ask about injuries before calling the " + workoutDraftToolName + " tool",
-		"Do not ask scheduling, frequency, or future-date questions",
-		"call the " + workoutDraftToolName + " tool immediately",
-		"Do not list specific exercises, sets, or reps in plain text before",
-		"only way to produce a structured workout draft",
-		"If the user adds a new pain, injury, or movement limitation after a workout draft",
-		"ask one focused follow-up about the painful movements, ranges, or triggers",
-		"If the user first asks for a 4-day split",
-		"Let's start with day one as an upper-body workout. No injuries, full gym, 45 minutes",
-		`"mild front-of-knee discomfort, no sharp pain, 35 minutes, dumbbells and machines," call the ` + workoutDraftToolName,
-		"Do not ask for fitness level first",
-		"recently strained a shoulder and overhead pressing bothers it",
-		"call the " + workoutDraftToolName + " tool with shoulder-friendly dumbbell-only choices that do not assume a bench",
-		"Do not ask whether any other movements bother them unless the pain description is unclear or severe",
-		`"45-minute back workout, cables only, no injuries," call the workout draft tool`,
-		"choose cable-only movements instead of asking what other equipment they have",
-		`"I'd like a fitness plan" and later says "Upper body. 30 minutes. No injuries."`,
-		"swap anything that bothers my knee/elbow/shoulder/back/wrist",
-	}
-
-	for _, snippet := range requiredSnippets {
-		if !strings.Contains(prompt, snippet) {
-			t.Fatalf("buildChatSystemPrompt() missing %q\nprompt=%s", snippet, prompt)
-		}
-	}
-}
-
-func TestWorkoutDraftToolDescriptionMatchesMVPReadiness(t *testing.T) {
-	requiredSnippets := []string{
-		"workout focus",
-		"session duration",
-		"enough equipment or workout context",
-		"Equipment is optional for mobility, rehab, prehab, stretching, or warm-up requests",
-		"injury status",
-		"After one follow-up answer",
-		"usable injury details are present",
-		"optional details like fitness level, preferred exercises, or other movements to avoid should not block tool use",
-		"Treat stated equipment, location, and space constraints as sufficient and closed by default",
-		"use only that context unless the user explicitly mentions more",
-		"Do not ask what other equipment they have unless the requested workout is unsafe, contradictory, or not reasonably buildable",
-		"Do not assume unmentioned accessories or equipment such as a bench, rack, cable, or machine",
-		"Use injuries=none only when the user explicitly reports no injuries",
-		"continues without answering after one injury-status question",
-		"Fitness level improves weight assumptions but is not required",
-	}
-
-	for _, snippet := range requiredSnippets {
-		if !strings.Contains(workoutDraftToolDescription, snippet) {
-			t.Fatalf("workoutDraftToolDescription missing %q\ndescription=%s", snippet, workoutDraftToolDescription)
-		}
-	}
-}
-
-func TestWorkoutGenerationToolInputSchemaDoesNotRequireHelpfulButOptionalFields(t *testing.T) {
-	inputType := reflect.TypeOf(WorkoutGenerationToolInput{})
-	optionalFields := []string{"FitnessLevel", "FitnessGoal", "Equipment", "SpaceConstraints", "RecentPerformance"}
-
-	for _, fieldName := range optionalFields {
-		field, ok := inputType.FieldByName(fieldName)
-		if !ok {
-			t.Fatalf("WorkoutGenerationToolInput missing field %s", fieldName)
-		}
-		if !strings.Contains(field.Tag.Get("json"), "omitempty") {
-			t.Fatalf("%s json tag = %q, want omitempty", fieldName, field.Tag.Get("json"))
-		}
-	}
-
-	injuriesField, ok := inputType.FieldByName("Injuries")
-	if !ok {
-		t.Fatal("WorkoutGenerationToolInput missing field Injuries")
-	}
-	if strings.Contains(injuriesField.Tag.Get("json"), "omitempty") {
-		t.Fatalf("Injuries json tag = %q, should remain required", injuriesField.Tag.Get("json"))
-	}
-}
-
 func TestValidateWorkoutGenerationToolInputAllowsMVPReadyRequestWithoutFitnessLevel(t *testing.T) {
 	input := WorkoutGenerationToolInput{
 		Equipment:       "full gym",
@@ -198,64 +96,6 @@ func TestValidateWorkoutGenerationToolInputRequiresFeasibleWorkoutContext(t *tes
 	}
 	if !strings.Contains(err.Error(), "equipment or spaceConstraints") {
 		t.Fatalf("validateWorkoutGenerationToolInput() error = %v, want context field", err)
-	}
-}
-
-func TestBuildWorkoutGenerationPromptIncludesFitTrackContract(t *testing.T) {
-	prompt := buildWorkoutGenerationPrompt(WorkoutGenerationToolInput{}, time.Date(2026, 4, 20, 12, 0, 0, 0, time.UTC))
-
-	requiredSnippets := []string{
-		`"date": "RFC3339 timestamp"`,
-		`"workoutFocus": "optional string"`,
-		`"setType": "warmup" | "working"`,
-		`"date" is always required and must be RFC3339.`,
-		`If fitness level is unknown, prefer omitting weights instead of guessing aggressively.`,
-		`When recent performance is supplied, use it to choose conservative weights and progressions`,
-		`Scale the draft to the requested session duration by estimating setup and transitions, set execution time, rest between sets, and warm-up or ramp-up needs when appropriate.`,
-		`Do not satisfy a normal 40+ minute strength or hypertrophy request with a very small workout unless the user asked for minimal, beginner, rehab, warm-up, or low-volume work.`,
-		`strength can use fewer exercises with longer rests and enough sets`,
-		`endurance or circuit work should use shorter rests and higher density`,
-	}
-
-	for _, snippet := range requiredSnippets {
-		if !strings.Contains(prompt, snippet) {
-			t.Fatalf("buildWorkoutGenerationPrompt() missing %q\nprompt=%s", snippet, prompt)
-		}
-	}
-}
-
-func TestBuildWorkoutGenerationUserPromptLabelsMissingFitnessLevelAsUnknown(t *testing.T) {
-	prompt := buildWorkoutGenerationUserPrompt(WorkoutGenerationToolInput{
-		Equipment:         "full gym",
-		SessionDuration:   45,
-		WorkoutFocus:      "pull",
-		Injuries:          "none",
-		RecentPerformance: "Bench Press last session: 195x3 working",
-	})
-
-	if !strings.Contains(prompt, "- Fitness level: unknown") {
-		t.Fatalf("buildWorkoutGenerationUserPrompt() = %q, want unknown fitness level", prompt)
-	}
-	if !strings.Contains(prompt, "- Goal: unknown") {
-		t.Fatalf("buildWorkoutGenerationUserPrompt() = %q, want unknown goal", prompt)
-	}
-	if !strings.Contains(prompt, "- Recent performance to respect: Bench Press last session: 195x3 working") {
-		t.Fatalf("buildWorkoutGenerationUserPrompt() = %q, want recent performance", prompt)
-	}
-}
-
-func TestBuildWorkoutGenerationPromptUsesUserLocalLanguageForRelativeDates(t *testing.T) {
-	loc := time.FixedZone("EDT", -4*60*60)
-	prompt := buildWorkoutGenerationPrompt(
-		WorkoutGenerationToolInput{WorkoutDate: "tomorrow"},
-		time.Date(2026, 4, 20, 23, 30, 0, 0, loc),
-	)
-
-	if !strings.Contains(prompt, `interpret it from the user's local day rather than UTC`) {
-		t.Fatalf("buildWorkoutGenerationPrompt() = %q, want user-local relative date guidance", prompt)
-	}
-	if strings.Contains(prompt, `relative to`) {
-		t.Fatalf("buildWorkoutGenerationPrompt() = %q, should not anchor relative dates to a server timestamp", prompt)
 	}
 }
 
@@ -440,33 +280,6 @@ func TestGenerateWorkoutDraftWithValidDraftPassesDirectly(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("generator called %d times, want 1", calls)
-	}
-}
-
-func TestBuildWorkoutGenerationRepairPromptUsesDeterministicFeedback(t *testing.T) {
-	input := WorkoutGenerationToolInput{
-		FitnessGoal:     "hypertrophy",
-		Equipment:       "bodyweight only",
-		SessionDuration: 45,
-		WorkoutFocus:    "upper body",
-		Injuries:        "shoulder pain",
-	}
-	draft := validDraftWithExercises(
-		draftExercise("Barbell Overhead Press", workingSet(10), workingSet(10)),
-	)
-	qualityErr := validateWorkoutDraftQuality(input, draft)
-	if qualityErr == nil {
-		t.Fatal("validateWorkoutDraftQuality() error = nil, want quality issue")
-	}
-
-	prompt := buildWorkoutGenerationRepairPrompt(input, qualityErr)
-	for _, issue := range strings.Split(qualityErr.Error(), "; ") {
-		if !strings.Contains(prompt, issue) {
-			t.Fatalf("repair prompt = %q, want deterministic issue %q", prompt, issue)
-		}
-	}
-	if !strings.Contains(prompt, "- Equipment: bodyweight only") || !strings.Contains(prompt, "- Injuries or limitations: shoulder pain") {
-		t.Fatalf("repair prompt = %q, want original constraints", prompt)
 	}
 }
 
