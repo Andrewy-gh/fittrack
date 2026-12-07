@@ -149,9 +149,12 @@ export function WorkoutDetailEditable({
                 variant="outline"
                 asChild
               >
+                {/* The edit loader refreshes the query that gates this link.
+                    Wait for activation so a hover cannot unmount the click target. */}
                 <Link
                   to="/workouts/$workoutId/edit"
                   params={{ workoutId }}
+                  preload={false}
                 >
                   <Edit className="mr-2 hidden h-4 w-4 md:block" />
                   Edit

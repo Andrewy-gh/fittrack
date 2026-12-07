@@ -7,10 +7,17 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { client } from "@/client/client.gen";
 import { queryClient } from "@/lib/api/api";
+import { createAppRouter } from "@/router";
 import { getWorkoutByIdQueryOptions } from "../api/workout-query-options";
 import {
   EditWorkoutRouteComposition,
@@ -26,6 +33,10 @@ vi.mock("@/stack", () => ({
       getAuthJson: async () => ({ accessToken: "owner" }),
     }),
   },
+}));
+vi.mock("@stackframe/react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@stackframe/react")>()),
+  useUser: () => null,
 }));
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock("sonner", () => ({ toast: { error: toastError, success: vi.fn() } }));
@@ -131,6 +142,73 @@ it("direct edit navigation does not offer stale exercises or saving after anothe
   expect(
     screen.queryByRole("button", { name: /^save$/i }),
   ).not.toBeInTheDocument();
+});
+
+it("keeps Edit available after hover and opens the editor with fresh sets on click", async () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  vi.stubGlobal("scrollTo", () => {});
+  const router = createAppRouter(user);
+  router.update({
+    history: createMemoryHistory({ initialEntries: ["/workouts/42"] }),
+    context: { queryClient, user },
+    scrollRestoration: false,
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  const edit = await screen.findByRole("link", { name: "Edit" });
+
+  // An independent tab changes the set. Keep the next workout read pending
+  // long enough to overlap with the user's hover and click.
+  let releaseResponse = () => {};
+  const response = new Promise<void>((resolve) => {
+    releaseResponse = resolve;
+  });
+  let readStarted = false;
+  const fetch = client.getConfig().fetch;
+  if (!fetch) throw new Error("Expected fixture transport");
+  serverSets = [{ ...row, reps: 8 }];
+  client.setConfig({
+    fetch: async (input, init) => {
+      if (
+        input instanceof Request &&
+        new URL(input.url).pathname === "/api/workouts/42"
+      ) {
+        readStarted = true;
+        await response;
+      }
+      return fetch(input, init);
+    },
+  });
+
+  try {
+    await act(async () => {
+      fireEvent.mouseEnter(edit);
+      // Intent preloading is delayed, unlike the click itself.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(edit).toBeVisible();
+
+    fireEvent.click(edit);
+    await waitFor(() => expect(readStarted).toBe(true));
+    expect(
+      screen.queryByRole("button", { name: "Save" }),
+    ).not.toBeInTheDocument();
+
+    releaseResponse();
+    expect(await screen.findByRole("button", { name: "Save" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: /bench press: 1 sets?, 800 volume/i }),
+    ).toBeVisible();
+  } finally {
+    releaseResponse();
+  }
 });
 
 it("confirming a template preserves the current draft when another tab emptied its workout", async () => {
