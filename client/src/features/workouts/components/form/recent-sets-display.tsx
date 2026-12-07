@@ -53,7 +53,7 @@ function RecentSetsDisplay({ exerciseId, user }: RecentSetsDisplayProps) {
         return (
           <Card
             key={dateKey}
-            className="border-0 shadow-sm backdrop-blur-sm"
+            className="border-0 shadow-sm"
           >
             <CardHeader>
               <CardTitle className="text-medium font-semibold">

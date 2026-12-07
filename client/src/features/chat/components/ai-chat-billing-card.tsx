@@ -1,10 +1,4 @@
-import {
-  AlertCircle,
-  CheckCircle2,
-  CreditCard,
-  RefreshCw,
-  Sparkles,
-} from "lucide-react";
+import { AlertCircle, CreditCard, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type {
@@ -192,44 +186,8 @@ function BillingStatusBadge({
     return <Badge variant="secondary">Activating</Badge>;
   }
 
-  if (!status?.subscription) {
-    if (accessState === "ready") {
-      return (
-        <Badge>
-          <CheckCircle2 className="size-3" />
-          Access active
-        </Badge>
-      );
-    }
-
-    return <Badge variant="outline">Trial available</Badge>;
-  }
-
-  if (status.has_access && status.subscription.status === "trialing") {
-    return (
-      <Badge>
-        <Sparkles className="size-3" />
-        Trial
-      </Badge>
-    );
-  }
-
-  if (status.has_access && status.subscription.status === "active") {
-    return (
-      <Badge>
-        <CheckCircle2 className="size-3" />
-        Premium
-      </Badge>
-    );
-  }
-
-  if (accessState === "ready") {
-    return (
-      <Badge>
-        <CheckCircle2 className="size-3" />
-        Access active
-      </Badge>
-    );
+  if (!status?.subscription || accessState === "ready") {
+    return null;
   }
 
   return (
@@ -345,13 +303,11 @@ function BillingMessage({
   }
 
   if (isActive) {
-    if (cancellationMessage) {
-      return (
-        <p className="text-sm text-muted-foreground">{cancellationMessage}</p>
-      );
-    }
-
-    return null;
+    return (
+      <p className="text-sm text-muted-foreground">
+        {cancellationMessage ?? "Paid plan"}
+      </p>
+    );
   }
 
   if (isBlocked) {

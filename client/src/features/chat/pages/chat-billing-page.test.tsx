@@ -265,8 +265,7 @@ describe("ChatRouteComponent", () => {
 
     render(<ChatRouteComponent />);
 
-    expect(await screen.findByText("Trial available")).toBeInTheDocument();
-    expect(screen.getByText(/30 AI prompts/)).toBeInTheDocument();
+    expect(await screen.findByText(/30 AI prompts/)).toBeInTheDocument();
 
     await user.click(
       await screen.findByRole("button", { name: "Start 7-day trial" }),

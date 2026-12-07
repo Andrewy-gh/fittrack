@@ -65,7 +65,7 @@ export function AppBottomBar({ user }: AppBottomBarProps) {
           "mx-auto flex max-w-md items-center",
           keyboardVisible
             ? "px-2 py-1"
-            : "pointer-events-auto gap-1 rounded-full border bg-background/95 px-1 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-background/85 transition-[width,padding] duration-300 ease-out motion-reduce:transition-none",
+            : "pointer-events-auto gap-1 rounded-full border bg-background px-1 shadow-lg transition-[width,padding] duration-300 ease-out motion-reduce:transition-none",
           !keyboardVisible && (compact ? "w-[84%] py-1" : "w-full py-1.5"),
         )}
       >

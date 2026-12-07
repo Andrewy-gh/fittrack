@@ -39,7 +39,7 @@ export function ExerciseWorkoutCards({ workouts }: ExerciseWorkoutCardsProps) {
         return (
           <Card
             key={workout.workoutId}
-            className="border-0 shadow-sm backdrop-blur-sm"
+            className="border-0 shadow-sm"
           >
             <CardHeader>
               <div className="flex items-center justify-between">

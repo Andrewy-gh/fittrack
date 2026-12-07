@@ -50,9 +50,7 @@ describe("ChatRouteComponent", () => {
     workoutDraftStorage.save(manual, "user-123");
     render(<ChatRouteComponent />);
 
-    expect(
-      await screen.findByText("Latest structured workout draft"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Workout draft")).toBeInTheDocument();
     expect(screen.getByText(/Chest Supported Row/)).toBeInTheDocument();
     expect(screen.getByText("Keep rest short")).toBeInTheDocument();
 
@@ -455,9 +453,7 @@ describe("ChatRouteComponent", () => {
       expect(screen.getByTestId("chat-message-72")).toBeInTheDocument();
     });
     expect(
-      within(screen.getByTestId("chat-message-72")).getByText(
-        "Latest structured workout draft",
-      ),
+      within(screen.getByTestId("chat-message-72")).getByText("Workout draft"),
     ).toBeInTheDocument();
 
     await user.type(
@@ -472,13 +468,11 @@ describe("ChatRouteComponent", () => {
       await screen.findByText("Rest 90 seconds between these working sets."),
     ).toBeInTheDocument();
     expect(
-      within(screen.getByTestId("chat-message-72")).getByText(
-        "Latest structured workout draft",
-      ),
+      within(screen.getByTestId("chat-message-72")).getByText("Workout draft"),
     ).toBeInTheDocument();
     expect(
       within(screen.getByTestId("chat-message-74")).queryByText(
-        "Latest structured workout draft",
+        "Workout draft",
       ),
     ).not.toBeInTheDocument();
   });

@@ -20,7 +20,7 @@ export function LandingTopBar({ user }: LandingTopBarProps) {
   return (
     <nav
       aria-label="Landing navigation"
-      className="border-b border-border bg-background/90 px-6 backdrop-blur-sm"
+      className="border-b border-border bg-background px-6"
     >
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 py-4">
         <Link

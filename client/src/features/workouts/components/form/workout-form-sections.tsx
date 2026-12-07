@@ -370,7 +370,7 @@ function WorkoutExerciseCardContent({
       className={cn(
         "p-4 transition-all duration-200",
         isReorderMode
-          ? "border-primary/30 bg-primary/5 shadow-sm workout-card-wiggle"
+          ? "border-primary/30 bg-primary/5 workout-card-wiggle"
           : "hover:shadow-md",
         isDragging && "opacity-80 shadow-lg ring-1 ring-primary/30",
       )}
@@ -381,11 +381,8 @@ function WorkoutExerciseCardContent({
           <div className="flex items-center justify-between gap-3">
             {isReorderMode ? (
               <div className="mb-2 flex min-w-0 items-center gap-2">
-                <div className="h-2 w-2 rounded-full bg-primary"></div>
                 <div className="min-w-0">
-                  <span className="text-sm font-medium text-primary">
-                    {exercise.name}
-                  </span>
+                  <span className="text-sm font-medium">{exercise.name}</span>
                   {renderNameSupplement?.(exercise)}
                 </div>
               </div>
@@ -397,11 +394,8 @@ function WorkoutExerciseCardContent({
                 className="mb-2 flex min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 onClick={onOpenExercise}
               >
-                <div className="h-2 w-2 rounded-full bg-primary"></div>
                 <div className="min-w-0">
-                  <span className="text-sm font-medium text-primary">
-                    {exercise.name}
-                  </span>
+                  <span className="text-sm font-medium">{exercise.name}</span>
                   {renderNameSupplement?.(exercise)}
                 </div>
               </button>
