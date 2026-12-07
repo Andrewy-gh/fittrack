@@ -86,10 +86,7 @@ export const AddSetDialog = withForm({
             <form.AppField
               name={`exercises[${exerciseIndex}].sets[${setIndex}].reps`}
               validators={{
-                onMount: ({ value }) => validateSetReps(value),
-                onChange: ({ value }) => {
-                  return validateSetReps(value);
-                },
+                onChange: ({ value }) => validateSetReps(value),
                 onSubmit: ({ value }) => validateSetReps(value),
               }}
               children={(field) => {
@@ -115,14 +112,12 @@ export const AddSetDialog = withForm({
               </Suspense>
             </ErrorBoundary>
             <form.Subscribe
-              selector={(state) => {
-                return {
-                  canSubmit: state.canSubmit,
-                  isValid: state.isValid,
-                };
-              }}
-              children={({ canSubmit, isValid }) => {
-                const isDisabled = !canSubmit || !isValid;
+              selector={(state) =>
+                !state.canSubmit ||
+                !state.isValid ||
+                shouldDiscardSet(state.values)
+              }
+              children={(isDisabled) => {
                 return (
                   <Button
                     className="w-full mt-6 text-base font-semibold rounded-lg"
