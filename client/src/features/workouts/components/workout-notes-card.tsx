@@ -20,7 +20,7 @@ export function WorkoutNotesCard({
   }
 
   return (
-    <Card className="border-0 shadow-sm backdrop-blur-sm">
+    <Card className="border-0 shadow-sm">
       <CardHeader className="pb-3">
         <CardTitle className="text-lg font-semibold">{title}</CardTitle>
         {dateLabel && (

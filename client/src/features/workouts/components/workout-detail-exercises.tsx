@@ -50,7 +50,7 @@ export function WorkoutDetailExercises({
           return (
             <Card
               key={exerciseId}
-              className="border-0 shadow-sm backdrop-blur-sm"
+              className="border-0 shadow-sm"
               data-testid="workout-detail-exercise-card"
             >
               <CardHeader>

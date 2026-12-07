@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import type {
   AIWorkoutDraft,
@@ -41,41 +40,30 @@ export function ChatWorkoutDraftCard({
     saveState.status === "saved" || saveState.status === "savedWithWorkout";
 
   return (
-    <div
-      className={cn(
-        "rounded-xl border border-primary/20 bg-primary/5 p-4",
-        className,
-      )}
-    >
+    <div className={cn("border-t border-border pt-4", className)}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-3">
           <div className="space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-              Latest structured workout draft
-            </p>
-            <p className="text-sm text-muted-foreground">
-              {isSaved
-                ? "This draft has been logged."
-                : draft.unsupportedRecommendations
-                  ? "This older draft can only be logged as shown."
-                  : "Open the workout form to review and edit this draft before saving."}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-            <DraftMetaPill>{formatWorkoutDate(draft.date)}</DraftMetaPill>
-            {draft.workoutFocus ? (
-              <DraftMetaPill>
-                {labelizeWorkoutFocus(draft.workoutFocus)}
-              </DraftMetaPill>
+            <h2 className="text-base font-semibold">Workout draft</h2>
+            {draft.unsupportedRecommendations && !isSaved ? (
+              <p className="text-sm text-muted-foreground">
+                You can log this older draft as shown, but you can’t edit it
+                here.
+              </p>
             ) : null}
-            <DraftMetaPill>
-              {draft.exercises.length} exercise
-              {draft.exercises.length === 1 ? "" : "s"}
-            </DraftMetaPill>
-            <DraftMetaPill>
-              {totalSets} total set{totalSets === 1 ? "" : "s"}
-            </DraftMetaPill>
           </div>
+          <p className="text-sm text-muted-foreground">
+            {[
+              formatWorkoutDate(draft.date),
+              draft.workoutFocus
+                ? labelizeWorkoutFocus(draft.workoutFocus)
+                : null,
+              `${draft.exercises.length} exercise${draft.exercises.length === 1 ? "" : "s"}`,
+              `${totalSets} set${totalSets === 1 ? "" : "s"}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
         </div>
         <div className="flex flex-col gap-2 sm:items-end">
           <Button
@@ -103,11 +91,11 @@ export function ChatWorkoutDraftCard({
         </div>
       </div>
 
-      <div className="mt-4 space-y-3">
+      <ol className="mt-4 divide-y divide-border">
         {draft.exercises.map((exercise, exerciseIndex) => (
-          <div
+          <li
             key={`${exercise.name}-${exerciseIndex}`}
-            className="rounded-lg border bg-background/80 p-3"
+            className="py-3"
           >
             <div className="flex items-start justify-between gap-3">
               <p className="font-medium text-foreground">
@@ -118,44 +106,24 @@ export function ChatWorkoutDraftCard({
                 {exercise.sets.length === 1 ? "" : "s"}
               </p>
             </div>
-            <div className="mt-2 flex flex-wrap gap-2">
+            <ul className="mt-1 space-y-1 text-sm text-muted-foreground">
               {exercise.sets.map((set, setIndex) => (
-                <span
-                  key={`${exercise.name}-${setIndex}`}
-                  className={cn(
-                    "rounded-full border px-2.5 py-1 text-xs font-medium",
-                    set.setType === "warmup"
-                      ? "border-amber-200 bg-amber-50 text-amber-900"
-                      : "border-primary/20 bg-primary/10 text-foreground",
-                  )}
-                >
-                  {formatWorkoutSet(set)}
-                </span>
+                <li key={setIndex}>{formatWorkoutSet(set)}</li>
               ))}
-            </div>
-          </div>
+            </ul>
+          </li>
         ))}
-      </div>
+      </ol>
 
       {draft.notes ? (
-        <div className="mt-4 rounded-lg border border-dashed bg-background/60 p-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Notes
-          </p>
+        <div className="border-t border-border pt-3">
+          <p className="text-sm font-medium">Notes</p>
           <p className="mt-1 text-sm leading-relaxed text-foreground">
             {draft.notes}
           </p>
         </div>
       ) : null}
     </div>
-  );
-}
-
-function DraftMetaPill({ children }: { children: ReactNode }) {
-  return (
-    <span className="rounded-full border bg-background/80 px-3 py-1">
-      {children}
-    </span>
   );
 }
 

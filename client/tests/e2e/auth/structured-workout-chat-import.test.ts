@@ -99,7 +99,7 @@ test.describe("Authenticated - Structured workout chat import", () => {
       page.getByText("Build me a 45 minute pull workout.", { exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByText("Latest structured workout draft"),
+      page.getByRole("heading", { name: "Workout draft", exact: true }),
     ).toBeVisible();
 
     await page.getByRole("button", { name: "Open workout draft" }).click();

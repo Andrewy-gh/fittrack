@@ -61,7 +61,7 @@ function sectionObserver() {
 }
 
 function section() {
-  return screen.getByRole("region", { name: /log it\. repeat it\./i });
+  return screen.getByRole("region", { name: "How it works" });
 }
 
 function stepItem(title: string) {
@@ -113,14 +113,12 @@ describe("HowItWorks", () => {
 
   it("marks the step crossing the middle of the screen as current", () => {
     render(<HowItWorks />);
-    const repeatStep = stepItem("Start from what already worked.");
+    const repeatStep = stepItem("Repeat a workout");
 
     stepObserver().trigger(repeatStep);
 
     expect(repeatStep).toHaveAttribute("aria-current", "step");
-    expect(stepItem("Log a set in seconds.")).not.toHaveAttribute(
-      "aria-current",
-    );
+    expect(stepItem("Log a set")).not.toHaveAttribute("aria-current");
   });
 
   it("on desktop, plays only the current step's clip and stops everything off screen", () => {
@@ -130,7 +128,7 @@ describe("HowItWorks", () => {
     sectionObserver().trigger(section());
     expect(playingClips()).toEqual(["/media/how-it-works/log-light.webp"]);
 
-    stepObserver().trigger(stepItem("See where training is going."));
+    stepObserver().trigger(stepItem("Review your training"));
     expect(playingClips()).toEqual(["/media/how-it-works/review-light.webp"]);
 
     sectionObserver().trigger(section(), false);
@@ -145,7 +143,7 @@ describe("HowItWorks", () => {
 
     const [video] = playing;
     expect(playingClips()).toEqual(["/media/how-it-works/log-light.webp"]);
-    expect(video.closest("li")).toBe(stepItem("Log a set in seconds."));
+    expect(video.closest("li")).toBe(stepItem("Log a set"));
   });
 
   it("lets visitors pause and resume the looping clips", async () => {
@@ -159,7 +157,7 @@ describe("HowItWorks", () => {
     expect(playingClips()).toEqual([]);
 
     // Staying paused across step changes.
-    stepObserver().trigger(stepItem("Start from what already worked."));
+    stepObserver().trigger(stepItem("Repeat a workout"));
     expect(playingClips()).toEqual([]);
 
     await user.click(

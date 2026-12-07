@@ -1,7 +1,5 @@
 import type { ApplicationUser } from "@/lib/application-user";
-import { ShieldCheck } from "lucide-react";
 import { AppShell } from "@/components/nav/app-shell";
-import { Badge } from "@/components/ui/badge";
 import { useDisplayMode } from "@/hooks/use-display-mode";
 import { effectiveDate, getPolicySections } from "./privacy-content";
 
@@ -26,13 +24,12 @@ export function PrivacyPage({ user }: PrivacyPageProps) {
       <section className="px-6 py-14">
         <div className="mx-auto max-w-6xl">
           <div className="mb-12 max-w-3xl space-y-4">
-            <Badge className="bg-primary/15 px-4 py-2 text-primary">
-              <ShieldCheck className="mr-1 h-4 w-4" />
-              Effective {effectiveDate}
-            </Badge>
             <h1 className="text-4xl font-bold leading-tight tracking-wide text-foreground md:text-6xl">
               Privacy Policy
             </h1>
+            <p className="text-sm text-muted-foreground">
+              Effective {effectiveDate}
+            </p>
             <p className="text-lg leading-8 text-muted-foreground">
               This Privacy Policy explains how FitTrack collects, uses, shares,
               and protects information when you use the FitTrack website, app,
@@ -42,8 +39,11 @@ export function PrivacyPage({ user }: PrivacyPageProps) {
 
           <div className="grid gap-10 lg:grid-cols-[16rem_1fr] lg:gap-16">
             <aside className="hidden lg:block">
-              <nav className="sticky top-8">
-                <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <nav
+                aria-label="On this page"
+                className="sticky top-8"
+              >
+                <p className="mb-3 text-sm font-medium text-foreground">
                   On this page
                 </p>
                 <ul className="space-y-1 border-l border-border">

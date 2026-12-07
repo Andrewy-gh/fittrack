@@ -9,24 +9,21 @@ import { cn } from "@/lib/utils";
 const STEPS = [
   {
     id: "log",
-    eyebrow: "Log",
-    title: "Log a set in seconds.",
-    body: "Pick an exercise and your recent sets are right there. Save weight and reps, then repeat the last set with one tap.",
+    title: "Log a set",
+    body: "Pick an exercise, enter the weight and reps, then repeat the last set if needed.",
     caption: "Adding Bench Press to today's workout and logging three sets.",
   },
   {
     id: "repeat",
-    eyebrow: "Repeat",
-    title: "Start from what already worked.",
-    body: "Open any past session and repeat it. Exercises and sets come back as today's draft, with your last note on top.",
+    title: "Repeat a workout",
+    body: "Open a past workout to copy its exercises and sets into a new draft.",
     caption:
       "Opening Sunday's upper-body session and repeating it as a new draft.",
   },
   {
     id: "review",
-    eyebrow: "Review",
-    title: "See where training is going.",
-    body: "Weekly pace, an activity map, and volume trends live together, so progress is visible without digging through old sessions.",
+    title: "Review your training",
+    body: "See how often you train and how your workout volume changes over time.",
     caption:
       "Scrolling analytics: workout pace, the activity map, and daily volume.",
   },
@@ -107,14 +104,14 @@ function PlaybackToggle({
       type="button"
       onClick={onToggle}
       aria-label={paused ? "Play demo videos" : "Pause demo videos"}
-      className="absolute bottom-3 right-3 z-10 grid h-9 w-9 place-items-center rounded-full border border-border bg-background/85 text-foreground shadow-md backdrop-blur hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      className="absolute bottom-3 right-3 z-10 grid h-9 w-9 place-items-center rounded-full border border-border bg-background text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     >
       <Icon className="h-4 w-4" />
     </button>
   );
 }
 
-function PhoneFrame({
+function DemoFrame({
   className,
   children,
 }: {
@@ -124,104 +121,11 @@ function PhoneFrame({
   return (
     <div
       className={cn(
-        "relative aspect-[1102/2269] w-[17rem] shrink-0 drop-shadow-2xl [container-type:inline-size]",
+        "relative aspect-[540/1168] w-full max-w-[17rem] overflow-hidden rounded-lg border border-border bg-background",
         className,
       )}
     >
-      <div className="absolute inset-0 bg-[url('/media/how-it-works/iphone-frame.svg')] bg-[length:100%_100%]" />
-      <div className="absolute inset-x-[1.7%] inset-y-[0.3%] rounded-[13.3%/6.55%] bg-neutral-900" />
-      <div className="absolute left-[3.28%] top-[1.09%] h-[97.84%] w-[93.47%] overflow-hidden rounded-[11.5%/5.4%] bg-background">
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 top-0 z-10 flex h-[7.3%] items-center justify-between px-[7%] text-[min(11px,4cqw)] font-semibold text-foreground"
-        >
-          <span>9:41</span>
-          <span className="absolute left-1/2 top-[22%] h-[35%] w-[27%] -translate-x-1/2 rounded-full bg-black" />
-          <span className="flex items-center gap-[0.3em]">
-            <svg
-              width="15"
-              height="11"
-              className="h-auto w-[1.36em]"
-              viewBox="0 0 15 11"
-              fill="currentColor"
-            >
-              <rect
-                x="0"
-                y="7"
-                width="2.5"
-                height="4"
-                rx=".5"
-              />
-              <rect
-                x="4"
-                y="5"
-                width="2.5"
-                height="6"
-                rx=".5"
-              />
-              <rect
-                x="8"
-                y="3"
-                width="2.5"
-                height="8"
-                rx=".5"
-              />
-              <rect
-                x="12"
-                y="1"
-                width="2.5"
-                height="10"
-                rx=".5"
-              />
-            </svg>
-            <svg
-              width="15"
-              height="11"
-              className="h-auto w-[1.36em]"
-              viewBox="0 0 15 11"
-              fill="currentColor"
-            >
-              <path d="M0 3.3C4.3-.6 10.7-.6 15 3.3l-1.6 1.6a8.8 8.8 0 0 0-11.8 0L0 3.3Zm3 3c2.6-2.4 6.4-2.4 9 0L10.4 8a4.2 4.2 0 0 0-5.8 0L3 6.3Zm3 3a2.2 2.2 0 0 1 3 0L7.5 11 6 9.3Z" />
-            </svg>
-            <svg
-              width="22"
-              height="11"
-              className="h-auto w-[2em]"
-              viewBox="0 0 22 11"
-              fill="none"
-            >
-              <rect
-                x=".6"
-                y=".6"
-                width="18"
-                height="9.8"
-                rx="2.2"
-                stroke="currentColor"
-                strokeWidth="1.2"
-              />
-              <rect
-                x="2"
-                y="2"
-                width="14"
-                height="7"
-                rx="1"
-                fill="currentColor"
-              />
-              <path
-                d="M20 3.3v4.4c1.8-.5 1.8-3.9 0-4.4Z"
-                fill="currentColor"
-              />
-            </svg>
-          </span>
-        </div>
-        <div className="absolute inset-x-0 top-[7.3%] bottom-[3.8%] overflow-hidden">
-          {children}
-        </div>
-        <div
-          aria-hidden="true"
-          className="absolute bottom-[1.5%] left-1/2 h-1 w-[35%] -translate-x-1/2 rounded-full bg-foreground"
-        />
-      </div>
+      {children}
     </div>
   );
 }
@@ -291,18 +195,11 @@ export function HowItWorks() {
     >
       <div className="mx-auto max-w-7xl">
         <div className="mb-8 text-center lg:mb-0">
-          <p className="mb-4 text-sm font-semibold uppercase tracking-widest text-primary">
-            How it works
-          </p>
           <h2
             id="how-it-works-heading"
             className="text-[length:clamp(1.5rem,calc((100vw-3rem)/11.5),3.75rem)] font-bold leading-snug tracking-wide text-foreground"
           >
-            Log it. Repeat it.
-            <br />
-            <span className="text-muted-foreground">
-              See where it&apos;s going.
-            </span>
+            How it works
           </h2>
         </div>
 
@@ -322,15 +219,7 @@ export function HowItWorks() {
                     : "lg:border-border",
                 )}
               >
-                <p
-                  className={cn(
-                    "text-sm font-semibold uppercase tracking-widest text-primary",
-                    index !== activeIndex && "lg:text-muted-foreground",
-                  )}
-                >
-                  {String(index + 1).padStart(2, "0")} · {step.eyebrow}
-                </p>
-                <h3 className="mt-3 text-2xl font-bold leading-tight text-foreground md:text-4xl">
+                <h3 className="text-2xl font-bold leading-tight text-foreground md:text-4xl">
                   {step.title}
                 </h3>
                 <p className="mt-4 text-lg leading-relaxed text-muted-foreground">
@@ -339,7 +228,7 @@ export function HowItWorks() {
                 <p className="sr-only">{step.caption}</p>
 
                 {/* Below lg each step carries its own phone; lg+ uses the pinned one. */}
-                <PhoneFrame className="mx-auto mt-10 lg:hidden">
+                <DemoFrame className="mx-auto mt-10 lg:hidden">
                   <StepClip
                     step={step}
                     theme={theme}
@@ -354,14 +243,14 @@ export function HowItWorks() {
                       onToggle={togglePlayback}
                     />
                   )}
-                </PhoneFrame>
+                </DemoFrame>
               </li>
             ))}
           </ol>
 
           {/* On short viewports, shrink the phone to fit below the sticky offset. */}
           <div className="sticky top-[max(5rem,calc(50vh-18rem))] mt-[max(4rem,calc(47.5vh-19rem))] hidden h-fit items-center justify-center self-start lg:flex">
-            <PhoneFrame className="w-[min(17rem,calc((100vh-9rem)*0.4857))]">
+            <DemoFrame className="w-[min(17rem,calc((100vh-9rem)*0.4857))]">
               {STEPS.map((step, index) => (
                 <StepClip
                   key={step.id}
@@ -382,7 +271,7 @@ export function HowItWorks() {
                   onToggle={togglePlayback}
                 />
               )}
-            </PhoneFrame>
+            </DemoFrame>
           </div>
         </div>
       </div>
