@@ -23,7 +23,7 @@ Paths below are relative to `client/src/` unless prefixed with `server/`. The ro
 
 | Workflow | State boundary / event that matters | Source owner |
 |---|---|---|
-| Delete chat history | Confirmation → remote delete → clear client state. A local cleanup exception enters the same catch as a request failure. | `features/account/pages/account-settings-page.tsx`, `features/chat/utils/chat-history-deletion.ts` |
+| Delete chat history | Explicit `ChatHistoryDeletionState` tagged union: confirmation → remote delete → client cleanup. Local cleanup errors offer "Retry local cleanup" without re-issuing remote deletion. | `features/account/pages/account-settings-page.tsx`, `features/chat/utils/chat-history-deletion.ts` |
 | Return from checkout / portal | A successful redirect is not proof of entitlement. Billing and feature access may converge later; polling, cancellation and refresh affect the notice. | `features/chat/hooks/use-ai-chat-billing-access.ts`; `server/internal/{billing,featureaccess}/service.go` |
 | Chat operation / transport | Already explicit: idle, starting, streaming, stopping, recovering. Stop uncertainty is not a terminal server outcome; late attempt callbacks carry identity. Do not add a second reducer. | `features/chat/utils/chat-operation-state.ts` |
 | Persisted chat run | Stop, resume and terminal persistence outlive the browser attachment. Browser disconnect is not a persisted stop. | `server/internal/aichat/{run_lifecycle,repository_stop,repository_recovery,service_stream}.go` |

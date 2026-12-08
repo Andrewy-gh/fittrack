@@ -31,6 +31,14 @@ type AccountDeletionState =
   | { status: "sign_out_failed"; error: string }
   | { status: "exited" };
 
+type ChatHistoryDeletionState =
+  | { status: "idle"; confirmed: boolean }
+  | { status: "deleting_remote" }
+  | { status: "remote_delete_failed"; error: string }
+  | { status: "cleaning_client" }
+  | { status: "cleanup_failed"; error: string }
+  | { status: "deleted" };
+
 const REMOTE_DELETE_ERROR =
   "Could not delete your training data. Please try again.";
 const INITIAL_LOCAL_CLEANUP_ERROR =
@@ -39,6 +47,12 @@ const RETRY_LOCAL_CLEANUP_ERROR =
   "Local cleanup still failed. Allow site storage or free space and retry, or sign out and clear this site's data in your browser settings.";
 const SIGN_OUT_ERROR =
   "Your FitTrack training data was deleted, but FitTrack could not finish signing you out on this device. Refresh the page if you still see account details.";
+const REMOTE_CHAT_HISTORY_DELETE_ERROR =
+  "Could not delete your AI chat history. Please try again.";
+const INITIAL_CHAT_HISTORY_CLEANUP_ERROR =
+  "Your AI chat history was deleted, but local chat drafts or session state could not be cleared on this device. Retry local cleanup or refresh the page.";
+const RETRY_CHAT_HISTORY_CLEANUP_ERROR =
+  "Local chat cleanup still failed. Retry local cleanup or refresh the page to clear local session state.";
 
 export const accountDeletionBillingCopy =
   "To manage or cancel your subscription separately, open Billing before deleting your data. Deleting data also cancels an active subscription, but does not cancel one already marked unpaid or erase outstanding charges.";
@@ -53,17 +67,21 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
   const accountDeletionRef = useRef(accountDeletion);
   const [isOpeningBilling, setIsOpeningBilling] = useState(false);
   const [billingError, setBillingError] = useState<string | null>(null);
-  const [isChatHistoryDeletionConfirmed, setIsChatHistoryDeletionConfirmed] =
-    useState(false);
-  const [isDeletingChatHistory, setIsDeletingChatHistory] = useState(false);
-  const [isChatHistoryDeleted, setIsChatHistoryDeleted] = useState(false);
-  const [chatHistoryDeleteError, setChatHistoryDeleteError] = useState<
-    string | null
-  >(null);
+  const [chatHistoryDeletion, setChatHistoryDeletion] =
+    useState<ChatHistoryDeletionState>({
+      status: "idle",
+      confirmed: false,
+    });
+  const chatHistoryDeletionRef = useRef(chatHistoryDeletion);
 
   function transitionAccountDeletion(next: AccountDeletionState) {
     accountDeletionRef.current = next;
     setAccountDeletion(next);
+  }
+
+  function transitionChatHistoryDeletion(next: ChatHistoryDeletionState) {
+    chatHistoryDeletionRef.current = next;
+    setChatHistoryDeletion(next);
   }
 
   async function handleManageBilling() {
@@ -152,25 +170,50 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
     await runSignOutAndNavigate();
   }
 
+  function runChatHistoryClientCleanup(cleanupErrorMessage: string) {
+    transitionChatHistoryDeletion({ status: "cleaning_client" });
+
+    try {
+      clearDeletedAIChatClientState(chatDraftStore);
+      transitionChatHistoryDeletion({ status: "deleted" });
+    } catch {
+      transitionChatHistoryDeletion({
+        status: "cleanup_failed",
+        error: cleanupErrorMessage,
+      });
+    }
+  }
+
   async function handleDeleteAllAIChatHistory() {
-    if (!isChatHistoryDeletionConfirmed) {
+    const current = chatHistoryDeletionRef.current;
+    const canDelete =
+      (current.status === "idle" && current.confirmed) ||
+      current.status === "remote_delete_failed";
+    if (!canDelete) {
       return;
     }
 
-    setIsDeletingChatHistory(true);
-    setChatHistoryDeleteError(null);
+    transitionChatHistoryDeletion({ status: "deleting_remote" });
+
     try {
       await deleteAllAIChatHistory();
-      clearDeletedAIChatClientState(chatDraftStore);
-      setIsChatHistoryDeleted(true);
-      setIsChatHistoryDeletionConfirmed(false);
     } catch {
-      setChatHistoryDeleteError(
-        "Could not delete your AI chat history. Please try again.",
-      );
-    } finally {
-      setIsDeletingChatHistory(false);
+      transitionChatHistoryDeletion({
+        status: "remote_delete_failed",
+        error: REMOTE_CHAT_HISTORY_DELETE_ERROR,
+      });
+      return;
     }
+
+    runChatHistoryClientCleanup(INITIAL_CHAT_HISTORY_CLEANUP_ERROR);
+  }
+
+  function handleRetryChatHistoryCleanup() {
+    if (chatHistoryDeletionRef.current.status !== "cleanup_failed") {
+      return;
+    }
+
+    runChatHistoryClientCleanup(RETRY_CHAT_HISTORY_CLEANUP_ERROR);
   }
 
   const isDeletionConfirmed =
@@ -196,6 +239,32 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
     accountDeletion.status === "cleanup_failed" ||
     accountDeletion.status === "sign_out_failed"
       ? accountDeletion.error
+      : null;
+
+  const isChatHistoryDeletionConfirmed =
+    chatHistoryDeletion.status === "idle"
+      ? chatHistoryDeletion.confirmed
+      : chatHistoryDeletion.status === "deleted"
+        ? false
+        : true;
+  const isChatHistoryDeletionCheckboxDisabled =
+    chatHistoryDeletion.status !== "idle" &&
+    chatHistoryDeletion.status !== "remote_delete_failed";
+  const canSubmitChatHistoryDeletion =
+    (chatHistoryDeletion.status === "idle" && chatHistoryDeletion.confirmed) ||
+    chatHistoryDeletion.status === "remote_delete_failed";
+  const deleteChatHistoryButtonLabel =
+    chatHistoryDeletion.status === "deleting_remote"
+      ? "Deleting AI chat history..."
+      : chatHistoryDeletion.status === "cleaning_client" ||
+          chatHistoryDeletion.status === "cleanup_failed" ||
+          chatHistoryDeletion.status === "deleted"
+        ? "AI chat history deleted"
+        : "Delete all AI chat history";
+  const chatHistoryDeleteError =
+    chatHistoryDeletion.status === "remote_delete_failed" ||
+    chatHistoryDeletion.status === "cleanup_failed"
+      ? chatHistoryDeletion.error
       : null;
 
   return (
@@ -285,10 +354,16 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
               type="checkbox"
               className="mt-1"
               checked={isChatHistoryDeletionConfirmed}
-              disabled={isDeletingChatHistory || isChatHistoryDeleted}
-              onChange={(event) =>
-                setIsChatHistoryDeletionConfirmed(event.currentTarget.checked)
-              }
+              disabled={isChatHistoryDeletionCheckboxDisabled}
+              onChange={(event) => {
+                const { status } = chatHistoryDeletionRef.current;
+                if (status === "idle" || status === "remote_delete_failed") {
+                  transitionChatHistoryDeletion({
+                    status: "idle",
+                    confirmed: event.currentTarget.checked,
+                  });
+                }
+              }}
             />
             <span>
               I understand this permanently deletes all of my AI chat history
@@ -300,26 +375,29 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
             type="button"
             variant="destructive"
             onClick={handleDeleteAllAIChatHistory}
-            disabled={
-              !isChatHistoryDeletionConfirmed ||
-              isDeletingChatHistory ||
-              isChatHistoryDeleted
-            }
+            disabled={!canSubmitChatHistoryDeletion}
           >
             <Trash2 className="size-4" />
-            {isChatHistoryDeleted
-              ? "AI chat history deleted"
-              : isDeletingChatHistory
-                ? "Deleting AI chat history..."
-                : "Delete all AI chat history"}
+            {deleteChatHistoryButtonLabel}
           </Button>
-          {isChatHistoryDeleted ? (
+          {chatHistoryDeletion.status === "deleted" ? (
             <p className="text-sm text-muted-foreground">
               All AI chat history deleted.
             </p>
           ) : null}
           {chatHistoryDeleteError ? (
             <p className="text-sm text-destructive">{chatHistoryDeleteError}</p>
+          ) : null}
+          {chatHistoryDeletion.status === "cleanup_failed" ? (
+            <div>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleRetryChatHistoryCleanup}
+              >
+                Retry local cleanup
+              </Button>
+            </div>
           ) : null}
         </div>
       </section>
