@@ -59,6 +59,9 @@ func TestCatalogLinkOwnershipAndHistory(t *testing.T) {
 		{"Pushups", "chest"},
 		{"Dumbbell_Bench_Press", "chest"},
 		{"Seated_Leg_Curl", "hamstrings"},
+		{"Standing_Military_Press", "shoulders"},
+		{"Thigh_Abductor", "abductors"},
+		{"Leverage_Iso_Row", "lats"},
 		{"", ""},
 	} {
 		body, _ := json.Marshal(map[string]string{"catalog_id": choice.id})
