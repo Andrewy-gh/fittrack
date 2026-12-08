@@ -72,6 +72,7 @@ const testUser = {
 describe("AccountSettingsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockClearCurrentDeviceAccountState.mockReset();
     mockCreateBillingCustomerPortalSession.mockResolvedValue({
       url: "https://billing.stripe.test/session",
     });
@@ -328,5 +329,164 @@ describe("AccountSettingsPage", () => {
     expect(mockClearCurrentDeviceAccountState).not.toHaveBeenCalled();
     expect(testUserSignOut).not.toHaveBeenCalled();
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it("retries remote training data deletion after an initial request failure", async () => {
+    const user = userEvent.setup();
+    mockDeleteAccount
+      .mockRejectedValueOnce(new Error("delete failed"))
+      .mockResolvedValueOnce(undefined);
+
+    render(<AccountSettingsPage user={testUser} />);
+
+    const deletionSection = screen
+      .getByRole("heading", { name: "Delete training data" })
+      .closest("section");
+    const deletion = within(deletionSection as HTMLElement);
+
+    await user.click(
+      deletion.getByRole("checkbox", {
+        name: /I understand this deletes my FitTrack app data/i,
+      }),
+    );
+    await user.click(
+      deletion.getByRole("button", { name: "Delete training data" }),
+    );
+
+    expect(
+      await deletion.findByText(
+        "Could not delete your training data. Please try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      deletion.queryByRole("button", { name: "Retry local cleanup" }),
+    ).not.toBeInTheDocument();
+
+    const retryDeleteButton = deletion.getByRole("button", {
+      name: "Delete training data",
+    });
+    expect(retryDeleteButton).toBeEnabled();
+
+    await user.click(retryDeleteButton);
+
+    expect(mockDeleteAccount).toHaveBeenCalledTimes(2);
+    expect(mockClearCurrentDeviceAccountState).toHaveBeenCalledWith("user-123");
+    expect(testUserSignOut).toHaveBeenCalledOnce();
+    expect(mockNavigate).toHaveBeenCalledWith({ to: "/" });
+  });
+
+  it("keeps remote deletion single-flight and lets the user sign out without cleanup after repeated cleanup failures", async () => {
+    const user = userEvent.setup();
+    mockClearCurrentDeviceAccountState
+      .mockImplementationOnce(() => {
+        throw new Error("storage blocked");
+      })
+      .mockImplementationOnce(() => {
+        throw new Error("storage still blocked");
+      });
+
+    render(<AccountSettingsPage user={testUser} />);
+
+    const deletionSection = screen
+      .getByRole("heading", { name: "Delete training data" })
+      .closest("section");
+    const deletion = within(deletionSection as HTMLElement);
+
+    await user.click(
+      deletion.getByRole("checkbox", {
+        name: /I understand this deletes my FitTrack app data/i,
+      }),
+    );
+    await user.click(
+      deletion.getByRole("button", { name: "Delete training data" }),
+    );
+
+    expect(
+      await deletion.findByText(/local data could not be removed/i),
+    ).toBeInTheDocument();
+    expect(
+      deletion.getByRole("button", { name: "Training data deleted" }),
+    ).toBeDisabled();
+    expect(
+      deletion.getByRole("checkbox", {
+        name: /I understand this deletes my FitTrack app data/i,
+      }),
+    ).toBeDisabled();
+
+    await user.click(
+      deletion.getByRole("button", { name: "Retry local cleanup" }),
+    );
+
+    expect(
+      await deletion.findByText(/Local cleanup still failed/i),
+    ).toBeInTheDocument();
+    expect(mockDeleteAccount).toHaveBeenCalledTimes(1);
+    expect(mockClearCurrentDeviceAccountState).toHaveBeenCalledTimes(2);
+
+    await user.click(
+      deletion.getByRole("button", { name: "Sign out without cleanup" }),
+    );
+
+    expect(mockDeleteAccount).toHaveBeenCalledTimes(1);
+    expect(testUserSignOut).toHaveBeenCalledOnce();
+    expect(mockNavigate).toHaveBeenCalledWith({ to: "/" });
+    expect(
+      deletion.queryByRole("button", { name: "Retry local cleanup" }),
+    ).not.toBeInTheDocument();
+    expect(
+      deletion.queryByRole("button", { name: "Sign out without cleanup" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("retries only sign-out and navigation when post-delete exit fails", async () => {
+    const user = userEvent.setup();
+    testUserSignOut
+      .mockRejectedValueOnce(new Error("sign out failed"))
+      .mockResolvedValue(undefined);
+    mockNavigate
+      .mockRejectedValueOnce(new Error("navigation failed"))
+      .mockResolvedValueOnce(undefined);
+
+    render(<AccountSettingsPage user={testUser} />);
+
+    const deletionSection = screen
+      .getByRole("heading", { name: "Delete training data" })
+      .closest("section");
+    const deletion = within(deletionSection as HTMLElement);
+
+    await user.click(
+      deletion.getByRole("checkbox", {
+        name: /I understand this deletes my FitTrack app data/i,
+      }),
+    );
+    await user.click(
+      deletion.getByRole("button", { name: "Delete training data" }),
+    );
+
+    expect(
+      await deletion.findByText(/could not finish signing you out/i),
+    ).toBeInTheDocument();
+    expect(mockDeleteAccount).toHaveBeenCalledTimes(1);
+    expect(mockClearCurrentDeviceAccountState).toHaveBeenCalledTimes(1);
+
+    await user.click(deletion.getByRole("button", { name: "Retry sign-out" }));
+
+    expect(
+      await deletion.findByText(/could not finish signing you out/i),
+    ).toBeInTheDocument();
+    expect(mockDeleteAccount).toHaveBeenCalledTimes(1);
+    expect(mockClearCurrentDeviceAccountState).toHaveBeenCalledTimes(1);
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
+
+    await user.click(deletion.getByRole("button", { name: "Retry sign-out" }));
+
+    expect(mockDeleteAccount).toHaveBeenCalledTimes(1);
+    expect(mockClearCurrentDeviceAccountState).toHaveBeenCalledTimes(1);
+    expect(testUserSignOut).toHaveBeenCalledTimes(3);
+    expect(mockNavigate).toHaveBeenCalledTimes(2);
+    expect(mockNavigate).toHaveBeenLastCalledWith({ to: "/" });
+    expect(
+      deletion.queryByRole("button", { name: "Retry sign-out" }),
+    ).not.toBeInTheDocument();
   });
 });
