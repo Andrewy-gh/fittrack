@@ -33,7 +33,9 @@ jobs:
           FLYCTL_VERSION: "0.5.29"
           FLYCTL_SHA256: ffca8e4c4db14b4d24ba8e74e9ccbe6fb0cba01b4f711e8a3abd6a9bc7d8bdd3
         run: |
-          cd "$(mktemp -d "$RUNNER_TEMP/flyctl.XXXXXX")"
+          set -u
+          tmpdir="$(mktemp -d "$RUNNER_TEMP/flyctl.XXXXXX")"
+          cd "$tmpdir"
           archive="flyctl_${FLYCTL_VERSION}_Linux_x86_64.tar.gz"
           curl --fail --silent --show-error --location --output "$archive" \
             "https://github.com/superfly/flyctl/releases/download/v${FLYCTL_VERSION}/$archive"
