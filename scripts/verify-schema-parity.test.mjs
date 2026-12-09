@@ -19,3 +19,41 @@ test("drift report identifies missing and extra objects and nested value differe
     return true;
   });
 });
+
+test("comparator fails closed on null vs missing, reordered arrays, and empty or malformed input", () => {
+  const cases = [
+    {
+      name: "null vs missing property",
+      migrated: '{"column:w.date":{"default":null}}',
+      model: '{"column:w.date":{}}',
+      pattern: /column:w\.date\/default: migrated=null, schema\.sql=<missing>/,
+    },
+    {
+      name: "reordered array elements",
+      migrated: '{"index:w.idx":{"columns":["a","b"]}}',
+      model: '{"index:w.idx":{"columns":["b","a"]}}',
+      pattern: /index:w\.idx\/columns: migrated=\[ 'a', 'b' \], schema\.sql=\[ 'b', 'a' \]/,
+    },
+    {
+      name: "empty object",
+      migrated: "{}",
+      model: '{"table:w":{"kind":"r"}}',
+      pattern: /Expected a nonempty storage catalog object/,
+    },
+    {
+      name: "empty string",
+      migrated: "",
+      model: '{"table:w":{"kind":"r"}}',
+      pattern: /Unexpected end of JSON input/,
+    },
+    {
+      name: "malformed JSON",
+      migrated: '{"table:w":',
+      model: '{"table:w":{"kind":"r"}}',
+      pattern: /Unexpected end of JSON input/,
+    },
+  ];
+  for (const tc of cases) {
+    assert.throws(() => verifyCatalogs(tc.migrated, tc.model), tc.pattern, tc.name);
+  }
+});
