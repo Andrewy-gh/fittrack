@@ -59,9 +59,10 @@ type Config struct {
 	LocalE2EAuthDisplayName string `validate:"omitempty"`
 }
 
-// Intentionally narrower than general HTTP URLs: no credentials, aliases, escaping,
-// query or fragment. The local cache client also refuses HTTP redirects.
-var localJWKSURL = regexp.MustCompile(`^http://(?:127\.0\.0\.1|localhost):([1-9][0-9]{0,4})/[a-zA-Z0-9._/-]+$`)
+// Intentionally narrower than general HTTP URLs: literal 127.0.0.1 only (no DNS/hosts
+// resolution), no credentials, aliases, escaping, query or fragment. The local cache
+// client also refuses HTTP redirects.
+var localJWKSURL = regexp.MustCompile(`^http://127\.0\.0\.1:([1-9][0-9]{0,4})/[a-zA-Z0-9._/-]+$`)
 
 // Load reads configuration from environment variables and validates it
 func Load() (*Config, error) {

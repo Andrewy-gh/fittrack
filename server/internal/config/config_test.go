@@ -8,6 +8,7 @@ import (
 func TestLoad_RLSEnforcementDefaults(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/testdb")
 	t.Setenv("PROJECT_ID", "test-project")
+	t.Setenv("E2E_LOCAL_JWKS_URL", "")
 
 	for _, tt := range []struct {
 		environment string
@@ -43,6 +44,7 @@ func TestLoad_RLSEnforcementDefaults(t *testing.T) {
 func TestLoad_RLSEnforcementExplicitValues(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/testdb")
 	t.Setenv("PROJECT_ID", "test-project")
+	t.Setenv("E2E_LOCAL_JWKS_URL", "")
 
 	for _, tt := range []struct {
 		environment string
@@ -80,6 +82,7 @@ func TestLoad_RLSEnforcementExplicitValues(t *testing.T) {
 func TestLoad_RLSEnforcementRejectsInvalidValues(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/testdb")
 	t.Setenv("PROJECT_ID", "test-project")
+	t.Setenv("E2E_LOCAL_JWKS_URL", "")
 
 	for _, environment := range []string{"development", "staging", "production"} {
 		t.Run(environment, func(t *testing.T) {
@@ -165,7 +168,7 @@ func TestLoad_LocalE2EJWKSURL(t *testing.T) {
 		{"development", "true", local + "?query", false},
 		{"development", "true", local + "#fragment", false},
 		{"development", "true", local, true},
-		{"development", "true", "http://localhost:1234/keys", true},
+		{"development", "true", "http://localhost:1234/keys", false},
 	} {
 		t.Run(tc.environment+"/"+tc.enabled+"/"+tc.endpoint, func(t *testing.T) {
 			t.Setenv("ENVIRONMENT", tc.environment)
@@ -265,6 +268,7 @@ func cleanupEnv() {
 	os.Unsetenv("METRICS_PASSWORD")
 	os.Unsetenv("INNGEST_EVENT_KEY")
 	os.Unsetenv("INNGEST_SIGNING_KEY")
+	os.Unsetenv("E2E_LOCAL_JWKS_URL")
 	os.Unsetenv("E2E_LOCAL_AUTH_ENABLED")
 	os.Unsetenv("E2E_LOCAL_AUTH_USER_ID")
 	os.Unsetenv("E2E_LOCAL_AUTH_EMAIL")

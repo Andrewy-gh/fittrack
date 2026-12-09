@@ -36,7 +36,7 @@ process stops with the API, and its private key is never persisted.
 For local fixture runs, start the same script from the repository root and set
 `E2E_LOCAL_JWKS_URL` to its printed URL in the API environment. Stop it when
 finished. Overrides require configured development fixture auth, a plain HTTP
-URL on exactly `localhost` or `127.0.0.1`, an explicit port and a plain path.
+URL on literal `127.0.0.1`, an explicit port and a plain path.
 Redirects are refused. With no override the API still uses Stack's public URL.
 Neither token validation nor the development-only fixture header changes.
 
