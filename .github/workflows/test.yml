@@ -157,6 +157,9 @@ jobs:
           node scripts/catalog-sql.mjs --check
           node --test scripts/catalog-sql.test.mjs
 
+      - name: Verify Mimir alert generation
+        run: node scripts/generate-ai-chat-mimir.mjs --check
+
       - name: Verify Go modules
         working-directory: server
         run: go mod verify
