@@ -403,6 +403,65 @@ describe("useAIChatBillingAccess checkout polling", () => {
       mocks.mockGetCheckoutBillingStatus.mock.calls[0]?.[0],
     );
   });
+
+  it("clears the prior checkout notice when a billing portal return arrives later in the same session", async () => {
+    mocks.mockGetBaseBillingStatus.mockResolvedValue(activeBillingStatus);
+    mocks.mockGetBaseFeatureAccess.mockResolvedValue([aiChatFeatureGrant]);
+    mocks.mockGetCheckoutBillingStatus.mockResolvedValue(activeBillingStatus);
+    mocks.mockGetCheckoutFeatureAccess.mockResolvedValue([aiChatFeatureGrant]);
+
+    const navigate = vi.fn();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+
+    type BillingReturnProps = {
+      checkout?: "success" | "cancelled";
+      billing?: "cancelled" | "portal-return";
+    };
+    const { result, rerender } = renderHook(
+      ({ checkout, billing }: BillingReturnProps) =>
+        useAIChatBillingAccess({
+          userId: "user-123",
+          checkout,
+          billing,
+          conversationId: "41",
+          navigate,
+        }),
+      {
+        initialProps: { checkout: "success" } as BillingReturnProps,
+        wrapper,
+      },
+    );
+
+    await waitFor(() => {
+      expect(result.current.accessState).toBe("ready");
+      expect(result.current.checkoutNotice).toBe("success");
+      expect(result.current.billingNotice).toBeNull();
+    });
+
+    mocks.mockGetCheckoutBillingStatus.mockResolvedValue({
+      ...activeBillingStatus,
+      subscription: {
+        ...activeBillingStatus.subscription!,
+        cancellation_scheduled: true,
+        access_ends_at: "2026-08-10T12:00:00Z",
+      },
+    });
+
+    rerender({ checkout: undefined, billing: "cancelled" });
+
+    await waitFor(() => {
+      expect(result.current.billingNotice).toBe("cancelled");
+      expect(result.current.checkoutNotice).toBeNull();
+      expect(
+        result.current.billingStatus?.subscription?.cancellation_scheduled,
+      ).toBe(true);
+    });
+  });
 });
 
 function expectSharedCancellationSignal(
