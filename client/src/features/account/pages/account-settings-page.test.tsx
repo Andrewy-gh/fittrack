@@ -73,6 +73,8 @@ describe("AccountSettingsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockClearCurrentDeviceAccountState.mockReset();
+    mockChatDraftStore.clear.mockReset();
+    window.sessionStorage.clear();
     mockCreateBillingCustomerPortalSession.mockResolvedValue({
       url: "https://billing.stripe.test/session",
     });
@@ -238,6 +240,124 @@ describe("AccountSettingsPage", () => {
       "cursor",
     );
     expect(testUserSignOut).not.toHaveBeenCalled();
+  });
+
+  it("retries remote AI chat history deletion after an initial server failure", async () => {
+    const user = userEvent.setup();
+    mockDeleteAllAIChatHistory
+      .mockRejectedValueOnce({ status: 409 })
+      .mockResolvedValueOnce(undefined);
+
+    render(<AccountSettingsPage user={testUser} />);
+    const privacySection = screen
+      .getByRole("heading", { name: "Data & Privacy" })
+      .closest("section");
+    const privacy = within(privacySection as HTMLElement);
+
+    await user.click(
+      privacy.getByRole("checkbox", {
+        name: /I understand this permanently deletes all of my AI chat history/i,
+      }),
+    );
+    await user.click(
+      privacy.getByRole("button", { name: "Delete all AI chat history" }),
+    );
+
+    expect(
+      await privacy.findByText(
+        "Could not delete your AI chat history. Please try again.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      privacy.queryByRole("button", { name: "Retry local cleanup" }),
+    ).not.toBeInTheDocument();
+
+    const retryDeleteButton = privacy.getByRole("button", {
+      name: "Delete all AI chat history",
+    });
+    expect(retryDeleteButton).toBeEnabled();
+
+    await user.click(retryDeleteButton);
+
+    expect(mockDeleteAllAIChatHistory).toHaveBeenCalledTimes(2);
+    expect(mockChatDraftStore.clear).toHaveBeenCalledOnce();
+    expect(
+      await privacy.findByText("All AI chat history deleted."),
+    ).toBeInTheDocument();
+  });
+
+  it("retries only local cleanup without re-deleting AI chat history when client cleanup throws", async () => {
+    const user = userEvent.setup();
+    window.sessionStorage.setItem("fittrack.ai-chat.resume:41", "cursor");
+    mockChatDraftStore.clear
+      .mockImplementationOnce(() => {
+        throw new Error("storage blocked");
+      })
+      .mockImplementationOnce(() => {
+        throw new Error("storage still blocked");
+      })
+      .mockImplementationOnce(() => undefined);
+
+    render(<AccountSettingsPage user={testUser} />);
+    const privacySection = screen
+      .getByRole("heading", { name: "Data & Privacy" })
+      .closest("section");
+    const privacy = within(privacySection as HTMLElement);
+
+    await user.click(
+      privacy.getByRole("checkbox", {
+        name: /I understand this permanently deletes all of my AI chat history/i,
+      }),
+    );
+    await user.click(
+      privacy.getByRole("button", { name: "Delete all AI chat history" }),
+    );
+
+    expect(mockDeleteAllAIChatHistory).toHaveBeenCalledTimes(1);
+    expect(
+      privacy.queryByText(
+        "Could not delete your AI chat history. Please try again.",
+      ),
+    ).not.toBeInTheDocument();
+    expect(
+      await privacy.findByText(
+        /local chat drafts or session state could not be cleared/i,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      privacy.getByRole("button", { name: "AI chat history deleted" }),
+    ).toBeDisabled();
+    expect(
+      privacy.getByRole("checkbox", {
+        name: /I understand this permanently deletes all of my AI chat history/i,
+      }),
+    ).toBeDisabled();
+
+    await user.click(
+      privacy.getByRole("button", { name: "Retry local cleanup" }),
+    );
+
+    expect(mockDeleteAllAIChatHistory).toHaveBeenCalledTimes(1);
+    expect(mockChatDraftStore.clear).toHaveBeenCalledTimes(2);
+    expect(
+      await privacy.findByText(/Local chat cleanup still failed/i),
+    ).toBeInTheDocument();
+
+    await user.click(
+      privacy.getByRole("button", { name: "Retry local cleanup" }),
+    );
+
+    expect(mockDeleteAllAIChatHistory).toHaveBeenCalledTimes(1);
+    expect(mockChatDraftStore.clear).toHaveBeenCalledTimes(3);
+    expect(
+      window.sessionStorage.getItem("fittrack.ai-chat.resume:41"),
+    ).toBeNull();
+    expect(
+      await privacy.findByText("All AI chat history deleted."),
+    ).toBeInTheDocument();
+    expect(
+      privacy.queryByRole("button", { name: "Retry local cleanup" }),
+    ).not.toBeInTheDocument();
   });
 
   it("clears local app state, signs out, and navigates home after account deletion succeeds", async () => {
