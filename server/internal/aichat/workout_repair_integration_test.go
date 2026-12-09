@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/Andrewy-gh/fittrack/server/internal/aichat/streamevent"
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
 	"github.com/firebase/genkit/go/ai"
@@ -94,7 +95,9 @@ func TestExhaustedWorkoutRepairPreservesEditableDraftAndConversation(t *testing.
 	require.NoError(t, err)
 	resumed, err := service.ResumeMessageStream(ctx, resume, nil)
 	require.NoError(t, err)
-	require.Equal(t, statusCompleted, resumed.Status)
+	completed, ok := streamevent.ParseDoneStatus(statusCompleted)
+	require.True(t, ok)
+	require.Equal(t, completed, resumed.Status)
 	require.Equal(t, rejected.Text, resumed.Text)
 	require.Nil(t, resumed.WorkoutDraft)
 
