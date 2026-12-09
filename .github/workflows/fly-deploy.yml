@@ -28,9 +28,22 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Install flyctl
+        shell: bash
+        env:
+          FLYCTL_VERSION: "0.5.29"
+          FLYCTL_SHA256: ffca8e4c4db14b4d24ba8e74e9ccbe6fb0cba01b4f711e8a3abd6a9bc7d8bdd3
         run: |
-          curl -fsSL https://fly.io/install.sh | sh -s -- --non-interactive
-          echo "$HOME/.fly/bin" >> "$GITHUB_PATH"
+          set -u
+          tmpdir="$(mktemp -d "$RUNNER_TEMP/flyctl.XXXXXX")"
+          cd "$tmpdir"
+          archive="flyctl_${FLYCTL_VERSION}_Linux_x86_64.tar.gz"
+          curl --fail --silent --show-error --location --output "$archive" \
+            "https://github.com/superfly/flyctl/releases/download/v${FLYCTL_VERSION}/$archive"
+          echo "$FLYCTL_SHA256  $archive" | sha256sum --check -
+          mkdir bin
+          tar -xzf "$archive" -C bin flyctl
+          bin/flyctl version | grep -F "flyctl v${FLYCTL_VERSION} linux/amd64 "
+          echo "$PWD/bin" >> "$GITHUB_PATH"
       - name: Set up Go
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:

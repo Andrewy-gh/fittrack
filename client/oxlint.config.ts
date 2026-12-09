@@ -47,18 +47,6 @@ export default defineConfig({
   },
   overrides: [
     {
-      files: [
-        "src/features/workouts/api/{workouts,workout-query-options}.ts",
-        "src/features/exercises/api/{exercises,exercise-query-options}.ts",
-        "src/features/analytics/api/{training-assessment,muscle-contributions}.ts",
-        "src/features/workouts/pages/workout-route-composition.tsx",
-        "src/features/workouts/hooks/use-new-workout-form-workflow.ts",
-        "src/features/workouts/components/form/exercise-recommendation-panel.tsx",
-        "src/lib/demo-data/query-options.ts",
-      ],
-      rules: { "training-cache/no-static-training-data": "error" },
-    },
-    {
       files: ["src/**/*.{ts,tsx}"],
       excludeFiles: [
         "src/client/**",
@@ -73,6 +61,7 @@ export default defineConfig({
         "**/*-test.tsx",
       ],
       rules: {
+        "training-cache/no-static-training-data": "error",
         "anti-slop/no-unsafe-dictionary-type": "error",
         "anti-slop/require-safety-comment-for-type-assertion": "error",
       },

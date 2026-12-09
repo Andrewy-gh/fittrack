@@ -71,7 +71,8 @@ test("normal Oxlint config rejects static mutable training queries, not immutabl
     })),
   };
   put(dir, "oxlint.json", JSON.stringify(config));
-  const path = "src/features/workouts/pages/workout-route-composition.tsx";
+  const path = "src/features/dashboard/weekly-summary.tsx";
+  const api = '"@/client/@tanstack/react-query.gen"';
   const invalid =
     "export const options = { ...getWorkoutsQueryOptions(), staleTime: 'static' };";
   const rejected = lint(dir, path, invalid);
@@ -103,7 +104,13 @@ test("normal Oxlint config rejects static mutable training queries, not immutabl
     "export const options = { ...getWorkoutsQueryOptions(), staleTime: Infinity };",
     "export const options = { ...getWorkoutsQueryOptions(), staleTime: 0 };",
     "export const options = { ...getWorkoutsQueryOptions() };",
-    "export const immutable = { ...getExerciseCatalogQueryOptions(), staleTime: 'static' };",
+    `import { getExerciseCatalogQueryOptions } from ${api};
+     export const immutable = { ...getExerciseCatalogQueryOptions(), staleTime: 'static' };`,
+    `import * as catalog from ${api};
+     export const immutable = { ...catalog.getExerciseCatalogQueryOptions(), staleTime: 'static' };`,
+    `import { getWorkoutsQueryOptions as load } from ${api};
+     export { load };
+     export const catalog = (load) => ({ ...load(), staleTime: 'static' });`,
     "export const unrelated = { staleTime: 'static', label: 'static' }; // staleTime: 'static'",
     "export const options = { ...getWorkoutsQueryOptions(), meta: { staleTime: 'static' } };",
   ]) {
@@ -111,6 +118,14 @@ test("normal Oxlint config rejects static mutable training queries, not immutabl
     assert.equal(accepted.status, 0, accepted.output);
   }
   for (const code of [
+    `import { getWorkoutsQueryOptions as loadWorkouts } from ${api};
+     export const options = { ...loadWorkouts(), staleTime: 'static' };`,
+    `import { getWorkoutsQueryKey as loadWorkoutsKey } from ${api};
+     export const options = { queryKey: loadWorkoutsKey(), staleTime: 'static' };`,
+    `import * as workoutsApi from ${api};
+     export const options = { ...workoutsApi.getWorkoutsQueryOptions(), staleTime: 'static' };`,
+    `import * as workoutsApi from ${api};
+     export const options = { queryKey: workoutsApi.getWorkoutsQueryKey(), staleTime: 'static' };`,
     "export const options = { ...getExerciseListQueryOptions(user), ['staleTime']: 'static' };",
     "export const options = { queryKey: ['training-assessment', user], queryFn: load, staleTime: 'static' };",
     "export const options = { queryKey: ['muscle-contributions', user], queryFn: load, staleTime: 'static' };",
@@ -140,28 +155,12 @@ test("normal Oxlint config rejects static mutable training queries, not immutabl
   assert.equal(rejectedRecommendation.status, 1, rejectedRecommendation.output);
   assert.match(rejectedRecommendation.output, /Mutable training data/);
 
-  // Scope is deliberate: immutable callers elsewhere and test fixtures stay valid.
   for (const outside of [
-    "src/lib/immutable.ts",
+    "src/client/generated.ts",
     "src/features/workouts/api/workouts.test.ts",
   ]) {
     const result = lint(dir, outside, invalid);
     assert.equal(result.status, 0, result.output);
-  }
-  for (const boundary of [
-    "src/features/workouts/api/workouts.ts",
-    "src/features/workouts/api/workout-query-options.ts",
-    "src/features/exercises/api/exercises.ts",
-    "src/features/exercises/api/exercise-query-options.ts",
-    "src/features/analytics/api/training-assessment.ts",
-    "src/features/analytics/api/muscle-contributions.ts",
-    "src/features/workouts/hooks/use-new-workout-form-workflow.ts",
-    "src/features/workouts/components/form/exercise-recommendation-panel.tsx",
-    "src/lib/demo-data/query-options.ts",
-  ]) {
-    const result = lint(dir, boundary, invalid);
-    assert.equal(result.status, 1, result.output);
-    assert.match(result.output, /Mutable training data/);
   }
 });
 

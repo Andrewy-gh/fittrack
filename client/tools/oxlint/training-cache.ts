@@ -1,5 +1,5 @@
 import { defineRule, eslintCompatPlugin } from "@oxlint/plugins";
-import type { ESTree } from "@oxlint/plugins";
+import type { ESTree, Scope, SourceCode } from "@oxlint/plugins";
 
 function keyName(
   key: ESTree.PropertyKey,
@@ -50,18 +50,38 @@ const mutableFactories = new Set([
   "getDemoContributionDataQueryOptions",
 ]);
 
-function isMutableFactory(node: ESTree.Expression): boolean {
-  if (node.type !== "CallExpression" || node.callee.type !== "Identifier")
-    return false;
-  return mutableFactories.has(node.callee.name);
+function bindingNode(
+  source: SourceCode,
+  identifier: ESTree.IdentifierReference,
+) {
+  let scope: Scope | null = source.getScope(identifier);
+  while (scope) {
+    const variable = scope.set.get(identifier.name);
+    if (variable) return variable.defs[0]?.node;
+    scope = scope.upper;
+  }
+  return undefined;
 }
 
-function isMutableKey(node: ESTree.Expression): boolean {
-  if (node.type === "CallExpression" && node.callee.type === "Identifier") {
-    return mutableFactories.has(
-      node.callee.name.replace(/QueryKey$/, "QueryOptions"),
-    );
+function factoryName(source: SourceCode, call: ESTree.CallExpression) {
+  const { callee } = call;
+  if (callee.type === "Identifier") {
+    const binding = bindingNode(source, callee);
+    return binding?.type === "ImportSpecifier"
+      ? keyName(binding.imported, false)
+      : callee.name;
   }
+  if (
+    callee.type === "MemberExpression" &&
+    callee.object.type === "Identifier" &&
+    bindingNode(source, callee.object)?.type === "ImportNamespaceSpecifier"
+  ) {
+    return keyName(callee.property, callee.computed);
+  }
+  return undefined;
+}
+
+function isMutableKeyArray(node: ESTree.Expression): boolean {
   if (node.type !== "ArrayExpression") return false;
   const first = node.elements[0];
   return (
@@ -87,24 +107,36 @@ const noStaticTrainingCache = defineRule({
   createOnce(context) {
     return {
       ObjectExpression(node) {
-        const mutable = node.properties.some((property) =>
-          property.type === "SpreadElement"
-            ? isMutableFactory(property.argument)
-            : property.type === "Property" &&
-              keyName(property.key, property.computed) === "queryKey" &&
-              isMutableKey(property.value),
-        );
-        if (!mutable) return;
-        for (const property of node.properties) {
-          if (
+        const staticTime = node.properties.find(
+          (property) =>
             property.type === "Property" &&
             keyName(property.key, property.computed) === "staleTime" &&
             property.value.type === "Literal" &&
-            property.value.value === "static"
-          ) {
-            context.report({ node: property, messageId: "mutable" });
+            property.value.value === "static",
+        );
+        if (!staticTime) return;
+        const mutable = node.properties.some((property) => {
+          if (property.type === "SpreadElement") {
+            const value = property.argument;
+            const name =
+              value.type === "CallExpression" &&
+              factoryName(context.sourceCode, value);
+            return !!name && mutableFactories.has(name);
           }
-        }
+          if (
+            property.type !== "Property" ||
+            keyName(property.key, property.computed) !== "queryKey"
+          )
+            return false;
+          const value = property.value;
+          if (value.type !== "CallExpression") return isMutableKeyArray(value);
+          const name = factoryName(context.sourceCode, value);
+          return (
+            !!name &&
+            mutableFactories.has(name.replace(/QueryKey$/, "QueryOptions"))
+          );
+        });
+        if (mutable) context.report({ node: staticTime, messageId: "mutable" });
       },
     };
   },
