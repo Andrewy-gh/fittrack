@@ -7,7 +7,14 @@ fill numbering gaps, or remove indexes as part of schema reconciliation.
 
 ## Disposable comparison procedure
 
-Follow [worktree isolation](../docs/worktrees.md). Use a fresh, uniquely owned,
+The `backend-test` CI job automates steps 2–5 on its PostgreSQL 17.12 service.
+It compares the catalogs immediately after Goose migrations and before Go tests,
+runs the persistence fixtures on the schema-built DB and a disposable copy of
+the migrated DB (so Go tests see untouched sequences), and checks that pinned
+sqlc regeneration leaves `server/internal/database` clean. Restricted-role RLS
+tests still run separately in `fittrack_rls_test`.
+
+To reproduce locally, follow [worktree isolation](../docs/worktrees.md). Use a fresh, uniquely owned,
 tmpfs PostgreSQL **17.12** (`server_version_num = 170012`) container pinned to the documented image digest, only
 when `127.0.0.1:55432` is free. Keep credentials in memory. Do not use an inherited
 `DATABASE_URL`, production credentials, or an old PostgreSQL data directory.
@@ -17,7 +24,7 @@ Clean up only that container in `finally`, including on failure.
    Goose v3.24.3, run `node scripts/worktree.ts prepare --mode test --json`.
    Preparation must finish successfully before managed tests start: migration
    admission forbids setup beneath active runs. This applies every migration
-   through 00035 and provisions separate dev/test/rls/e2e databases.
+   and provisions separate dev/test/rls/e2e databases.
 2. Inside that **owned disposable cluster only**, create an additional empty
    database and load `server/schema.sql` using `psql -X -v ON_ERROR_STOP=1`.
 3. Run `server/scripts/schema-storage-catalog.sql` through `psql -X -qAt
@@ -36,6 +43,22 @@ Clean up only that container in `finally`, including on failure.
    Go build/vet and relevant repository tests. Run retained runtime-role SQL
    checks separately in the provisioned RLS database. Neither a skipped Go test
    nor a static grep substitutes for the two real-database checks above.
+
+From the repository root, after step 1 and before starting any Go tests or
+opening other connections to the migrated test DB:
+
+```bash
+# Supply PGUSER and PGPASSWORD for this disposable cluster's owner in your session.
+# MIGRATED_TEST_DB is this checkout's prepared ft_<worktree-id>_test database name.
+PGPORT=55432 node scripts/verify-schema-parity.mjs "$MIGRATED_TEST_DB"
+bash scripts/ensure-sqlc.sh
+make -C server sqlc
+git status --porcelain -- server/internal/database  # expect no output
+```
+
+The Node script uses `psql` on PATH, connects only to loopback, and creates
+`fittrack_schema_model_test` and `fittrack_schema_persistence_test`. It refuses
+to reuse either scratch database; discard them with the owned cluster.
 
 The catalog query compares table presence/kind/persistence; named column types,
 nullability, defaults, collation and identity/generated flags; all checks,
