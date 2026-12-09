@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import contract from "./__fixtures__/aichat-sse-contract.json";
 
 // Transport tests own their API origin, independently of the worktree proxy.
 vi.hoisted(() => {
@@ -37,7 +38,7 @@ import {
   stopAIChatRun,
   streamAIChatMessage,
 } from "./ai-chat";
-import type { AIChatStreamDoneEvent } from "./ai-chat";
+import type { AIChatStreamDoneEvent, AIChatStreamEvent } from "./ai-chat";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -334,92 +335,105 @@ describe("ai chat api wrapper", () => {
     });
   });
 
-  it("streams start delta done events in order", async () => {
-    const stream = new ReadableStream({
-      start(controller) {
-        controller.enqueue(
-          new TextEncoder().encode(
-            [
-              "event: start",
-              'data: {"type":"start","conversation_id":41,"run_id":51,"message_id":61}',
-              "",
-              "event: delta",
-              'data: {"type":"delta","delta":"hello "}',
-              "",
-              "event: done",
-              'data: {"type":"done","conversation_id":41,"run_id":51,"message_id":61,"text":"hello world"}',
-              "",
-              "",
-            ].join("\n"),
-          ),
-        );
-        controller.close();
-      },
+  describe("Go SSE wire contract", () => {
+    const identity = { conversation_id: 41, run_id: 51, message_id: 61 };
+    const model = "synthetic-model";
+    const start = {
+      type: "start",
+      ...identity,
+      model,
+      request_id: "synthetic-request",
+    };
+
+    function serve(stream: keyof typeof contract) {
+      vi.stubGlobal(
+        "fetch",
+        async () =>
+          new Response(contract[stream], {
+            headers: { "Content-Type": "text/event-stream" },
+          }),
+      );
+    }
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("delivers start, delta and completed workout draft in order", async () => {
+      serve("completed");
+      const seen: AIChatStreamEvent[] = [];
+      const result = await streamAIChatMessage(41, "build a workout", {
+        onStart: (event) => seen.push(event),
+        onDelta: (event) => seen.push(event),
+        onDone: (event) => seen.push(event),
+      });
+      const done = {
+        type: "done",
+        ...identity,
+        model,
+        text: "Here\nyou go",
+        status: "completed",
+        sequence: 1,
+        workout_draft: {
+          date: "2026-04-20T12:00:00Z",
+          workoutFocus: "pull",
+          exercises: [
+            { name: "Goblet Squat", sets: [{ reps: 10, setType: "working" }] },
+          ],
+        },
+      };
+      expect(seen).toStrictEqual([
+        start,
+        { type: "delta", delta: "Here\nyou go", sequence: 1 },
+        done,
+      ]);
+      expect(result).toStrictEqual({ endedWithError: false, doneEvent: done });
     });
 
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(stream, {
-        status: 200,
-        headers: {
-          "Content-Type": "text/event-stream",
+    it("resumes at the saved cursor and delivers a stopped result with empty text", async () => {
+      serve("stopped");
+      const seen: AIChatStreamEvent[] = [];
+      const result = await resumeAIChatMessageStream(41, 51, 3, {
+        onStart: (event) => seen.push(event),
+      });
+      expect(seen).toStrictEqual([
+        { ...start, request_id: "synthetic-resume", sequence: 3 },
+      ]);
+      expect(result).toStrictEqual({
+        endedWithError: false,
+        doneEvent: {
+          type: "done",
+          ...identity,
+          model,
+          text: "",
+          status: "stopped",
+          sequence: 3,
         },
-      }),
-    );
-
-    const seen: string[] = [];
-    const result = await streamAIChatMessage(41, "hello", {
-      onStart: () => seen.push("start"),
-      onDelta: (event) => seen.push(event.delta ?? ""),
-      onDone: () => seen.push("done"),
+      });
     });
 
-    expect(seen).toEqual(["start", "hello ", "done"]);
-    expect(result.endedWithError).toBe(false);
-    expectDoneEvent(result.doneEvent);
-    expect(result.doneEvent.text).toBe("hello world");
-  });
-
-  it("parses workout draft payloads from done events", async () => {
-    const stream = new ReadableStream({
-      start(controller) {
-        controller.enqueue(
-          new TextEncoder().encode(
-            [
-              "event: start",
-              'data: {"type":"start","conversation_id":41,"run_id":51,"message_id":61}',
-              "",
-              "event: done",
-              'data: {"type":"done","conversation_id":41,"run_id":51,"message_id":61,"text":"I put together a structured workout draft for you.","workout_draft":{"date":"2026-04-20T12:00:00Z","workoutFocus":"pull","exercises":[{"name":"Chest Supported Row","sets":[{"reps":10,"setType":"working"}]}]}}',
-              "",
-              "",
-            ].join("\n"),
-          ),
-        );
-        controller.close();
-      },
+    it("delivers a failed run as an error, not a done status", async () => {
+      serve("failed");
+      expect(await streamAIChatMessage(41, "hello")).toStrictEqual({
+        endedWithError: true,
+        doneEvent: {
+          type: "error",
+          ...identity,
+          message: "failed to generate ai chat response",
+        },
+      });
     });
 
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(stream, {
-        status: 200,
-        headers: {
-          "Content-Type": "text/event-stream",
-        },
-      }),
-    );
-
-    const result = await streamAIChatMessage(41, "build me a pull workout");
-
-    expectDoneEvent(result.doneEvent);
-    expect(result.doneEvent.workout_draft).toEqual({
-      date: "2026-04-20T12:00:00Z",
-      workoutFocus: "pull",
-      exercises: [
-        {
-          name: "Chest Supported Row",
-          sets: [{ reps: 10, setType: "working" }],
-        },
-      ],
+    it("keeps a partial delta but rejects a stream interrupted before its terminal frame", async () => {
+      serve("interrupted");
+      const seen: AIChatStreamEvent[] = [];
+      await expect(
+        streamAIChatMessage(41, "hello", {
+          onStart: (event) => seen.push(event),
+          onDelta: (event) => seen.push(event),
+        }),
+      ).rejects.toThrow("AI chat stream ended before a terminal event");
+      expect(seen).toStrictEqual([
+        start,
+        { type: "delta", delta: "partial", sequence: 1 },
+      ]);
     });
   });
 
@@ -615,38 +629,6 @@ describe("ai chat api wrapper", () => {
     });
 
     expect(seen).toEqual(["start", "done"]);
-  });
-
-  it("fails when the SSE stream ends before a terminal event", async () => {
-    const stream = new ReadableStream({
-      start(controller) {
-        controller.enqueue(
-          new TextEncoder().encode(
-            [
-              "id: 1",
-              "event: start",
-              'data: {"type":"start","conversation_id":41,"run_id":51,"message_id":61}',
-              "",
-              "",
-            ].join("\n"),
-          ),
-        );
-        controller.close();
-      },
-    });
-
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(stream, {
-        status: 200,
-        headers: {
-          "Content-Type": "text/event-stream",
-        },
-      }),
-    );
-
-    await expect(streamAIChatMessage(41, "hello")).rejects.toThrow(
-      "AI chat stream ended before a terminal event",
-    );
   });
 
   it.each([

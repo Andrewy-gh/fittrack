@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/Andrewy-gh/fittrack/server/internal/aichat/streamevent"
 	"github.com/Andrewy-gh/fittrack/server/internal/config"
 	"github.com/Andrewy-gh/fittrack/server/internal/workout"
 )
@@ -258,7 +259,12 @@ type StreamDone struct {
 	Sequence       int32                         `json:"sequence,omitempty"`
 	WorkoutDraft   *workout.CreateWorkoutRequest `json:"workout_draft,omitempty"`
 	ToolCalls      []string                      `json:"tool_calls,omitempty"`
-	Status         string                        `json:"status,omitempty"`
+	Status         streamevent.DoneStatus        `json:"status,omitzero"`
+}
+
+func (d *StreamDone) event() streamevent.Event {
+	id := streamevent.Identity{ConversationID: d.ConversationID, RunID: d.RunID, MessageID: d.MessageID}
+	return streamevent.Done(id, d.Status, d.Model, d.Text, d.Sequence, d.WorkoutDraft)
 }
 
 type StopRunResponse struct {
@@ -285,19 +291,4 @@ type ConversationRunView struct {
 	AssistantMessageID int32  `json:"assistant_message_id"`
 	Status             string `json:"status"`
 	LatestSequence     int32  `json:"latest_sequence"`
-}
-
-type StreamEvent struct {
-	Type           string                        `json:"type"`
-	Status         string                        `json:"status,omitempty"`
-	RequestID      string                        `json:"request_id,omitempty"`
-	ConversationID int32                         `json:"conversation_id,omitempty"`
-	RunID          int32                         `json:"run_id,omitempty"`
-	MessageID      int32                         `json:"message_id,omitempty"`
-	Model          string                        `json:"model,omitempty"`
-	Delta          string                        `json:"delta,omitempty"`
-	Text           string                        `json:"text,omitempty"`
-	Message        string                        `json:"message,omitempty"`
-	Sequence       int32                         `json:"sequence,omitempty"`
-	WorkoutDraft   *workout.CreateWorkoutRequest `json:"workout_draft,omitempty"`
 }

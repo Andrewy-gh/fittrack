@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Andrewy-gh/fittrack/server/internal/aichat/streamevent"
 	"github.com/Andrewy-gh/fittrack/server/internal/billing"
 	apperrors "github.com/Andrewy-gh/fittrack/server/internal/errors"
 	"github.com/Andrewy-gh/fittrack/server/internal/request"
@@ -155,32 +156,25 @@ func (h *Handler) writeServiceError(w http.ResponseWriter, r *http.Request, err 
 	}
 }
 
-func (h *Handler) writeStreamError(sse *sseWriter, r *http.Request, conversationID int32, runID int32, messageID int32, fallbackMessage string, err error) bool {
+func (h *Handler) writeStreamError(sse *sseWriter, id streamevent.Identity, fallbackMessage string, err error) bool {
 	var errUnauthorized *apperrors.Unauthorized
 
-	event := StreamEvent{
-		Type:           "error",
-		ConversationID: conversationID,
-		RunID:          runID,
-		MessageID:      messageID,
-	}
+	message := fallbackMessage
 
 	switch {
 	case errors.As(err, &errUnauthorized):
-		event.Message = errUnauthorized.Error()
+		message = errUnauthorized.Error()
 	case errors.Is(err, ErrFeatureDisabled):
-		event.Message = "ai chat feature is not enabled for this user"
+		message = "ai chat feature is not enabled for this user"
 	case errors.Is(err, billing.ErrTrialPromptLimitExceeded):
-		event.Message = "ai chat trial prompt limit reached"
+		message = "ai chat trial prompt limit reached"
 	case errors.Is(err, ErrRuntimeUnavailable):
-		event.Message = "ai chat runtime is not configured"
+		message = "ai chat runtime is not configured"
 	case errors.Is(err, ErrGenerationTimeout):
-		event.Message = "ai chat generation timed out; retry with a shorter prompt"
-	default:
-		event.Message = fallbackMessage
+		message = "ai chat generation timed out; retry with a shorter prompt"
 	}
 
-	return sse.write("error", event) == nil
+	return sse.write(streamevent.Error(id, message)) == nil
 }
 
 func (h *Handler) logStreamWriteFailure(message string, r *http.Request, err error) {
