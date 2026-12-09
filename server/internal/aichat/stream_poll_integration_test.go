@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Andrewy-gh/fittrack/server/internal/aichat/streamevent"
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
@@ -84,7 +85,9 @@ func TestStreamTerminalCommitDuringReplay(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []int32{1, 2, 3}, seen)
 	require.Equal(t, int32(3), done.Sequence)
-	require.Equal(t, statusCompleted, done.Status)
+	completed, ok := streamevent.ParseDoneStatus(statusCompleted)
+	require.True(t, ok)
+	require.Equal(t, completed, done.Status)
 	require.Equal(t, "abc", done.Text)
 }
 

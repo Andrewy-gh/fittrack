@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Andrewy-gh/fittrack/server/internal/aichat/streamevent"
 )
 
 type deadlineRecorder struct {
@@ -39,10 +41,10 @@ func TestSSEWriterWrite_EmitsMonotonicEventIDs(t *testing.T) {
 	recorder := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
 	writer := newSSEWriter(recorder)
 
-	if err := writer.write("start", StreamEvent{Type: "start"}); err != nil {
+	if err := writer.write(streamevent.Start(streamevent.Identity{}, "", "", 0)); err != nil {
 		t.Fatalf("first write() error = %v", err)
 	}
-	if err := writer.write("done", StreamEvent{Type: "done"}); err != nil {
+	if err := writer.write(streamevent.Delta("hello", 1)); err != nil {
 		t.Fatalf("second write() error = %v", err)
 	}
 
@@ -54,7 +56,7 @@ func TestSSEWriterWrite_EmitsMonotonicEventIDs(t *testing.T) {
 		t.Fatalf("expected second event id in body, got %q", body)
 	}
 
-	var event StreamEvent
+	var event streamevent.Payload
 	payload := strings.Split(strings.Split(body, "data: ")[1], "\n\n")[0]
 	if err := json.Unmarshal([]byte(payload), &event); err != nil {
 		t.Fatalf("json.Unmarshal() error = %v", err)

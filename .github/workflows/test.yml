@@ -55,6 +55,10 @@ jobs:
       - name: Verify generated API files
         run: bun run --cwd client api:check
 
+      - name: Verify AI chat SSE contract fixture
+        working-directory: server
+        run: go test -count=1 ./internal/aichat -run '^TestSSEContract$'
+
   backend-test:
     name: Run Backend Tests
     runs-on: ubuntu-latest

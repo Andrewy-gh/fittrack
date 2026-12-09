@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Andrewy-gh/fittrack/server/internal/aichat/streamevent"
 	"github.com/Andrewy-gh/fittrack/server/internal/request"
 	"github.com/Andrewy-gh/fittrack/server/internal/response"
 )
@@ -375,7 +376,7 @@ func (h *Handler) RecoverMessage(w http.ResponseWriter, r *http.Request) {
 // @Security StackAuth
 // @Param id path int true "Conversation ID"
 // @Param request body aichat.SendMessageRequest true "Send message request"
-// @Success 200 {object} aichat.StreamEvent
+// @Success 200 {object} streamevent.Payload
 // @Failure 400 {object} response.Error
 // @Failure 401 {object} response.Error
 // @Failure 403 {object} response.Error
@@ -417,14 +418,8 @@ func (h *Handler) StreamMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := sse.write("start", StreamEvent{
-		Type:           "start",
-		RequestID:      request.GetRequestID(r.Context()),
-		ConversationID: prepared.Conversation.ID,
-		RunID:          prepared.Run.ID,
-		MessageID:      prepared.AssistantMessage.ID,
-		Model:          prepared.Run.Model,
-	}); err != nil {
+	streamID := streamevent.Identity{ConversationID: prepared.Conversation.ID, RunID: prepared.Run.ID, MessageID: prepared.AssistantMessage.ID}
+	if err := sse.write(streamevent.Start(streamID, request.GetRequestID(r.Context()), prepared.Run.Model, 0)); err != nil {
 		// If the initial SSE start event never reaches the client, treat the run
 		// as never started. Recovery only applies after streaming has begun.
 		if abortErr := h.service.AbortPreparedMessageStream(r.Context(), prepared, ErrStreamNotStarted); abortErr != nil {
@@ -452,7 +447,7 @@ func (h *Handler) StreamMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.service.StartMessageGeneration(r.Context(), prepared); err != nil {
-		if !h.writeStreamError(sse, r, prepared.Conversation.ID, prepared.Run.ID, prepared.AssistantMessage.ID, "failed to start ai chat generation", err) {
+		if !h.writeStreamError(sse, streamID, "failed to start ai chat generation", err) {
 			h.logServiceFailure("failed to start ai chat generation", r, err)
 		}
 		return
@@ -460,11 +455,7 @@ func (h *Handler) StreamMessage(w http.ResponseWriter, r *http.Request) {
 
 	firstDeltaWritten := false
 	done, err := h.service.ResumeMessageStream(r.Context(), resumePrepared, func(chunk StreamChunk) error {
-		err := sse.write("delta", StreamEvent{
-			Type:     "delta",
-			Delta:    chunk.Delta,
-			Sequence: chunk.Sequence,
-		})
+		err := sse.write(streamevent.Delta(chunk.Delta, chunk.Sequence))
 		if err == nil && !firstDeltaWritten {
 			firstDeltaWritten = true
 			// Trace marker: separates "stream opened" from "assistant text became visible."
@@ -483,23 +474,13 @@ func (h *Handler) StreamMessage(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, ErrStreamAwaitingRecovery) || errors.Is(err, ErrStreamDisconnected) || errors.Is(err, context.Canceled) {
 			return
 		}
-		if !h.writeStreamError(sse, r, resumePrepared.Conversation.ID, resumePrepared.Run.ID, resumePrepared.AssistantMessage.ID, "failed to generate ai chat response", err) {
+		if !h.writeStreamError(sse, streamID, "failed to generate ai chat response", err) {
 			h.logServiceFailure("failed to stream ai chat response", r, err)
 		}
 		return
 	}
 
-	if err := sse.write("done", StreamEvent{
-		Type:           "done",
-		Status:         done.Status,
-		ConversationID: done.ConversationID,
-		RunID:          done.RunID,
-		MessageID:      done.MessageID,
-		Model:          done.Model,
-		Text:           done.Text,
-		Sequence:       done.Sequence,
-		WorkoutDraft:   done.WorkoutDraft,
-	}); err != nil {
+	if err := sse.write(done.event()); err != nil {
 		h.logStreamWriteFailure("failed to finish ai chat stream", r, err)
 		return
 	}
@@ -524,7 +505,7 @@ func (h *Handler) StreamMessage(w http.ResponseWriter, r *http.Request) {
 // @Param id path int true "Conversation ID"
 // @Param runId query int true "Run ID"
 // @Param afterSequence query int false "Replay everything after this sequence"
-// @Success 200 {object} aichat.StreamEvent
+// @Success 200 {object} streamevent.Payload
 // @Failure 400 {object} response.Error
 // @Failure 401 {object} response.Error
 // @Failure 403 {object} response.Error
@@ -554,47 +535,26 @@ func (h *Handler) ResumeMessageStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := sse.write("start", StreamEvent{
-		Type:           "start",
-		RequestID:      request.GetRequestID(r.Context()),
-		ConversationID: prepared.Conversation.ID,
-		RunID:          prepared.Run.ID,
-		MessageID:      prepared.AssistantMessage.ID,
-		Model:          prepared.Run.Model,
-		Sequence:       prepared.AfterSequence,
-	}); err != nil {
+	streamID := streamevent.Identity{ConversationID: prepared.Conversation.ID, RunID: prepared.Run.ID, MessageID: prepared.AssistantMessage.ID}
+	if err := sse.write(streamevent.Start(streamID, request.GetRequestID(r.Context()), prepared.Run.Model, prepared.AfterSequence)); err != nil {
 		h.logStreamWriteFailure("failed to start ai chat resume stream", r, err)
 		return
 	}
 
 	done, err := h.service.ResumeMessageStream(r.Context(), prepared, func(chunk StreamChunk) error {
-		return sse.write("delta", StreamEvent{
-			Type:     "delta",
-			Delta:    chunk.Delta,
-			Sequence: chunk.Sequence,
-		})
+		return sse.write(streamevent.Delta(chunk.Delta, chunk.Sequence))
 	})
 	if err != nil {
 		if errors.Is(err, ErrStreamAwaitingRecovery) || errors.Is(err, ErrStreamDisconnected) || errors.Is(err, context.Canceled) {
 			return
 		}
-		if !h.writeStreamError(sse, r, prepared.Conversation.ID, prepared.Run.ID, prepared.AssistantMessage.ID, "failed to resume ai chat response", err) {
+		if !h.writeStreamError(sse, streamID, "failed to resume ai chat response", err) {
 			h.logServiceFailure("failed to resume ai chat response", r, err)
 		}
 		return
 	}
 
-	if err := sse.write("done", StreamEvent{
-		Type:           "done",
-		Status:         done.Status,
-		ConversationID: done.ConversationID,
-		RunID:          done.RunID,
-		MessageID:      done.MessageID,
-		Model:          done.Model,
-		Text:           done.Text,
-		Sequence:       done.Sequence,
-		WorkoutDraft:   done.WorkoutDraft,
-	}); err != nil {
+	if err := sse.write(done.event()); err != nil {
 		h.logStreamWriteFailure("failed to finish ai chat resume stream", r, err)
 	}
 }

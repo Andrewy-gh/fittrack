@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Andrewy-gh/fittrack/server/internal/aichat/streamevent"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -138,7 +139,7 @@ func (s *Service) ResumeMessageStream(ctx context.Context, prepared *PreparedRes
 			}
 			prepared = refreshed
 
-			if prepared.Run.Status == statusCompleted || prepared.Run.Status == statusStopped {
+			if status, ok := streamevent.ParseDoneStatus(prepared.Run.Status); ok {
 				return &StreamDone{
 					ConversationID: prepared.Conversation.ID,
 					RunID:          prepared.Run.ID,
@@ -147,7 +148,7 @@ func (s *Service) ResumeMessageStream(ctx context.Context, prepared *PreparedRes
 					Text:           prepared.AssistantMessage.Content,
 					Sequence:       prepared.LastSequence,
 					WorkoutDraft:   prepared.Run.WorkoutDraft,
-					Status:         prepared.Run.Status,
+					Status:         status,
 				}, nil
 			}
 
