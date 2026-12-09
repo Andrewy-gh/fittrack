@@ -25,11 +25,26 @@ backend development-only authentication guards remain in force. Never enable
 these local fixture routes on a shared preview or production API.
 
 The public Stack project/client key are copied from the deployed public frontend
-on November 4, 2026. They initialize StackProvider and the API's public JWKS cache;
-they are not server secrets or real-user credentials. Startup still depends on
-Stack's public JWKS endpoint being available. If those public settings change,
-update them deliberately; an initialization failure must fail this job. The job
-does not create Stack users or sessions, contact Stripe, or generate AI responses.
+on November 4, 2026. They configure StackProvider and the expected token claims;
+they are not server secrets or real-user credentials. Before starting the API the
+job runs `node scripts/e2e-jwks.mjs`, which generates a fresh key and prints its
+loopback URL once listening. The API receives that URL as `E2E_LOCAL_JWKS_URL`
+and registers and fetches the synthetic public key set through its normal JWKS
+cache. The required API startup no longer needs Stack's service. The fixture
+process stops with the API, and its private key is never persisted.
+
+For local fixture runs, start the same script from the repository root and set
+`E2E_LOCAL_JWKS_URL` to its printed URL in the API environment. Stop it when
+finished. Overrides require configured development fixture auth, a plain HTTP
+URL on literal `127.0.0.1`, an explicit port and a plain path.
+Redirects are refused. With no override the API still uses Stack's public URL.
+Neither token validation nor the development-only fixture header changes.
+
+Use **Actions → Live Stack JWKS smoke → Run workflow** to verify provider
+reachability and cache compatibility separately. It exercises the default URL
+and checks for a nonempty parsed key set; it does not test login. This manual
+workflow is not a PR gate. Neither check creates Stack sessions, contacts Stripe,
+or generates AI responses.
 
 Global setup bootstraps only `ci-synthetic-user` in the disposable database, grants
 its fixture entitlement, then observes the application's own authenticated

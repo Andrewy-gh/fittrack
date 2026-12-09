@@ -153,17 +153,24 @@ type JWKSCache struct {
 	projectID string
 }
 
-func NewJWKSCache(ctx context.Context, projectID string) (*JWKSCache, error) {
+func NewJWKSCache(ctx context.Context, projectID, localE2EJWKSURL string) (*JWKSCache, error) {
+	jwksURL := fmt.Sprintf(stackIssuerTemplate, projectID) + "/.well-known/jwks.json"
+	options := []jwk.RegisterOption{jwk.WithMinInterval(15 * time.Minute), jwk.WithMaxInterval(24 * time.Hour)}
+	if localE2EJWKSURL != "" {
+		// Config restricts this endpoint to loopback. A redirect must not escape it,
+		// either at registration or during a later refresh.
+		jwksURL = localE2EJWKSURL
+		options = append(options, jwk.WithHTTPClient(&http.Client{
+			Timeout:       5 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}))
+	}
 	cache, err := jwk.NewCache(ctx, httprc.NewClient())
 	if err != nil {
 		return nil, fmt.Errorf("failed to create JWKS cache: %w", err)
 	}
 
-	jwksURL := fmt.Sprintf(stackIssuerTemplate, projectID) + "/.well-known/jwks.json"
-	if err := cache.Register(ctx, jwksURL,
-		jwk.WithMinInterval(15*time.Minute),
-		jwk.WithMaxInterval(24*time.Hour),
-	); err != nil {
+	if err := cache.Register(ctx, jwksURL, options...); err != nil {
 		return nil, fmt.Errorf("failed to register JWKS URL: %w", err)
 	}
 

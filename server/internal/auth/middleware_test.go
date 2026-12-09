@@ -319,6 +319,29 @@ func TestAuthenticator_Middleware_LogsSafeErrorSummaries(t *testing.T) {
 	}
 }
 
+func TestLocalJWKSCacheRejectsRedirect(t *testing.T) {
+	requested := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/redirect" {
+			requested <- struct{}{}
+			http.Redirect(w, r, "/keys", http.StatusFound)
+			return
+		}
+		t.Error("local JWKS client followed redirect")
+	}))
+	defer server.Close()
+	// Registration waits for a successful fetch until its context expires.
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	_, err := NewJWKSCache(ctx, "test-project", server.URL+"/redirect")
+	require.Error(t, err)
+	select {
+	case <-requested:
+	default:
+		t.Fatal("JWKS endpoint never received the initial request")
+	}
+}
+
 func TestJWKSCache_GetUserIDFromToken_AllowsSmallIssuedAtClockSkew(t *testing.T) {
 	cache, signedToken := newTestJWKSCacheAndToken(t, time.Now().Add(30*time.Second))
 
@@ -387,5 +410,12 @@ func newTestJWKSCacheAndToken(t *testing.T, issuedAt time.Time) (*JWKSCache, str
 	signedToken, err := jwt.Sign(token, jwt.WithKey(alg, key, jws.WithProtectedHeaders(headers)))
 	assert.NoError(t, err)
 
-	return &JWKSCache{keySet: keySet, projectID: "test-project"}, string(signedToken)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(keySet)
+	}))
+	t.Cleanup(server.Close)
+	cache, err := NewJWKSCache(t.Context(), "test-project", server.URL+"/jwks.json")
+	require.NoError(t, err)
+	return cache, string(signedToken)
 }
