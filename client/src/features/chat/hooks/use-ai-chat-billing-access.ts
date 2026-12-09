@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { NavigateFn } from "@tanstack/react-router";
 import {
@@ -95,6 +95,125 @@ class BillingCancellationPendingError extends Error {
   }
 }
 
+type StripeReturnState =
+  | { kind: "none"; pollingAccess: boolean }
+  | { kind: "checkout-cancelled" }
+  | {
+      kind: "checkout-success";
+      polling: boolean;
+      settledView: CheckoutAccessPollingView;
+    }
+  | {
+      kind: "billing-return";
+      notice: BillingSearch;
+      polling: boolean;
+    };
+
+type StripeReturnEvent =
+  | { type: "checkout_returned"; checkout: CheckoutSearch }
+  | { type: "billing_returned"; billing: BillingSearch }
+  | {
+      type: "checkout_poll_settled";
+      view: CheckoutAccessPollingView;
+      querySettled: boolean;
+    }
+  | { type: "billing_poll_settled" }
+  | { type: "restart_access_polling" };
+
+const IDLE_CHECKOUT_POLLING_VIEW: CheckoutAccessPollingView = {
+  status: "idle",
+};
+
+function createInitialStripeReturnState({
+  checkout,
+  billing,
+}: {
+  checkout?: CheckoutSearch;
+  billing?: BillingSearch;
+}): StripeReturnState {
+  if (checkout === "success") {
+    return {
+      kind: "checkout-success",
+      polling: true,
+      settledView: IDLE_CHECKOUT_POLLING_VIEW,
+    };
+  }
+  if (checkout === "cancelled") {
+    return { kind: "checkout-cancelled" };
+  }
+  if (billing) {
+    return { kind: "billing-return", notice: billing, polling: true };
+  }
+  return { kind: "none", pollingAccess: false };
+}
+
+function stripeReturnReducer(
+  state: StripeReturnState,
+  event: StripeReturnEvent,
+): StripeReturnState {
+  switch (event.type) {
+    case "checkout_returned":
+      if (event.checkout === "success") {
+        if (state.kind === "checkout-success") {
+          return state;
+        }
+        return {
+          kind: "checkout-success",
+          polling: true,
+          settledView: IDLE_CHECKOUT_POLLING_VIEW,
+        };
+      }
+      return state.kind === "checkout-cancelled"
+        ? state
+        : { kind: "checkout-cancelled" };
+    case "billing_returned":
+      if (state.kind === "billing-return" && state.notice === event.billing) {
+        return state;
+      }
+      return {
+        kind: "billing-return",
+        notice: event.billing,
+        polling: true,
+      };
+    case "checkout_poll_settled":
+      if (state.kind === "checkout-success") {
+        const nextSettledView = isTerminalCheckoutPollingView(event.view)
+          ? event.view
+          : state.settledView;
+        const nextPolling = event.querySettled ? false : state.polling;
+        if (
+          nextSettledView === state.settledView &&
+          nextPolling === state.polling
+        ) {
+          return state;
+        }
+        return {
+          kind: "checkout-success",
+          polling: nextPolling,
+          settledView: nextSettledView,
+        };
+      }
+      if (state.kind === "none" && event.querySettled && state.pollingAccess) {
+        return { kind: "none", pollingAccess: false };
+      }
+      return state;
+    case "billing_poll_settled":
+      if (state.kind === "billing-return" && state.polling) {
+        return { ...state, polling: false };
+      }
+      return state;
+    case "restart_access_polling":
+      if (state.kind === "checkout-success") {
+        return {
+          kind: "checkout-success",
+          polling: true,
+          settledView: IDLE_CHECKOUT_POLLING_VIEW,
+        };
+      }
+      return { kind: "none", pollingAccess: true };
+  }
+}
+
 export function useAIChatBillingAccess({
   userId,
   checkout,
@@ -102,19 +221,31 @@ export function useAIChatBillingAccess({
   conversationId,
   navigate,
 }: UseAIChatBillingAccessOptions): AIChatBillingAccess {
-  const [checkoutNotice, setCheckoutNotice] = useState<CheckoutSearch | null>(
-    checkout ?? null,
+  const [returnState, dispatchReturn] = useReducer(
+    stripeReturnReducer,
+    { checkout, billing },
+    createInitialStripeReturnState,
   );
-  const [billingNotice, setBillingNotice] = useState<BillingSearch | null>(
-    billing ?? null,
-  );
-  const [shouldPollCheckoutAccess, setShouldPollCheckoutAccess] = useState(
-    checkout === "success",
-  );
-  const [shouldPollBillingCancellation, setShouldPollBillingCancellation] =
-    useState(billing === "cancelled" || billing === "portal-return");
-  const [settledCheckoutPollingView, setSettledCheckoutPollingView] =
-    useState<CheckoutAccessPollingView>({ status: "idle" });
+  const checkoutNotice: CheckoutSearch | null =
+    returnState.kind === "checkout-success"
+      ? "success"
+      : returnState.kind === "checkout-cancelled"
+        ? "cancelled"
+        : null;
+  const billingNotice: BillingSearch | null =
+    returnState.kind === "billing-return" ? returnState.notice : null;
+  const shouldPollCheckoutAccess =
+    returnState.kind === "checkout-success"
+      ? returnState.polling
+      : returnState.kind === "none"
+        ? returnState.pollingAccess
+        : false;
+  const shouldPollBillingCancellation =
+    returnState.kind === "billing-return" ? returnState.polling : false;
+  const settledCheckoutPollingView =
+    returnState.kind === "checkout-success"
+      ? returnState.settledView
+      : IDLE_CHECKOUT_POLLING_VIEW;
   const isSignedIn = Boolean(userId);
 
   const billingQuery = useQuery({
@@ -175,40 +306,26 @@ export function useAIChatBillingAccess({
     onError: (error) => showErrorToast(error, "Could not open billing"),
   });
   const restartCheckoutAccessPolling = useCallback(() => {
-    setSettledCheckoutPollingView({ status: "idle" });
-    setShouldPollCheckoutAccess(true);
+    dispatchReturn({ type: "restart_access_polling" });
     void billingQuery.refetch();
     void featureAccessQuery.refetch();
   }, [billingQuery.refetch, featureAccessQuery.refetch]);
 
   useEffect(() => {
-    if (!checkout) {
+    if (!checkout && !billing) {
       return;
     }
 
-    setCheckoutNotice(checkout);
-    if (checkout === "success") {
-      setShouldPollCheckoutAccess(true);
+    if (checkout) {
+      dispatchReturn({ type: "checkout_returned", checkout });
+    } else if (billing) {
+      dispatchReturn({ type: "billing_returned", billing });
+      if (billing === "portal-return") {
+        void billingQuery.refetch();
+        void featureAccessQuery.refetch();
+      }
     }
 
-    void navigate({
-      to: "/chat",
-      search: { conversationId },
-      replace: true,
-    });
-  }, [checkout, conversationId, navigate]);
-
-  useEffect(() => {
-    if (!billing) {
-      return;
-    }
-
-    setBillingNotice(billing);
-    setShouldPollBillingCancellation(true);
-    if (billing === "portal-return") {
-      void billingQuery.refetch();
-      void featureAccessQuery.refetch();
-    }
     void navigate({
       to: "/chat",
       search: { conversationId },
@@ -217,6 +334,7 @@ export function useAIChatBillingAccess({
   }, [
     billing,
     billingQuery.refetch,
+    checkout,
     conversationId,
     featureAccessQuery.refetch,
     navigate,
@@ -227,7 +345,7 @@ export function useAIChatBillingAccess({
       billingCancellationQuery.isSuccess ||
       billingCancellationQuery.isError
     ) {
-      setShouldPollBillingCancellation(false);
+      dispatchReturn({ type: "billing_poll_settled" });
     }
   }, [billingCancellationQuery.isError, billingCancellationQuery.isSuccess]);
 
@@ -248,24 +366,17 @@ export function useAIChatBillingAccess({
   );
 
   useEffect(() => {
-    if (checkoutNotice !== "success") {
-      setSettledCheckoutPollingView((previousView) =>
-        previousView.status === "idle" ? previousView : { status: "idle" },
-      );
-      return;
-    }
-
-    if (isTerminalCheckoutPollingView(currentCheckoutPollingView)) {
-      setSettledCheckoutPollingView(currentCheckoutPollingView);
-    }
-
-    if (checkoutAccessQuery.isSuccess || checkoutAccessQuery.isError) {
-      setShouldPollCheckoutAccess(false);
-    }
+    dispatchReturn({
+      type: "checkout_poll_settled",
+      view: currentCheckoutPollingView,
+      querySettled:
+        !checkoutAccessQuery.isFetching &&
+        (checkoutAccessQuery.isSuccess || checkoutAccessQuery.isError),
+    });
   }, [
     checkoutAccessQuery.isError,
+    checkoutAccessQuery.isFetching,
     checkoutAccessQuery.isSuccess,
-    checkoutNotice,
     currentCheckoutPollingView,
   ]);
 
