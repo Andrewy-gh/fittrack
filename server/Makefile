@@ -13,13 +13,13 @@ SHELL := bash
 .SHELLFLAGS := -eo pipefail -c
 
 # Configurable variables for development
-# Keep every lifecycle operation out of the legacy PostgreSQL 16 Compose project.
+# Keep every lifecycle operation out of older PostgreSQL Compose projects.
 # Explicit -p also overrides an inherited COMPOSE_PROJECT_NAME.
-DOCKER_COMPOSE = docker compose --project-name fittrack-local-pg15
+DOCKER_COMPOSE = docker compose --project-name fittrack-local-pg17
 DB_SERVICE ?= postgres
 DB_READY_TIMEOUT ?= 90
 AIR_CMD ?= air
-DB_DATA_DIR ?= _db-data-pg15
+DB_DATA_DIR ?= _db-data-pg17
 ENV_FILE ?= setenv.sh
 TEST_DB_ENV_FILE ?= $(CURDIR)/tmp/fittrack-test-db.env
 

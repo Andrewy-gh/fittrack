@@ -34,6 +34,7 @@ client/tests/.unit-isolation-*/
 server/db-data/
 server/_db-data/
 server/_db-data-pg15/
+server/_db-data-pg17/
 server/db-data.bak-*/
 server/_db-data.bak-*/
 

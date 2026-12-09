@@ -6,8 +6,8 @@ This guide covers the repo-level workflow for running FitTrack locally and keepi
 
 For concurrent linked worktrees sharing a local PostgreSQL server, see the
 [worktree setup guide](worktrees.md). Run its `prepare --mode dev` and
-`run` commands in each worktree; creating a worktree alone is not setup. Local
-PostgreSQL 15.19 is pinned for local development and CI; the guide includes the
+`run` commands in each worktree; creating a worktree alone is not setup. PostgreSQL
+17.12 (`170012`) is pinned for local development and CI; the guide includes the
 shared Docker startup, version checks, and safe fresh-storage transition. The Docker quick start below is
 the existing single-checkout workflow.
 

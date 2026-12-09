@@ -8,7 +8,7 @@ fill numbering gaps, or remove indexes as part of schema reconciliation.
 ## Disposable comparison procedure
 
 Follow [worktree isolation](../docs/worktrees.md). Use a fresh, uniquely owned,
-tmpfs PostgreSQL **15.19** container pinned to the documented image digest, only
+tmpfs PostgreSQL **17.12** (`server_version_num = 170012`) container pinned to the documented image digest, only
 when `127.0.0.1:55432` is free. Keep credentials in memory. Do not use an inherited
 `DATABASE_URL`, production credentials, or an old PostgreSQL data directory.
 Clean up only that container in `finally`, including on failure.
