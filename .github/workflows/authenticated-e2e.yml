@@ -62,7 +62,7 @@ jobs:
       RATE_LIMIT_RPM: "10000"
       DB_MAX_CONNS: "4"
       # Public client configuration from https://fittrack.fly.dev (2026-11-04).
-      # Needed for StackProvider/JWKS initialization; no Stack sessions are created.
+      # Needed for StackProvider and expected token claims; no Stack sessions are created.
       PROJECT_ID: 5d9ec16c-1975-40fe-85be-6c75d11b64d6
       VITE_PROJECT_ID: 5d9ec16c-1975-40fe-85be-6c75d11b64d6
       VITE_PUBLISHABLE_CLIENT_KEY: pck_a66vgw55yfn6wwmr9h97vcs9zy3qep8kmpwhexgq1r0xg
@@ -103,9 +103,25 @@ jobs:
         shell: bash
         run: |
           mkdir -p e2e-logs
+          url_file=$(mktemp)
+          node scripts/e2e-jwks.mjs >"$url_file" &
+          jwks_pid=$!
+          cleanup() {
+            if [[ -n "${api_pid:-}" ]]; then kill "$api_pid" 2>/dev/null || true; fi
+            kill "$jwks_pid" 2>/dev/null || true
+            wait || true
+            rm -f "$url_file"
+          }
+          trap cleanup EXIT
+          for attempt in {1..50}; do
+            [[ -s "$url_file" ]] && break
+            kill -0 "$jwks_pid" || exit 1
+            sleep 0.1
+          done
+          read -r E2E_LOCAL_JWKS_URL <"$url_file"
+          export E2E_LOCAL_JWKS_URL
           ./fittrack-e2e-api >e2e-logs/api.log 2>&1 &
           api_pid=$!
-          trap 'kill "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true' EXIT
           ready=false
           for attempt in {1..60}; do
             if ! kill -0 "$api_pid" 2>/dev/null; then cat e2e-logs/api.log; exit 1; fi

@@ -145,6 +145,40 @@ func TestLoad_InvalidEnvironment(t *testing.T) {
 	}
 }
 
+func TestLoad_LocalE2EJWKSURL(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgresql://localhost/test")
+	t.Setenv("PROJECT_ID", "test-project")
+	t.Setenv("RLS_ENFORCEMENT_REQUIRED", "")
+	const local = "http://127.0.0.1:25100/.well-known/jwks.json"
+	for _, tc := range []struct {
+		environment, enabled, endpoint string
+		allowed                        bool
+	}{
+		{"production", "true", local, false},
+		{"staging", "true", local, false},
+		{"development", "false", local, false},
+		{"development", "true", "http://localhost.example.test:25100/keys", false},
+		{"development", "true", "http://user@localhost:25100/keys", false},
+		{"development", "true", "https://localhost:25100/keys", false},
+		{"development", "true", "http://localhost/keys", false},
+		{"development", "true", "http://localhost:65536/keys", false},
+		{"development", "true", local + "?query", false},
+		{"development", "true", local + "#fragment", false},
+		{"development", "true", local, true},
+		{"development", "true", "http://localhost:1234/keys", true},
+	} {
+		t.Run(tc.environment+"/"+tc.enabled+"/"+tc.endpoint, func(t *testing.T) {
+			t.Setenv("ENVIRONMENT", tc.environment)
+			t.Setenv("E2E_LOCAL_AUTH_ENABLED", tc.enabled)
+			t.Setenv("E2E_LOCAL_JWKS_URL", tc.endpoint)
+			_, err := Load()
+			if (err == nil) != tc.allowed {
+				t.Fatalf("allowed = %t, Load error = %v", tc.allowed, err)
+			}
+		})
+	}
+}
+
 func TestConfigLocalE2EAuthConfigured(t *testing.T) {
 	t.Run("requires development environment and explicit flag", func(t *testing.T) {
 		cfg := &Config{

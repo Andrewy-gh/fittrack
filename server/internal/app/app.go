@@ -297,7 +297,7 @@ func buildHandlers(ctx context.Context, cfg *config.Config, logger *slog.Logger,
 		api.inngestHandler = inngestRecovery.Handler()
 	}
 
-	jwks, err := auth.NewJWKSCache(ctx, cfg.ProjectID)
+	jwks, err := auth.NewJWKSCache(ctx, cfg.ProjectID, cfg.LocalE2EJWKSURL)
 	if err != nil {
 		return nil, nil, fmt.Errorf("create JWKS cache: %w", err)
 	}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -51,11 +52,16 @@ type Config struct {
 	AIChatTrialPromptCap int    `validate:"omitempty,min=1"`
 
 	// Optional local-development E2E auth bootstrap
+	LocalE2EJWKSURL         string
 	LocalE2EAuthEnabled     bool   `validate:"omitempty"`
 	LocalE2EAuthUserID      string `validate:"omitempty"`
 	LocalE2EAuthEmail       string `validate:"omitempty,email"`
 	LocalE2EAuthDisplayName string `validate:"omitempty"`
 }
+
+// Intentionally narrower than general HTTP URLs: no credentials, aliases, escaping,
+// query or fragment. The local cache client also refuses HTTP redirects.
+var localJWKSURL = regexp.MustCompile(`^http://(?:127\.0\.0\.1|localhost):([1-9][0-9]{0,4})/[a-zA-Z0-9._/-]+$`)
 
 // Load reads configuration from environment variables and validates it
 func Load() (*Config, error) {
@@ -85,6 +91,7 @@ func Load() (*Config, error) {
 		),
 		AppBaseURL:           getEnvString("APP_BASE_URL", "http://localhost:5173"),
 		AIChatTrialPromptCap: getEnvInt("AI_CHAT_TRIAL_PROMPT_CAP", 30),
+		LocalE2EJWKSURL:      os.Getenv("E2E_LOCAL_JWKS_URL"),
 		LocalE2EAuthEnabled:  getEnvBool("E2E_LOCAL_AUTH_ENABLED", false),
 		LocalE2EAuthUserID:   getEnvString("E2E_LOCAL_AUTH_USER_ID", "local-e2e-user"),
 		LocalE2EAuthEmail: getEnvString(
@@ -110,6 +117,19 @@ func Load() (*Config, error) {
 		}
 	default:
 		return nil, fmt.Errorf("RLS_ENFORCEMENT_REQUIRED must be 'true' or 'false'")
+	}
+
+	if cfg.LocalE2EJWKSURL != "" {
+		if !cfg.LocalE2EAuthConfigured() {
+			return nil, fmt.Errorf("E2E_LOCAL_JWKS_URL requires configured local development E2E auth")
+		}
+		parts := localJWKSURL.FindStringSubmatch(cfg.LocalE2EJWKSURL)
+		if parts == nil {
+			return nil, fmt.Errorf("E2E_LOCAL_JWKS_URL must be a plain loopback HTTP URL with a port and path")
+		}
+		if _, err := strconv.ParseUint(parts[1], 10, 16); err != nil {
+			return nil, fmt.Errorf("E2E_LOCAL_JWKS_URL port out of range")
+		}
 	}
 
 	// Validate configuration
