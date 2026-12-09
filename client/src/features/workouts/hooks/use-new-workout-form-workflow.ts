@@ -42,8 +42,7 @@ type LunaLogState =
   | { status: "logging" }
   | { status: "stale_draft" }
   | { status: "returning"; conversationId: number }
-  | { status: "return_failed"; conversationId: number }
-  | { status: "returned"; conversationId: number };
+  | { status: "awaiting_return"; conversationId: number };
 
 export function useNewWorkoutFormWorkflow({
   user,
@@ -213,16 +212,18 @@ export function useNewWorkoutFormWorkflow({
         search: { conversationId: String(conversationId) },
         replace: true,
       });
-      transitionLunaLogState({ status: "returned", conversationId });
     } catch (error) {
-      transitionLunaLogState({ status: "return_failed", conversationId });
       showErrorToast(error, "Could not return to Luna chat. Try again.");
+    } finally {
+      // If navigation succeeded, this route unmounts. If it threw or was
+      // superseded by another navigation, allow retrying only the return.
+      transitionLunaLogState({ status: "awaiting_return", conversationId });
     }
   }
 
   async function retryReturnToLunaChat() {
     const current = lunaLogStateRef.current;
-    if (current.status !== "return_failed") {
+    if (current.status !== "awaiting_return") {
       return;
     }
 
@@ -427,12 +428,9 @@ export function useNewWorkoutFormWorkflow({
 
   const savedLunaWorkout =
     lunaLogState.status === "returning" ||
-    lunaLogState.status === "return_failed" ||
-    lunaLogState.status === "returned"
+    lunaLogState.status === "awaiting_return"
       ? {
-          isReturning:
-            lunaLogState.status === "returning" ||
-            lunaLogState.status === "returned",
+          isReturning: lunaLogState.status === "returning",
           returnToChat: retryReturnToLunaChat,
         }
       : null;

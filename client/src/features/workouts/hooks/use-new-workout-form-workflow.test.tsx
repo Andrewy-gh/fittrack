@@ -661,8 +661,8 @@ describe("useNewWorkoutFormWorkflow", () => {
         search: { conversationId: "77" },
         replace: true,
       });
-      // Stays locked after navigation resolves (no button bounce).
-      expect(result.current.savedLunaWorkout?.isReturning).toBe(true);
+      // When still mounted after navigation settles (e.g. superseded), allow return retry only.
+      expect(result.current.savedLunaWorkout?.isReturning).toBe(false);
 
       // Late field change after logging must not resurrect the cleared draft.
       await act(async () => {
@@ -715,7 +715,7 @@ describe("useNewWorkoutFormWorkflow", () => {
 
       expect(mockPostLunaDraftLog).toHaveBeenCalledTimes(1);
       expect(mockNavigate).toHaveBeenCalledTimes(2);
-      expect(result.current.savedLunaWorkout?.isReturning).toBe(true);
+      expect(result.current.savedLunaWorkout?.isReturning).toBe(false);
     });
 
     it("clears draft and stays terminal on 404/409 stale draft even if redirect fails", async () => {
