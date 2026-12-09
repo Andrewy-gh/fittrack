@@ -96,12 +96,24 @@ jobs:
           path: |
             ~/.cache/go-build
             ~/go/bin
-          key: ${{ runner.os }}-go-tools-goose-${{ hashFiles('scripts/ensure-goose.sh') }}-govulncheck-v1.3.0
+          key: ${{ runner.os }}-go-tools-goose-sqlc-${{ hashFiles('scripts/ensure-goose.sh', 'scripts/ensure-sqlc.sh') }}-govulncheck-v1.3.0
           restore-keys: |
             ${{ runner.os }}-go-tools-
 
       - name: Install and verify Goose
         run: bash scripts/ensure-goose.sh
+
+      - name: Verify generated sqlc bindings
+        run: |
+          bash scripts/ensure-sqlc.sh
+          make -C server sqlc
+          changes="$(git status --porcelain --untracked-files=all -- server/internal/database)"
+          if [[ -n "$changes" ]]; then
+            echo "Stale sqlc bindings: run make -C server sqlc with sqlc v1.29.0 and commit the result." >&2
+            echo "$changes" >&2
+            git diff -- server/internal/database
+            exit 1
+          fi
 
       - name: Install govulncheck
         run: |
@@ -122,6 +134,15 @@ jobs:
             exit 1
           fi
           goose -dir migrations postgres "$DATABASE_URL" up
+
+      - name: Verify storage parity and persistence
+        env:
+          PGPORT: "5432"
+          PGUSER: test_user
+          PGPASSWORD: test_password
+        run: |
+          node --test scripts/verify-schema-parity.test.mjs
+          node scripts/verify-schema-parity.mjs fittrack_test
 
       - name: Verify catalog SQL generation
         run: |
