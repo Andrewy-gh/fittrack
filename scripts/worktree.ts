@@ -40,10 +40,10 @@ function assignedConfig() {
 
 function postgresTarget(root: string) {
   const marker = join(root, ".worktree", "postgres-target");
-  if (!existsSync(marker)) return { host: "127.0.0.1", port: 55432, major: 15 };
+  if (!existsSync(marker)) return { host: "127.0.0.1", port: 55432, major: 17, dedicated: false };
   if (readFileSync(marker, "utf8").trim() !== "supabase-17.12")
     throw new Error("Invalid .worktree/postgres-target; expected supabase-17.12.");
-  return { host: "127.0.0.1", port: 26432, major: 17 };
+  return { host: "127.0.0.1", port: 26432, major: 17, dedicated: true };
 }
 
 /** Build the credential-free database names and service ports for an allocation. */
@@ -144,8 +144,8 @@ export function commandEnvironment(
     PREVIEW_PORT: String(isE2E ? frontend : config.ports.preview),
     API_PROXY_TARGET: `http://127.0.0.1:${api}`,
     VITE_API_BASE_URL: "/api",
-    ...(config.postgres.major === 17 ? { ALLOWED_ORIGINS: `http://127.0.0.1:${frontend}` } : {}),
-    FITTRACK_WORKTREE_LOOPBACK_ONLY: String(config.postgres.major === 17),
+    ...(config.postgres.dedicated ? { ALLOWED_ORIGINS: `http://127.0.0.1:${frontend}` } : {}),
+    FITTRACK_WORKTREE_LOOPBACK_ONLY: String(config.postgres.dedicated),
     APP_BASE_URL: `http://127.0.0.1:${frontend}`,
     E2E_PORT: String(config.ports.e2eFrontend),
     E2E_BASE_URL: `http://127.0.0.1:${config.ports.e2eFrontend}`,

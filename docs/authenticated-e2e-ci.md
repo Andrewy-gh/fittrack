@@ -5,7 +5,7 @@ Playwright test discovered under `client/tests/e2e/auth/`. New authenticated tes
 belong there. The ordinary frontend job keeps production-preview guest coverage,
 including its separate known guest fixme.
 
-The authenticated job uses a fresh PostgreSQL 15.19 service container, applies all
+The authenticated job uses a fresh PostgreSQL 17.12 service container, applies all
 Goose migrations, and starts the real Go API. It uses the documented local E2E
 owner connection: existing dev fixture bootstrap writes without a request user
 context and is not compatible with the restricted runtime role. This job does

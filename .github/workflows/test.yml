@@ -61,7 +61,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:15.19-bookworm@sha256:539ceaaae49b3a7c8a04467cf00cc6788d8e3f1675df41860d86eebc4c40524f
+        image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
         env:
           POSTGRES_PASSWORD: test_password
           POSTGRES_USER: test_user
@@ -117,8 +117,8 @@ jobs:
           echo "Testing database connection..."
           psql "$DATABASE_URL" -c "SELECT version();"
           server_version_num="$(psql "$DATABASE_URL" -X -Atqc 'SHOW server_version_num')"
-          if [[ "$server_version_num" != "150019" ]]; then
-            echo "Expected PostgreSQL server_version_num 150019, got $server_version_num" >&2
+          if [[ "$server_version_num" != "170012" ]]; then
+            echo "Expected PostgreSQL server_version_num 170012, got $server_version_num" >&2
             exit 1
           fi
           goose -dir migrations postgres "$DATABASE_URL" up

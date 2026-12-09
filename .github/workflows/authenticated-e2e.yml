@@ -27,7 +27,7 @@ jobs:
       contents: read
     services:
       postgres:
-        image: postgres:15.19-bookworm@sha256:539ceaaae49b3a7c8a04467cf00cc6788d8e3f1675df41860d86eebc4c40524f
+        image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
         env:
           POSTGRES_USER: e2e_owner
           POSTGRES_PASSWORD: disposable_owner
@@ -94,7 +94,7 @@ jobs:
         working-directory: server
         run: |
           go install -p=1 -tags='no_mysql,no_sqlite3,no_mssql,no_ydb,no_vertica,no_clickhouse,no_turso' github.com/pressly/goose/v3/cmd/goose@v3.24.3
-          test "$(psql "$DATABASE_URL" -X -Atqc 'SHOW server_version_num')" = 150019
+          test "$(psql "$DATABASE_URL" -X -Atqc 'SHOW server_version_num')" = 170012
           goose -dir migrations postgres "$DATABASE_URL" up
       - name: Build API
         working-directory: server

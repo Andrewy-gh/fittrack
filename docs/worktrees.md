@@ -29,7 +29,7 @@ worktree-runtime doctor --mode e2e --json
 worktree-runtime prepare --mode e2e --json
 # Equivalent FitTrack syntax, including the optional pinned-major assertion:
 node scripts/worktree.ts doctor --mode e2e --json
-node scripts/worktree.ts prepare --mode e2e --major 15 --json
+node scripts/worktree.ts prepare --mode e2e --major 17 --json
 ```
 
 Configure a machine once with a profile outside every checkout. The default is
@@ -43,7 +43,7 @@ references only, never actual credential values:
   "version": 1,
   "environment": {
     "FITTRACK_GOOSE": "C:/path/to/goose.exe",
-    "FITTRACK_LOCAL_POSTGRES_CONTAINER": "fittrack-postgres15"
+    "FITTRACK_LOCAL_POSTGRES_CONTAINER": "fittrack-postgres17"
   },
   "credentials": {
     "provider": "doppler",
@@ -85,14 +85,14 @@ It stops on failure without retries or rollback. FitTrack's existing setup owns
 role/password/data preservation and refuses adoption of unowned databases.
 
 Modes: `dev`, `test` (Go/integration), `rls`, `e2e`, `unit`. Preparation
-provisions four isolated database targets. The default remains PostgreSQL 15;
+provisions four isolated database targets. Both local targets use PostgreSQL 17.12;
 the bridge's optional `--major` assertion must match the selected target.
 
 ### Separate Supabase PostgreSQL 17.12 worktree on Windows
 
 The optional `.worktree/postgres-target` file with exact text `supabase-17.12`
 selects the pinned Supabase image on `127.0.0.1:26432`. Leave it absent for
-the standard PG15 setup. This opt-in requires the exact Supabase image digest
+the standard shared PostgreSQL 17.12 setup. This opt-in requires the exact Supabase image digest
 `sha256:8630950b489ecc70563300180287a98c192a4a48f5ae00b4febdaeea1abe85de`,
 a running container labeled `fittrack.local-postgres=17.12` and
 `fittrack.worktree=<native worktree ID>`, and a single loopback Docker port
@@ -265,11 +265,11 @@ FitTrack retains policy and actual native/DB integration coverage.
 - A local owning login with `CREATEDB` (and `CREATEROLE` for first setup), plus
   stable local credentials for the shared restricted `fittrack_app` login.
 
-Production reported PostgreSQL **15.8 / 150008** through an authorized read-only
-query on October 5, 2026. Local development and CI pin **15.19 / 150019**:
+Production Supabase runs PostgreSQL **17.12.0.000**. Local development and CI
+pin the same upstream patch (**17.12 / 170012**) using the official image:
 
 ```text
-postgres:15.19-bookworm@sha256:539ceaaae49b3a7c8a04467cf00cc6788d8e3f1675df41860d86eebc4c40524f
+postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
 ```
 
 Review release notes and update Compose, CI, the Docker setup guard, and its test
@@ -307,8 +307,8 @@ case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) docker_host='npipe:////./pipe/docker_engine' ;;
   *) docker_host='unix:///var/run/docker.sock' ;;
 esac
-MSYS_NO_PATHCONV=1 docker --host "$docker_host" compose -p fittrack-local-pg15 up -d postgres
-export FITTRACK_LOCAL_POSTGRES_CONTAINER='fittrack-postgres15'
+MSYS_NO_PATHCONV=1 docker --host "$docker_host" compose -p fittrack-local-pg17 up -d postgres
+export FITTRACK_LOCAL_POSTGRES_CONTAINER='fittrack-postgres17'
 ```
 
 The Bash example works in Git Bash and POSIX shells; `MSYS_NO_PATHCONV` keeps
@@ -318,20 +318,19 @@ supports these local daemons only. It ignores Docker environment/context overrid
 when verifying the named container, its exact pinned image, ownership label,
 running state, and sole `5432/tcp` publication at `127.0.0.1:55432`. It then
 matches the connected server's bridge address/internal port and exact version
-`150019`. Without this opt-in, native PostgreSQL must report the loopback
+`170012`. Native PostgreSQL must report the same patch version and the loopback
 address/port directly. Setup never starts or replaces a container itself.
 
-Compose and all Make lifecycle commands select the separate
-`fittrack-local-pg15` project; Make passes it explicitly even when
-`COMPOSE_PROJECT_NAME` is inherited. Compose uses a separately named container and fresh `server/_db-data-pg15`.
-Leave the old `db` PostgreSQL 16 container and `server/_db-data` untouched.
-Never run PostgreSQL 15 against PostgreSQL 16 storage. Rollback means returning
-to the original PostgreSQL 16 container and its original data; keep both data
-directories separate. `pg_upgrade` cannot downgrade 16 to 15. If old data is
-needed, separately back it up and rehearse a compatible logical/data-only export
-and import into a disposable PostgreSQL 15 database; review unsupported features
-and validate the restored data before planning any migration. No data transfer
-is performed by this workflow.
+Compose and Make explicitly select the `fittrack-local-pg17` project even when
+`COMPOSE_PROJECT_NAME` is inherited. PostgreSQL 17 starts with a fresh
+`server/_db-data-pg17` directory. Leave the old PostgreSQL 15 project, container
+and `server/_db-data-pg15`, and legacy PostgreSQL 16 `server/_db-data`, intact.
+If the old server owns port 55432, coordinate with other worktrees before
+stopping it; update any profile that still names `fittrack-postgres15`.
+Never point a new major at another major's data directory. No data is copied:
+if you need old data, back it up and rehearse a logical restore into a
+disposable PG17 database. For rollback, stop the new server and return to the
+old checkout/configuration, container and its original data.
 
 If global Goose differs, set `FITTRACK_GOOSE` to a separately installed pinned
 executable. On Windows, bound compilation and omit unused database drivers:
@@ -352,11 +351,11 @@ node scripts/worktree.ts init
 node scripts/worktree.ts status
 
 # Set this in every worktree terminal when using the shared Docker server.
-export FITTRACK_LOCAL_POSTGRES_CONTAINER='fittrack-postgres15'
+export FITTRACK_LOCAL_POSTGRES_CONTAINER='fittrack-postgres17'
 # Supply these through a local secret manager/session, never a committed file.
 export FITTRACK_LOCAL_DATABASE_URL='postgresql://LOCAL_OWNER:LOCAL_PASSWORD@127.0.0.1:55432/postgres?sslmode=disable'
 export FITTRACK_LOCAL_RUNTIME_DATABASE_URL='postgresql://fittrack_app:STABLE_LOCAL_PASSWORD@127.0.0.1:55432/postgres?sslmode=disable'
-node scripts/worktree.ts db setup --major 15
+node scripts/worktree.ts db setup --major 17
 ```
 
 In PowerShell, use `$env:NAME='value'` for the same session variables; the
@@ -468,7 +467,7 @@ and managed caller context are preserved.
 
 Before publishing server changes, deliberately prepare **this checkout** using
 the prerequisites above: pinned Node/Go/Goose, the installed native runtime,
-an operator-approved running local PostgreSQL 15.19 endpoint, and explicit
+an operator-approved running local PostgreSQL 17.12 endpoint, and explicit
 `FITTRACK_LOCAL_DATABASE_URL` / `FITTRACK_LOCAL_RUNTIME_DATABASE_URL` credentials
 (session or selected local profile). Docker users must explicitly select their
 approved `FITTRACK_LOCAL_POSTGRES_CONTAINER`; never start an unrelated shared

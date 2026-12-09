@@ -42,8 +42,8 @@ func targetFor(major int, cfg allocation) (postgresTarget, error) {
 		return postgresTarget{}, errors.New("invalid local PostgreSQL host")
 	}
 	switch {
-	case major == 15 && cfg.Postgres.Port == 55432:
-		return postgresTarget{55432, 150019, "postgres:15.19-bookworm@sha256:539ceaaae49b3a7c8a04467cf00cc6788d8e3f1675df41860d86eebc4c40524f", "15.19", ""}, nil
+	case major == 17 && cfg.Postgres.Port == 55432:
+		return postgresTarget{55432, 170012, "postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7", "17.12", ""}, nil
 	case major == 17 && cfg.Postgres.Port == 26432 && os.Getenv("FITTRACK_LOCAL_POSTGRES_CONTAINER") != "":
 		return postgresTarget{26432, 170012, "supabase/postgres@sha256:8630950b489ecc70563300180287a98c192a4a48f5ae00b4febdaeea1abe85de", "17.12", cfg.ID}, nil
 	default:
@@ -147,11 +147,11 @@ func connect(connection, database string, target postgresTarget) (*pgx.Conn, err
 	err = conn.QueryRow(ctx, "SELECT host(inet_server_addr()), inet_server_port(), current_database(), current_user, current_setting('server_version_num')::int").Scan(&host, &port, &name, &role, &version)
 	endpointMatches := host == "127.0.0.1" && port == target.port
 	if dockerAddresses != nil {
-		endpointMatches = dockerAddresses[host] && port == 5432 && version == target.version
+		endpointMatches = dockerAddresses[host] && port == 5432
 	}
-	if err != nil || !endpointMatches || name != database || role != cfg.User || version/10000 != target.version/10000 {
+	if err != nil || !endpointMatches || name != database || role != cfg.User || version != target.version {
 		conn.Close(ctx)
-		return nil, errors.New("server endpoint, database, role, or explicit PostgreSQL major does not match")
+		return nil, errors.New("server endpoint, database, role, or pinned PostgreSQL version does not match")
 	}
 	return conn, nil
 }

@@ -50,7 +50,7 @@ source ./setenv.sh
 2. Start database:
 
 ```bash
-docker compose --project-name fittrack-local-pg15 up -d postgres
+docker compose --project-name fittrack-local-pg17 up -d postgres
 ```
 
 3. Initialize the database (first time only):
@@ -277,10 +277,10 @@ make DB_READY_TIMEOUT=60 dev
 
 ```bash
 # Check database logs
-docker compose --project-name fittrack-local-pg15 logs postgres
+docker compose --project-name fittrack-local-pg17 logs postgres
 
 # Check database health
-docker compose --project-name fittrack-local-pg15 ps
+docker compose --project-name fittrack-local-pg17 ps
 ```
 
 **Missing goose:**
@@ -292,17 +292,15 @@ export PATH="$HOME/go/bin:$PATH"
 
 **Postgres auth failures after changing DB_USER/DB_PASSWORD or switching branches:**
 
-PostgreSQL 15.19 uses the dedicated `fittrack-local-pg15` Compose project,
-`fittrack-postgres15` container, and fresh `server/_db-data-pg15` storage.
+PostgreSQL 17.12 uses the dedicated `fittrack-local-pg17` Compose project,
+`fittrack-postgres17` container, and fresh `server/_db-data-pg17` storage.
 Make targets explicitly select that project even if `COMPOSE_PROJECT_NAME`
-is inherited. The old `db` container and `server/_db-data` (PostgreSQL 16)
-are left untouched. Do not remove either directory to repair an authentication
-error: verify the selected container and its original initialization credentials.
+is inherited. Leave the old PG15 and PG16 containers and data directories
+intact. Do not delete data to repair an authentication error: verify the
+selected container and its original initialization credentials.
 
-See [worktree setup and rollback](../docs/worktrees.md) before any storage
-transition. PostgreSQL 16 data cannot be opened by PostgreSQL 15, and
-`pg_upgrade` cannot downgrade it. Back up and separately rehearse any optional
-logical data transfer. Concurrent worktrees use the documented wrapper commands;
+See [worktree setup and rollback](../docs/worktrees.md) before switching
+servers or transferring any existing data. Concurrent worktrees use the documented wrapper commands;
 legacy Make targets operate the shared server and must not be wrapped in a
 worktree command.
 
