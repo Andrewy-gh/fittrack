@@ -2,7 +2,7 @@ import { workoutTextError } from "@/lib/workout-text";
 import { featureFlags } from "@/lib/feature-flags";
 import { format, startOfWeek } from "date-fns";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { ApplicationUser } from "@/lib/application-user";
 import { toast } from "sonner";
 import { postAiConversationsByIdLatestWorkoutDraftLog } from "@/client";
@@ -37,6 +37,13 @@ import {
   workoutDraftStorage,
 } from "@/lib/local-storage";
 
+type LunaLogState =
+  | { status: "editing" }
+  | { status: "logging" }
+  | { status: "stale_draft" }
+  | { status: "returning"; conversationId: number }
+  | { status: "awaiting_return"; conversationId: number };
+
 export function useNewWorkoutFormWorkflow({
   user,
   exercises,
@@ -52,13 +59,18 @@ export function useNewWorkoutFormWorkflow({
 }) {
   const navigate = useNavigate({ from: "/workouts/new" });
   const [isClearDialogOpen, setIsClearDialogOpen] = useState(false);
-  const [savedLunaWorkout, setSavedLunaWorkout] = useState<{
-    conversationId: number;
-    isReturning: boolean;
-  } | null>(null);
+  const [lunaLogState, setLunaLogState] = useState<LunaLogState>({
+    status: "editing",
+  });
+  const lunaLogStateRef = useRef(lunaLogState);
   const [pendingTemplateWorkoutId, setPendingTemplateWorkoutId] = useState<
     number | null
   >(null);
+
+  function transitionLunaLogState(next: LunaLogState) {
+    lunaLogStateRef.current = next;
+    setLunaLogState(next);
+  }
 
   const saveWorkout = useSaveWorkoutForUserMutation(user);
   const [initialDraft] = useState(
@@ -82,6 +94,9 @@ export function useNewWorkoutFormWorkflow({
           }),
         };
         if (lunaEditor) {
+          if (lunaLogStateRef.current.status !== "editing") {
+            return;
+          }
           if (
             !lunaWorkoutDraftStorage.save(lunaEditor.userId, {
               ...lunaEditor.draft,
@@ -106,7 +121,7 @@ export function useNewWorkoutFormWorkflow({
       }
 
       if (lunaEditor) {
-        if (!savedLunaWorkout) await logLunaWorkout(lunaEditor, body);
+        await logLunaWorkout(lunaEditor, body);
         return;
       }
 
@@ -190,10 +205,45 @@ export function useNewWorkoutFormWorkflow({
     }
   }
 
+  async function runReturnToLunaChat(conversationId: number) {
+    try {
+      await navigate({
+        to: "/chat",
+        search: { conversationId: String(conversationId) },
+        replace: true,
+      });
+    } catch (error) {
+      showErrorToast(error, "Could not return to Luna chat. Try again.");
+    } finally {
+      // If navigation succeeded, this route unmounts. If it threw or was
+      // superseded by another navigation, allow retrying only the return.
+      transitionLunaLogState({ status: "awaiting_return", conversationId });
+    }
+  }
+
+  async function retryReturnToLunaChat() {
+    const current = lunaLogStateRef.current;
+    if (current.status !== "awaiting_return") {
+      return;
+    }
+
+    transitionLunaLogState({
+      status: "returning",
+      conversationId: current.conversationId,
+    });
+    await runReturnToLunaChat(current.conversationId);
+  }
+
   async function logLunaWorkout(
     editor: NonNullable<typeof lunaEditor>,
     body: WorkoutCreateWorkoutHttpBody,
   ) {
+    if (lunaLogStateRef.current.status !== "editing") {
+      return;
+    }
+
+    transitionLunaLogState({ status: "logging" });
+
     const { draft, userId } = editor;
     let alreadyLogged: boolean;
     try {
@@ -205,12 +255,18 @@ export function useNewWorkoutFormWorkflow({
       alreadyLogged = data.already_logged === true;
     } catch (error) {
       if (isApiError(error) && (error.status === 404 || error.status === 409)) {
+        transitionLunaLogState({ status: "stale_draft" });
         clearLunaDraft(editor);
         toast.error(
           "This Luna draft is no longer available. Open the latest draft from chat.",
         );
-        await navigate({ to: "/workouts", replace: true });
+        try {
+          await navigate({ to: "/workouts", replace: true });
+        } catch {
+          // Stale draft is already cleared and announced via toast.
+        }
       } else {
+        transitionLunaLogState({ status: "editing" });
         showErrorToast(
           error,
           "Could not save the Luna workout. Your draft is still here.",
@@ -219,31 +275,18 @@ export function useNewWorkoutFormWorkflow({
       return;
     }
 
+    transitionLunaLogState({
+      status: "returning",
+      conversationId: draft.conversationId,
+    });
     clearLunaDraft(editor);
     toast.success(
       alreadyLogged
         ? "This Luna workout was already logged."
         : "Workout saved successfully",
     );
-    await Promise.all([
-      invalidateTrainingData(userId),
-      returnToLunaChat(draft.conversationId),
-    ]);
-  }
-
-  async function returnToLunaChat(conversationId: number) {
-    setSavedLunaWorkout({ conversationId, isReturning: true });
-    try {
-      await navigate({
-        to: "/chat",
-        search: { conversationId: String(conversationId) },
-        replace: true,
-      });
-    } catch (error) {
-      showErrorToast(error, "Could not return to Luna chat. Try again.");
-    } finally {
-      setSavedLunaWorkout({ conversationId, isReturning: false });
-    }
+    void invalidateTrainingData(userId).catch(() => {});
+    await runReturnToLunaChat(draft.conversationId);
   }
 
   function resetDraft(values: WorkoutCreateWorkoutHttpBody) {
@@ -372,6 +415,7 @@ export function useNewWorkoutFormWorkflow({
   const clearForm = () => {
     if (form.state.isSubmitting) return;
     if (lunaEditor) {
+      if (lunaLogStateRef.current.status !== "editing") return;
       clearLunaDraft(lunaEditor);
       void navigate({ to: "/workouts", replace: true });
       return;
@@ -382,11 +426,17 @@ export function useNewWorkoutFormWorkflow({
     setIsClearDialogOpen(false);
   };
 
+  const savedLunaWorkout =
+    lunaLogState.status === "returning" ||
+    lunaLogState.status === "awaiting_return"
+      ? {
+          isReturning: lunaLogState.status === "returning",
+          returnToChat: retryReturnToLunaChat,
+        }
+      : null;
+
   return {
-    savedLunaWorkout: savedLunaWorkout && {
-      isReturning: savedLunaWorkout.isReturning,
-      returnToChat: () => returnToLunaChat(savedLunaWorkout.conversationId),
-    },
+    savedLunaWorkout,
     recordRecommendation,
     originalContext,
     form,

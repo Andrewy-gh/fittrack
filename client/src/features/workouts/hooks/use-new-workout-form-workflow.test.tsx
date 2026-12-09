@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkoutNewWorkoutContextResponse } from "@/client";
 import {
   createWorkoutDraftStorage,
+  lunaWorkoutDraftStorage,
+  type LunaWorkoutDraft,
   type WorkoutDraftStorage,
 } from "@/lib/local-storage";
 import { toWorkoutFormDraft } from "@/features/chat/utils/ai-workout-draft";
@@ -30,6 +32,8 @@ const {
   mockNavigate,
   mockToastSuccess,
   mockToastError,
+  mockPostLunaDraftLog,
+  mockInvalidateTrainingData,
   session,
 } = vi.hoisted(() => ({
   mockApiMutateAsync: vi.fn(),
@@ -38,7 +42,21 @@ const {
   mockNavigate: vi.fn(),
   mockToastSuccess: vi.fn(),
   mockToastError: vi.fn(),
+  mockPostLunaDraftLog: vi.fn(),
+  mockInvalidateTrainingData: vi.fn(),
   session: { id: "user-1" },
+}));
+
+vi.mock("@/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/client")>();
+  return {
+    ...actual,
+    postAiConversationsByIdLatestWorkoutDraftLog: mockPostLunaDraftLog,
+  };
+});
+
+vi.mock("@/features/workouts/api/training-data-cache", () => ({
+  invalidateTrainingData: mockInvalidateTrainingData,
 }));
 
 vi.mock("@/stack", () => ({
@@ -407,6 +425,10 @@ describe("useNewWorkoutFormWorkflow", () => {
     mockNavigate.mockReset();
     mockToastSuccess.mockReset();
     mockToastError.mockReset();
+    mockPostLunaDraftLog.mockReset();
+    mockInvalidateTrainingData.mockReset();
+    mockInvalidateTrainingData.mockResolvedValue(undefined);
+    localStorage.clear();
   });
 
   it.each([false, true])(
@@ -570,5 +592,173 @@ describe("useNewWorkoutFormWorkflow", () => {
     expect(draftStorage.clear).toHaveBeenCalledWith(undefined);
     expect(mockNavigate).toHaveBeenCalledWith({ search: {} });
     expect(result.current.isClearDialogOpen).toBe(false);
+  });
+
+  describe("Luna workout log and return state machine", () => {
+    const lunaDraft: LunaWorkoutDraft = {
+      conversationId: 77,
+      sourceRunId: 12,
+      workout: {
+        date: "2026-09-11T12:00:00Z",
+        workoutFocus: "Push",
+        notes: "Luna draft",
+        exercises: [
+          {
+            name: "Bench Press",
+            sets: [{ reps: 5, weight: 100, setType: "working" }],
+          },
+        ],
+      },
+    };
+    const lunaEditor = { userId: "user-1", draft: lunaDraft };
+    const authUser = {
+      id: "user-1",
+      displayName: "Owner",
+      primaryEmail: null,
+      profileImageUrl: null,
+      signOut: async () => {},
+    };
+
+    it("keeps draft on transient log failure, then logs, clears draft, and locks return on success", async () => {
+      lunaWorkoutDraftStorage.save("user-1", lunaDraft);
+      mockPostLunaDraftLog
+        .mockRejectedValueOnce(new Error("network down"))
+        .mockResolvedValueOnce({ data: { already_logged: false } });
+      mockNavigate.mockResolvedValue(undefined);
+
+      const { result } = renderHook(() =>
+        useNewWorkoutFormWorkflow({
+          user: authUser,
+          exercises: [{ id: 1, name: "Bench Press" }],
+          newWorkoutContext,
+          draftStorage: createDraftStorage(),
+          lunaEditor,
+        }),
+      );
+
+      await act(async () => {
+        await result.current.form.handleSubmit();
+      });
+
+      expect(mockPostLunaDraftLog).toHaveBeenCalledTimes(1);
+      expect(mockInvalidateTrainingData).not.toHaveBeenCalled();
+      expect(result.current.savedLunaWorkout).toBeNull();
+      expect(lunaWorkoutDraftStorage.load("user-1")).not.toBeNull();
+      expect(mockToastError).toHaveBeenCalledWith("network down");
+
+      await act(async () => {
+        await result.current.form.handleSubmit();
+      });
+
+      expect(mockPostLunaDraftLog).toHaveBeenCalledTimes(2);
+      expect(mockInvalidateTrainingData).toHaveBeenCalledWith("user-1");
+      expect(lunaWorkoutDraftStorage.load("user-1")).toBeNull();
+      expect(mockToastSuccess).toHaveBeenCalledWith(
+        "Workout saved successfully",
+      );
+      expect(mockNavigate).toHaveBeenCalledWith({
+        to: "/chat",
+        search: { conversationId: "77" },
+        replace: true,
+      });
+      // When still mounted after navigation settles (e.g. superseded), allow return retry only.
+      expect(result.current.savedLunaWorkout?.isReturning).toBe(false);
+
+      // Late field change after logging must not resurrect the cleared draft.
+      await act(async () => {
+        result.current.form.setFieldValue("notes", "Late edit");
+      });
+      expect(lunaWorkoutDraftStorage.load("user-1")).toBeNull();
+    });
+
+    it("retries only navigation when returning to chat fails and never re-logs the workout", async () => {
+      lunaWorkoutDraftStorage.save("user-1", lunaDraft);
+      mockPostLunaDraftLog.mockResolvedValueOnce({
+        data: { already_logged: false },
+      });
+      mockInvalidateTrainingData.mockRejectedValueOnce(
+        new Error("cache refresh failed"),
+      );
+      mockNavigate
+        .mockRejectedValueOnce(new Error("router busy"))
+        .mockResolvedValueOnce(undefined);
+
+      const { result } = renderHook(() =>
+        useNewWorkoutFormWorkflow({
+          user: authUser,
+          exercises: [{ id: 1, name: "Bench Press" }],
+          newWorkoutContext,
+          draftStorage: createDraftStorage(),
+          lunaEditor,
+        }),
+      );
+
+      await act(async () => {
+        await result.current.form.handleSubmit();
+      });
+
+      expect(mockPostLunaDraftLog).toHaveBeenCalledTimes(1);
+      expect(mockInvalidateTrainingData).toHaveBeenCalledWith("user-1");
+      expect(lunaWorkoutDraftStorage.load("user-1")).toBeNull();
+      expect(result.current.savedLunaWorkout?.isReturning).toBe(false);
+      expect(mockToastError).toHaveBeenCalledWith("router busy");
+
+      // Re-submitting the form after logging must be a no-op.
+      await act(async () => {
+        await result.current.form.handleSubmit();
+      });
+      expect(mockPostLunaDraftLog).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        await result.current.savedLunaWorkout?.returnToChat();
+      });
+
+      expect(mockPostLunaDraftLog).toHaveBeenCalledTimes(1);
+      expect(mockNavigate).toHaveBeenCalledTimes(2);
+      expect(result.current.savedLunaWorkout?.isReturning).toBe(false);
+    });
+
+    it("clears draft and stays terminal on 404/409 stale draft even if redirect fails", async () => {
+      lunaWorkoutDraftStorage.save("user-1", lunaDraft);
+      mockPostLunaDraftLog.mockRejectedValueOnce({
+        status: 409,
+        message: "conflict",
+      });
+      mockNavigate.mockRejectedValueOnce(new Error("nav error"));
+
+      const { result } = renderHook(() =>
+        useNewWorkoutFormWorkflow({
+          user: authUser,
+          exercises: [{ id: 1, name: "Bench Press" }],
+          newWorkoutContext,
+          draftStorage: createDraftStorage(),
+          lunaEditor,
+        }),
+      );
+
+      await act(async () => {
+        await result.current.form.handleSubmit();
+      });
+
+      expect(mockPostLunaDraftLog).toHaveBeenCalledTimes(1);
+      expect(mockInvalidateTrainingData).not.toHaveBeenCalled();
+      expect(lunaWorkoutDraftStorage.load("user-1")).toBeNull();
+      expect(result.current.savedLunaWorkout).toBeNull();
+      expect(mockToastError).toHaveBeenCalledWith(
+        "This Luna draft is no longer available. Open the latest draft from chat.",
+      );
+      expect(mockNavigate).toHaveBeenCalledWith({
+        to: "/workouts",
+        replace: true,
+      });
+
+      // Subsequent submit or edit must not re-log or re-save the stale draft.
+      await act(async () => {
+        result.current.form.setFieldValue("notes", "Should not save");
+        await result.current.form.handleSubmit();
+      });
+      expect(mockPostLunaDraftLog).toHaveBeenCalledTimes(1);
+      expect(lunaWorkoutDraftStorage.load("user-1")).toBeNull();
+    });
   });
 });
