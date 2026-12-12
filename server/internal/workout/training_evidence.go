@@ -161,8 +161,7 @@ func (s *EvidenceService) summarize(ctx context.Context, request TrainingEvidenc
 		UserID:     userID,
 		StartDay:   pgtype.Date{Time: period.StartAt.In(location), Valid: true},
 		EndDay:     pgtype.Date{Time: period.EndAt.In(location), Valid: true},
-		StartAt:    pgTimestamp(period.StartAt),
-		EndAt:      pgTimestamp(period.EndAt),
+		Timezone:   period.Timezone,
 		ObservedAt: pgTimestamp(period.ObservedAt),
 	})
 	if err != nil {

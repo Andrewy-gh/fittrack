@@ -188,6 +188,7 @@ func TestRemoteAssistant(t *testing.T) {
 		{"America/Santiago", "2024-09-08T04:30:00Z", "2024-09-08"},
 		{"CET", "2024-06-30T22:30:00Z", "2024-07-01"},
 		{"Asia/Amman", "2021-10-28T21:30:00Z", "2021-10-29"},
+		{"America/St_Johns", "2009-11-01T03:00:00Z", "2009-10-31"},
 	} {
 		t.Run(tc.zone, func(t *testing.T) {
 			logged, err := time.Parse(time.RFC3339, tc.instant)
@@ -214,23 +215,31 @@ func TestRemoteAssistant(t *testing.T) {
 			}
 			require.Contains(t, read("get_training_context", "{}"), `"lastWorkoutDate":"`+tc.day+`"`)
 			require.Contains(t, read("get_workouts", fmt.Sprintf(`{"startDate":%q,"endDate":%q}`, tc.day, tc.day)), `"date":"`+tc.day+`"`)
-			summary := read("get_training_summary", fmt.Sprintf(`{"weeks":1,"startDate":%q}`, tc.day))
-			require.Contains(t, summary, `"loadedVolumeLbReps":300`)
-			var decoded struct {
-				Result struct {
-					Structured struct {
-						Current struct {
-							Workouts           int
-							LoadedVolumeLbReps float64
-						}
-						Previous struct{ Workouts int }
-					} `json:"structuredContent"`
-				}
+			type totals struct {
+				Workouts, WorkingDays, WorkingSets int
+				LoadedVolumeLbReps                 float64
 			}
-			require.NoError(t, json.Unmarshal([]byte(summary), &decoded))
-			require.Equal(t, 1, decoded.Result.Structured.Current.Workouts)
-			require.Equal(t, 300., decoded.Result.Structured.Current.LoadedVolumeLbReps)
-			require.Zero(t, decoded.Result.Structured.Previous.Workouts)
+			check := func(args string, previous, current totals) {
+				t.Helper()
+				var decoded struct {
+					Result struct {
+						Structured struct {
+							Previous, Current *totals
+						} `json:"structuredContent"`
+					}
+				}
+				require.NoError(t, json.Unmarshal([]byte(read("get_training_summary", args)), &decoded))
+				require.Equal(t, &previous, decoded.Result.Structured.Previous)
+				require.Equal(t, &current, decoded.Result.Structured.Current)
+			}
+			loggedTotals := totals{Workouts: 1, WorkingDays: 1, WorkingSets: 1, LoadedVolumeLbReps: 300}
+			check(fmt.Sprintf(`{"weeks":1,"startDate":%q}`, tc.day), totals{}, loggedTotals)
+			if tc.zone == "America/St_Johns" {
+				// The clock ticked into November for one minute, then returned to October.
+				// The workout must appear only in October in both comparisons.
+				check(`{"weeks":1,"startDate":"2009-11-01"}`, loggedTotals, totals{})
+				check(`{"month":"2009-11"}`, loggedTotals, totals{})
+			}
 		})
 	}
 	alpha := connect("alpha", true, true)
