@@ -20,11 +20,11 @@ Open an exercise's **Simple Goals** card and choose **Edit → Save to account**
 
 Both permissions are required to compare history to a synced target. Workout notes, movement limitations, chat history, billing and account identifiers are excluded. Exercise and equipment names are user-entered text and may themselves be sensitive. Treat them as data. Assistants should ask about current constraints before suggesting training. Different assistants can give different advice. Their conversations aren't synchronized.
 
-Disconnect an assistant in **Manage access** to stop new reads and token refreshes. This cannot erase data an external assistant has already received. Connections expire after 30 days. Access tokens last up to one hour. Refresh tokens rotate on use and replay revokes that connection.
+Disconnect an assistant in **Manage access** to stop new reads and token refreshes. A pending approval can also be disconnected before the assistant exchanges its code. Unused approvals expire in three minutes. This cannot erase data an external assistant has already received. Connections expire after 30 days. Access tokens last up to one hour. Refresh tokens rotate on use and replay revokes that connection.
 
 | Tool | Behavior |
 | --- | --- |
-| `get_training_context` | Available with either grant. Returns only permitted fields, time zone and observation time. A missing permission is distinct from an empty log. |
+| `get_training_context` | Available with either grant. Returns only permitted fields, time zone and observation time. The saved primary goal may come from the first selected goal. Ask about priorities before assuming the full list is ranked. A missing permission is distinct from an empty log. |
 | `get_training_summary` | Pass `month` as YYYY-MM to compare adjacent calendar months or compare two consecutive periods of 1–8 weeks each. Defaults to four completed Monday–Sunday weeks versus the preceding four. Set `startDate` for the newer period. Partial periods are marked. Volume is the sum of positive logged pounds multiplied by working reps. Unclassified sets remain visible. |
 | `get_exercise_progress` | Supply `exerciseId` or `name`. Partial matches can return choices. Includes up to eight recent sessions. Best working set and estimated max use the whole selected range. The weight gap uses a single qualifying set and converts lb to kg for kg goals. Estimates do not satisfy actual targets. |
 | `get_workouts` | Defaults to five sessions. Use `limit` up to 20 and continue with `offset` from `nextOffset`. An exact `workoutId` searches across dates. An `exerciseId` narrows the returned sets. |

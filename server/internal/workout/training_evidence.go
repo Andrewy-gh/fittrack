@@ -221,11 +221,19 @@ func newEvidencePeriod(request TrainingEvidenceRequest, observedAt time.Time) (E
 func localMidnight(date time.Time, location *time.Location) (time.Time, error) {
 	year, month, day := date.Date()
 	local := time.Date(year, month, day, 0, 0, 0, 0, location)
-	actual := local.In(location)
-	if actual.Year() != year || actual.Month() != month || actual.Day() != day || actual.Hour() != 0 || actual.Minute() != 0 || actual.Second() != 0 || actual.Nanosecond() != 0 {
-		return time.Time{}, fmt.Errorf("%w: local midnight on %s cannot be represented in %s", ErrInvalidTrainingEvidencePeriod, date.Format(evidenceDateLayout), location.String())
+	if local.Year() == year && local.Month() == month && local.Day() == day && local.Hour() == 0 && local.Minute() == 0 && local.Second() == 0 {
+		return local.UTC(), nil
 	}
-	return local.UTC(), nil
+	// A clock jump can skip midnight. Go may normalize to either side of
+	// the jump. Use the first instant of this date, but reject a skipped day.
+	start, end := local.ZoneBounds()
+	for _, transition := range []time.Time{start, end} {
+		if !transition.IsZero() && transition.In(location).Format(evidenceDateLayout) == date.Format(evidenceDateLayout) &&
+			transition.Add(-time.Nanosecond).In(location).Format(evidenceDateLayout) != date.Format(evidenceDateLayout) {
+			return transition.UTC(), nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("%w: local date %s cannot be represented in %s", ErrInvalidTrainingEvidencePeriod, date.Format(evidenceDateLayout), location.String())
 }
 
 func pgTimestamp(value time.Time) pgtype.Timestamptz {

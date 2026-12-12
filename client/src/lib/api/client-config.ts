@@ -2,12 +2,11 @@ import { client } from "@/client/client.gen";
 import { applyLocalDevAuthHeader } from "@/lib/local-dev-auth";
 import { stackClientApp } from "@/stack";
 import { isApiError, type ApiError } from "@/lib/errors";
-import { toast } from "sonner";
 import {
-  chatRequestPrincipal,
-  handleChatSessionExpiry,
-  type ChatRequestPrincipal,
-} from "./chat-session-expiry";
+  requestPrincipal,
+  handleSessionExpiry,
+  type RequestPrincipal,
+} from "./session-expiry";
 
 export const AUTH_SESSION_UNAVAILABLE_MESSAGE =
   "We couldn't verify your session. Please check your connection and try again.";
@@ -20,13 +19,9 @@ client.setConfig({
   baseUrl: BASE_URL,
 });
 
-const chatPrincipals = new WeakMap<Request, ChatRequestPrincipal | null>();
+const senders = new WeakMap<Request, RequestPrincipal>();
 
-client.interceptors.request.use(async (request, options) => {
-  // The generated operation path is independent of the configured base URL.
-  const isChatRequest = options.url.startsWith("/ai/");
-  if (isChatRequest) chatPrincipals.set(request, null);
-
+client.interceptors.request.use(async (request) => {
   // This is an internal request constraint, never an API header.
   const expectedUser = request.headers.get("x-fittrack-expected-user");
   request.headers.delete("x-fittrack-expected-user");
@@ -53,8 +48,7 @@ client.interceptors.request.use(async (request, options) => {
     const { accessToken } = await user.getAuthJson();
     if (accessToken) {
       request.headers.set("x-stack-access-token", accessToken);
-      if (isChatRequest)
-        chatPrincipals.set(request, chatRequestPrincipal(user));
+      senders.set(request, requestPrincipal(user));
       return request;
     }
     if (expectedUser !== null) {
@@ -94,27 +88,8 @@ client.interceptors.response.use(async (response, request) => {
       });
     }
 
-    // Chat requests may only expire the session that sent them.
-    const chatPrincipal = chatPrincipals.get(request);
-    if (response.status === 401 && chatPrincipal !== undefined) {
-      handleChatSessionExpiry(chatPrincipal);
-    } else if (response.status === 401) {
-      toast.error("Session expired. Please log in again.");
-      if (stackClientApp) {
-        stackClientApp
-          .getUser()
-          .then((user) => {
-            if (user) {
-              user.signOut().catch((err: unknown) => {
-                console.error("Error signing out on 401:", err);
-              });
-            }
-          })
-          .catch((err: unknown) => {
-            console.error("Error getting user on 401:", err);
-          });
-      }
-    }
+    if (response.status === 401)
+      handleSessionExpiry(senders.get(request) ?? null);
 
     // Throw the structured error for mutation handlers to catch
     throw { ...error, status: response.status };

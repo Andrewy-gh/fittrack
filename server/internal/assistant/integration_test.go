@@ -85,7 +85,7 @@ func TestRemoteAssistant(t *testing.T) {
 			exercise = eid
 		}
 		_, err = pool.Exec(c, `INSERT INTO exercise(name,user_id) VALUES('Dumbbell Bench',$1);
-    INSERT INTO user_training_profile(user_id,goals,movement_limitations) VALUES($1,ARRAY['strength'],'["private limitation"]');
+    INSERT INTO user_training_profile(user_id,primary_goal,goals,movement_limitations) VALUES($1,'strength',ARRAY['strength','mobility'],'["private limitation"]');
     WITH logs AS (INSERT INTO workout(user_id,date,notes) SELECT $1,now()-interval '1 day','private note' FROM generate_series(1,24) RETURNING id)
     INSERT INTO "set"(user_id,workout_id,exercise_id,weight,reps,set_type,exercise_order,set_order)
     SELECT $1,id,$2,180,5,'working',1,1 FROM logs`, id, eid)
@@ -121,11 +121,15 @@ func TestRemoteAssistant(t *testing.T) {
 	call("PUT", targetPath, target, "", 409)
 	require.JSONEq(t, "[]", call("GET", "/api/exercise-targets", "", "", 200).Body.String())
 	ctx = user.WithContext(t.Context(), owner)
-	connect := func(client string, history, shared bool) map[string]string {
+	approve := func(client string, history, shared bool) url.Values {
 		verifier := secret()
 		callback := "https://" + client + ".test/cb"
 		q := url.Values{"response_type": {"code"}, "client_id": {client}, "redirect_uri": {callback}, "code_challenge_method": {"S256"}, "code_challenge": {digest(verifier)}, "resource": {"https://fit.test/mcp"}, "state": {"state"}}
+		q.Set("provider_extension", "do-not-forward")
 		redirect := call("GET", "/oauth/authorize?"+q.Encode(), "", "", 302).Header().Get("Location")
+		if strings.Contains(redirect, "do-not-forward") {
+			t.Error("unexpected OAuth parameter forwarded to consent")
+		}
 		u, err := url.Parse(redirect)
 		require.NoError(t, err)
 		a, _ := json.Marshal(Approval{Request: u.Query().Get("mcp"), Timezone: "America/New_York", Profile: shared, History: history})
@@ -137,6 +141,19 @@ func TestRemoteAssistant(t *testing.T) {
 		form := url.Values{"grant_type": {"authorization_code"}, "client_id": {client}, "redirect_uri": {callback}, "code_verifier": {secret()}, "code": {u.Query().Get("code")}, "resource": {"https://fit.test/mcp"}}
 		call("POST", "/oauth/token", form.Encode(), "", 400)
 		form.Set("code_verifier", verifier)
+		return form
+	}
+	t.Run("revoke before token exchange", func(t *testing.T) {
+		form := approve("alpha", true, true)
+		var list Connections
+		require.NoError(t, json.Unmarshal(call("GET", "/api/assistants", "", "", 200).Body.Bytes(), &list))
+		require.Len(t, list.Connections, 1)
+		require.True(t, list.Connections[0].Pending)
+		call("DELETE", "/api/assistants/"+list.Connections[0].ID, "", "", 204)
+		call("POST", "/oauth/token", form.Encode(), "", 400)
+	})
+	connect := func(client string, history, shared bool) map[string]string {
+		form := approve(client, history, shared)
 		var tok struct {
 			Access  string `json:"access_token"`
 			Refresh string `json:"refresh_token"`
@@ -144,6 +161,40 @@ func TestRemoteAssistant(t *testing.T) {
 		require.NoError(t, json.Unmarshal(call("POST", "/oauth/token", form.Encode(), "", 200).Body.Bytes(), &tok))
 		call("POST", "/oauth/token", form.Encode(), "", 400)
 		return map[string]string{"access": tok.Access, "refresh": tok.Refresh}
+	}
+	for _, tc := range []struct{ zone, instant, day string }{
+		{"America/Santiago", "2024-09-08T04:30:00Z", "2024-09-08"},
+		{"CET", "2024-06-30T22:30:00Z", "2024-07-01"},
+	} {
+		t.Run(tc.zone, func(t *testing.T) {
+			logged, err := time.Parse(time.RFC3339, tc.instant)
+			require.NoError(t, err)
+			// Use a separate owner so these rows never change the paginated fixture.
+			testCtx := user.WithContext(t.Context(), other)
+			_, err = pool.Exec(testCtx, `WITH log AS (
+              INSERT INTO workout(user_id,date,date_intent) VALUES($1,$2,'instant') RETURNING id)
+              INSERT INTO "set"(user_id,workout_id,exercise_id,weight,reps,set_type,exercise_order,set_order)
+              SELECT $1,log.id,e.id,100,3,'working',1,1 FROM log,exercise e WHERE e.user_id=$1 AND e.name='Barbell Bench'`, other, logged)
+			require.NoError(t, err)
+			svc := server{pool: pool, now: func() time.Time { return logged.Add(time.Hour) }}
+			m := svc.tools(grant{owner: other, scope: historyScope, timezone: tc.zone}, db.New(pool))
+			handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return m }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+			read := func(name, args string) string {
+				body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":%s}}`, name, args)
+				req := httptest.NewRequestWithContext(testCtx, "POST", "/mcp", strings.NewReader(body))
+				req.Header.Set("Content-Type", "application/json")
+				req.Header.Set("Accept", "application/json, text/event-stream")
+				w := httptest.NewRecorder()
+				handler.ServeHTTP(w, req)
+				require.Equal(t, 200, w.Code)
+				return w.Body.String()
+			}
+			require.Contains(t, read("get_training_context", "{}"), `"lastWorkoutDate":"`+tc.day+`"`)
+			require.Contains(t, read("get_workouts", fmt.Sprintf(`{"startDate":%q,"endDate":%q}`, tc.day, tc.day)), `"date":"`+tc.day+`"`)
+			summary := read("get_training_summary", fmt.Sprintf(`{"weeks":1,"startDate":%q}`, tc.day))
+			require.Contains(t, summary, `"loadedVolumeLbReps":300`)
+			require.Contains(t, summary, `"workouts":1`)
+		})
 	}
 	alpha := connect("alpha", true, true)
 	beta := connect("beta", false, true)
@@ -185,7 +236,9 @@ func TestRemoteAssistant(t *testing.T) {
 	}
 	require.Contains(t, rpc(alpha["access"], "", ""), "get_workouts")
 	require.NotContains(t, rpc(beta["access"], "", ""), "get_workouts")
-	require.Contains(t, rpc(alpha["access"], "get_training_context", "{}"), "strength")
+	t.Run("saved primary goal", func(t *testing.T) {
+		require.Contains(t, rpc(alpha["access"], "get_training_context", "{}"), `"primaryGoal":"strength"`)
+	})
 	require.NotContains(t, rpc(beta["access"], "get_training_context", "{}"), "lastWorkoutDate")
 	require.Contains(t, rpc(alpha["access"], "get_workouts", `{"limit":20}`), `"nextOffset":20`)
 	require.Contains(t, rpc(alpha["access"], "get_workouts", `{"offset":20}`), `"complete":true`)
@@ -217,6 +270,7 @@ func TestRemoteAssistant(t *testing.T) {
 	require.NoError(t, json.Unmarshal(call("GET", "/api/assistants", "", "", 200).Body.Bytes(), &list))
 	require.Len(t, list.Connections, 2)
 	for _, c := range list.Connections {
+		require.False(t, c.Pending)
 		if c.Client == "alpha" {
 			call("DELETE", "/api/assistants/"+c.ID, "", "", 204)
 		}

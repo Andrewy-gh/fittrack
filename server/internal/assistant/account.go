@@ -14,6 +14,7 @@ import (
 type Connection struct {
 	ID       string     `json:"id"`
 	Client   string     `json:"client"`
+	Pending  bool       `json:"pending"`
 	Scope    string     `json:"scope"`
 	LastUsed *time.Time `json:"lastUsed"`
 	Expires  time.Time  `json:"expires"`
@@ -41,8 +42,8 @@ func (s *server) connections(w http.ResponseWriter, r *http.Request) {
 	if len(s.clients) > 0 {
 		out.Endpoint = s.origin + "/mcp"
 	}
-	rows, err := s.pool.Query(r.Context(), `SELECT id::text,client_id,scope,last_used,expires_at FROM assistant_grant
- WHERE user_id=$1 AND access_hash IS NOT NULL AND expires_at>now() ORDER BY expires_at DESC`, owner)
+	rows, err := s.pool.Query(r.Context(), `SELECT id::text,client_id,scope,last_used,expires_at,code_hash IS NOT NULL FROM assistant_grant
+ WHERE user_id=$1 AND expires_at>now() ORDER BY expires_at DESC`, owner)
 	if err != nil {
 		fail(w, 500, "server_error")
 		return
@@ -50,7 +51,7 @@ func (s *server) connections(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	for rows.Next() {
 		var c Connection
-		if rows.Scan(&c.ID, &c.Client, &c.Scope, &c.LastUsed, &c.Expires) != nil {
+		if rows.Scan(&c.ID, &c.Client, &c.Scope, &c.LastUsed, &c.Expires, &c.Pending) != nil {
 			fail(w, 500, "server_error")
 			return
 		}

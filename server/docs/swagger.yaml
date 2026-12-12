@@ -234,6 +234,8 @@ definitions:
         type: string
       lastUsed:
         type: string
+      pending:
+        type: boolean
       scope:
         type: string
     type: object

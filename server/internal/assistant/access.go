@@ -176,7 +176,14 @@ func (s *server) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, s.origin+"/settings/assistants?mcp="+url.QueryEscape(q.Encode()), http.StatusFound)
+	// Only carry fields used by the approval flow into browser history.
+	consent := url.Values{}
+	for _, key := range []string{"response_type", "client_id", "redirect_uri", "code_challenge_method", "code_challenge", "resource", "state", "scope"} {
+		if q.Has(key) {
+			consent.Set(key, q.Get(key))
+		}
+	}
+	http.Redirect(w, r, s.origin+"/settings/assistants?mcp="+url.QueryEscape(consent.Encode()), http.StatusFound)
 }
 
 type Approval struct {

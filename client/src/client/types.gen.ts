@@ -141,6 +141,7 @@ export type AssistantConnection = {
   expires?: string;
   id?: string;
   lastUsed?: string;
+  pending?: boolean;
   scope?: string;
 };
 

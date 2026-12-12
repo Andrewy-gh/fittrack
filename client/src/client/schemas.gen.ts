@@ -365,6 +365,9 @@ export const assistant_ConnectionSchema = {
     lastUsed: {
       type: "string",
     },
+    pending: {
+      type: "boolean",
+    },
     scope: {
       type: "string",
     },

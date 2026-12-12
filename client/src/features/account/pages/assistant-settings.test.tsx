@@ -62,30 +62,40 @@ it("shows the registered callback and shares only selected scopes on approval", 
     }),
   );
 });
-it("rejects a different callback and lets the account holder revoke an existing grant", async () => {
-  const user = userEvent.setup();
-  api.getAssistants
-    .mockResolvedValueOnce({
-      data: {
-        clients: { alpha: callback },
-        connections: [{ id: "grant", client: "alpha", scope: "workouts:read" }],
-      },
-    })
-    .mockResolvedValue({
-      data: { clients: { alpha: callback }, connections: [] },
-    });
-  api.deleteAssistantsById.mockResolvedValue({});
-  mount(
-    <AssistantSettings
-      userId="a"
-      request={request.replace("alpha.test", "other.test")}
-    />,
-  );
-  expect(await screen.findByRole("alert")).toHaveTextContent("invalid");
-  expect(screen.queryByRole("button", { name: "Allow access" })).toBeNull();
-  await user.click(screen.getByRole("button", { name: "Disconnect alpha" }));
-  expect(await screen.findByText("No assistants connected.")).toBeVisible();
-});
+it.each([true, false])(
+  "rejects a different callback and lets the owner revoke a grant (pending=%s)",
+  async (pending) => {
+    const user = userEvent.setup();
+    api.getAssistants
+      .mockResolvedValueOnce({
+        data: {
+          clients: { alpha: callback },
+          connections: [
+            { id: "grant", client: "alpha", scope: "workouts:read", pending },
+          ],
+        },
+      })
+      .mockResolvedValue({
+        data: { clients: { alpha: callback }, connections: [] },
+      });
+    api.deleteAssistantsById.mockResolvedValue({});
+    mount(
+      <AssistantSettings
+        userId="a"
+        request={request.replace("alpha.test", "other.test")}
+      />,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("invalid");
+    expect(screen.queryByRole("button", { name: "Allow access" })).toBeNull();
+    expect(
+      screen.getByText(
+        pending ? /Waiting for the assistant/ : /Last access never/,
+      ),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Disconnect alpha" }));
+    expect(await screen.findByText("No assistants connected.")).toBeVisible();
+  },
+);
 it("keeps a device target local until reviewed and surfaces a conflicting account edit", async () => {
   const user = userEvent.setup();
   const scope = { kind: "account", id: "a" } as const;

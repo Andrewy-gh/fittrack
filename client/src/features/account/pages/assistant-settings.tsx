@@ -181,10 +181,10 @@ export function AssistantSettings({
                     .join(" · ")}
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  Last access{" "}
-                  {c.lastUsed ? new Date(c.lastUsed).toLocaleString() : "never"}{" "}
-                  · Expires{" "}
-                  {c.expires && new Date(c.expires).toLocaleDateString()}
+                  {c.pending
+                    ? "Waiting for the assistant to connect"
+                    : `Last access ${c.lastUsed ? new Date(c.lastUsed).toLocaleString() : "never"}`}{" "}
+                  · Expires {c.expires && new Date(c.expires).toLocaleString()}
                 </p>
                 <Button
                   variant="outline"
