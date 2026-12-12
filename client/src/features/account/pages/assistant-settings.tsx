@@ -18,6 +18,10 @@ export function AssistantSettings({
   const headers = { "x-fittrack-expected-user": userId };
   const query = useQuery({
     queryKey: ["assistants", userId],
+    // Approval happens in another tab or device. Refresh on return and
+    // keep a visible access list current during the three-minute code lifetime.
+    staleTime: 0,
+    refetchInterval: request ? false : 30_000,
     queryFn: async ({ signal }) =>
       (await getAssistants({ headers, signal, throwOnError: true })).data,
   });

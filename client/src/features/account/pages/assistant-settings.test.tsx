@@ -1,5 +1,9 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  focusManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { AssistantSettings } from "./assistant-settings";
@@ -25,7 +29,7 @@ afterEach(() => {
 });
 function mount(ui: React.ReactNode) {
   const cache = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retry: false, staleTime: 5 * 60 * 1000 } },
   });
   return render(<QueryClientProvider client={cache}>{ui}</QueryClientProvider>);
 }
@@ -62,6 +66,40 @@ it("shows the registered callback and shares only selected scopes on approval", 
     }),
   );
 });
+it("shows and revokes a pending approval when the owner returns from another tab", async () => {
+  const user = userEvent.setup();
+  const empty = { data: { clients: { alpha: callback }, connections: [] } };
+  api.getAssistants.mockResolvedValue(empty);
+  api.deleteAssistantsById.mockResolvedValue({});
+  mount(<AssistantSettings userId="a" />);
+  expect(await screen.findByText("No assistants connected.")).toBeVisible();
+  try {
+    act(() => focusManager.setFocused(false));
+    api.getAssistants.mockResolvedValueOnce({
+      data: {
+        ...empty.data,
+        connections: [
+          {
+            id: "new-grant",
+            client: "alpha",
+            scope: "profile:read",
+            pending: true,
+          },
+        ],
+      },
+    });
+    act(() => focusManager.setFocused(true));
+    expect(await screen.findByText(/Waiting for the assistant/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Disconnect alpha" }));
+    expect(api.deleteAssistantsById).toHaveBeenCalledWith(
+      expect.objectContaining({ path: { id: "new-grant" } }),
+    );
+    expect(await screen.findByText("No assistants connected.")).toBeVisible();
+  } finally {
+    focusManager.setFocused(undefined);
+  }
+});
+
 it.each([true, false])(
   "rejects a different callback and lets the owner revoke a grant (pending=%s)",
   async (pending) => {
