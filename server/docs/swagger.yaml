@@ -211,6 +211,69 @@ definitions:
       workout_draft:
         $ref: '#/definitions/workout.CreateWorkoutRequest'
     type: object
+  assistant.Approval:
+    properties:
+      deny:
+        type: boolean
+      history:
+        type: boolean
+      profile:
+        type: boolean
+      request:
+        type: string
+      timezone:
+        type: string
+    type: object
+  assistant.Connection:
+    properties:
+      client:
+        type: string
+      expires:
+        type: string
+      id:
+        type: string
+      lastUsed:
+        type: string
+      scope:
+        type: string
+    type: object
+  assistant.Connections:
+    properties:
+      clients:
+        additionalProperties:
+          type: string
+        type: object
+      connections:
+        items:
+          $ref: '#/definitions/assistant.Connection'
+        type: array
+      endpoint:
+        type: string
+    type: object
+  assistant.Redirect:
+    properties:
+      url:
+        type: string
+    type: object
+  assistant.Target:
+    properties:
+      exerciseId:
+        type: integer
+      frequency:
+        type: integer
+      name:
+        type: string
+      reps:
+        type: integer
+      unit:
+        type: string
+      updatedAt:
+        type: string
+      version:
+        type: integer
+      weight:
+        type: number
+    type: object
   billing.CheckoutSessionResponse:
     properties:
       url:
@@ -1917,6 +1980,101 @@ paths:
         sets
       tags:
       - analytics
+  /assistants:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/assistant.Connections'
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - StackAuth: []
+      summary: List connected assistants and approved callbacks
+      tags:
+      - assistants
+  /assistants/{id}:
+    delete:
+      parameters:
+      - description: Connection ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - StackAuth: []
+      summary: Revoke one assistant connection
+      tags:
+      - assistants
+  /assistants/approve:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Reviewed authorization request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/assistant.Approval'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/assistant.Redirect'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - StackAuth: []
+      summary: Confirm or deny a read-only assistant connection
+      tags:
+      - assistants
   /billing/checkout-session:
     post:
       produces:
@@ -2095,6 +2253,86 @@ paths:
       security:
       - StackAuth: []
       summary: List reviewed exercise catalog
+      tags:
+      - exercises
+  /exercise-targets:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/assistant.Target'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - StackAuth: []
+      summary: Read account exercise targets including cleared versions
+      tags:
+      - exercises
+  /exercise-targets/{id}:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Exercise ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Version 0 creates. Clear by omitting weight, reps and frequency.
+        in: body
+        name: target
+        required: true
+        schema:
+          $ref: '#/definitions/assistant.Target'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/assistant.Target'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - StackAuth: []
+      summary: Save an exercise target if its version still matches
       tags:
       - exercises
   /exercises:

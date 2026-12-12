@@ -1,3 +1,4 @@
+import { useExerciseTargets } from "@/features/exercises/api/targets";
 import { Suspense, type ReactNode } from "react";
 import { Navigate } from "@tanstack/react-router";
 import { type WorkoutFocus } from "@/features/workouts/api/workouts";
@@ -134,7 +135,9 @@ export function NewWorkoutPage({
   draftStorage?: WorkoutDraftStorage;
 }) {
   const { addExercise, exerciseIndex, newExercise } = search;
+  const targets = useExerciseTargets(user?.id);
   const workoutForm = useNewWorkoutFormWorkflow({
+    targets: targets.data,
     user,
     exercises,
     newWorkoutContext,

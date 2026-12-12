@@ -7,11 +7,13 @@ import {
   deleteAccount,
   deleteAiConversations,
   deleteAiConversationsById,
+  deleteAssistantsById,
   deleteExercisesById,
   deleteWorkoutsById,
   getAiConversations,
   getAiConversationsById,
   getAnalyticsMuscleContributions,
+  getAssistants,
   getBillingStatus,
   getExerciseCatalog,
   getExercises,
@@ -20,6 +22,7 @@ import {
   getExercisesByIdMetricsHistory,
   getExercisesByIdRecentSets,
   getExercisesByIdRecommendation,
+  getExerciseTargets,
   getFeaturesAccess,
   getTrainingProfile,
   getWorkouts,
@@ -38,12 +41,14 @@ import {
   postAiConversationsByIdMessagesRecover,
   postAiConversationsByIdRunsByRunIdStop,
   postAiWorkoutDraftLoggedWeights,
+  postAssistantsApprove,
   postBillingCheckoutSession,
   postBillingCustomerPortalSession,
   postBillingSubscriptionCancelPortalSession,
   postExercises,
   postWorkouts,
   putExercisesByIdCatalog,
+  putExerciseTargetsById,
   putTrainingProfile,
   putWorkoutsById,
 } from "../sdk.gen";
@@ -54,6 +59,8 @@ import type {
   DeleteAiConversationsByIdError,
   DeleteAiConversationsData,
   DeleteAiConversationsError,
+  DeleteAssistantsByIdData,
+  DeleteAssistantsByIdError,
   DeleteExercisesByIdData,
   DeleteExercisesByIdError,
   DeleteWorkoutsByIdData,
@@ -67,6 +74,9 @@ import type {
   GetAnalyticsMuscleContributionsData,
   GetAnalyticsMuscleContributionsError,
   GetAnalyticsMuscleContributionsResponse,
+  GetAssistantsData,
+  GetAssistantsError,
+  GetAssistantsResponse,
   GetBillingStatusData,
   GetBillingStatusError,
   GetBillingStatusResponse,
@@ -91,6 +101,9 @@ import type {
   GetExercisesData,
   GetExercisesError,
   GetExercisesResponse,
+  GetExerciseTargetsData,
+  GetExerciseTargetsError,
+  GetExerciseTargetsResponse,
   GetFeaturesAccessData,
   GetFeaturesAccessError,
   GetFeaturesAccessResponse,
@@ -138,6 +151,9 @@ import type {
   PostAiWorkoutDraftLoggedWeightsData,
   PostAiWorkoutDraftLoggedWeightsError,
   PostAiWorkoutDraftLoggedWeightsResponse,
+  PostAssistantsApproveData,
+  PostAssistantsApproveError,
+  PostAssistantsApproveResponse,
   PostBillingCheckoutSessionData,
   PostBillingCheckoutSessionError,
   PostBillingCheckoutSessionResponse,
@@ -155,6 +171,9 @@ import type {
   PostWorkoutsResponse,
   PutExercisesByIdCatalogData,
   PutExercisesByIdCatalogError,
+  PutExerciseTargetsByIdData,
+  PutExerciseTargetsByIdError,
+  PutExerciseTargetsByIdResponse,
   PutTrainingProfileData,
   PutTrainingProfileError,
   PutTrainingProfileResponse,
@@ -612,6 +631,87 @@ export const getAnalyticsMuscleContributionsQueryOptions = (
     queryKey: getAnalyticsMuscleContributionsQueryKey(options),
   });
 
+export const getAssistantsQueryKey = (options?: Options<GetAssistantsData>) =>
+  createQueryKey("getAssistants", options, false, ["assistants"]);
+
+/**
+ * List connected assistants and approved callbacks
+ */
+export const getAssistantsQueryOptions = (
+  options?: Options<GetAssistantsData>,
+) =>
+  queryOptions<
+    GetAssistantsResponse,
+    GetAssistantsError,
+    GetAssistantsResponse,
+    ReturnType<typeof getAssistantsQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await getAssistants({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: getAssistantsQueryKey(options),
+  });
+
+/**
+ * Confirm or deny a read-only assistant connection
+ */
+export const postAssistantsApproveMutation = (
+  options?: Partial<Options<PostAssistantsApproveData>>,
+): UseMutationOptions<
+  PostAssistantsApproveResponse,
+  PostAssistantsApproveError,
+  Options<PostAssistantsApproveData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    PostAssistantsApproveResponse,
+    PostAssistantsApproveError,
+    Options<PostAssistantsApproveData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await postAssistantsApprove({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+/**
+ * Revoke one assistant connection
+ */
+export const deleteAssistantsByIdMutation = (
+  options?: Partial<Options<DeleteAssistantsByIdData>>,
+): UseMutationOptions<
+  unknown,
+  DeleteAssistantsByIdError,
+  Options<DeleteAssistantsByIdData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    unknown,
+    DeleteAssistantsByIdError,
+    Options<DeleteAssistantsByIdData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await deleteAssistantsById({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
 /**
  * Create billing checkout session
  */
@@ -748,6 +848,61 @@ export const getExerciseCatalogQueryOptions = (
     },
     queryKey: getExerciseCatalogQueryKey(options),
   });
+
+export const getExerciseTargetsQueryKey = (
+  options?: Options<GetExerciseTargetsData>,
+) => createQueryKey("getExerciseTargets", options, false, ["exercises"]);
+
+/**
+ * Read account exercise targets including cleared versions
+ */
+export const getExerciseTargetsQueryOptions = (
+  options?: Options<GetExerciseTargetsData>,
+) =>
+  queryOptions<
+    GetExerciseTargetsResponse,
+    GetExerciseTargetsError,
+    GetExerciseTargetsResponse,
+    ReturnType<typeof getExerciseTargetsQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await getExerciseTargets({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: getExerciseTargetsQueryKey(options),
+  });
+
+/**
+ * Save an exercise target if its version still matches
+ */
+export const putExerciseTargetsByIdMutation = (
+  options?: Partial<Options<PutExerciseTargetsByIdData>>,
+): UseMutationOptions<
+  PutExerciseTargetsByIdResponse,
+  PutExerciseTargetsByIdError,
+  Options<PutExerciseTargetsByIdData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    PutExerciseTargetsByIdResponse,
+    PutExerciseTargetsByIdError,
+    Options<PutExerciseTargetsByIdData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await putExerciseTargetsById({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
 
 export const getExercisesQueryKey = (options?: Options<GetExercisesData>) =>
   createQueryKey("getExercises", options, false, ["exercises"]);

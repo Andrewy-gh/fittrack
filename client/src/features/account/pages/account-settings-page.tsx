@@ -278,6 +278,28 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
         </p>
       </header>
 
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg border bg-card p-4">
+        <div className="space-y-2">
+          <h2 className="text-lg font-semibold tracking-tight">
+            Connected assistants
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Manage read-only access to your workouts and goals.
+          </p>
+        </div>
+        <Button
+          asChild
+          variant="outline"
+        >
+          <Link
+            to="/settings/assistants"
+            search={{ mcp: undefined }}
+          >
+            Manage access
+          </Link>
+        </Button>
+      </section>
+
       <section className="rounded-lg border bg-card p-4">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-2">

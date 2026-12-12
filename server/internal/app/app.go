@@ -12,6 +12,7 @@ import (
 
 	"github.com/Andrewy-gh/fittrack/server/internal/account"
 	"github.com/Andrewy-gh/fittrack/server/internal/aichat"
+	"github.com/Andrewy-gh/fittrack/server/internal/assistant"
 	"github.com/Andrewy-gh/fittrack/server/internal/auth"
 	"github.com/Andrewy-gh/fittrack/server/internal/billing"
 	"github.com/Andrewy-gh/fittrack/server/internal/config"
@@ -321,6 +322,9 @@ func buildHandlers(ctx context.Context, cfg *config.Config, logger *slog.Logger,
 		e2eAuthHandler,
 	)
 
+	if err := assistant.Register(router, pool, trainingProfileService, cfg.AppBaseURL, cfg.MCPClients, logger, cfg.RateLimitRPM); err != nil {
+		return nil, nil, err
+	}
 	return newAPIHandler(cfg, logger, router, authenticator), api.metricsHandler(), nil
 }
 

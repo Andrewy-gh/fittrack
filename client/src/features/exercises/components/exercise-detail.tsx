@@ -26,7 +26,10 @@ import {
   type ExerciseWorkoutEntry,
 } from "@/features/exercises/components/exercise-workout-cards";
 import { ExerciseHistorical1RmCard } from "@/features/exercises/components/exercise-historical-1rm";
-import { ExerciseGoalsCard } from "@/features/exercises/components/exercise-goals-card";
+import {
+  AccountGoalsCard,
+  ExerciseGoalsCard,
+} from "@/features/exercises/components/exercise-goals-card";
 import type { GoalScope } from "@/features/exercises/utils/exercise-goals";
 
 export interface ExerciseDetailProps {
@@ -165,11 +168,20 @@ export function ExerciseDetail({
           isDemoMode={isDemoMode}
         />
 
-        <ExerciseGoalsCard
-          scope={goalScope}
-          exerciseId={exerciseId}
-          exerciseName={exerciseName}
-        />
+        {goalScope.kind === "account" ? (
+          <AccountGoalsCard
+            userId={goalScope.id}
+            scope={goalScope}
+            exerciseId={exerciseId}
+            exerciseName={exerciseName}
+          />
+        ) : (
+          <ExerciseGoalsCard
+            scope={goalScope}
+            exerciseId={exerciseId}
+            exerciseName={exerciseName}
+          />
+        )}
 
         <ExerciseSummaryCards
           totalSets={totalSets}

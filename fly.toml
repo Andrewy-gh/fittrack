@@ -10,6 +10,7 @@ primary_region = 'ewr'
 
 [env]
   ENVIRONMENT = 'production'
+  PRODUCTION_MCP_CLIENTS = '{"Claude":"https://claude.ai/api/mcp/auth_callback","ChatGPT":"https://chatgpt.com/connector_platform_oauth_redirect"}'
 
 [metrics]
   port = 9091

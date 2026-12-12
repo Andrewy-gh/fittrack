@@ -1,0 +1,119 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, it, vi } from "vitest";
+import { AssistantSettings } from "./assistant-settings";
+import { AccountGoalsCard } from "@/features/exercises/components/exercise-goals-card";
+import {
+  beginExerciseGoalEdit,
+  saveExerciseGoalEdit,
+} from "@/features/exercises/utils/exercise-goals";
+
+const api = vi.hoisted(() => ({
+  getAssistants: vi.fn(),
+  postAssistantsApprove: vi.fn(),
+  deleteAssistantsById: vi.fn(),
+  getExerciseTargets: vi.fn(),
+  putExerciseTargetsById: vi.fn(),
+}));
+vi.mock("@/client/sdk.gen", () => api);
+vi.mock("@/lib/api/client-config", () => ({}));
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  vi.resetAllMocks();
+});
+function mount(ui: React.ReactNode) {
+  const cache = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(<QueryClientProvider client={cache}>{ui}</QueryClientProvider>);
+}
+const callback = "https://alpha.test/cb";
+const request = new URLSearchParams({
+  client_id: "alpha",
+  redirect_uri: callback,
+  scope: "profile:read workouts:read",
+}).toString();
+it("shows the registered callback and shares only selected scopes on approval", async () => {
+  const user = userEvent.setup();
+  api.getAssistants.mockResolvedValue({
+    data: { clients: { alpha: callback } },
+  });
+  api.postAssistantsApprove.mockRejectedValue(new Error("expired"));
+  mount(
+    <AssistantSettings
+      userId="a"
+      request={request}
+    />,
+  );
+  expect(await screen.findByText(/alpha.test/)).toBeVisible();
+  await user.click(screen.getByRole("checkbox", { name: /Training profile/ }));
+  await user.click(screen.getByRole("button", { name: "Allow access" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Restart");
+  expect(api.postAssistantsApprove).toHaveBeenCalledWith(
+    expect.objectContaining({
+      body: expect.objectContaining({
+        history: true,
+        profile: false,
+        deny: false,
+        request,
+      }),
+    }),
+  );
+});
+it("rejects a different callback and lets the account holder revoke an existing grant", async () => {
+  const user = userEvent.setup();
+  api.getAssistants
+    .mockResolvedValueOnce({
+      data: {
+        clients: { alpha: callback },
+        connections: [{ id: "grant", client: "alpha", scope: "workouts:read" }],
+      },
+    })
+    .mockResolvedValue({
+      data: { clients: { alpha: callback }, connections: [] },
+    });
+  api.deleteAssistantsById.mockResolvedValue({});
+  mount(
+    <AssistantSettings
+      userId="a"
+      request={request.replace("alpha.test", "other.test")}
+    />,
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent("invalid");
+  expect(screen.queryByRole("button", { name: "Allow access" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Disconnect alpha" }));
+  expect(await screen.findByText("No assistants connected.")).toBeVisible();
+});
+it("keeps a device target local until reviewed and surfaces a conflicting account edit", async () => {
+  const user = userEvent.setup();
+  const scope = { kind: "account", id: "a" } as const;
+  const local = beginExerciseGoalEdit(scope, { exerciseId: 1 }, "lb");
+  if (!local) throw new Error("No editor");
+  saveExerciseGoalEdit(scope, { exerciseId: 1 }, local, {
+    weight: "185",
+    reps: "5",
+    frequency: "2",
+  });
+  api.getExerciseTargets.mockResolvedValueOnce({ data: [] }).mockResolvedValue({
+    data: [{ exerciseId: 1, weight: 190, reps: 5, unit: "lb", version: 1 }],
+  });
+  api.putExerciseTargetsById.mockRejectedValue(new Error("stale"));
+  mount(
+    <AccountGoalsCard
+      userId="a"
+      scope={scope}
+      exerciseId={1}
+      exerciseName="Bench"
+    />,
+  );
+  await user.click(await screen.findByRole("button", { name: "Edit" }));
+  expect(screen.getByLabelText("Target Weight (lb)")).toHaveValue("185");
+  expect(api.putExerciseTargetsById).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Save to account" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't save");
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.getByText(/190 lb/)).toBeVisible());
+  expect(api.putExerciseTargetsById).toHaveBeenCalledTimes(1);
+});

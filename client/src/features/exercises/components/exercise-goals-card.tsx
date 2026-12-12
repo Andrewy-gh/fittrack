@@ -1,4 +1,10 @@
 import { useRef, useState } from "react";
+import {
+  targetSummary,
+  useExerciseTargets,
+  useSaveTarget,
+} from "@/features/exercises/api/targets";
+import type { AssistantTarget } from "@/client/types.gen";
 import { Target } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -20,7 +26,42 @@ import {
   type GoalScope,
 } from "@/features/exercises/utils/exercise-goals";
 
-type Props = { scope: GoalScope; exerciseId: number; exerciseName: string };
+type Sync = {
+  target?: AssistantTarget;
+  save: (target: AssistantTarget) => Promise<AssistantTarget>;
+  pending: boolean;
+};
+type Props = {
+  sync?: Sync;
+  scope: GoalScope;
+  exerciseId: number;
+  exerciseName: string;
+};
+
+export function AccountGoalsCard(props: Props & { userId: string }) {
+  const query = useExerciseTargets(props.userId);
+  const save = useSaveTarget(props.userId, props.exerciseId);
+  if (query.isPending) return <p role="status">Loading goals…</p>;
+  if (query.isError)
+    return (
+      <p role="alert">
+        Couldn't load account goals.{" "}
+        <Button
+          variant="outline"
+          onClick={() => query.refetch()}
+        >
+          Try again
+        </Button>
+      </p>
+    );
+  const target = query.data.find((t) => t.exerciseId === props.exerciseId);
+  return (
+    <ExerciseGoalsCard
+      {...props}
+      sync={{ target, save: save.mutateAsync, pending: save.isPending }}
+    />
+  );
+}
 
 /** Reset all local editor state synchronously when the account or exercise changes. */
 export function ExerciseGoalsCard(props: Props) {
@@ -36,7 +77,7 @@ export function ExerciseGoalsCard(props: Props) {
   );
 }
 
-function GoalCard({ scope, exerciseId, exerciseName }: Props) {
+function GoalCard({ scope, exerciseId, exerciseName, sync }: Props) {
   const lookup = { exerciseId, exerciseName };
   const [edit, setEdit] =
     useState<ReturnType<typeof beginExerciseGoalEdit>>(null);
@@ -50,10 +91,44 @@ function GoalCard({ scope, exerciseId, exerciseName }: Props) {
   const opener = useRef<HTMLButtonElement>(null);
   const [revision, setRevision] = useState(0);
   void revision;
-  const summary = getExerciseGoalSummary(scope, lookup);
+  const localSummary = getExerciseGoalSummary(scope, lookup);
+  const summary = sync?.target ? targetSummary(sync.target) : localSummary;
+  const version = useRef(0);
+  const snapshotFor = (unit?: "kg" | "lb") => {
+    const t = sync?.target;
+    if (!sync || (!t && localSummary))
+      return beginExerciseGoalEdit(scope, lookup, unit);
+    const original = t?.unit === "kg" ? "kg" : "lb";
+    const selected: "kg" | "lb" = unit ?? original;
+    const amount = t?.weight;
+    const converted =
+      amount == null
+        ? ""
+        : String(
+            original === selected
+              ? amount
+              : Number(
+                  (original === "lb"
+                    ? amount * 0.45359237
+                    : amount / 0.45359237
+                  ).toPrecision(6),
+                ),
+          );
+    return {
+      key: "account",
+      raw: String(t?.version ?? 0),
+      epoch: null,
+      goal: {},
+      unit: selected,
+      weight: converted,
+      reps: String(t?.reps ?? ""),
+      frequency: String(t?.frequency ?? ""),
+    };
+  };
 
   function open() {
-    const snapshot = beginExerciseGoalEdit(scope, lookup);
+    version.current = sync?.target?.version ?? 0;
+    const snapshot = snapshotFor();
     if (!snapshot) {
       setMessage(
         "Goals are unavailable. Allow site storage or free device space, then try again.",
@@ -81,8 +156,19 @@ function GoalCard({ scope, exerciseId, exerciseName }: Props) {
                 {summary ?? "No goal set"}
               </div>
               <p className="text-xs text-muted-foreground">
-                Goals stay on this device. Earlier goals cannot be safely
-                associated with an account; recreate any targets you know.
+                {sync
+                  ? sync.target
+                    ? "Saved to your account. Only assistants with profile access can read these goals."
+                    : localSummary
+                      ? "On this device only. Review and save to sync this goal to your account."
+                      : "New goals sync to your account."
+                  : "Goals stay on this device. Earlier goals cannot be safely associated with an account; recreate any targets you know."}
+                {sync?.target && localSummary && localSummary !== summary && (
+                  <span className="block">
+                    Earlier device goal: {localSummary}. Your account goal takes
+                    priority.
+                  </span>
+                )}
               </p>
               {message && !edit && (
                 <p
@@ -119,7 +205,9 @@ function GoalCard({ scope, exerciseId, exerciseName }: Props) {
           <DialogHeader>
             <DialogTitle>Exercise Goals</DialogTitle>
             <DialogDescription>
-              Keep goals lightweight. Add only the targets you actually use.
+              {sync
+                ? "Weight and reps apply to one working set. Weekly frequency counts distinct training days. Clear all fields to remove this goal from your account."
+                : "Keep goals lightweight. Add only the targets you actually use."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
@@ -142,7 +230,7 @@ function GoalCard({ scope, exerciseId, exerciseName }: Props) {
                     return;
                   }
                   // Never replace an existing snapshot with a newer write from another editor.
-                  const snapshot = beginExerciseGoalEdit(scope, lookup, next);
+                  const snapshot = snapshotFor(next);
                   if (
                     !snapshot ||
                     snapshot.key !== edit.key ||
@@ -244,13 +332,41 @@ function GoalCard({ scope, exerciseId, exerciseName }: Props) {
             </Button>
             <Button
               type="button"
-              onClick={() => {
+              disabled={sync?.pending}
+              onClick={async () => {
                 if (!edit) return;
                 const nextErrors = validateExerciseGoalFields(
                   { weight, reps, frequency },
                   edit.unit,
                 );
                 setErrors(nextErrors);
+                if (sync) {
+                  if (Object.values(nextErrors).some(Boolean)) return;
+                  if (version.current !== (sync.target?.version ?? 0)) {
+                    setMessage(
+                      "This goal changed. Close and reopen the editor.",
+                    );
+                    return;
+                  }
+                  try {
+                    await sync.save({
+                      unit: edit.unit,
+                      weight: weight.trim() ? Number(weight) : undefined,
+                      reps: reps.trim() ? Number(reps) : undefined,
+                      frequency: frequency.trim()
+                        ? Number(frequency)
+                        : undefined,
+                      version: version.current,
+                    });
+                    setEdit(null);
+                    setMessage("");
+                  } catch {
+                    setMessage(
+                      "Couldn't save this version. Check your connection and reopen the editor if the goal changed.",
+                    );
+                  }
+                  return;
+                }
                 const result = saveExerciseGoalEdit(scope, lookup, edit, {
                   weight,
                   reps,
@@ -270,7 +386,7 @@ function GoalCard({ scope, exerciseId, exerciseName }: Props) {
                   );
               }}
             >
-              Save
+              {sync ? (sync.pending ? "Saving…" : "Save to account") : "Save"}
             </Button>
           </DialogFooter>
         </DialogContent>

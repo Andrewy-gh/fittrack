@@ -121,6 +121,16 @@ func NewEvidenceService(queries EvidenceQuerier, now func() time.Time) *Evidence
 
 // Summarize returns current-catalog, descriptive evidence for one explicit local-date period.
 func (s *EvidenceService) Summarize(ctx context.Context, request TrainingEvidenceRequest) (*TrainingEvidence, error) {
+	return s.summarize(ctx, request, false)
+}
+
+// SummarizeMonth uses the same ownership, classification, and date semantics as
+// the seven-day view. It accepts only the first local date of a calendar month.
+func (s *EvidenceService) SummarizeMonth(ctx context.Context, request TrainingEvidenceRequest) (*TrainingEvidence, error) {
+	return s.summarize(ctx, request, true)
+}
+
+func (s *EvidenceService) summarize(ctx context.Context, request TrainingEvidenceRequest, monthly bool) (*TrainingEvidence, error) {
 	observedAt := s.now().UTC()
 
 	userID, ok := user.Current(ctx)
@@ -133,6 +143,20 @@ func (s *EvidenceService) Summarize(ctx context.Context, request TrainingEvidenc
 		return nil, err
 	}
 
+	if monthly {
+		first := period.StartAt.In(location)
+		if first.Day() != 1 {
+			return nil, ErrInvalidTrainingEvidencePeriod
+		}
+		next := time.Date(first.Year(), first.Month()+1, 1, 0, 0, 0, 0, time.UTC)
+		end, err := localMidnight(next, location)
+		if err != nil {
+			return nil, err
+		}
+		period.EndAt = end
+		period.EndDate = next.Format(evidenceDateLayout)
+		period.Partial = end.After(observedAt)
+	}
 	rows, err := s.queries.ListTrainingEvidence(ctx, db.ListTrainingEvidenceParams{
 		UserID:     userID,
 		StartDay:   pgtype.Date{Time: period.StartAt.In(location), Valid: true},

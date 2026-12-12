@@ -128,6 +128,45 @@ export type AichatStreamEvent = {
   workout_draft?: WorkoutCreateWorkoutRequest;
 };
 
+export type AssistantApproval = {
+  deny?: boolean;
+  history?: boolean;
+  profile?: boolean;
+  request?: string;
+  timezone?: string;
+};
+
+export type AssistantConnection = {
+  client?: string;
+  expires?: string;
+  id?: string;
+  lastUsed?: string;
+  scope?: string;
+};
+
+export type AssistantConnections = {
+  clients?: {
+    [key: string]: string;
+  };
+  connections?: Array<AssistantConnection>;
+  endpoint?: string;
+};
+
+export type AssistantRedirect = {
+  url?: string;
+};
+
+export type AssistantTarget = {
+  exerciseId?: number;
+  frequency?: number;
+  name?: string;
+  reps?: number;
+  unit?: string;
+  updatedAt?: string;
+  version?: number;
+  weight?: number;
+};
+
 export type BillingCheckoutSessionResponse = {
   url: string;
 };
@@ -1256,6 +1295,121 @@ export type GetAnalyticsMuscleContributionsResponses = {
 export type GetAnalyticsMuscleContributionsResponse =
   GetAnalyticsMuscleContributionsResponses[keyof GetAnalyticsMuscleContributionsResponses];
 
+export type GetAssistantsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/assistants";
+};
+
+export type GetAssistantsErrors = {
+  /**
+   * Unauthorized
+   */
+  401: {
+    [key: string]: string;
+  };
+  /**
+   * Internal Server Error
+   */
+  500: {
+    [key: string]: string;
+  };
+};
+
+export type GetAssistantsError = GetAssistantsErrors[keyof GetAssistantsErrors];
+
+export type GetAssistantsResponses = {
+  /**
+   * OK
+   */
+  200: AssistantConnections;
+};
+
+export type GetAssistantsResponse =
+  GetAssistantsResponses[keyof GetAssistantsResponses];
+
+export type PostAssistantsApproveData = {
+  /**
+   * Reviewed authorization request
+   */
+  body: AssistantApproval;
+  path?: never;
+  query?: never;
+  url: "/assistants/approve";
+};
+
+export type PostAssistantsApproveErrors = {
+  /**
+   * Bad Request
+   */
+  400: {
+    [key: string]: string;
+  };
+  /**
+   * Unauthorized
+   */
+  401: {
+    [key: string]: string;
+  };
+  /**
+   * Internal Server Error
+   */
+  500: {
+    [key: string]: string;
+  };
+};
+
+export type PostAssistantsApproveError =
+  PostAssistantsApproveErrors[keyof PostAssistantsApproveErrors];
+
+export type PostAssistantsApproveResponses = {
+  /**
+   * OK
+   */
+  200: AssistantRedirect;
+};
+
+export type PostAssistantsApproveResponse =
+  PostAssistantsApproveResponses[keyof PostAssistantsApproveResponses];
+
+export type DeleteAssistantsByIdData = {
+  body?: never;
+  path: {
+    /**
+     * Connection ID
+     */
+    id: string;
+  };
+  query?: never;
+  url: "/assistants/{id}";
+};
+
+export type DeleteAssistantsByIdErrors = {
+  /**
+   * Unauthorized
+   */
+  401: {
+    [key: string]: string;
+  };
+  /**
+   * Internal Server Error
+   */
+  500: {
+    [key: string]: string;
+  };
+};
+
+export type DeleteAssistantsByIdError =
+  DeleteAssistantsByIdErrors[keyof DeleteAssistantsByIdErrors];
+
+export type DeleteAssistantsByIdResponses = {
+  /**
+   * No Content
+   */
+  204: unknown;
+};
+
 export type PostBillingCheckoutSessionData = {
   body?: never;
   path?: never;
@@ -1475,6 +1629,96 @@ export type GetExerciseCatalogResponses = {
 
 export type GetExerciseCatalogResponse =
   GetExerciseCatalogResponses[keyof GetExerciseCatalogResponses];
+
+export type GetExerciseTargetsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/exercise-targets";
+};
+
+export type GetExerciseTargetsErrors = {
+  /**
+   * Unauthorized
+   */
+  401: {
+    [key: string]: string;
+  };
+  /**
+   * Internal Server Error
+   */
+  500: {
+    [key: string]: string;
+  };
+};
+
+export type GetExerciseTargetsError =
+  GetExerciseTargetsErrors[keyof GetExerciseTargetsErrors];
+
+export type GetExerciseTargetsResponses = {
+  /**
+   * OK
+   */
+  200: Array<AssistantTarget>;
+};
+
+export type GetExerciseTargetsResponse =
+  GetExerciseTargetsResponses[keyof GetExerciseTargetsResponses];
+
+export type PutExerciseTargetsByIdData = {
+  /**
+   * Version 0 creates. Clear by omitting weight, reps and frequency.
+   */
+  body: AssistantTarget;
+  path: {
+    /**
+     * Exercise ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/exercise-targets/{id}";
+};
+
+export type PutExerciseTargetsByIdErrors = {
+  /**
+   * Bad Request
+   */
+  400: {
+    [key: string]: string;
+  };
+  /**
+   * Unauthorized
+   */
+  401: {
+    [key: string]: string;
+  };
+  /**
+   * Conflict
+   */
+  409: {
+    [key: string]: string;
+  };
+  /**
+   * Internal Server Error
+   */
+  500: {
+    [key: string]: string;
+  };
+};
+
+export type PutExerciseTargetsByIdError =
+  PutExerciseTargetsByIdErrors[keyof PutExerciseTargetsByIdErrors];
+
+export type PutExerciseTargetsByIdResponses = {
+  /**
+   * OK
+   */
+  200: AssistantTarget;
+};
+
+export type PutExerciseTargetsByIdResponse =
+  PutExerciseTargetsByIdResponses[keyof PutExerciseTargetsByIdResponses];
 
 export type GetExercisesData = {
   body?: never;

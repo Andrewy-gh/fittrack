@@ -1,3 +1,5 @@
+import type { AssistantTarget } from "@/client/types.gen";
+import { targetSummary } from "@/features/exercises/api/targets";
 import { workoutTextError } from "@/lib/workout-text";
 import { featureFlags } from "@/lib/feature-flags";
 import { format, startOfWeek } from "date-fns";
@@ -45,12 +47,14 @@ type LunaLogState =
   | { status: "awaiting_return"; conversationId: number };
 
 export function useNewWorkoutFormWorkflow({
+  targets,
   user,
   exercises,
   newWorkoutContext,
   draftStorage = workoutDraftStorage,
   lunaEditor,
 }: {
+  targets?: AssistantTarget[];
   user: ApplicationUser | null;
   exercises: DbExercise[];
   newWorkoutContext: WorkoutNewWorkoutContextResponse;
@@ -324,6 +328,10 @@ export function useNewWorkoutFormWorkflow({
   }
 
   function getExerciseGoalSummary(exerciseName: string): string | null {
+    const target =
+      user &&
+      targets?.find((t) => t.exerciseId === getExerciseId(exerciseName));
+    if (target) return targetSummary(target);
     return readGoalSummary(
       user
         ? { kind: "account", id: user.id }
