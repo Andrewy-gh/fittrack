@@ -11,7 +11,8 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
   # Set these to your Fly.io organization and preferred region.
-  FLY_REGION: ${{ vars.FLY_REGION }}
+  # Fly no longer accepts Newark for new review apps. Keep existing production machines in place.
+  FLY_REGION: ${{ vars.FLY_REGION == 'ewr' && 'iad' || vars.FLY_REGION }}
   FLY_ORG: ${{ vars.FLY_ORG }}
 
 jobs:

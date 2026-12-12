@@ -37,6 +37,11 @@ import { featureFlags } from "@/lib/feature-flags";
 import { getRecentExerciseSetsQueryOptions } from "@/features/exercises/api/exercise-query-options";
 import { recommendationApi } from "@/features/workouts/api/recommendations";
 
+vi.mock(import("@/client/sdk.gen"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  getExerciseTargets: vi.fn().mockResolvedValue({ data: [] }),
+}));
+
 vi.mock("@/stack", () => ({
   stackClientApp: {
     getUser: async () => ({

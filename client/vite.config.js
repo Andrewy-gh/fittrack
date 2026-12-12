@@ -72,7 +72,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        navigateFallbackDenylist: [/^\/handler\//, /^\/api\//],
+        navigateFallbackDenylist: [/^\/handler\//, /^\/api\//, /^\/oauth\//],
         globPatterns: ["**/*.{js,css,html,ico,png,svg}"],
       },
     }),
