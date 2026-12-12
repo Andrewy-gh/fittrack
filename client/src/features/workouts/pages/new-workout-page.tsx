@@ -138,7 +138,9 @@ export function NewWorkoutPage({
   const targets = useExerciseTargets(user?.id);
   const workoutForm = useNewWorkoutFormWorkflow({
     targets:
-      targets.isSuccess && !targets.isFetching ? targets.data : undefined,
+      targets.isSuccess && targets.fetchStatus === "idle"
+        ? targets.data
+        : undefined,
     user,
     exercises,
     newWorkoutContext,

@@ -1,4 +1,8 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
+import {
+  beginExerciseGoalEdit,
+  saveExerciseGoalEdit,
+} from "@/features/exercises/utils/exercise-goals";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -37,9 +41,10 @@ import { featureFlags } from "@/lib/feature-flags";
 import { getRecentExerciseSetsQueryOptions } from "@/features/exercises/api/exercise-query-options";
 import { recommendationApi } from "@/features/workouts/api/recommendations";
 
+const readTargets = vi.hoisted(() => vi.fn().mockResolvedValue({ data: [] }));
 vi.mock(import("@/client/sdk.gen"), async (importOriginal) => ({
   ...(await importOriginal()),
-  getExerciseTargets: vi.fn().mockResolvedValue({ data: [] }),
+  getExerciseTargets: readTargets,
 }));
 
 vi.mock("@/stack", () => ({
@@ -101,6 +106,67 @@ async function mount(
   await router.load();
   return router;
 }
+
+it("keeps the workout open without a stale goal while account refresh is paused", async () => {
+  const scope = { kind: "account", id: user.id } as const;
+  const lookup = { exerciseId: 17, exerciseName: "Pushups" };
+  const edit = beginExerciseGoalEdit(scope, lookup, "lb");
+  if (!edit) throw new Error("Missing device goal editor");
+  expect(
+    saveExerciseGoalEdit(scope, lookup, edit, {
+      weight: "85",
+      reps: "",
+      frequency: "",
+    }),
+  ).toBe("ok");
+  const draftStorage = createWorkoutDraftStorage(localStorage);
+  draftStorage.save(
+    {
+      date: "2026-10-08T12:00:00Z",
+      exercises: [
+        {
+          name: "Pushups",
+          sets: [{ reps: 10, weight: 20, setType: "working" }],
+        },
+      ],
+    },
+    user.id,
+  );
+  const key = ["exercise-targets", user.id];
+  queryClient.setQueryData(key, []);
+  const wasOnline = onlineManager.isOnline();
+  onlineManager.setOnline(false);
+  try {
+    await mount("/workouts/new", () => (
+      <NewWorkoutPage
+        user={user}
+        exercises={[{ id: 17, name: "Pushups" }]}
+        newWorkoutContext={{ focusTemplates: [] }}
+        workoutsFocus={[]}
+        search={{}}
+        draftStorage={draftStorage}
+      />
+    ));
+    const card = await screen.findByRole(
+      "button",
+      {
+        name: /Pushups: 1 sets, .*200.* volume/,
+      },
+      { timeout: 20000 },
+    );
+    expect(queryClient.getQueryState(key)?.fetchStatus).toBe("paused");
+    expect(screen.queryByText("Goal: 85 lb")).toBeNull();
+    readTargets.mockResolvedValueOnce({
+      data: [{ exerciseId: 17, weight: 105, unit: "lb", version: 1 }],
+    });
+    act(() => onlineManager.setOnline(true));
+    expect(await screen.findByText("Goal: 105 lb")).toBeInTheDocument();
+    expect(screen.queryByText("Goal: 85 lb")).toBeNull();
+    expect(card).toBeInTheDocument();
+  } finally {
+    onlineManager.setOnline(wasOnline);
+  }
+}, 60000);
 
 it.each(["new", "edit"] as const)(
   "%s workout cards show only actual set metrics, not invented history",
