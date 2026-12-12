@@ -1,7 +1,10 @@
 import { useField } from "@tanstack/react-form";
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { WorkoutNewWorkoutContextResponse } from "@/client";
+import type {
+  AssistantTarget,
+  WorkoutNewWorkoutContextResponse,
+} from "@/client";
 import {
   createWorkoutDraftStorage,
   lunaWorkoutDraftStorage,
@@ -339,18 +342,36 @@ describe("useNewWorkoutFormWorkflow", () => {
       profileImageUrl: null,
       signOut: async () => {},
     };
+    const initialProps: {
+      currentUser: typeof user;
+      targets: AssistantTarget[] | undefined;
+    } = { currentUser: user, targets: undefined };
     const { result, rerender } = renderHook(
-      ({ currentUser }) =>
+      ({ currentUser, targets }) =>
         useNewWorkoutFormWorkflow({
           user: currentUser,
+          targets,
           exercises: [{ id: 19, name: "Press" }],
           newWorkoutContext,
           draftStorage: createDraftStorage(),
         }),
-      { initialProps: { currentUser: user } },
+      { initialProps },
     );
+    // Loading and failed account reads must not resurrect an old device goal.
+    expect(result.current.getExerciseGoalSummary("Press")).toBeNull();
+    rerender({ currentUser: user, targets: [] });
     expect(result.current.getExerciseGoalSummary("Press")).toBe("25.00 kg");
-    rerender({ currentUser: { ...user, id: "other-account" } });
+    const saved = { exerciseId: 19, version: 1, unit: "kg", weight: 30 };
+    rerender({ currentUser: user, targets: [saved] });
+    expect(result.current.getExerciseGoalSummary("Press")).toBe("30 kg");
+    rerender({
+      currentUser: user,
+      targets: [{ exerciseId: 19, version: 2, unit: "kg" }],
+    });
+    expect(result.current.getExerciseGoalSummary("Press")).toBeNull();
+    rerender({ currentUser: user, targets: undefined });
+    expect(result.current.getExerciseGoalSummary("Press")).toBeNull();
+    rerender({ currentUser: { ...user, id: "other-account" }, targets: [] });
     expect(result.current.getExerciseGoalSummary("Press")).toBeNull();
     localStorage.clear();
   });

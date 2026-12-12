@@ -219,19 +219,29 @@ func newEvidencePeriod(request TrainingEvidenceRequest, observedAt time.Time) (E
 }
 
 func localMidnight(date time.Time, location *time.Location) (time.Time, error) {
+	// IANA offsets are within a day of UTC. Visit each constant-offset
+	// interval in chronological order so a repeated midnight selects the
+	// first occurrence. For a gap, the interval may start after 00:00.
 	year, month, day := date.Date()
-	local := time.Date(year, month, day, 0, 0, 0, 0, location)
-	if local.Year() == year && local.Month() == month && local.Day() == day && local.Hour() == 0 && local.Minute() == 0 && local.Second() == 0 {
-		return local.UTC(), nil
-	}
-	// A clock jump can skip midnight. Go may normalize to either side of
-	// the jump. Use the first instant of this date, but reject a skipped day.
-	start, end := local.ZoneBounds()
-	for _, transition := range []time.Time{start, end} {
-		if !transition.IsZero() && transition.In(location).Format(evidenceDateLayout) == date.Format(evidenceDateLayout) &&
-			transition.Add(-time.Nanosecond).In(location).Format(evidenceDateLayout) != date.Format(evidenceDateLayout) {
-			return transition.UTC(), nil
+	label := time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+	for start := label.Add(-24 * time.Hour); start.Before(label.Add(24 * time.Hour)); {
+		local := start.In(location)
+		_, offset := local.Zone()
+		_, end := local.ZoneBounds()
+		candidate := label.Add(-time.Duration(offset) * time.Second)
+		if candidate.Before(start) {
+			candidate = start
 		}
+		if end.IsZero() || candidate.Before(end) {
+			y, m, d := candidate.In(location).Date()
+			if y == year && m == month && d == day {
+				return candidate.UTC(), nil
+			}
+		}
+		if end.IsZero() || !end.After(start) {
+			break
+		}
+		start = end
 	}
 	return time.Time{}, fmt.Errorf("%w: local date %s cannot be represented in %s", ErrInvalidTrainingEvidencePeriod, date.Format(evidenceDateLayout), location.String())
 }

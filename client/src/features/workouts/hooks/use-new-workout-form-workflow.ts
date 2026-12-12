@@ -328,6 +328,8 @@ export function useNewWorkoutFormWorkflow({
   }
 
   function getExerciseGoalSummary(exerciseName: string): string | null {
+    // A previous device goal is safe only after the account confirms no saved version.
+    if (user && targets === undefined) return null;
     const target =
       user &&
       targets?.find((t) => t.exerciseId === getExerciseId(exerciseName));

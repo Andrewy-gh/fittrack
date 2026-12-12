@@ -76,13 +76,14 @@ func Register(mux *http.ServeMux, pool *pgxpool.Pool, profile *trainingprofile.S
 	mux.HandleFunc("GET /.well-known/oauth-authorization-server", s.metadata)
 	mux.HandleFunc("POST /oauth/register", s.register)
 	mux.HandleFunc("GET /oauth/authorize", s.authorize)
-	mux.HandleFunc("POST /oauth/token", s.token)
+	mux.Handle("POST /oauth/token", middleware.RateLimitByPeer(logger, int64(rpm))(http.HandlerFunc(s.token)))
 	handler := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		g := r.Context().Value(grantKey{}).(grant)
 		return s.tools(g, db.New(pool))
 	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 	// Method-qualified patterns coexist with the application's GET / SPA fallback.
-	remote := s.bearer(middleware.RateLimit(logger, int64(rpm))(handler))
+	byOwner := middleware.RateLimit(logger, int64(rpm))(handler)
+	remote := middleware.RateLimitByPeer(logger, int64(rpm))(s.bearer(byOwner))
 	for _, method := range []string{"GET", "POST", "DELETE"} {
 		mux.Handle(method+" /mcp", remote)
 	}
@@ -249,7 +250,10 @@ func (s *server) approve(w http.ResponseWriter, r *http.Request) {
 }
 
 type grantKey struct{}
-type grant struct{ owner, id, client, scope, timezone string }
+type grant struct {
+	owner, id, client, scope, timezone string
+	expiresIn                          int
+}
 
 // Pin the lookup to a single transaction. RLS initially permits only the
 // credential match. Never use a caller-supplied user ID to set the owner.
@@ -291,9 +295,11 @@ func (s *server) credential(ctx context.Context, token string, exchange url.Valu
 		}
 		err = tx.QueryRow(ctx, `UPDATE assistant_grant SET code_hash=NULL,challenge=NULL,access_hash=$3,refresh_hash=$4,
      spent_refresh=CASE WHEN $5 THEN spent_refresh ELSE array_append(spent_refresh,$2) END,
-     access_until=now()+interval '1 hour',expires_at=CASE WHEN $5 THEN now()+interval '30 days' ELSE expires_at END
-     WHERE id=$1 AND (($5 AND code_hash=$2 AND challenge=$6) OR (NOT $5 AND refresh_hash=$2)) RETURNING id::text`,
-			g.id, hash, s.credentialHash(access), s.credentialHash(refresh), code, digest(exchange.Get("code_verifier"))).Scan(&g.id)
+     access_until=CASE WHEN $5 THEN now()+interval '1 hour' ELSE least(expires_at,now()+interval '1 hour') END,
+     expires_at=CASE WHEN $5 THEN now()+interval '30 days' ELSE expires_at END
+     WHERE id=$1 AND (($5 AND code_hash=$2 AND challenge=$6) OR (NOT $5 AND refresh_hash=$2 AND expires_at>=now()+interval '1 second'))
+     RETURNING floor(extract(epoch FROM access_until-now()))::int`,
+			g.id, hash, s.credentialHash(access), s.credentialHash(refresh), code, digest(exchange.Get("code_verifier"))).Scan(&g.expiresIn)
 		// A second presentation of a rotated refresh token revokes that grant.
 		// The conditional DELETE also catches concurrent exchanges after row locking.
 		if !code && errors.Is(err, pgx.ErrNoRows) {
@@ -343,7 +349,7 @@ func (s *server) token(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, "server_error")
 		return
 	}
-	send(w, 200, map[string]any{"access_token": access, "refresh_token": refresh, "token_type": "Bearer", "scope": g.scope, "expires_in": 3600})
+	send(w, 200, map[string]any{"access_token": access, "refresh_token": refresh, "token_type": "Bearer", "scope": g.scope, "expires_in": g.expiresIn})
 }
 func (s *server) bearer(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

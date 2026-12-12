@@ -3,6 +3,7 @@ package middleware
 import (
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"strconv"
 	"time"
@@ -15,6 +16,22 @@ import (
 
 // RateLimit creates a rate limiting middleware that limits requests per user
 func RateLimit(logger *slog.Logger, requestsPerMinute int64) func(http.Handler) http.Handler {
+	return rateLimit(logger, requestsPerMinute, func(r *http.Request) (string, bool) { return user.Current(r.Context()) })
+}
+
+// RateLimitByPeer bounds credential lookups before a principal is available.
+// Ignore forwarding headers. Connections behind a proxy share its budget.
+func RateLimitByPeer(logger *slog.Logger, requestsPerMinute int64) func(http.Handler) http.Handler {
+	return rateLimit(logger, requestsPerMinute, func(r *http.Request) (string, bool) {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			host = r.RemoteAddr
+		}
+		return host, true
+	})
+}
+
+func rateLimit(logger *slog.Logger, requestsPerMinute int64, key func(*http.Request) (string, bool)) func(http.Handler) http.Handler {
 	// Create in-memory store
 	store := memory.NewStore()
 
@@ -28,17 +45,13 @@ func RateLimit(logger *slog.Logger, requestsPerMinute int64) func(http.Handler) 
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			// Extract user ID from context
-			userID, ok := user.Current(r.Context())
+			id, ok := key(r)
 			if !ok {
-				// If no user ID in context, skip rate limiting
-				// This allows unauthenticated endpoints to bypass rate limiting
 				next.ServeHTTP(w, r)
 				return
 			}
 
-			// Get rate limit context for this user
-			context, err := instance.Get(r.Context(), userID)
+			context, err := instance.Get(r.Context(), id)
 			if err != nil {
 				response.ErrorJSON(w, r, logger, http.StatusInternalServerError, "internal error", err)
 				return

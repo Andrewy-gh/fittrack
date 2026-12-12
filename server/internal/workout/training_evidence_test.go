@@ -187,6 +187,20 @@ func TestEvidenceServiceSummarizeUsesCalendarDaysAcrossFallDSTAndTimezoneOffsets
 		assert.False(t, actual.Period.Partial)
 	})
 
+	t.Run("repeated midnight belongs to the new day from its first occurrence", func(t *testing.T) {
+		now := time.Date(2021, 10, 28, 21, 30, 0, 0, time.UTC)
+		ctx := user.WithContext(context.Background(), "evidence-user")
+		service := NewEvidenceService(&evidenceQuerierStub{}, fixedEvidenceClock(now))
+		day := TrainingEvidenceRequest{StartDate: "2021-10-29", Timezone: "Asia/Amman"}
+		current, err := service.Summarize(ctx, day)
+		require.NoError(t, err)
+		require.Equal(t, time.Date(2021, 10, 28, 21, 0, 0, 0, time.UTC), current.Period.StartAt)
+		day.StartDate = "2021-10-22"
+		previous, err := service.Summarize(ctx, day)
+		require.NoError(t, err)
+		require.Equal(t, current.Period.StartAt, previous.Period.EndAt)
+		require.False(t, previous.Period.Partial)
+	})
 	t.Run("Tokyo local dates", func(t *testing.T) {
 		observedAt := time.Date(2026, time.January, 20, 0, 0, 0, 0, time.UTC)
 		stub := &evidenceQuerierStub{}

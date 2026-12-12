@@ -52,6 +52,26 @@ func TestAccessBoundary(t *testing.T) {
 		require.Equal(t, test.want, w.Code, test.path)
 	}
 }
+func TestCredentialLookupBudget(t *testing.T) {
+	mux := http.NewServeMux()
+	require.NoError(t, Register(mux, nil, nil, "https://fit.test", `{"app":"https://trusted.test/callback"}`, slog.Default(), 1))
+	check := func(address string, status int) {
+		t.Helper()
+		req := httptest.NewRequest("POST", "/mcp", nil)
+		req.RemoteAddr = address
+		req.Header.Set("Authorization", "Bearer malformed")
+		req.Header.Set("X-Forwarded-For", address)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		require.Equal(t, status, w.Code)
+		if status == 429 {
+			require.NotEmpty(t, w.Header().Get("Retry-After"))
+		}
+	}
+	check("192.0.2.1:1001", 401)
+	check("192.0.2.1:1002", 429)
+	check("192.0.2.2:1001", 401)
+}
 func TestRemoteAssistant(t *testing.T) {
 	dsn := os.Getenv("FITTRACK_MCP_TEST_URL")
 	if testing.Short() || dsn == "" {
@@ -157,14 +177,17 @@ func TestRemoteAssistant(t *testing.T) {
 		var tok struct {
 			Access  string `json:"access_token"`
 			Refresh string `json:"refresh_token"`
+			Expires int    `json:"expires_in"`
 		}
 		require.NoError(t, json.Unmarshal(call("POST", "/oauth/token", form.Encode(), "", 200).Body.Bytes(), &tok))
 		call("POST", "/oauth/token", form.Encode(), "", 400)
+		require.Equal(t, 3600, tok.Expires)
 		return map[string]string{"access": tok.Access, "refresh": tok.Refresh}
 	}
 	for _, tc := range []struct{ zone, instant, day string }{
 		{"America/Santiago", "2024-09-08T04:30:00Z", "2024-09-08"},
 		{"CET", "2024-06-30T22:30:00Z", "2024-07-01"},
+		{"Asia/Amman", "2021-10-28T21:30:00Z", "2021-10-29"},
 	} {
 		t.Run(tc.zone, func(t *testing.T) {
 			logged, err := time.Parse(time.RFC3339, tc.instant)
@@ -193,7 +216,21 @@ func TestRemoteAssistant(t *testing.T) {
 			require.Contains(t, read("get_workouts", fmt.Sprintf(`{"startDate":%q,"endDate":%q}`, tc.day, tc.day)), `"date":"`+tc.day+`"`)
 			summary := read("get_training_summary", fmt.Sprintf(`{"weeks":1,"startDate":%q}`, tc.day))
 			require.Contains(t, summary, `"loadedVolumeLbReps":300`)
-			require.Contains(t, summary, `"workouts":1`)
+			var decoded struct {
+				Result struct {
+					Structured struct {
+						Current struct {
+							Workouts           int
+							LoadedVolumeLbReps float64
+						}
+						Previous struct{ Workouts int }
+					} `json:"structuredContent"`
+				}
+			}
+			require.NoError(t, json.Unmarshal([]byte(summary), &decoded))
+			require.Equal(t, 1, decoded.Result.Structured.Current.Workouts)
+			require.Equal(t, 300., decoded.Result.Structured.Current.LoadedVolumeLbReps)
+			require.Zero(t, decoded.Result.Structured.Previous.Workouts)
 		})
 	}
 	alpha := connect("alpha", true, true)
@@ -258,8 +295,14 @@ func TestRemoteAssistant(t *testing.T) {
 	require.Contains(t, rpc(beta["access"], "get_training_context", "{}"), `"targets":[]`)
 	call("PUT", targetPath, target, "", 409)
 	form := url.Values{"grant_type": {"refresh_token"}, "client_id": {"alpha"}, "resource": {"https://fit.test/mcp"}, "refresh_token": {alpha["refresh"]}}
+	_, err = pool.Exec(ctx, `UPDATE assistant_grant SET expires_at=now()+interval '5 minutes' WHERE user_id=$1 AND client_id='alpha'`, owner)
+	require.NoError(t, err)
 	var fresh data
 	require.NoError(t, json.Unmarshal(call("POST", "/oauth/token", form.Encode(), "", 200).Body.Bytes(), &fresh))
+	t.Run("refresh never outlives consent", func(t *testing.T) {
+		require.Positive(t, fresh["expires_in"])
+		require.LessOrEqual(t, fresh["expires_in"].(float64), 300.)
+	})
 	call("POST", "/mcp", "{}", alpha["access"], 401)
 	require.Contains(t, rpc(fresh["access_token"].(string), "get_training_context", "{}"), "strength")
 	call("POST", "/oauth/token", form.Encode(), "", 400)
@@ -277,4 +320,10 @@ func TestRemoteAssistant(t *testing.T) {
 	}
 	call("POST", "/mcp", "{}", historyOnly["access"], 401)
 	require.Contains(t, rpc(beta["access"], "get_training_context", "{}"), "strength")
+	// Do not issue a refresh that would advertise a zero-second lifetime.
+	_, err = pool.Exec(ctx, `UPDATE assistant_grant SET expires_at=now()+interval '500 milliseconds' WHERE user_id=$1 AND client_id='beta'`, owner)
+	require.NoError(t, err)
+	form.Set("client_id", "beta")
+	form.Set("refresh_token", beta["refresh"])
+	call("POST", "/oauth/token", form.Encode(), "", 400)
 }
