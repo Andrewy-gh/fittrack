@@ -44,12 +44,15 @@ func TestAccessBoundary(t *testing.T) {
 		{"GET", "/mcp", "", 401}, {"POST", "/mcp", "{}", 401}, {"GET", "/.well-known/oauth-protected-resource/mcp", "", 200}, {"GET", "/.well-known/oauth-authorization-server", "", 200},
 		{"POST", "/oauth/register", `{"redirect_uris":["https://other.test/"]}`, 400},
 		{"POST", "/oauth/register", `{"redirect_uris":["https://trusted.test/callback"]}`, 201},
-		{"GET", "/oauth/authorize?client_id=app", "", 400},
+		{"GET", "/handler/fittrack/authorize?client_id=app", "", 400},
 		{"POST", "/api/assistants/approve", "{}", 401},
 	} {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequest(test.method, test.path, strings.NewReader(test.body)))
 		require.Equal(t, test.want, w.Code, test.path)
+		if test.path == "/.well-known/oauth-authorization-server" {
+			require.Contains(t, w.Body.String(), `"authorization_endpoint":"https://fit.test/handler/fittrack/authorize"`)
+		}
 	}
 }
 func TestCredentialLookupBudget(t *testing.T) {
@@ -146,12 +149,13 @@ func TestRemoteAssistant(t *testing.T) {
 		callback := "https://" + client + ".test/cb"
 		q := url.Values{"response_type": {"code"}, "client_id": {client}, "redirect_uri": {callback}, "code_challenge_method": {"S256"}, "code_challenge": {digest(verifier)}, "resource": {"https://fit.test/mcp"}, "state": {"state"}}
 		q.Set("provider_extension", "do-not-forward")
-		redirect := call("GET", "/oauth/authorize?"+q.Encode(), "", "", 302).Header().Get("Location")
+		redirect := call("GET", "/handler/fittrack/authorize?"+q.Encode(), "", "", 302).Header().Get("Location")
 		if strings.Contains(redirect, "do-not-forward") {
 			t.Error("unexpected OAuth parameter forwarded to consent")
 		}
 		u, err := url.Parse(redirect)
 		require.NoError(t, err)
+		require.Equal(t, "/handler/fittrack/consent", u.Path)
 		a, _ := json.Marshal(Approval{Request: u.Query().Get("mcp"), Timezone: "America/New_York", Profile: shared, History: history})
 		var reply Redirect
 		require.NoError(t, json.Unmarshal(call("POST", "/api/assistants/approve", string(a), "", 200).Body.Bytes(), &reply))

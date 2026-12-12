@@ -30,6 +30,8 @@ type Sync = {
   target?: AssistantTarget;
   save: (target: AssistantTarget) => Promise<AssistantTarget>;
   pending: boolean;
+  checking: boolean;
+  retry?: () => void;
 };
 type Props = {
   sync?: Sync;
@@ -41,24 +43,20 @@ type Props = {
 export function AccountGoalsCard(props: Props & { userId: string }) {
   const query = useExerciseTargets(props.userId);
   const save = useSaveTarget(props.userId, props.exerciseId);
-  if (query.isPending) return <p role="status">Loading goals…</p>;
-  if (query.isError)
-    return (
-      <p role="alert">
-        Couldn't load account goals.{" "}
-        <Button
-          variant="outline"
-          onClick={() => query.refetch()}
-        >
-          Try again
-        </Button>
-      </p>
-    );
-  const target = query.data.find((t) => t.exerciseId === props.exerciseId);
+  const target = query.data?.find((t) => t.exerciseId === props.exerciseId);
   return (
     <ExerciseGoalsCard
       {...props}
-      sync={{ target, save: save.mutateAsync, pending: save.isPending }}
+      sync={{
+        target,
+        save: save.mutateAsync,
+        pending: save.isPending,
+        checking: query.isFetching,
+        retry:
+          query.isError || query.isPaused
+            ? () => void query.refetch()
+            : undefined,
+      }}
     />
   );
 }
@@ -94,6 +92,21 @@ function GoalCard({ scope, exerciseId, exerciseName, sync }: Props) {
   const localSummary = getExerciseGoalSummary(scope, lookup);
   const summary = sync?.target ? targetSummary(sync.target) : localSummary;
   const version = useRef(0);
+  // Refreshes must not discard an open draft. Save checks the original version.
+  if (!edit && sync?.checking) return <p role="status">Loading goals…</p>;
+  if (!edit && sync?.retry)
+    return (
+      <p role="alert">
+        Couldn't load account goals.{" "}
+        <Button
+          variant="outline"
+          onClick={sync.retry}
+        >
+          Try again
+        </Button>
+      </p>
+    );
+
   const snapshotFor = (unit?: "kg" | "lb") => {
     const t = sync?.target;
     if (!sync || (!t && localSummary))

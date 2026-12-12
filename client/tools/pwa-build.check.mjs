@@ -78,7 +78,7 @@ test("production delivers one manifest at the installed app's existing URL", asy
 test("production service worker omits the legacy provider GET cache route", async () => {
   const worker = await readFile(resolve(buildDirectory, "sw.js"), "utf8");
   assert.ok(
-    worker.includes(String.raw`^\/oauth\/`),
+    worker.includes(String.raw`^\/handler\/`),
     "OAuth navigation must reach the server even with FitTrack installed",
   );
   // Workbox serializes the URL pattern as a RegExp literal in the generated worker.

@@ -75,7 +75,9 @@ func Register(mux *http.ServeMux, pool *pgxpool.Pool, profile *trainingprofile.S
 	mux.HandleFunc("GET /.well-known/oauth-protected-resource", s.resource)
 	mux.HandleFunc("GET /.well-known/oauth-authorization-server", s.metadata)
 	mux.HandleFunc("POST /oauth/register", s.register)
-	mux.HandleFunc("GET /oauth/authorize", s.authorize)
+	// Installed workers already send /handler/ navigations to the network.
+	// Both the OAuth request and the consent shell must bypass an old app shell.
+	mux.HandleFunc("GET /handler/fittrack/authorize", s.authorize)
 	mux.Handle("POST /oauth/token", middleware.RateLimitByPeer(logger, int64(rpm))(http.HandlerFunc(s.token)))
 	handler := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		g := r.Context().Value(grantKey{}).(grant)
@@ -111,7 +113,7 @@ func (s *server) resource(w http.ResponseWriter, _ *http.Request) {
 	send(w, 200, map[string]any{"resource": s.origin + "/mcp", "authorization_servers": []string{s.origin}, "scopes_supported": []string{historyScope, profileScope}})
 }
 func (s *server) metadata(w http.ResponseWriter, _ *http.Request) {
-	send(w, 200, map[string]any{"authorization_response_iss_parameter_supported": true, "issuer": s.origin, "authorization_endpoint": s.origin + "/oauth/authorize", "token_endpoint": s.origin + "/oauth/token", "registration_endpoint": s.origin + "/oauth/register", "response_types_supported": []string{"code"}, "grant_types_supported": []string{"authorization_code", "refresh_token"}, "code_challenge_methods_supported": []string{"S256"}, "token_endpoint_auth_methods_supported": []string{"none"}, "scopes_supported": []string{historyScope, profileScope}})
+	send(w, 200, map[string]any{"authorization_response_iss_parameter_supported": true, "issuer": s.origin, "authorization_endpoint": s.origin + "/handler/fittrack/authorize", "token_endpoint": s.origin + "/oauth/token", "registration_endpoint": s.origin + "/oauth/register", "response_types_supported": []string{"code"}, "grant_types_supported": []string{"authorization_code", "refresh_token"}, "code_challenge_methods_supported": []string{"S256"}, "token_endpoint_auth_methods_supported": []string{"none"}, "scopes_supported": []string{historyScope, profileScope}})
 }
 
 // Dynamic discovery only returns a pre-approved public client for its exact callback.
@@ -184,7 +186,7 @@ func (s *server) authorize(w http.ResponseWriter, r *http.Request) {
 			consent.Set(key, q.Get(key))
 		}
 	}
-	http.Redirect(w, r, s.origin+"/settings/assistants?mcp="+url.QueryEscape(consent.Encode()), http.StatusFound)
+	http.Redirect(w, r, s.origin+"/handler/fittrack/consent?mcp="+url.QueryEscape(consent.Encode()), http.StatusFound)
 }
 
 type Approval struct {

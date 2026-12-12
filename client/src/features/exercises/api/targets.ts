@@ -7,6 +7,8 @@ export function useExerciseTargets(userId?: string) {
   return useQuery({
     queryKey: ["exercise-targets", userId],
     enabled: !!userId,
+    // Another device may have saved or cleared a goal since this screen closed.
+    staleTime: 0,
     retry: false,
     meta: { skipGlobalErrorHandler: true },
     queryFn: async ({ signal }) => {
