@@ -1,10 +1,7 @@
 import { useField } from "@tanstack/react-form";
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type {
-  AssistantTarget,
-  WorkoutNewWorkoutContextResponse,
-} from "@/client";
+import type { WorkoutNewWorkoutContextResponse } from "@/client";
 import {
   createWorkoutDraftStorage,
   lunaWorkoutDraftStorage,
@@ -342,15 +339,15 @@ describe("useNewWorkoutFormWorkflow", () => {
       profileImageUrl: null,
       signOut: async () => {},
     };
-    const initialProps: {
-      currentUser: typeof user;
-      targets: AssistantTarget[] | undefined;
-    } = { currentUser: user, targets: undefined };
+    type GoalInputs = Pick<
+      Parameters<typeof useNewWorkoutFormWorkflow>[0],
+      "user" | "targets"
+    >;
+    const initialProps: GoalInputs = { user };
     const { result, rerender } = renderHook(
-      ({ currentUser, targets }) =>
+      (inputs) =>
         useNewWorkoutFormWorkflow({
-          user: currentUser,
-          targets,
+          ...inputs,
           exercises: [{ id: 19, name: "Press" }],
           newWorkoutContext,
           draftStorage: createDraftStorage(),
@@ -359,19 +356,19 @@ describe("useNewWorkoutFormWorkflow", () => {
     );
     // Loading and failed account reads must not resurrect an old device goal.
     expect(result.current.getExerciseGoalSummary("Press")).toBeNull();
-    rerender({ currentUser: user, targets: [] });
+    rerender({ user, targets: [] });
     expect(result.current.getExerciseGoalSummary("Press")).toBe("25.00 kg");
     const saved = { exerciseId: 19, version: 1, unit: "kg", weight: 30 };
-    rerender({ currentUser: user, targets: [saved] });
+    rerender({ user, targets: [saved] });
     expect(result.current.getExerciseGoalSummary("Press")).toBe("30 kg");
     rerender({
-      currentUser: user,
+      user,
       targets: [{ exerciseId: 19, version: 2, unit: "kg" }],
     });
     expect(result.current.getExerciseGoalSummary("Press")).toBeNull();
-    rerender({ currentUser: user, targets: undefined });
+    rerender({ user, targets: undefined });
     expect(result.current.getExerciseGoalSummary("Press")).toBeNull();
-    rerender({ currentUser: { ...user, id: "other-account" }, targets: [] });
+    rerender({ user: { ...user, id: "other-account" }, targets: [] });
     expect(result.current.getExerciseGoalSummary("Press")).toBeNull();
     localStorage.clear();
   });
