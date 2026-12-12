@@ -34,6 +34,15 @@ flyctl logs -a fittrack --no-tail
 
 Look for structured `request completed` logs with `route`, `status`, `duration_ms`, and `request_id`.
 
+## Connected assistants
+
+Start with the [account and permission checks](connected-assistants.md#missing-data). Compare only connections on the signed-in account. Never ask for tokens, authorization URLs or workout contents.
+
+- `GET /.well-known/oauth-protected-resource/mcp` should identify the public MCP URL. `GET /.well-known/oauth-authorization-server` should advertise the matching issuer. An anonymous `POST /mcp` should return 401 and a bearer challenge.
+- For a failed read, correlate the UTC observation time with method, route, HTTP status and request ID. A 401 can mean expiration or revocation. A 429 can reflect a shared proxy limit. Check the tool error and result as well as HTTP status. A 200 can contain a tool error or zero records.
+- Successful bearer authentication updates last use before the tool runs. Logs do not tell you the account, selected tool or result count. Use a synthetic account for reproduction. Keep request bodies, query strings, credentials and raw records out of logs and tickets.
+- For unwanted access, disconnect the grant from its owning account. Disabling a callback is temporary containment. Confirm that a later read fails and unrelated connections still work.
+
 ## User Billing State
 
 For AI chat billing questions, Stripe is the source of truth, but the app reads FitTrack's stored Stripe snapshot from `stripe_subscriptions`. Compare both sides before concluding the UI is wrong.
@@ -65,15 +74,9 @@ The runtime URL must use Supabase's session pooler on port `5432`. Port `6543` i
 
 `RLS_ENFORCEMENT_REQUIRED` may remain `true` or be omitted in production; an explicit false value is a configuration error. Only literal lowercase `true` and `false` are accepted; aliases, uppercase, and whitespace-padded values fail startup in every environment. Unset or empty values use the environment default. Development and staging retain the optional flag (default false). This does not restrict separate admin/migration connections.
 
-### Completed Cutover (2026-09-08)
-
-PR #277 was deployed and the restricted runtime role activated in both Doppler and Fly with `RLS_ENFORCEMENT_REQUIRED=true`. Readiness, startup role checks, database-level isolation, two authenticated accounts (including cross-user workout denial), and the narrow Stripe customer lookup were verified. The admin credential was subsequently rotated and the migration/deploy workflow rerun successfully. Temporary credential files were removed.
-
-This records the completed rollout, not a substitute for checking current deploy state. The staged privileged-role rollback path is retired in the hardened code: production must keep the restricted role. Roll back only to application versions compatible with that role, without disabling enforcement. This hardening takes effect when deployed; #277 itself still supported the staged override. Do not repeat provisioning or rotate credentials merely to perform triage.
-
 ### Recovery Precautions
 
-Coordinate any runtime credential or enforcement-setting change in both Doppler and Fly, then verify readiness and user isolation. Do not disable enforcement as a routine troubleshooting step. The pre-cutover admin password has been rotated; its old secret version is no longer a usable rollback credential. Use `server/scripts/verify-runtime-role.sql` to validate a candidate restricted connection before changing runtime secrets.
+Coordinate any runtime credential or enforcement-setting change in both Doppler and Fly, then verify readiness and user isolation. Do not disable enforcement as a routine troubleshooting step. Use `server/scripts/verify-runtime-role.sql` to validate a candidate restricted connection before changing runtime secrets.
 
 If a scheduled cancellation exists in Stripe but not in FitTrack, check whether the Stripe event was processed before the deploy that added the stored field. Processed Stripe event IDs are intentionally idempotent, so replaying the same event may not update the row.
 

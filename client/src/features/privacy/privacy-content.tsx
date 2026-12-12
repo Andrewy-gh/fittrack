@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 export const privacyEmail = "privacy@fittrack.andrewy.me";
 export const supportEmail = "support@fittrack.andrewy.me";
-export const effectiveDate = "June 18, 2026";
+export const effectiveDate = "December 12, 2026";
 
 export const dataCategories = [
   {
@@ -16,6 +16,10 @@ export const dataCategories = [
   {
     title: "AI chat information",
     body: "If you use AI chat, FitTrack stores chat messages, generated workout drafts, conversation state, and related usage details. Messages may include fitness goals, equipment, session length, training level, limitations, or injury-related context if you choose to provide that information.",
+  },
+  {
+    title: "Connected assistants",
+    body: "If you approve a connection, FitTrack stores the assistant name, callback address, permissions, time zone, expiration, last authenticated request and hashed credentials. Expiration stops access. Expired records are cleared when you next approve a connection or delete your account.",
   },
   {
     title: "Billing information",
@@ -230,6 +234,16 @@ export function getPolicySections(): {
               </div>
             ))}
           </div>
+          <p>
+            You choose whether to share your workout history or training profile
+            with an external assistant. Profile access includes saved goals and
+            preferences, even when saved from FitTrack chat. The assistant
+            cannot read chat messages, workout notes or the movement limitations
+            field. Exercise names and equipment descriptions may contain
+            personal details. Disconnect in Account settings to stop new
+            requests. Information already received is subject to the assistant
+            provider’s own policies.
+          </p>
           <p>
             FitTrack may also disclose information when required for legal,
             security, fraud prevention, billing, dispute, or business transfer

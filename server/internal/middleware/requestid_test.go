@@ -3,6 +3,7 @@ package middleware
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Andrewy-gh/fittrack/server/internal/request"
@@ -28,6 +29,8 @@ func TestRequestID(t *testing.T) {
 			expectClientID:    true,
 			expectGeneratedID: false,
 		},
+		{name: "discard oversized ID", clientProvidedID: strings.Repeat("a", 65), expectGeneratedID: true},
+		{name: "discard callback query", clientProvidedID: "callback?state=sensitive", expectGeneratedID: true},
 	}
 
 	for _, tt := range tests {

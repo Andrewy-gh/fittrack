@@ -168,7 +168,13 @@ func TestRemoteAssistant(t *testing.T) {
 		return form
 	}
 	t.Run("revoke before token exchange", func(t *testing.T) {
+		_, err := pool.Exec(ctx, `INSERT INTO assistant_grant(user_id,client_id,redirect_uri,scope,timezone,expires_at)
+            VALUES($1,'alpha','https://alpha.test/cb','profile:read','UTC',now()-interval '1 day')`, owner)
+		require.NoError(t, err)
 		form := approve("alpha", true, true)
+		var expired int
+		require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM assistant_grant WHERE user_id=$1 AND expires_at<=now()", owner).Scan(&expired))
+		require.Zero(t, expired)
 		var list Connections
 		require.NoError(t, json.Unmarshal(call("GET", "/api/assistants", "", "", 200).Body.Bytes(), &list))
 		require.Len(t, list.Connections, 1)
@@ -284,6 +290,50 @@ func TestRemoteAssistant(t *testing.T) {
 		require.NotContains(t, result, `"isError":true`)
 		return result
 	}
+	t.Run("connections follow the approving account", func(t *testing.T) {
+		var workoutID int
+		require.NoError(t, pool.QueryRow(ctx, "SELECT id FROM workout WHERE user_id=$1 LIMIT 1", owner).Scan(&workoutID))
+		lookup := fmt.Sprintf(`{"workoutId":%d}`, workoutID)
+		second := connect("beta", true, true)
+		for _, access := range []string{alpha["access"], second["access"]} {
+			require.Contains(t, rpc(access, "get_workouts", lookup), `"workoutId":`)
+		}
+		var grants Connections
+		require.NoError(t, json.Unmarshal(call("GET", "/api/assistants", "", "", 200).Body.Bytes(), &grants))
+		for _, connection := range grants.Connections {
+			if connection.Client == "beta" && has(connection.Scope, historyScope) {
+				call("DELETE", "/api/assistants/"+connection.ID, "", "", 204)
+			}
+		}
+		call("POST", "/mcp", "{}", second["access"], 401)
+
+		original := ctx
+		ctx = user.WithContext(t.Context(), "mcp-"+secret())
+		defer func() { ctx = original }()
+		emptyOwner, _ := user.Current(ctx)
+		_, err := pool.Exec(ctx, "INSERT INTO users(user_id) VALUES($1)", emptyOwner)
+		require.NoError(t, err)
+		defer func() {
+			_, err := pool.Exec(ctx, "DELETE FROM users WHERE user_id=$1", emptyOwner)
+			require.NoError(t, err)
+		}()
+		empty := connect("alpha", true, true)
+		var own Connections
+		require.NoError(t, json.Unmarshal(call("GET", "/api/assistants", "", "", 200).Body.Bytes(), &own))
+		require.Len(t, own.Connections, 1)
+		contextResult := rpc(empty["access"], "get_training_context", "{}")
+		require.Contains(t, contextResult, `"lastWorkoutDate":null`)
+		require.Contains(t, contextResult, `"targets":[]`)
+		require.NotContains(t, contextResult, "strength")
+		require.Contains(t, rpc(empty["access"], "get_workouts", lookup), `"workouts":[]`)
+		require.Contains(t, rpc(empty["access"], "get_exercise_progress", fmt.Sprintf(`{"exerciseId":%d}`, exercise)), "No matching exercise")
+		for _, connection := range grants.Connections {
+			if connection.Client == "alpha" {
+				call("DELETE", "/api/assistants/"+connection.ID, "", "", 204)
+			}
+		}
+		require.Contains(t, rpc(alpha["access"], "get_workouts", lookup), `"workoutId":`)
+	})
 	require.Contains(t, rpc(alpha["access"], "", ""), "get_workouts")
 	require.NotContains(t, rpc(beta["access"], "", ""), "get_workouts")
 	t.Run("saved primary goal", func(t *testing.T) {

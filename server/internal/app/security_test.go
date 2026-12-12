@@ -29,6 +29,13 @@ func TestAssistantHTTPBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := newAPIHandler(cfg, logger, router, auth.NewAuthenticator(logger, observationTokens{}, observationUsers{}))
+	for _, path := range []string{"/handler/fittrack/authorize", "/handler/fittrack/consent", "/settings/assistants"} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest("GET", path+"?state=private", nil))
+		if got := w.Header().Get("Referrer-Policy"); got != "no-referrer" {
+			t.Errorf("%s Referrer-Policy = %q, want no-referrer", path, got)
+		}
+	}
 	for _, tc := range []struct {
 		method, path string
 		status       int

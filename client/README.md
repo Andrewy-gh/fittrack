@@ -52,7 +52,7 @@ VITE_PUBLISHABLE_CLIENT_KEY=<your-stack-publishable-key>
 Optional:
 
 ```env
-VITE_API_BASE_URL=http://localhost:8080
+VITE_API_BASE_URL=http://localhost:8080/api
 ```
 
 You usually do not need `VITE_API_BASE_URL` during local dev because Vite proxies `/api` to the backend by default.
