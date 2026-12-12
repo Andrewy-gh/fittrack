@@ -5,6 +5,35 @@ import (
 	"testing"
 )
 
+func TestMCPProductionClients(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/testdb")
+	t.Setenv("PROJECT_ID", "test-project")
+	t.Setenv("PRODUCTION_MCP_CLIENTS", "fly-callbacks")
+	t.Setenv("MCP_CLIENTS", "")
+	if err := os.Unsetenv("MCP_CLIENTS"); err != nil {
+		t.Fatal(err)
+	}
+	for _, environment := range []string{"development", "staging", "production"} {
+		t.Setenv("ENVIRONMENT", environment)
+		cfg, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := ""
+		if environment == "production" {
+			want = "fly-callbacks"
+		}
+		if cfg.MCPClients != want {
+			t.Fatalf("unexpected callback selection for %s", environment)
+		}
+	}
+	t.Setenv("MCP_CLIENTS", "")
+	cfg, err := Load()
+	if err != nil || cfg.MCPClients != "" {
+		t.Fatal("explicit disable must override production defaults")
+	}
+}
+
 func TestLoad_RLSEnforcementDefaults(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/testdb")
 	t.Setenv("PROJECT_ID", "test-project")

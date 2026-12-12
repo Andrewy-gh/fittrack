@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/Andrewy-gh/fittrack/server/internal/aichat"
+	"github.com/Andrewy-gh/fittrack/server/internal/assistant"
 	"github.com/Andrewy-gh/fittrack/server/internal/auth"
 	"github.com/Andrewy-gh/fittrack/server/internal/config"
 	"github.com/Andrewy-gh/fittrack/server/internal/exercise"
@@ -18,6 +19,35 @@ import (
 	"github.com/Andrewy-gh/fittrack/server/internal/health"
 	"github.com/Andrewy-gh/fittrack/server/internal/workout"
 )
+
+func TestAssistantHTTPBoundary(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	cfg := &config.Config{Environment: "production", AppBaseURL: "https://fit.test", MCPClients: `{"Fixture":"https://fixture.test/cb"}`, RateLimitRPM: 10000}
+	app := &api{logger: logger, cfg: cfg}
+	router := app.routes(&workout.WorkoutHandler{}, &exercise.ExerciseHandler{}, &featureaccess.Handler{}, health.NewHandler(logger, nil), aichat.NewHandler(logger, nil), nil, nil, nil, nil)
+	if err := assistant.Register(router, nil, nil, cfg.AppBaseURL, cfg.MCPClients, logger, cfg.RateLimitRPM); err != nil {
+		t.Fatal(err)
+	}
+	handler := newAPIHandler(cfg, logger, router, auth.NewAuthenticator(logger, observationTokens{}, observationUsers{}))
+	for _, tc := range []struct {
+		method, path string
+		status       int
+	}{
+		{"GET", "/.well-known/oauth-protected-resource/mcp", 200},
+		{"GET", "/.well-known/oauth-authorization-server", 200},
+		{"POST", "/mcp", 401}, {"GET", "/api/workouts", 401}, {"GET", "/api/assistants", 401},
+		{"POST", "/api/assistants/approve", 401}, {"PUT", "/api/exercise-targets/1", 401},
+	} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
+		if w.Code != tc.status {
+			t.Errorf("%s got %d want %d", tc.path, w.Code, tc.status)
+		}
+		if tc.path == "/mcp" && !strings.HasPrefix(w.Header().Get("WWW-Authenticate"), "Bearer resource_metadata=") {
+			t.Error("missing MCP challenge")
+		}
+	}
+}
 
 // Exercise startup configuration and real HTTP composition, including responses
 // rejected by authentication before routing. The fixtures perform no DB/JWKS IO.

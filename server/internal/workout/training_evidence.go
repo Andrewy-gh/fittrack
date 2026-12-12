@@ -121,6 +121,16 @@ func NewEvidenceService(queries EvidenceQuerier, now func() time.Time) *Evidence
 
 // Summarize returns current-catalog, descriptive evidence for one explicit local-date period.
 func (s *EvidenceService) Summarize(ctx context.Context, request TrainingEvidenceRequest) (*TrainingEvidence, error) {
+	return s.summarize(ctx, request, false)
+}
+
+// SummarizeMonth uses the same ownership, classification, and date semantics as
+// the seven-day view. It accepts only the first local date of a calendar month.
+func (s *EvidenceService) SummarizeMonth(ctx context.Context, request TrainingEvidenceRequest) (*TrainingEvidence, error) {
+	return s.summarize(ctx, request, true)
+}
+
+func (s *EvidenceService) summarize(ctx context.Context, request TrainingEvidenceRequest, monthly bool) (*TrainingEvidence, error) {
 	observedAt := s.now().UTC()
 
 	userID, ok := user.Current(ctx)
@@ -133,12 +143,25 @@ func (s *EvidenceService) Summarize(ctx context.Context, request TrainingEvidenc
 		return nil, err
 	}
 
+	if monthly {
+		first := period.StartAt.In(location)
+		if first.Day() != 1 {
+			return nil, ErrInvalidTrainingEvidencePeriod
+		}
+		next := time.Date(first.Year(), first.Month()+1, 1, 0, 0, 0, 0, time.UTC)
+		end, err := localMidnight(next, location)
+		if err != nil {
+			return nil, err
+		}
+		period.EndAt = end
+		period.EndDate = next.Format(evidenceDateLayout)
+		period.Partial = end.After(observedAt)
+	}
 	rows, err := s.queries.ListTrainingEvidence(ctx, db.ListTrainingEvidenceParams{
 		UserID:     userID,
 		StartDay:   pgtype.Date{Time: period.StartAt.In(location), Valid: true},
 		EndDay:     pgtype.Date{Time: period.EndAt.In(location), Valid: true},
-		StartAt:    pgTimestamp(period.StartAt),
-		EndAt:      pgTimestamp(period.EndAt),
+		Timezone:   period.Timezone,
 		ObservedAt: pgTimestamp(period.ObservedAt),
 	})
 	if err != nil {
@@ -195,13 +218,31 @@ func newEvidencePeriod(request TrainingEvidenceRequest, observedAt time.Time) (E
 }
 
 func localMidnight(date time.Time, location *time.Location) (time.Time, error) {
+	// IANA offsets are within a day of UTC. Visit each constant-offset
+	// interval in chronological order so a repeated midnight selects the
+	// first occurrence. For a gap, the interval may start after 00:00.
 	year, month, day := date.Date()
-	local := time.Date(year, month, day, 0, 0, 0, 0, location)
-	actual := local.In(location)
-	if actual.Year() != year || actual.Month() != month || actual.Day() != day || actual.Hour() != 0 || actual.Minute() != 0 || actual.Second() != 0 || actual.Nanosecond() != 0 {
-		return time.Time{}, fmt.Errorf("%w: local midnight on %s cannot be represented in %s", ErrInvalidTrainingEvidencePeriod, date.Format(evidenceDateLayout), location.String())
+	label := time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+	for start := label.Add(-24 * time.Hour); start.Before(label.Add(24 * time.Hour)); {
+		local := start.In(location)
+		_, offset := local.Zone()
+		_, end := local.ZoneBounds()
+		candidate := label.Add(-time.Duration(offset) * time.Second)
+		if candidate.Before(start) {
+			candidate = start
+		}
+		if end.IsZero() || candidate.Before(end) {
+			y, m, d := candidate.In(location).Date()
+			if y == year && m == month && d == day {
+				return candidate.UTC(), nil
+			}
+		}
+		if end.IsZero() || !end.After(start) {
+			break
+		}
+		start = end
 	}
-	return local.UTC(), nil
+	return time.Time{}, fmt.Errorf("%w: local date %s cannot be represented in %s", ErrInvalidTrainingEvidencePeriod, date.Format(evidenceDateLayout), location.String())
 }
 
 func pgTimestamp(value time.Time) pgtype.Timestamptz {

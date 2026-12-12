@@ -339,18 +339,36 @@ describe("useNewWorkoutFormWorkflow", () => {
       profileImageUrl: null,
       signOut: async () => {},
     };
+    type GoalInputs = Pick<
+      Parameters<typeof useNewWorkoutFormWorkflow>[0],
+      "user" | "targets"
+    >;
+    const initialProps: GoalInputs = { user };
     const { result, rerender } = renderHook(
-      ({ currentUser }) =>
+      (inputs) =>
         useNewWorkoutFormWorkflow({
-          user: currentUser,
+          ...inputs,
           exercises: [{ id: 19, name: "Press" }],
           newWorkoutContext,
           draftStorage: createDraftStorage(),
         }),
-      { initialProps: { currentUser: user } },
+      { initialProps },
     );
+    // Loading and failed account reads must not resurrect an old device goal.
+    expect(result.current.getExerciseGoalSummary("Press")).toBeNull();
+    rerender({ user, targets: [] });
     expect(result.current.getExerciseGoalSummary("Press")).toBe("25.00 kg");
-    rerender({ currentUser: { ...user, id: "other-account" } });
+    const saved = { exerciseId: 19, version: 1, unit: "kg", weight: 30 };
+    rerender({ user, targets: [saved] });
+    expect(result.current.getExerciseGoalSummary("Press")).toBe("30 kg");
+    rerender({
+      user,
+      targets: [{ exerciseId: 19, version: 2, unit: "kg" }],
+    });
+    expect(result.current.getExerciseGoalSummary("Press")).toBeNull();
+    rerender({ user, targets: undefined });
+    expect(result.current.getExerciseGoalSummary("Press")).toBeNull();
+    rerender({ user: { ...user, id: "other-account" }, targets: [] });
     expect(result.current.getExerciseGoalSummary("Press")).toBeNull();
     localStorage.clear();
   });

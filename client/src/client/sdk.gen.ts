@@ -19,6 +19,9 @@ import type {
   DeleteAiConversationsData,
   DeleteAiConversationsErrors,
   DeleteAiConversationsResponses,
+  DeleteAssistantsByIdData,
+  DeleteAssistantsByIdErrors,
+  DeleteAssistantsByIdResponses,
   DeleteExercisesByIdData,
   DeleteExercisesByIdErrors,
   DeleteExercisesByIdResponses,
@@ -38,6 +41,9 @@ import type {
   GetAnalyticsMuscleContributionsData,
   GetAnalyticsMuscleContributionsErrors,
   GetAnalyticsMuscleContributionsResponses,
+  GetAssistantsData,
+  GetAssistantsErrors,
+  GetAssistantsResponses,
   GetBillingStatusData,
   GetBillingStatusErrors,
   GetBillingStatusResponses,
@@ -62,6 +68,9 @@ import type {
   GetExercisesData,
   GetExercisesErrors,
   GetExercisesResponses,
+  GetExerciseTargetsData,
+  GetExerciseTargetsErrors,
+  GetExerciseTargetsResponses,
   GetFeaturesAccessData,
   GetFeaturesAccessErrors,
   GetFeaturesAccessResponses,
@@ -117,6 +126,9 @@ import type {
   PostAiWorkoutDraftLoggedWeightsData,
   PostAiWorkoutDraftLoggedWeightsErrors,
   PostAiWorkoutDraftLoggedWeightsResponses,
+  PostAssistantsApproveData,
+  PostAssistantsApproveErrors,
+  PostAssistantsApproveResponses,
   PostBillingCheckoutSessionData,
   PostBillingCheckoutSessionErrors,
   PostBillingCheckoutSessionResponses,
@@ -135,6 +147,9 @@ import type {
   PutExercisesByIdCatalogData,
   PutExercisesByIdCatalogErrors,
   PutExercisesByIdCatalogResponses,
+  PutExerciseTargetsByIdData,
+  PutExerciseTargetsByIdErrors,
+  PutExerciseTargetsByIdResponses,
   PutTrainingProfileData,
   PutTrainingProfileErrors,
   PutTrainingProfileResponses,
@@ -554,6 +569,66 @@ export const getAnalyticsMuscleContributions = <
   });
 
 /**
+ * List connected assistants and approved callbacks
+ */
+export const getAssistants = <ThrowOnError extends boolean = false>(
+  options?: Options<GetAssistantsData, ThrowOnError>,
+): RequestResult<GetAssistantsResponses, GetAssistantsErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    GetAssistantsResponses,
+    GetAssistantsErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/assistants",
+    ...options,
+  });
+
+/**
+ * Confirm or deny a read-only assistant connection
+ */
+export const postAssistantsApprove = <ThrowOnError extends boolean = false>(
+  options: Options<PostAssistantsApproveData, ThrowOnError>,
+): RequestResult<
+  PostAssistantsApproveResponses,
+  PostAssistantsApproveErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    PostAssistantsApproveResponses,
+    PostAssistantsApproveErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/assistants/approve",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Revoke one assistant connection
+ */
+export const deleteAssistantsById = <ThrowOnError extends boolean = false>(
+  options: Options<DeleteAssistantsByIdData, ThrowOnError>,
+): RequestResult<
+  DeleteAssistantsByIdResponses,
+  DeleteAssistantsByIdErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    DeleteAssistantsByIdResponses,
+    DeleteAssistantsByIdErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/assistants/{id}",
+    ...options,
+  });
+
+/**
  * Create billing checkout session
  */
 export const postBillingCheckoutSession = <
@@ -660,6 +735,50 @@ export const getExerciseCatalog = <ThrowOnError extends boolean = false>(
     security: [{ name: "x-stack-access-token", type: "apiKey" }],
     url: "/exercise-catalog",
     ...options,
+  });
+
+/**
+ * Read account exercise targets including cleared versions
+ */
+export const getExerciseTargets = <ThrowOnError extends boolean = false>(
+  options?: Options<GetExerciseTargetsData, ThrowOnError>,
+): RequestResult<
+  GetExerciseTargetsResponses,
+  GetExerciseTargetsErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    GetExerciseTargetsResponses,
+    GetExerciseTargetsErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/exercise-targets",
+    ...options,
+  });
+
+/**
+ * Save an exercise target if its version still matches
+ */
+export const putExerciseTargetsById = <ThrowOnError extends boolean = false>(
+  options: Options<PutExerciseTargetsByIdData, ThrowOnError>,
+): RequestResult<
+  PutExerciseTargetsByIdResponses,
+  PutExerciseTargetsByIdErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).put<
+    PutExerciseTargetsByIdResponses,
+    PutExerciseTargetsByIdErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/exercise-targets/{id}",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
   });
 
 /**

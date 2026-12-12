@@ -19,6 +19,7 @@ import { Route as HandlerSplatRouteImport } from './routes/handler.$'
 import { Route as LayoutExercisesIndexRouteImport } from './routes/_layout/exercises/index'
 import { Route as LayoutExercisesExerciseIdRouteImport } from './routes/_layout/exercises/$exerciseId'
 import { Route as LayoutSettingsIndexRouteImport } from './routes/_layout/settings/index'
+import { Route as LayoutSettingsAssistantsRouteImport } from './routes/_layout/settings/assistants'
 import { Route as LayoutSettingsTrainingProfileRouteImport } from './routes/_layout/settings/training-profile'
 import { Route as LayoutWorkoutsIndexRouteImport } from './routes/_layout/workouts/index'
 import { Route as LayoutWorkoutsNewRouteImport } from './routes/_layout/workouts/new'
@@ -75,6 +76,12 @@ const LayoutSettingsIndexRoute = LayoutSettingsIndexRouteImport.update({
   path: '/',
   getParentRoute: () => LayoutSettingsRoute,
 } as any)
+const LayoutSettingsAssistantsRoute =
+  LayoutSettingsAssistantsRouteImport.update({
+    id: '/assistants',
+    path: '/assistants',
+    getParentRoute: () => LayoutSettingsRoute,
+  } as any)
 const LayoutSettingsTrainingProfileRoute =
   LayoutSettingsTrainingProfileRouteImport.update({
     id: '/training-profile',
@@ -112,6 +119,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof LayoutSettingsRouteWithChildren
   '/handler/$': typeof HandlerSplatRoute
   '/exercises/$exerciseId': typeof LayoutExercisesExerciseIdRoute
+  '/settings/assistants': typeof LayoutSettingsAssistantsRoute
   '/settings/training-profile': typeof LayoutSettingsTrainingProfileRoute
   '/workouts/new': typeof LayoutWorkoutsNewRoute
   '/exercises/': typeof LayoutExercisesIndexRoute
@@ -127,6 +135,7 @@ export interface FileRoutesByTo {
   '/chat': typeof LayoutChatRoute
   '/handler/$': typeof HandlerSplatRoute
   '/exercises/$exerciseId': typeof LayoutExercisesExerciseIdRoute
+  '/settings/assistants': typeof LayoutSettingsAssistantsRoute
   '/settings/training-profile': typeof LayoutSettingsTrainingProfileRoute
   '/workouts/new': typeof LayoutWorkoutsNewRoute
   '/exercises': typeof LayoutExercisesIndexRoute
@@ -145,6 +154,7 @@ export interface FileRoutesById {
   '/_layout/settings': typeof LayoutSettingsRouteWithChildren
   '/handler/$': typeof HandlerSplatRoute
   '/_layout/exercises/$exerciseId': typeof LayoutExercisesExerciseIdRoute
+  '/_layout/settings/assistants': typeof LayoutSettingsAssistantsRoute
   '/_layout/settings/training-profile': typeof LayoutSettingsTrainingProfileRoute
   '/_layout/workouts/new': typeof LayoutWorkoutsNewRoute
   '/_layout/exercises/': typeof LayoutExercisesIndexRoute
@@ -163,6 +173,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/handler/$'
     | '/exercises/$exerciseId'
+    | '/settings/assistants'
     | '/settings/training-profile'
     | '/workouts/new'
     | '/exercises/'
@@ -178,6 +189,7 @@ export interface FileRouteTypes {
     | '/chat'
     | '/handler/$'
     | '/exercises/$exerciseId'
+    | '/settings/assistants'
     | '/settings/training-profile'
     | '/workouts/new'
     | '/exercises'
@@ -195,6 +207,7 @@ export interface FileRouteTypes {
     | '/_layout/settings'
     | '/handler/$'
     | '/_layout/exercises/$exerciseId'
+    | '/_layout/settings/assistants'
     | '/_layout/settings/training-profile'
     | '/_layout/workouts/new'
     | '/_layout/exercises/'
@@ -283,6 +296,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutSettingsIndexRouteImport
       parentRoute: typeof LayoutSettingsRoute
     }
+    '/_layout/settings/assistants': {
+      id: '/_layout/settings/assistants'
+      path: '/assistants'
+      fullPath: '/settings/assistants'
+      preLoaderRoute: typeof LayoutSettingsAssistantsRouteImport
+      parentRoute: typeof LayoutSettingsRoute
+    }
     '/_layout/settings/training-profile': {
       id: '/_layout/settings/training-profile'
       path: '/training-profile'
@@ -322,11 +342,13 @@ declare module '@tanstack/react-router' {
 }
 
 interface LayoutSettingsRouteChildren {
+  LayoutSettingsAssistantsRoute: typeof LayoutSettingsAssistantsRoute
   LayoutSettingsTrainingProfileRoute: typeof LayoutSettingsTrainingProfileRoute
   LayoutSettingsIndexRoute: typeof LayoutSettingsIndexRoute
 }
 
 const LayoutSettingsRouteChildren: LayoutSettingsRouteChildren = {
+  LayoutSettingsAssistantsRoute: LayoutSettingsAssistantsRoute,
   LayoutSettingsTrainingProfileRoute: LayoutSettingsTrainingProfileRoute,
   LayoutSettingsIndexRoute: LayoutSettingsIndexRoute,
 }

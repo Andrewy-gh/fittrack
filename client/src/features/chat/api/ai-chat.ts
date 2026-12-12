@@ -20,10 +20,10 @@ import { recommendationSnapshotSchema } from "@/features/workouts/utils/recommen
 import { applyLocalDevAuthHeader } from "@/lib/local-dev-auth";
 import { stackClientApp } from "@/stack";
 import {
-  chatRequestPrincipal,
-  handleChatSessionExpiry,
-  type ChatRequestPrincipal,
-} from "@/lib/api/chat-session-expiry";
+  requestPrincipal,
+  handleSessionExpiry,
+  type RequestPrincipal,
+} from "@/lib/api/session-expiry";
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api";
 
@@ -265,7 +265,7 @@ const defaultConversationPollTimeoutMs = 180000;
 
 async function getChatRequestAuth(): Promise<{
   headers: Headers;
-  principal: ChatRequestPrincipal | null;
+  principal: RequestPrincipal | null;
 }> {
   const headers = new Headers();
   const user = await stackClientApp?.getUser();
@@ -273,7 +273,7 @@ async function getChatRequestAuth(): Promise<{
     const { accessToken } = await user.getAuthJson();
     if (accessToken) {
       headers.set("x-stack-access-token", accessToken);
-      return { headers, principal: chatRequestPrincipal(user) };
+      return { headers, principal: requestPrincipal(user) };
     }
   }
   return { headers: applyLocalDevAuthHeader(headers), principal: null };
@@ -281,7 +281,7 @@ async function getChatRequestAuth(): Promise<{
 
 async function readApiError(
   response: Response,
-  principal: ChatRequestPrincipal | null,
+  principal: RequestPrincipal | null,
 ): Promise<ApiError> {
   const fallbackMessage = `${response.status} ${response.statusText}`;
 
@@ -292,7 +292,7 @@ async function readApiError(
     return { message: fallbackMessage };
   }
 
-  if (response.status === 401) handleChatSessionExpiry(principal);
+  if (response.status === 401) handleSessionExpiry(principal);
   return parseApiError(body, fallbackMessage);
 }
 

@@ -150,14 +150,23 @@ ORDER BY date;
 -- name: ListTrainingEvidence :many
 -- Returns every owned workout in the requested bounds, including workouts with no valid sets.
 -- The owned-exercise check excludes corrupt cross-user joins instead of attributing them.
+-- A rollback across midnight can put instants from two dates in the same
+-- timestamp range. Use the local date for both membership and day counts.
+WITH dated_workouts AS (
+    SELECT w.id, w.date,
+           COALESCE(w.calendar_date, (w.date AT TIME ZONE (':' || sqlc.arg(timezone)::text))::date)::date AS local_day
+    FROM workout AS w
+    WHERE w.user_id = sqlc.arg(user_id)
+      AND w.date <= sqlc.arg(observed_at)
+)
 SELECT
     w.id AS workout_id,
     w.date AS workout_date,
-    w.calendar_date,
+    w.local_day AS calendar_date,
     e.id AS exercise_id,
     e.catalog_id,
     COUNT(s.id) FILTER (WHERE s.set_type = 'working')::INTEGER AS working_set_count
-FROM workout AS w
+FROM dated_workouts AS w
 LEFT JOIN "set" AS s
     ON s.workout_id = w.id
     AND s.user_id = sqlc.arg(user_id)
@@ -170,10 +179,7 @@ LEFT JOIN "set" AS s
 LEFT JOIN exercise AS e
     ON e.id = s.exercise_id
     AND e.user_id = sqlc.arg(user_id)
-WHERE w.user_id = sqlc.arg(user_id)
-  AND CASE WHEN w.date_intent = 'calendar'
-      THEN w.calendar_date >= sqlc.arg(start_day)::date AND w.calendar_date < sqlc.arg(end_day)::date
-      ELSE w.date >= sqlc.arg(start_at) AND w.date < sqlc.arg(end_at) END
-  AND w.date <= sqlc.arg(observed_at)
-GROUP BY w.id, w.date, e.id, e.catalog_id
+WHERE w.local_day >= sqlc.arg(start_day)::date
+  AND w.local_day < sqlc.arg(end_day)::date
+GROUP BY w.id, w.date, w.local_day, e.id, e.catalog_id
 ORDER BY w.date, w.id, e.id;

@@ -77,6 +77,23 @@ type AiChatTrialPromptUsage struct {
 	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
 }
 
+type AssistantGrant struct {
+	ID           pgtype.UUID        `json:"id"`
+	UserID       string             `json:"user_id"`
+	ClientID     string             `json:"client_id"`
+	RedirectUri  string             `json:"redirect_uri"`
+	Scope        string             `json:"scope"`
+	Timezone     string             `json:"timezone"`
+	Challenge    pgtype.Text        `json:"challenge"`
+	CodeHash     pgtype.Text        `json:"code_hash"`
+	AccessHash   pgtype.Text        `json:"access_hash"`
+	RefreshHash  pgtype.Text        `json:"refresh_hash"`
+	SpentRefresh []string           `json:"spent_refresh"`
+	AccessUntil  pgtype.Timestamptz `json:"access_until"`
+	ExpiresAt    pgtype.Timestamptz `json:"expires_at"`
+	LastUsed     pgtype.Timestamptz `json:"last_used"`
+}
+
 type Exercise struct {
 	CatalogID                    pgtype.Text        `json:"catalog_id"`
 	ID                           int32              `json:"id"`
@@ -87,6 +104,17 @@ type Exercise struct {
 	CreatedAt                    pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt                    pgtype.Timestamptz `json:"updated_at"`
 	UserID                       string             `json:"user_id"`
+}
+
+type ExerciseTarget struct {
+	UserID     string             `json:"user_id"`
+	ExerciseID int32              `json:"exercise_id"`
+	Weight     pgtype.Float8      `json:"weight"`
+	Unit       string             `json:"unit"`
+	Reps       pgtype.Int4        `json:"reps"`
+	Frequency  pgtype.Int4        `json:"frequency"`
+	Version    int32              `json:"version"`
+	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
 }
 
 type Set struct {

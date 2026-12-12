@@ -96,6 +96,7 @@ const conversation: AIChatConversation = {
 };
 
 function responseFor(path: string) {
+  if (path === "/api/exercise-targets") return [];
   if (path === "/api/workouts") return [{ id: 42, notes: `note-${revision}` }];
   if (path === "/api/exercises")
     return [{ id: 7, name: `exercise-${revision}` }];

@@ -370,6 +370,37 @@ CREATE TABLE exercise (
     CONSTRAINT exercise_user_id_name_key UNIQUE NULLS NOT DISTINCT (user_id, name)
 );
 
+CREATE TABLE exercise_target (
+    user_id varchar(256) NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    exercise_id integer NOT NULL REFERENCES exercise(id) ON DELETE CASCADE,
+    weight double precision CHECK (weight BETWEEN 0 AND 1000000),
+    unit text NOT NULL CHECK (unit IN ('kg','lb')),
+    reps integer CHECK (reps BETWEEN 0 AND 1000000),
+    frequency integer CHECK (frequency BETWEEN 0 AND 1000000),
+    version integer NOT NULL DEFAULT 1,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, exercise_id)
+);
+
+CREATE TABLE assistant_grant (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id varchar(256) NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    client_id text NOT NULL,
+    redirect_uri text NOT NULL,
+    scope text NOT NULL,
+    timezone text NOT NULL,
+    challenge text,
+    code_hash text UNIQUE,
+    access_hash text UNIQUE,
+    refresh_hash text UNIQUE,
+    spent_refresh text[] NOT NULL DEFAULT '{}',
+    access_until timestamptz,
+    expires_at timestamptz NOT NULL,
+    last_used timestamptz
+);
+
+CREATE INDEX assistant_grant_owner ON assistant_grant(user_id);
+
 -- Sets table
 CREATE TABLE "set" (
     id SERIAL PRIMARY KEY,

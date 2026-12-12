@@ -24,7 +24,8 @@ Useful optional local vars:
 - `STRIPE_SECRET_KEY`: enables Stripe customer and checkout session creation
 - `STRIPE_WEBHOOK_SECRET`: verifies Stripe webhook signatures
 - `STRIPE_PREMIUM_PRICE_ID`: Stripe recurring price that grants FitTrack premium AI chat access
-- `APP_BASE_URL`: absolute frontend URL used for Stripe checkout success and cancel redirects, defaults to `http://localhost:5173`
+- `APP_BASE_URL` sets the frontend origin for Stripe redirects and the MCP issuer and resource. It defaults to `http://localhost:5173`. When enabling MCP, use the single external origin serving both the app and the MCP endpoints.
+- `MCP_CLIENTS` enables [read-only assistant connections](connected-assistants.md). Supply a JSON object of client IDs and exact redirect URLs. Production defaults to `PRODUCTION_MCP_CLIENTS` from Fly when unset. An explicit empty value disables remote access.
 - `AI_CHAT_TRIAL_PROMPT_CAP`: number of AI chat prompts allowed while a Stripe subscription is `trialing`, defaults to `30`
 - `VITE_API_BASE_URL`: points the client at a non-default API base URL
 - `VITE_ENABLE_TRAINING_GUIDANCE`: shows the Training assessment (including muscle sets), Today's suggestion, and saved-workout suggestion panels only when set to `true`; defaults to `false`. This is a client build-time flag, so changing it requires rebuilding the frontend.

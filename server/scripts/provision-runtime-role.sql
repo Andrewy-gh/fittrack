@@ -87,11 +87,11 @@ GRANT USAGE ON SCHEMA public TO fittrack_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
     users, workout, exercise, "set", user_feature_access,
     ai_chat_conversation, ai_chat_message, ai_chat_run,
-    user_training_profile
+    user_training_profile, assistant_grant
 TO fittrack_app;
 GRANT SELECT, INSERT, DELETE ON ai_chat_stream_chunk TO fittrack_app;
 GRANT SELECT, INSERT, UPDATE ON TABLE
-    stripe_customers, stripe_subscriptions, ai_chat_trial_prompt_usage
+    stripe_customers, stripe_subscriptions, ai_chat_trial_prompt_usage, exercise_target
 TO fittrack_app;
 
 -- Webhook idempotency is reachable only through the owner-backed functions below.

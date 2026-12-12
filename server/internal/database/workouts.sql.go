@@ -337,14 +337,21 @@ func (q *Queries) GetWorkoutWithSets(ctx context.Context, arg GetWorkoutWithSets
 }
 
 const listTrainingEvidence = `-- name: ListTrainingEvidence :many
+WITH dated_workouts AS (
+    SELECT w.id, w.date,
+           COALESCE(w.calendar_date, (w.date AT TIME ZONE (':' || $4::text))::date)::date AS local_day
+    FROM workout AS w
+    WHERE w.user_id = $1
+      AND w.date <= $5
+)
 SELECT
     w.id AS workout_id,
     w.date AS workout_date,
-    w.calendar_date,
+    w.local_day AS calendar_date,
     e.id AS exercise_id,
     e.catalog_id,
     COUNT(s.id) FILTER (WHERE s.set_type = 'working')::INTEGER AS working_set_count
-FROM workout AS w
+FROM dated_workouts AS w
 LEFT JOIN "set" AS s
     ON s.workout_id = w.id
     AND s.user_id = $1
@@ -357,12 +364,9 @@ LEFT JOIN "set" AS s
 LEFT JOIN exercise AS e
     ON e.id = s.exercise_id
     AND e.user_id = $1
-WHERE w.user_id = $1
-  AND CASE WHEN w.date_intent = 'calendar'
-      THEN w.calendar_date >= $2::date AND w.calendar_date < $3::date
-      ELSE w.date >= $4 AND w.date < $5 END
-  AND w.date <= $6
-GROUP BY w.id, w.date, e.id, e.catalog_id
+WHERE w.local_day >= $2::date
+  AND w.local_day < $3::date
+GROUP BY w.id, w.date, w.local_day, e.id, e.catalog_id
 ORDER BY w.date, w.id, e.id
 `
 
@@ -370,8 +374,7 @@ type ListTrainingEvidenceParams struct {
 	UserID     string             `json:"user_id"`
 	StartDay   pgtype.Date        `json:"start_day"`
 	EndDay     pgtype.Date        `json:"end_day"`
-	StartAt    pgtype.Timestamptz `json:"start_at"`
-	EndAt      pgtype.Timestamptz `json:"end_at"`
+	Timezone   string             `json:"timezone"`
 	ObservedAt pgtype.Timestamptz `json:"observed_at"`
 }
 
@@ -386,13 +389,14 @@ type ListTrainingEvidenceRow struct {
 
 // Returns every owned workout in the requested bounds, including workouts with no valid sets.
 // The owned-exercise check excludes corrupt cross-user joins instead of attributing them.
+// A rollback across midnight can put instants from two dates in the same
+// timestamp range. Use the local date for both membership and day counts.
 func (q *Queries) ListTrainingEvidence(ctx context.Context, arg ListTrainingEvidenceParams) ([]ListTrainingEvidenceRow, error) {
 	rows, err := q.db.Query(ctx, listTrainingEvidence,
 		arg.UserID,
 		arg.StartDay,
 		arg.EndDay,
-		arg.StartAt,
-		arg.EndAt,
+		arg.Timezone,
 		arg.ObservedAt,
 	)
 	if err != nil {

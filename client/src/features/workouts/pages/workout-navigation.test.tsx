@@ -15,6 +15,11 @@ import { createWorkoutDraftStorage } from "@/lib/local-storage";
 import { NewWorkoutPage } from "./new-workout-page";
 import { EditWorkoutPage } from "./edit-workout-page";
 
+vi.mock(import("@/client/sdk.gen"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  getExerciseTargets: vi.fn().mockResolvedValue({ data: [] }),
+}));
+
 const workout = {
   date: "2026-10-08T12:00:00Z",
   exercises: [

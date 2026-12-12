@@ -329,6 +329,111 @@ export const aichat_StreamEventSchema = {
   },
 } as const;
 
+export const assistant_ApprovalSchema = {
+  type: "object",
+  properties: {
+    deny: {
+      type: "boolean",
+    },
+    history: {
+      type: "boolean",
+    },
+    profile: {
+      type: "boolean",
+    },
+    request: {
+      type: "string",
+    },
+    timezone: {
+      type: "string",
+    },
+  },
+} as const;
+
+export const assistant_ConnectionSchema = {
+  type: "object",
+  properties: {
+    client: {
+      type: "string",
+    },
+    expires: {
+      type: "string",
+    },
+    id: {
+      type: "string",
+    },
+    lastUsed: {
+      type: "string",
+    },
+    pending: {
+      type: "boolean",
+    },
+    scope: {
+      type: "string",
+    },
+  },
+} as const;
+
+export const assistant_ConnectionsSchema = {
+  type: "object",
+  properties: {
+    clients: {
+      type: "object",
+      additionalProperties: {
+        type: "string",
+      },
+    },
+    connections: {
+      type: "array",
+      items: {
+        $ref: "#/definitions/assistant.Connection",
+      },
+    },
+    endpoint: {
+      type: "string",
+    },
+  },
+} as const;
+
+export const assistant_RedirectSchema = {
+  type: "object",
+  properties: {
+    url: {
+      type: "string",
+    },
+  },
+} as const;
+
+export const assistant_TargetSchema = {
+  type: "object",
+  properties: {
+    exerciseId: {
+      type: "integer",
+    },
+    frequency: {
+      type: "integer",
+    },
+    name: {
+      type: "string",
+    },
+    reps: {
+      type: "integer",
+    },
+    unit: {
+      type: "string",
+    },
+    updatedAt: {
+      type: "string",
+    },
+    version: {
+      type: "integer",
+    },
+    weight: {
+      type: "number",
+    },
+  },
+} as const;
+
 export const billing_CheckoutSessionResponseSchema = {
   type: "object",
   required: ["url"],

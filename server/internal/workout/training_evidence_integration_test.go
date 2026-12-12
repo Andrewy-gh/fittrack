@@ -77,8 +77,9 @@ func TestEvidenceServiceIntegration(t *testing.T) {
 
 		rawRows, err := queries.ListTrainingEvidence(ownerDBCtx, db.ListTrainingEvidenceParams{
 			UserID:     ownerID,
-			StartAt:    pgtype.Timestamptz{Time: actual.Period.StartAt, Valid: true},
-			EndAt:      pgtype.Timestamptz{Time: actual.Period.EndAt, Valid: true},
+			Timezone:   actual.Period.Timezone,
+			StartDay:   pgtype.Date{Time: time.Date(2026, time.January, 4, 0, 0, 0, 0, time.UTC), Valid: true},
+			EndDay:     pgtype.Date{Time: time.Date(2026, time.January, 11, 0, 0, 0, 0, time.UTC), Valid: true},
 			ObservedAt: pgtype.Timestamptz{Time: observedAt, Valid: true},
 		})
 		require.NoError(t, err)
@@ -129,8 +130,9 @@ func TestEvidenceServiceIntegration(t *testing.T) {
 
 		rawOwnerRows, err := queries.ListTrainingEvidence(ownerDBCtx, db.ListTrainingEvidenceParams{
 			UserID:     ownerID,
-			StartAt:    pgtype.Timestamptz{Time: ownerEvidence.Period.StartAt, Valid: true},
-			EndAt:      pgtype.Timestamptz{Time: ownerEvidence.Period.EndAt, Valid: true},
+			Timezone:   ownerEvidence.Period.Timezone,
+			StartDay:   pgtype.Date{Time: time.Date(2026, time.April, 1, 0, 0, 0, 0, time.UTC), Valid: true},
+			EndDay:     pgtype.Date{Time: time.Date(2026, time.April, 8, 0, 0, 0, 0, time.UTC), Valid: true},
 			ObservedAt: pgtype.Timestamptz{Time: observedAt, Valid: true},
 		})
 		require.NoError(t, err)
@@ -168,8 +170,9 @@ func TestEvidenceServiceIntegration(t *testing.T) {
 
 		rawRows, err := queries.ListTrainingEvidence(ownerDBCtx, db.ListTrainingEvidenceParams{
 			UserID:     ownerID,
-			StartAt:    pgtype.Timestamptz{Time: evidence.Period.StartAt, Valid: true},
-			EndAt:      pgtype.Timestamptz{Time: evidence.Period.EndAt, Valid: true},
+			Timezone:   evidence.Period.Timezone,
+			StartDay:   pgtype.Date{Time: time.Date(2026, time.March, 8, 0, 0, 0, 0, time.UTC), Valid: true},
+			EndDay:     pgtype.Date{Time: time.Date(2026, time.March, 15, 0, 0, 0, 0, time.UTC), Valid: true},
 			ObservedAt: pgtype.Timestamptz{Time: observedAt, Valid: true},
 		})
 		require.NoError(t, err)

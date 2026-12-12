@@ -48,6 +48,7 @@ type Config struct {
 	StripeSecretKey      string `validate:"omitempty"`
 	StripeWebhookSecret  string `validate:"omitempty"`
 	StripePremiumPriceID string `validate:"omitempty"`
+	MCPClients           string
 	AppBaseURL           string `validate:"omitempty,url"`
 	AIChatTrialPromptCap int    `validate:"omitempty,min=1"`
 
@@ -90,6 +91,7 @@ func Load() (*Config, error) {
 		StripePremiumPriceID: os.Getenv(
 			"STRIPE_PREMIUM_PRICE_ID",
 		),
+		MCPClients:           os.Getenv("MCP_CLIENTS"),
 		AppBaseURL:           getEnvString("APP_BASE_URL", "http://localhost:5173"),
 		AIChatTrialPromptCap: getEnvInt("AI_CHAT_TRIAL_PROMPT_CAP", 30),
 		LocalE2EJWKSURL:      os.Getenv("E2E_LOCAL_JWKS_URL"),
@@ -103,6 +105,13 @@ func Load() (*Config, error) {
 			"E2E_LOCAL_AUTH_DISPLAY_NAME",
 			"Local E2E User",
 		),
+	}
+
+	// Review apps share fly.toml but must not inherit the production callbacks.
+	if cfg.Environment == "production" {
+		if _, explicit := os.LookupEnv("MCP_CLIENTS"); !explicit {
+			cfg.MCPClients = os.Getenv("PRODUCTION_MCP_CLIENTS")
+		}
 	}
 
 	// Production cannot opt out of RLS safety checks. Other environments may
