@@ -88,20 +88,21 @@ type AssistantDraft struct {
 }
 
 type AssistantGrant struct {
-	ID           pgtype.UUID        `json:"id"`
-	UserID       string             `json:"user_id"`
-	ClientID     string             `json:"client_id"`
-	RedirectUri  string             `json:"redirect_uri"`
-	Scope        string             `json:"scope"`
-	Timezone     string             `json:"timezone"`
-	Challenge    pgtype.Text        `json:"challenge"`
-	CodeHash     pgtype.Text        `json:"code_hash"`
-	AccessHash   pgtype.Text        `json:"access_hash"`
-	RefreshHash  pgtype.Text        `json:"refresh_hash"`
-	SpentRefresh []string           `json:"spent_refresh"`
-	AccessUntil  pgtype.Timestamptz `json:"access_until"`
-	ExpiresAt    pgtype.Timestamptz `json:"expires_at"`
-	LastUsed     pgtype.Timestamptz `json:"last_used"`
+	ID                pgtype.UUID        `json:"id"`
+	UserID            string             `json:"user_id"`
+	ClientID          string             `json:"client_id"`
+	RedirectUri       string             `json:"redirect_uri"`
+	Scope             string             `json:"scope"`
+	Timezone          string             `json:"timezone"`
+	Challenge         pgtype.Text        `json:"challenge"`
+	CodeHash          pgtype.Text        `json:"code_hash"`
+	AccessHash        pgtype.Text        `json:"access_hash"`
+	RefreshHash       pgtype.Text        `json:"refresh_hash"`
+	SpentRefresh      []string           `json:"spent_refresh"`
+	AccessUntil       pgtype.Timestamptz `json:"access_until"`
+	ExpiresAt         pgtype.Timestamptz `json:"expires_at"`
+	LastUsed          pgtype.Timestamptz `json:"last_used"`
+	PermissionVersion int32              `json:"permission_version"`
 }
 
 type Exercise struct {

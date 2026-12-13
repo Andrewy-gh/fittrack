@@ -12,12 +12,14 @@ import (
 )
 
 type Connection struct {
-	ID       string     `json:"id"`
-	Client   string     `json:"client"`
-	Pending  bool       `json:"pending"`
-	Scope    string     `json:"scope"`
-	LastUsed *time.Time `json:"lastUsed"`
-	Expires  time.Time  `json:"expires"`
+	ID                string     `json:"id"`
+	Client            string     `json:"client"`
+	Pending           bool       `json:"pending"`
+	CanManage         bool       `json:"canManage"`
+	PermissionVersion int        `json:"permissionVersion" validate:"required"`
+	Scope             string     `json:"scope"`
+	LastUsed          *time.Time `json:"lastUsed"`
+	Expires           time.Time  `json:"expires"`
 }
 type Connections struct {
 	Endpoint    string            `json:"endpoint"`
@@ -42,7 +44,8 @@ func (s *server) connections(w http.ResponseWriter, r *http.Request) {
 	if len(s.clients) > 0 {
 		out.Endpoint = s.origin + "/mcp"
 	}
-	rows, err := s.pool.Query(r.Context(), `SELECT id::text,client_id,scope,last_used,expires_at,code_hash IS NOT NULL FROM assistant_grant
+	rows, err := s.pool.Query(r.Context(), `SELECT id::text,client_id,scope,last_used,expires_at,code_hash IS NOT NULL,permission_version,
+ CASE WHEN refresh_hash IS NOT NULL THEN redirect_uri ELSE '' END FROM assistant_grant
  WHERE user_id=$1 AND expires_at>now() ORDER BY expires_at DESC`, owner)
 	if err != nil {
 		fail(w, 500, "server_error")
@@ -51,10 +54,12 @@ func (s *server) connections(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	for rows.Next() {
 		var c Connection
-		if rows.Scan(&c.ID, &c.Client, &c.Scope, &c.LastUsed, &c.Expires, &c.Pending) != nil {
+		var callback string
+		if rows.Scan(&c.ID, &c.Client, &c.Scope, &c.LastUsed, &c.Expires, &c.Pending, &c.PermissionVersion, &callback) != nil {
 			fail(w, 500, "server_error")
 			return
 		}
+		c.CanManage = !c.Pending && callback != "" && s.clients[c.Client] == callback
 		out.Connections = append(out.Connections, c)
 	}
 	if rows.Err() != nil {
@@ -62,6 +67,58 @@ func (s *server) connections(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	send(w, 200, out)
+}
+
+type PermissionChange struct {
+	Client          string `json:"client" validate:"required"`
+	ExpectedVersion int    `json:"expectedVersion" validate:"required,min=1"`
+	Scope           string `json:"scope" validate:"required"`
+}
+
+// @Summary Replace permissions for one active assistant connection
+// @Tags assistants
+// @Security StackAuth
+// @Accept json
+// @Produce json
+// @Param id path string true "Connection ID"
+// @Param change body PermissionChange true "Current and newly approved permissions"
+// @Success 204
+// @Failure 400,401,409,500 {object} map[string]string
+// @Router /assistants/{id}/permissions [put]
+func (s *server) updatePermissions(w http.ResponseWriter, r *http.Request) {
+	owner, _ := user.Current(r.Context())
+	if owner == "" {
+		fail(w, 401, "unauthorized")
+		return
+	}
+	var change PermissionChange
+	if !decode(w, r, &change) {
+		return
+	}
+	if !validScope(change.Scope, true) || change.ExpectedVersion < 1 || change.Client == "" {
+		fail(w, 400, "invalid_permissions")
+		return
+	}
+	callback, registered := s.clients[change.Client]
+	if !registered {
+		fail(w, 409, "connection_changed")
+		return
+	}
+	// Only the signed-in owner can change consent. Check the reviewed connection
+	// and revision atomically even if two edits restored the original scope.
+	result, err := s.pool.Exec(r.Context(), `UPDATE assistant_grant SET scope=$6, permission_version=permission_version+1
+ WHERE user_id=$1 AND id::text=$2 AND client_id=$3 AND redirect_uri=$4
+ AND permission_version=$5 AND code_hash IS NULL AND expires_at>now() AND refresh_hash IS NOT NULL`,
+		owner, r.PathValue("id"), change.Client, callback, change.ExpectedVersion, change.Scope)
+	if err != nil {
+		fail(w, 500, "server_error")
+		return
+	}
+	if result.RowsAffected() != 1 {
+		fail(w, 409, "connection_changed")
+		return
+	}
+	w.WriteHeader(204)
 }
 
 // @Summary Revoke one assistant connection

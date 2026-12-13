@@ -45,6 +45,7 @@ func TestAssistantHTTPBoundary(t *testing.T) {
 		{"GET", "/api/assistant-drafts", 401}, {"DELETE", "/api/assistant-drafts/example", 401},
 		{"POST", "/mcp", 401}, {"GET", "/api/workouts", 401}, {"GET", "/api/assistants", 401},
 		{"POST", "/api/assistants/approve", 401}, {"PUT", "/api/exercise-targets/1", 401},
+		{"PUT", "/api/assistants/example/permissions", 401},
 	} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))

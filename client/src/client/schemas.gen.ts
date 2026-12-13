@@ -355,7 +355,11 @@ export const assistant_ApprovalSchema = {
 
 export const assistant_ConnectionSchema = {
   type: "object",
+  required: ["permissionVersion"],
   properties: {
+    canManage: {
+      type: "boolean",
+    },
     client: {
       type: "string",
     },
@@ -370,6 +374,9 @@ export const assistant_ConnectionSchema = {
     },
     pending: {
       type: "boolean",
+    },
+    permissionVersion: {
+      type: "integer",
     },
     scope: {
       type: "string",
@@ -413,6 +420,23 @@ export const assistant_DraftSchema = {
     },
     proposal: {
       $ref: "#/definitions/assistant.Proposal",
+    },
+  },
+} as const;
+
+export const assistant_PermissionChangeSchema = {
+  type: "object",
+  required: ["client", "expectedVersion", "scope"],
+  properties: {
+    client: {
+      type: "string",
+    },
+    expectedVersion: {
+      type: "integer",
+      minimum: 1,
+    },
+    scope: {
+      type: "string",
     },
   },
 } as const;

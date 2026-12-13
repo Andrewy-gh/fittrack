@@ -2,11 +2,195 @@ import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
   getAssistants,
+  putAssistantsByIdPermissions,
   postAssistantsApprove,
   deleteAssistantsById,
 } from "@/client/sdk.gen";
 import "@/lib/api/client-config";
 import { Button } from "@/components/ui/button";
+
+const permissions = [
+  {
+    scope: "workouts:read",
+    label: "Workout history and progress",
+    detail:
+      "Your entire workout history, including dates, exercises, sets, reps and weights.",
+  },
+  {
+    scope: "profile:read",
+    label: "Training profile and synced goals",
+    detail:
+      "Goals, experience, training location, duration, equipment, avoided exercises and targets, including details saved from FitTrack chat.",
+  },
+  {
+    scope: "drafts:create",
+    label: "Create workout drafts",
+    detail:
+      "Send proposals to Workouts for your review. Only you can start, edit or log them. Drafts stay until you remove them, even after disconnecting.",
+  },
+];
+
+function PermissionChoices({
+  legend,
+  available,
+  selected,
+  onChange,
+  disabled,
+}: {
+  legend: string;
+  available?: string[];
+  selected: string[];
+  onChange: (scopes: string[]) => void;
+  disabled: boolean;
+}) {
+  return (
+    <fieldset
+      className="space-y-3"
+      disabled={disabled}
+    >
+      <legend className="font-medium">{legend}</legend>
+      {permissions.map(
+        ({ scope, label, detail }) =>
+          (!available || available.includes(scope)) && (
+            <label
+              key={scope}
+              className="flex cursor-pointer items-start gap-3"
+            >
+              <input
+                className="mt-1 size-4 shrink-0 accent-primary"
+                type="checkbox"
+                checked={selected.includes(scope)}
+                onChange={(e) =>
+                  onChange(
+                    e.target.checked
+                      ? [...selected, scope]
+                      : selected.filter((value) => value !== scope),
+                  )
+                }
+              />
+              <span>
+                {label}
+                <span className="block text-sm text-muted-foreground">
+                  {detail}
+                </span>
+              </span>
+            </label>
+          ),
+      )}
+    </fieldset>
+  );
+}
+
+function ConnectionPermissions({
+  id,
+  client,
+  scope,
+  version,
+  userId,
+  refresh,
+}: {
+  id: string;
+  client: string;
+  scope: string;
+  version: number;
+  userId: string;
+  refresh: () => Promise<void>;
+}) {
+  const [edit, setEdit] = useState<{
+    version: number;
+    selected: string[];
+  } | null>(null);
+  const save = useMutation({
+    mutationFn: async (change: { expectedVersion: number; scope: string }) => {
+      await putAssistantsByIdPermissions({
+        headers: { "x-fittrack-expected-user": userId },
+        path: { id },
+        body: { client, ...change },
+        throwOnError: true,
+      });
+    },
+    onSettled: async () => {
+      await refresh();
+      setEdit(null);
+    },
+  });
+  if (!edit)
+    return (
+      <>
+        <Button
+          variant="outline"
+          onClick={() => {
+            save.reset();
+            setEdit({ version, selected: scope.split(" ") });
+          }}
+        >
+          Manage permissions
+        </Button>
+        {save.isSuccess && (
+          <p
+            role="status"
+            className="basis-full text-sm"
+          >
+            Permissions saved. Refresh the tool list in {client} if available.
+            If tools are still missing, reconnect and select the same
+            permissions.
+          </p>
+        )}
+        {save.isError && (
+          <p
+            role="alert"
+            className="basis-full text-sm"
+          >
+            Couldn't confirm the change. Review the current permissions before
+            trying again.
+          </p>
+        )}
+      </>
+    );
+  const stale = edit.version !== version;
+  const next = permissions
+    .map((p) => p.scope)
+    .filter((value) => edit.selected.includes(value))
+    .join(" ");
+  return (
+    <div className="w-full space-y-3 border-t pt-4">
+      <PermissionChoices
+        legend={`Permissions for this ${client} connection`}
+        selected={edit.selected}
+        onChange={(selected) => setEdit({ ...edit, selected })}
+        disabled={save.isPending || stale}
+      />
+      {stale && !save.isPending ? (
+        <p role="alert">
+          Permissions changed elsewhere. Cancel and reopen to review them.
+        </p>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {next
+            ? "This assistant can use the selected permissions on its next request. The expiration date stays the same."
+            : "Keep at least one permission or disconnect to remove all access."}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          disabled={save.isPending || stale || !next || next === scope}
+          onClick={() =>
+            save.mutate({ expectedVersion: edit.version, scope: next })
+          }
+        >
+          {save.isPending ? "Saving…" : "Save permissions"}
+        </Button>
+        <Button
+          variant="outline"
+          disabled={save.isPending}
+          onClick={() => setEdit(null)}
+        >
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 export function AssistantSettings({
   userId,
@@ -32,16 +216,21 @@ export function AssistantSettings({
   const callback = params.get("redirect_uri");
   const valid = !!callback && query.data?.clients?.[client] === callback;
   const scopes = params.get("scope")?.split(" ") ?? [];
-  const [history, setHistory] = useState(false);
-  const [profile, setProfile] = useState(false);
-  const [drafts, setDrafts] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const authorize = useMutation({
     mutationFn: async (deny: boolean) => {
       const { data } = await postAssistantsApprove({
         headers,
         throwOnError: true,
-        body: { request, history, profile, drafts, timezone, deny },
+        body: {
+          request,
+          history: selected.includes("workouts:read"),
+          profile: selected.includes("profile:read"),
+          drafts: selected.includes("drafts:create"),
+          timezone,
+          deny,
+        },
       });
       if (!data.url || !callback || !data.url.startsWith(callback + "?"))
         throw new Error("Unexpected callback");
@@ -94,68 +283,18 @@ export function AssistantSettings({
                   You'll return to {callback}. Approve only if you started this
                   request in that assistant.
                 </p>
-                <fieldset className="space-y-3">
-                  <legend className="font-medium">
-                    Choose what to share for 30 days
-                  </legend>
-                  {scopes.includes("workouts:read") && (
-                    <label className="flex items-start gap-3">
-                      <input
-                        className="mt-1"
-                        type="checkbox"
-                        checked={history}
-                        onChange={(e) => setHistory(e.target.checked)}
-                      />
-                      <span>
-                        Workout history and progress{" "}
-                        <span className="block text-sm text-muted-foreground">
-                          Your entire workout history, including dates in{" "}
-                          {timezone}, exercises, sets, reps and weights.
-                        </span>
-                      </span>
-                    </label>
-                  )}
-                  {scopes.includes("profile:read") && (
-                    <label className="flex items-start gap-3">
-                      <input
-                        className="mt-1"
-                        type="checkbox"
-                        checked={profile}
-                        onChange={(e) => setProfile(e.target.checked)}
-                      />
-                      <span>
-                        Training profile and synced goals{" "}
-                        <span className="block text-sm text-muted-foreground">
-                          Goals, experience, training location, duration,
-                          equipment, avoided exercises and targets, including
-                          details saved from FitTrack chat.
-                        </span>
-                      </span>
-                    </label>
-                  )}
-                  {scopes.includes("drafts:create") && (
-                    <label className="flex items-start gap-3">
-                      <input
-                        type="checkbox"
-                        className="mt-1"
-                        checked={drafts}
-                        onChange={(e) => setDrafts(e.target.checked)}
-                      />
-                      <span>
-                        Create workout drafts
-                        <span className="block text-sm text-muted-foreground">
-                          Send proposals to Workouts for your review. Only you
-                          can start, edit or log them. Drafts stay until you
-                          remove them, even after disconnecting.
-                        </span>
-                      </span>
-                    </label>
-                  )}
-                </fieldset>
+                <PermissionChoices
+                  legend="Choose what to share for 30 days"
+                  selected={selected}
+                  available={scopes}
+                  onChange={setSelected}
+                  disabled={authorize.isPending}
+                />
                 <p className="text-sm">
-                  FitTrack excludes logged workout notes, the movement
-                  limitations field and chat messages. Disconnecting stops
-                  future requests. The assistant may keep data already received.
+                  Workout dates use {timezone}. FitTrack excludes logged workout
+                  notes, the movement limitations field and chat messages.
+                  Disconnecting stops future requests. The assistant may keep
+                  data already received.
                 </p>
                 {authorize.isError && (
                   <p role="alert">
@@ -165,9 +304,7 @@ export function AssistantSettings({
                 )}
                 <div className="flex gap-3">
                   <Button
-                    disabled={
-                      authorize.isPending || (!profile && !history && !drafts)
-                    }
+                    disabled={authorize.isPending || !selected.length}
                     onClick={() => authorize.mutate(false)}
                   >
                     Allow access
@@ -190,8 +327,7 @@ export function AssistantSettings({
             <section className="space-y-2">
               <p>
                 Add this remote MCP server in your assistant and sign in to
-                FitTrack. To add draft permission, reconnect your assistant and
-                select Create workout drafts.
+                FitTrack. Manage access for each connection below.
               </p>
               <code className="block break-all rounded-md bg-muted p-3">
                 {query.data.endpoint}
@@ -232,13 +368,33 @@ export function AssistantSettings({
                     : `Last authenticated request: ${c.lastUsed ? new Date(c.lastUsed).toLocaleString() : "never"}`}{" "}
                   · Expires {c.expires && new Date(c.expires).toLocaleString()}
                 </p>
-                <Button
-                  variant="outline"
-                  disabled={revoke.isPending}
-                  onClick={() => c.id && revoke.mutate(c.id)}
-                >
-                  Disconnect {c.client}
-                </Button>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {!request &&
+                    !query.isError &&
+                    !c.pending &&
+                    c.canManage &&
+                    c.id &&
+                    c.client &&
+                    c.scope && (
+                      <ConnectionPermissions
+                        id={c.id}
+                        client={c.client}
+                        scope={c.scope}
+                        version={c.permissionVersion}
+                        userId={userId}
+                        refresh={async () => {
+                          await query.refetch();
+                        }}
+                      />
+                    )}
+                  <Button
+                    variant="ghost"
+                    disabled={revoke.isPending}
+                    onClick={() => c.id && revoke.mutate(c.id)}
+                  >
+                    Disconnect {c.client}
+                  </Button>
+                </div>
               </section>
             ))
           ) : query.isError ? null : (

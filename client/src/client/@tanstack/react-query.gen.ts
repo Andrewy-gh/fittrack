@@ -49,6 +49,7 @@ import {
   postBillingSubscriptionCancelPortalSession,
   postExercises,
   postWorkouts,
+  putAssistantsByIdPermissions,
   putExercisesByIdCatalog,
   putExerciseTargetsById,
   putTrainingProfile,
@@ -176,6 +177,8 @@ import type {
   PostWorkoutsData,
   PostWorkoutsError,
   PostWorkoutsResponse,
+  PutAssistantsByIdPermissionsData,
+  PutAssistantsByIdPermissionsError,
   PutExercisesByIdCatalogData,
   PutExercisesByIdCatalogError,
   PutExerciseTargetsByIdData,
@@ -764,6 +767,33 @@ export const deleteAssistantsByIdMutation = (
   > = {
     mutationFn: async (fnOptions) => {
       const { data } = await deleteAssistantsById({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+/**
+ * Replace permissions for one active assistant connection
+ */
+export const putAssistantsByIdPermissionsMutation = (
+  options?: Partial<Options<PutAssistantsByIdPermissionsData>>,
+): UseMutationOptions<
+  unknown,
+  PutAssistantsByIdPermissionsError,
+  Options<PutAssistantsByIdPermissionsData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    unknown,
+    PutAssistantsByIdPermissionsError,
+    Options<PutAssistantsByIdPermissionsData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await putAssistantsByIdPermissions({
         ...options,
         ...fnOptions,
         throwOnError: true,

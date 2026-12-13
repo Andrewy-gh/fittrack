@@ -19,9 +19,19 @@ The tools cannot change workouts or goals. They exclude workout notes, the movem
 
 Each approval is separate. **Disconnect** removes one pending or active connection and blocks new requests and refreshes. An already authorized request can finish. The provider may retain information already received. Unused approvals expire after three minutes. Connections expire 30 days after exchange. FitTrack removes expired records the next time that account approves a connection.
 
+## Change permissions without disconnecting
+
+Open **Account settings → Connected assistants → Manage access** and find the connection you want to change. Each approval has its own card, even if the same assistant is connected twice. Check the last request and expiration date to identify it. A recent request only means the connection was used.
+
+Choose **Manage permissions**, review the checked permissions and select **Save permissions**. To add proposals, check **Create workout drafts** and keep any read permissions you still want. To remove all access, use **Disconnect**. Pending approvals must finish connecting before you can edit them.
+
+Saving updates that connection's existing credentials for the next request. It keeps the expiration date and leaves other connections alone. An in-flight request can finish. Refreshing credentials alone never grants more access. If someone changed the same permissions while you were editing, review the latest selection before saving again.
+
+The assistant may still show an old tool list. Refresh its tools if available. If the list stays out of date, check the assistant's tool settings or reconnect with the same permissions. A reconnect creates a separate approval. Check for **Create workout drafts** on the FitTrack card and `create_workout_draft` in the assistant's tools to verify discovery without submitting anything.
+
 ## Propose a workout
 
-Reconnect each assistant you want to use and select **Create workout drafts**. Existing approvals and token refreshes keep their original permissions. If the assistant still shows its old tool list, refresh the connection in that app.
+Enable **Create workout drafts** on each connection you want to use.
 
 Try “Propose a 30-minute push workout in FitTrack and send me the review link.” Open the link or go to **Workouts → Assistant drafts**. **Start workout** copies a proposal into today’s editable form. Finish or clear your current workout first. Choose **Resume assistant workout** to continue the copy on this device. Only saving the form adds a workout to your history.
 
@@ -50,7 +60,7 @@ History and progress accept inclusive YYYY-MM-DD dates for up to ten years per q
 
 ## Configuration and checks
 
-Use an HTTPS origin for `APP_BASE_URL` (HTTP is allowed on loopback for local testing) and apply migrations [44](../server/migrations/00044_assistant_access.sql) and [45](../server/migrations/00045_assistant_draft.sql). [Fly](../fly.toml) defines the production callback allowlist. [MCP_CLIENTS](environment.md) overrides it. An empty override disables access but leaves grants in place. Restoring the same configuration can reactivate unexpired credentials.
+Use an HTTPS origin for `APP_BASE_URL` (HTTP is allowed on loopback for local testing) and apply migrations through [47](../server/migrations/00047_assistant_permission_version.sql) before deploying. Existing connections start at revision 1 with their current permissions and expiration dates. [Fly](../fly.toml) defines the production callback allowlist. [MCP_CLIENTS](environment.md) overrides it. An empty override disables access but leaves grants in place. Restoring the same configuration can reactivate unexpired credentials.
 
 Each client must supply one exact registered callback. Authorization and exchange require `resource=<APP_BASE_URL>/mcp` and S256 PKCE for the code flow. FitTrack stores credential digests. Access lasts at most one hour. Refresh rotates the token and reuse revokes the connection.
 
