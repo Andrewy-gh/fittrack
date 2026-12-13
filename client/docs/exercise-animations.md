@@ -16,7 +16,9 @@ The player package is a generated snapshot of the standalone Exercise Animation 
 bun run animations:sync ../../exercise-anim-engine/dist
 ```
 
-The importer copies player 0.4.0, its declarations and only the selected clips. It needs no registry or linked checkout at app build time. Remove obsolete clip files when dropping a mapping. The build check catches stale or unmatched files. Users can switch between front and side views, zoom or reset without a drag or pinch. Browser zoom shortcuts remain available. If WebGL fails during initialization or playback, the player releases its resources and the panel offers a retry.
+The importer copies player 0.4.1, its declarations and only the selected clips. It needs no registry or linked checkout at app build time. Remove obsolete clip files when dropping a mapping. The build check catches stale or unmatched files. Users can switch between front and side views, zoom or reset without a drag or pinch. Browser zoom shortcuts remain available.
+
+Fatal WebGL errors, including failed geometry uploads, release the player and offer a retry. During context loss the panel replaces playback controls with recovery status and a Retry button. Automatic restoration retains playback speed. Retry starts a fresh player at normal speed.
 
 ## Verification
 
@@ -40,7 +42,7 @@ For phone checks use a trusted HTTPS origin or a loopback connection. Open Deadl
 ## Local checks on December 12, 2026
 
 - The initial default build passed 23 guest tests. Both builds passed all three production PWA checks. The disabled build emitted clip files but precached none. The enabled precache increased by about 61 KiB including the player and clips.
-- After updating the base, 428 client tests passed before review fixes. The revised player passed 11 exercise-page tests including all 13 mappings, keyboard camera changes, reduced motion, failed downloads, disabled WebGL, initialization and drawing failures with successful retries, and offline navigation. The seven focused component tests included a successful save followed by a failed refresh. The displayed movement now follows the saved classification even when that refresh fails.
+- After updating the base, 428 client tests passed before review fixes. The revised player passed 13 exercise-page tests including all 13 mappings, keyboard camera changes, reduced motion, failed downloads, disabled WebGL, initialization and drawing failures, a simulated out-of-memory error, context loss and restoration, retries and offline navigation. The seven focused component tests included a successful save followed by a failed refresh. The displayed movement now follows the saved classification even when that refresh fails.
 - Desktop WebKit opened a previously unvisited Bench Press page and drew frames from cache while the origin rejected navigation and asset requests. The temporary test harness checked for control by the worker, 13 cached clips and WebGL draws on the Bench Press canvas. Only the test result channel stayed available. This checks loss of the origin with the browser still connected to the network.
 - On a physical Pixel 9, Chrome cached 13 clips. A temporary local probe counted frames with WebGL drawing on Deadlift. Twelve 3.5-second windows averaged 59.7 updates per second across normal and half speed. This measures animation updates, not display or GPU timing. Pull-ups supported rotation, scrolling and dark mode. An unvisited Bench Press demonstration opened with the origin stopped and its port forward removed.
 - On a physical iPhone, Safari rendered Deadlift at a mean of 59.6 animation updates per second across sixteen 3.5-second playback windows (58.8–59.9). The test recorded drag gestures, pause, resume and half-speed selection. Paused, input-driven redraws were excluded from playback timing. This first run used a temporary HTTP test origin over a private network with a UUID fallback for demo data. It could not test the service worker.

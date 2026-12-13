@@ -164,7 +164,7 @@ test("each mapped catalog ID opens its own clip and an unclassified name has no 
   }
 });
 
-for (const failure of ["initialization", "frame"] as const) {
+for (const failure of ["initialization", "frame", "upload"] as const) {
   test(`a failed WebGL ${failure} releases the context and supports retry`, async ({
     page,
   }) => {
@@ -182,6 +182,21 @@ for (const failure of ["initialization", "frame"] as const) {
           });
           if (stage === "initialization")
             throw new Error("Simulated program allocation failure");
+          if (stage === "upload") {
+            // Clip geometry is uploaded after the player attaches its canvas.
+            const readError = gl.getError;
+            gl.getError = function () {
+              if (
+                this.canvas instanceof HTMLCanvasElement &&
+                this.canvas.isConnected
+              ) {
+                gl.getError = readError;
+                return this.OUT_OF_MEMORY;
+              }
+              return readError.call(this);
+            };
+            return create.call(this);
+          }
           const draw = gl.drawElements;
           gl.drawElements = function () {
             gl.drawElements = draw;
@@ -203,6 +218,35 @@ for (const failure of ["initialization", "frame"] as const) {
     expect(errors).toEqual([]);
   });
 }
+
+test("context loss offers recovery or a fresh player at normal speed", async ({
+  page,
+}) => {
+  await page.goto("/exercises/3");
+  await page.getByRole("button", { name: "Exercise demonstration" }).click();
+  const slow = page.getByRole("button", { name: "0.5× speed" });
+  const pause = page.getByRole("button", { name: "Pause", exact: true });
+  const retry = page.getByRole("button", { name: "Retry" });
+  await slow.click();
+  const extension = await page.locator("canvas").evaluateHandle((canvas) => {
+    if (!(canvas instanceof HTMLCanvasElement)) throw new Error("No canvas");
+    const ext = canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context");
+    if (!ext) throw new Error("WebGL loss simulation missing");
+    return ext;
+  });
+  await extension.evaluate((ext) => ext.loseContext());
+  await expect(retry).toBeVisible();
+  await expect(pause).toHaveCount(0);
+  await extension.evaluate((ext) => ext.restoreContext());
+  await expect(pause).toBeVisible();
+  await expect(slow).toHaveAttribute("aria-pressed", "true");
+  await extension.evaluate((ext) => ext.loseContext());
+  await retry.click();
+  await expect(pause).toBeVisible();
+  await expect(slow).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("canvas")).toHaveCount(1);
+  await extension.dispose();
+});
 
 test("a failed clip can be retried without blocking workout details", async ({
   browser,

@@ -54,9 +54,9 @@ function Playback({ url, name }: { url: string; name: string }) {
   const { theme } = useTheme();
   const host = useRef<HTMLDivElement>(null);
   const player = useRef<ExercisePlayer | null>(null);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">(
-    "loading",
-  );
+  const [status, setStatus] = useState<
+    "loading" | "ready" | "recovering" | "error"
+  >("loading");
   const [playing, setPlaying] = useState(false);
   const [slow, setSlow] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -85,6 +85,19 @@ function Playback({ url, name }: { url: string; name: string }) {
         },
       });
       player.current = instance;
+      instance.canvas.addEventListener(
+        "webglcontextlost",
+        () => setStatus("recovering"),
+        { signal },
+      );
+      instance.canvas.addEventListener(
+        "webglcontextrestored",
+        () => {
+          setPlaying(instance.playing);
+          setStatus("ready");
+        },
+        { signal },
+      );
       setPlaying(instance.playing);
       setStatus("ready");
       const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -110,6 +123,12 @@ function Playback({ url, name }: { url: string; name: string }) {
     player.current?.setTheme(theme);
   }, [theme]);
 
+  function retry() {
+    setSlow(false);
+    setStatus("loading");
+    setAttempt((n) => n + 1);
+  }
+
   if (status === "error")
     return (
       <div className="space-y-3 border-t p-4">
@@ -123,10 +142,7 @@ function Playback({ url, name }: { url: string; name: string }) {
         <Button
           type="button"
           variant="outline"
-          onClick={() => {
-            setStatus("loading");
-            setAttempt((n) => n + 1);
-          }}
+          onClick={retry}
         >
           Retry
         </Button>
@@ -141,6 +157,23 @@ function Playback({ url, name }: { url: string; name: string }) {
           aria-label={name + " movement demonstration"}
           className="absolute inset-0"
         />
+        {status === "recovering" && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-card">
+            <p
+              role="status"
+              className="text-sm"
+            >
+              Restoring the demonstration…
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={retry}
+            >
+              Retry
+            </Button>
+          </div>
+        )}
         {status === "loading" && (
           <p
             role="status"
