@@ -12,6 +12,8 @@ export interface RenderOptions {
     quality?: "compact" | "full";
     theme?: ThemeMode;
     interactive?: boolean;
+    /** Fatal asynchronous errors. The embedded player releases its canvas before notifying. */
+    onError?: (error: unknown) => void;
     onCameraChange?: (state: CameraState) => void;
 }
 export declare class ExerciseRenderer {

@@ -1,7 +1,11 @@
 import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { ExercisecatalogEntry } from "@/client";
+import type {
+  ExercisecatalogEntry,
+  ExerciseExerciseDetailResponse,
+} from "@/client";
 import {
+  getExerciseCatalogQueryOptions,
   getExercisesByIdQueryKey,
   putExercisesByIdCatalogMutation,
 } from "@/client/@tanstack/react-query.gen";
@@ -29,12 +33,26 @@ export function ExerciseClassification({
   const mutation = useMutation({
     ...putExercisesByIdCatalogMutation(),
     meta: { skipGlobalErrorHandler: true },
-    onSuccess: async () => {
+    onSuccess: async (_, { path, body }) => {
+      const queryKey = getExercisesByIdQueryKey({ path });
+      // The PUT returns 204. Retire the old movement even if the GET fails.
+      // Cancel an older request first so it cannot overwrite the saved choice.
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      const entries = queryClient.getQueryData(
+        getExerciseCatalogQueryOptions().queryKey,
+      );
+      const selected = entries?.find((entry) => entry.id === body.catalog_id);
+      queryClient.setQueryData<ExerciseExerciseDetailResponse>(
+        queryKey,
+        (detail) =>
+          detail && {
+            ...detail,
+            exercise: { ...detail.exercise, catalog: selected },
+          },
+      );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["muscle-contributions"] }),
-        queryClient.invalidateQueries({
-          queryKey: getExercisesByIdQueryKey({ path: { id: exerciseId } }),
-        }),
+        queryClient.invalidateQueries({ queryKey }),
       ]);
       setOpen(false);
     },

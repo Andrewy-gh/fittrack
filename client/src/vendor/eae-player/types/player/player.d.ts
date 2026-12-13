@@ -12,6 +12,7 @@ export declare class ExercisePlayer {
     private readonly resize;
     private readonly visibility;
     private readonly events;
+    private readonly onError;
     private readonly onFrame;
     private rate;
     private running;
@@ -22,6 +23,7 @@ export declare class ExercisePlayer {
     private previous;
     private position;
     constructor(host: HTMLElement, bytes: Uint8Array, options?: PlayerOptions);
+    private fail;
     private assertAlive;
     private request;
     private reschedule;

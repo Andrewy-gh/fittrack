@@ -164,6 +164,46 @@ test("each mapped catalog ID opens its own clip and an unclassified name has no 
   }
 });
 
+for (const failure of ["initialization", "frame"] as const) {
+  test(`a failed WebGL ${failure} releases the context and supports retry`, async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.addInitScript((stage) => {
+      const gl = WebGL2RenderingContext.prototype;
+      const create = gl.createProgram;
+      let count = 0;
+      gl.createProgram = function () {
+        if (++count === 2) {
+          gl.createProgram = create;
+          this.canvas.addEventListener("webglcontextlost", () => {
+            document.body.dataset.released = "yes";
+          });
+          if (stage === "initialization")
+            throw new Error("Simulated program allocation failure");
+          const draw = gl.drawElements;
+          gl.drawElements = function () {
+            gl.drawElements = draw;
+            throw new Error("Simulated drawing failure");
+          };
+        }
+        return create.call(this);
+      };
+    }, failure);
+    await page.goto("/exercises/3");
+    await page.getByRole("button", { name: "Exercise demonstration" }).click();
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+    await expect(page.locator("body")).toHaveAttribute("data-released", "yes");
+    await expect(page.locator("canvas")).toHaveCount(0);
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(
+      page.getByRole("button", { name: "Pause", exact: true }),
+    ).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+}
+
 test("a failed clip can be retried without blocking workout details", async ({
   browser,
   baseURL,

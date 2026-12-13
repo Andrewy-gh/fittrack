@@ -77,6 +77,12 @@ function Playback({ url, name }: { url: string; name: string }) {
       const instance = new ExercisePlayer(host.current, bytes, {
         quality: "compact",
         theme: currentTheme(),
+        onError: () => {
+          if (signal.aborted) return;
+          player.current = null;
+          controller.abort();
+          setStatus("error");
+        },
       });
       player.current = instance;
       setPlaying(instance.playing);

@@ -864,8 +864,13 @@ class we {
     ), t.addEventListener(
       "webglcontextrestored",
       () => {
-        const s = this.clip;
-        this.clip = null, this.props = new mt([]), this.initialize(), this.lost = !1, n.viewport(0, 0, t.width, t.height), s && this.render(s, this.phase);
+        try {
+          const s = this.clip;
+          this.clip = null, this.props = new mt([]), this.initialize(), this.lost = !1, n.viewport(0, 0, t.width, t.height), s && this.render(s, this.phase);
+        } catch (s) {
+          if (this.dispose(), !i.onError) throw s;
+          i.onError(s);
+        }
       },
       e
     ), this.resize(t.clientWidth || 220, t.clientHeight || 220), i.interactive !== !1 && this.attachOrbit(i.onCameraChange);
@@ -904,7 +909,11 @@ class we {
   builtForBarPath = !1;
   initialize() {
     const t = this.gl;
-    this.cel = new Z(t, ee, se), this.outline = new Z(t, te, It), this.shadow = new Z(t, ie, It), this.grid = new Z(t, ne, re), this.floor = new _t(t, le(3)), this.body = new dt(t, this.figure.parts), this.equipment = new dt(t, this.props.parts);
+    try {
+      this.cel = new Z(t, ee, se), this.outline = new Z(t, te, It), this.shadow = new Z(t, ie, It), this.grid = new Z(t, ne, re), this.floor = new _t(t, le(3)), this.body = new dt(t, this.figure.parts), this.equipment = new dt(t, this.props.parts);
+    } catch (i) {
+      throw this.dispose(), i;
+    }
   }
   attachOrbit(t) {
     const i = /* @__PURE__ */ new Map(), n = this.canvas, e = { signal: this.listeners.signal };
@@ -1026,7 +1035,7 @@ class we {
     return this.render(this.clip, this.phase), this.canvas.toDataURL("image/png");
   }
   dispose() {
-    this.disposed || (this.disposed = !0, this.listeners.abort(), this.body.dispose(), this.equipment.dispose(), this.floor.dispose(), this.grid.dispose(), this.shadow.dispose(), this.outline.dispose(), this.cel.dispose());
+    this.disposed || (this.disposed = !0, this.listeners.abort(), this.body?.dispose(), this.equipment?.dispose(), this.floor?.dispose(), this.grid?.dispose(), this.shadow?.dispose(), this.outline?.dispose(), this.cel?.dispose());
   }
 }
 function Tt(r) {
@@ -1040,6 +1049,7 @@ class ge {
   resize;
   visibility;
   events = new AbortController();
+  onError;
   onFrame;
   rate;
   running;
@@ -1050,44 +1060,54 @@ class ge {
   previous = null;
   position = 0;
   constructor(t, i, n = {}) {
-    this.clip = Lt(i), this.rate = Tt(n.speed ?? 1), this.onFrame = n.onFrame;
+    this.clip = Lt(i), this.rate = Tt(n.speed ?? 1), this.onFrame = n.onFrame, this.onError = n.onError;
     const e = matchMedia("(prefers-reduced-motion: reduce)");
-    this.running = !!this.clip.durationMs && (n.autoplay ?? !e.matches), this.canvas = document.createElement("canvas"), this.canvas.style.display = "block", this.canvas.style.touchAction = n.interactive === !1 ? "auto" : "none", this.renderer = new we(this.canvas, {
-      ...n,
-      quality: n.quality ?? "compact",
-      onCameraChange: (a) => {
-        this.request(), n.onCameraChange?.(a);
-      }
-    });
-    const s = (a, c) => {
-      this.disposed || a <= 0 || c <= 0 || (this.renderer.resize(a, c), this.request());
-    };
-    this.resize = new ResizeObserver((a) => {
-      const c = a[0].contentRect;
-      s(c.width, c.height);
-    }), this.visibility = new IntersectionObserver((a) => {
-      this.visible = a.at(-1).isIntersecting, this.reschedule();
-    });
-    const o = { signal: this.events.signal };
-    document.addEventListener("visibilitychange", () => this.reschedule(), o), e.addEventListener(
-      "change",
-      () => {
-        e.matches && this.pause();
-      },
-      o
-    ), this.canvas.addEventListener(
-      "webglcontextlost",
-      () => {
-        this.lost = !0, this.reschedule();
-      },
-      o
-    ), this.canvas.addEventListener(
-      "webglcontextrestored",
-      () => {
-        this.lost = !1, this.reschedule();
-      },
-      o
-    ), t.append(this.canvas), this.resize.observe(t), this.visibility.observe(t), s(t.clientWidth, t.clientHeight);
+    this.running = !!this.clip.durationMs && (n.autoplay ?? !e.matches), this.canvas = document.createElement("canvas"), this.canvas.style.display = "block", this.canvas.style.touchAction = n.interactive === !1 ? "auto" : "none";
+    try {
+      this.renderer = new we(this.canvas, {
+        ...n,
+        onError: (a) => this.fail(a),
+        quality: n.quality ?? "compact",
+        onCameraChange: (a) => {
+          this.request(), n.onCameraChange?.(a);
+        }
+      });
+      const s = (a, c) => {
+        this.disposed || a <= 0 || c <= 0 || (this.renderer.resize(a, c), this.request());
+      };
+      this.resize = new ResizeObserver((a) => {
+        const c = a[0].contentRect;
+        s(c.width, c.height);
+      }), this.visibility = new IntersectionObserver((a) => {
+        this.visible = a.at(-1).isIntersecting, this.reschedule();
+      });
+      const o = { signal: this.events.signal };
+      document.addEventListener("visibilitychange", () => this.reschedule(), o), e.addEventListener(
+        "change",
+        () => {
+          e.matches && this.pause();
+        },
+        o
+      ), this.canvas.addEventListener(
+        "webglcontextlost",
+        () => {
+          this.lost = !0, this.reschedule();
+        },
+        o
+      ), this.canvas.addEventListener(
+        "webglcontextrestored",
+        () => {
+          this.lost = !1, this.reschedule();
+        },
+        o
+      ), t.append(this.canvas), this.resize.observe(t), this.visibility.observe(t), s(t.clientWidth, t.clientHeight);
+    } catch (s) {
+      throw this.dispose(), s;
+    }
+  }
+  fail(t) {
+    if (this.dispose(), !this.onError) throw t;
+    this.onError(t);
   }
   assertAlive() {
     if (this.disposed) throw new Error("Player was disposed");
@@ -1103,7 +1123,14 @@ class ge {
       const i = this.position + (t - this.previous) * this.rate / this.clip.durationMs;
       this.position = this.clip.loop ? i % 1 : Math.min(1, i), !this.clip.loop && i >= 1 && (this.running = !1);
     }
-    this.previous = this.running ? t : null, this.renderer.render(this.clip, this.position), this.onFrame?.(this.position), this.running && this.request();
+    this.previous = this.running ? t : null;
+    try {
+      this.renderer.render(this.clip, this.position);
+    } catch (i) {
+      this.fail(i);
+      return;
+    }
+    this.onFrame?.(this.position), this.running && this.request();
   };
   get phase() {
     return this.position;
@@ -1141,7 +1168,7 @@ class ge {
   }
   dispose() {
     if (this.disposed) return;
-    this.disposed = !0, this.running = !1, cancelAnimationFrame(this.frame), this.events.abort(), this.visibility.disconnect(), this.resize.disconnect(), this.renderer.dispose();
+    this.disposed = !0, this.running = !1, cancelAnimationFrame(this.frame), this.events.abort(), this.visibility?.disconnect(), this.resize?.disconnect(), this.renderer?.dispose();
     const t = this.canvas.getContext("webgl2");
     t && !t.isContextLost() && t.getExtension("WEBGL_lose_context")?.loseContext(), this.canvas.remove();
   }
