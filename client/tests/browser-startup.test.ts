@@ -38,7 +38,7 @@ describe("browser startup boundary", () => {
           ? "<vite-error-overlay>private compiler details</vite-error-overlay>"
           : mode === "route-error"
             ? "<h1>Something went wrong</h1>"
-            : '<a href="/exercises">Browse Exercise History</a>';
+            : '<a href="/exercises">Browse exercise history</a>';
       setTimeout(
         () =>
           response.end(`document.body.innerHTML = ${JSON.stringify(markup)}`),
@@ -257,7 +257,10 @@ it("global setup fails before auth mutation, retains evidence and stops its owne
       reason: "bootstrap",
       deadlineMs: 120000,
     });
-    await expect(fetch(baseURL)).rejects.toThrow();
+    // Verify release by reacquiring the fixture port without contacting another process.
+    portProbe.listen(port, "127.0.0.1");
+    await once(portProbe, "listening");
+    await new Promise<void>((resolve) => portProbe.close(() => resolve()));
   } finally {
     // All paths came from this test's fresh OS-temporary directory.
     await rm(scratch, { recursive: true, force: true });

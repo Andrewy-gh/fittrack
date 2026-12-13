@@ -26,12 +26,17 @@ import {
   type ExerciseWorkoutEntry,
 } from "@/features/exercises/components/exercise-workout-cards";
 import { ExerciseHistorical1RmCard } from "@/features/exercises/components/exercise-historical-1rm";
-import { ExerciseGoalsCard } from "@/features/exercises/components/exercise-goals-card";
+import {
+  AccountGoalsCard,
+  ExerciseGoalsCard,
+} from "@/features/exercises/components/exercise-goals-card";
+import type { GoalScope } from "@/features/exercises/utils/exercise-goals";
 
 export interface ExerciseDetailProps {
   exercise: ExerciseExerciseDetailExerciseResponse;
   exerciseSets: ExerciseExerciseWithSetsResponse[];
   exerciseId: number;
+  goalScope: GoalScope;
   isDemoMode: boolean;
   sortOrder: "asc" | "desc";
   itemsPerPage: number;
@@ -45,6 +50,7 @@ export function ExerciseDetail({
   exercise,
   exerciseSets,
   exerciseId,
+  goalScope,
   isDemoMode,
   sortOrder,
   itemsPerPage,
@@ -162,10 +168,20 @@ export function ExerciseDetail({
           isDemoMode={isDemoMode}
         />
 
-        <ExerciseGoalsCard
-          exerciseId={exerciseId}
-          exerciseName={exerciseName}
-        />
+        {goalScope.kind === "account" ? (
+          <AccountGoalsCard
+            userId={goalScope.id}
+            scope={goalScope}
+            exerciseId={exerciseId}
+            exerciseName={exerciseName}
+          />
+        ) : (
+          <ExerciseGoalsCard
+            scope={goalScope}
+            exerciseId={exerciseId}
+            exerciseName={exerciseName}
+          />
+        )}
 
         <ExerciseSummaryCards
           totalSets={totalSets}
@@ -255,6 +271,7 @@ export function ExerciseDetail({
           isDemoMode={isDemoMode}
         />
         <ExerciseDeleteDialog
+          userId={exercise.user_id}
           isOpen={isDeleteDialogOpen}
           onOpenChange={setIsDeleteDialogOpen}
           exerciseId={exerciseId}

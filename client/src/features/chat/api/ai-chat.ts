@@ -4,13 +4,26 @@ import {
   getAiConversations,
   getAiConversationsById,
   postAiChatTelemetry,
+  postAiChatTelemetryBatch,
   postAiConversations,
   postAiConversationsByIdLatestWorkoutDraftSave,
   postAiConversationsByIdMessagesRecover,
 } from "@/client";
 import type { ApiError } from "@/lib/errors";
+import type {
+  RecommendationSnapshot,
+  WorkoutExerciseInput,
+  WorkoutSetInput,
+} from "@/client";
+import * as v from "valibot";
+import { recommendationSnapshotSchema } from "@/features/workouts/utils/recommendation-context";
 import { applyLocalDevAuthHeader } from "@/lib/local-dev-auth";
 import { stackClientApp } from "@/stack";
+import {
+  requestPrincipal,
+  handleSessionExpiry,
+  type RequestPrincipal,
+} from "@/lib/api/session-expiry";
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api";
 
@@ -61,6 +74,42 @@ export type AIChatConversationDetail = {
   active_run?: AIChatActiveRun;
 };
 
+/** Persisted activity observed in a detail response, which is not an atomic snapshot. */
+export type ChatConversationActivity =
+  | {
+      readonly kind: "message";
+      readonly conversationId: number;
+      readonly assistantMessageId: number;
+    }
+  | {
+      readonly kind: "run";
+      readonly conversationId: number;
+      readonly runId: number;
+      readonly assistantMessageId: number | null;
+    }
+  | { readonly kind: "settled" };
+
+/** A run takes precedence over orphan messages; both must be absent to observe settlement. */
+export function classifyChatConversation(
+  detail: AIChatConversationDetail,
+): ChatConversationActivity {
+  const conversationId = detail.conversation.id;
+  if (detail.active_run) {
+    return {
+      kind: "run",
+      conversationId,
+      runId: detail.active_run.id,
+      assistantMessageId: detail.active_run.assistant_message_id,
+    };
+  }
+  const message = detail.messages.find(
+    (candidate) => candidate.status === "streaming",
+  );
+  return message
+    ? { kind: "message", conversationId, assistantMessageId: message.id }
+    : { kind: "settled" };
+}
+
 export type AIChatRecoveryResponse = {
   conversation_id: number;
   run_id?: number;
@@ -80,32 +129,35 @@ export async function stopAIChatRun(
   conversationId: number,
   runId: number,
 ): Promise<AIChatStopResponse> {
+  const auth = await getChatRequestAuth();
   const response = await fetch(
     `${BASE_URL}/ai/conversations/${conversationId}/runs/${runId}/stop`,
-    { method: "POST", headers: await getAuthHeaders() },
+    { method: "POST", headers: auth.headers },
   );
-  if (!response.ok) throw await readApiError(response);
+  if (!response.ok) throw await readApiError(response, auth.principal);
   const body: unknown = await response.json();
   return parseAIChatStopResponse(body);
 }
 
 export type AISaveLatestWorkoutDraftResponse = {
   conversation: AIChatConversation;
-  workout_id: number;
+  workout_id?: number;
 };
 
-export type AIWorkoutSetInput = {
-  weight?: number;
-  reps: number;
+// Parsed chat drafts share the workout request shape. The chat parser narrows
+// the generated nullable weight and open string set type at the wire boundary.
+export type AIWorkoutSetInput = Omit<WorkoutSetInput, "setType" | "weight"> & {
   setType: "warmup" | "working";
+  weight?: NonNullable<WorkoutSetInput["weight"]>;
 };
 
-export type AIWorkoutExerciseInput = {
-  name: string;
+type AIWorkoutExerciseInput = Omit<WorkoutExerciseInput, "sets"> & {
   sets: AIWorkoutSetInput[];
 };
 
 export type AIWorkoutDraft = {
+  recommendations?: RecommendationSnapshot[];
+  unsupportedRecommendations?: true;
   date: string;
   notes?: string;
   workoutFocus?: string;
@@ -207,41 +259,41 @@ type ConversationRecoveryOptions = {
 };
 
 const defaultConversationPollIntervalMs = 1000;
-const defaultConversationPollTimeoutMs = 55000;
+// Allow a stale queued run (90s) to be recovered and generated (75s),
+// with a little headroom for polling and persistence. Queue delays can exceed it.
+const defaultConversationPollTimeoutMs = 180000;
 
-async function getAuthHeaders(contentType = false): Promise<Headers> {
+async function getChatRequestAuth(): Promise<{
+  headers: Headers;
+  principal: RequestPrincipal | null;
+}> {
   const headers = new Headers();
-  if (contentType) {
-    headers.set("Content-Type", "application/json");
+  const user = await stackClientApp?.getUser();
+  if (user) {
+    const { accessToken } = await user.getAuthJson();
+    if (accessToken) {
+      headers.set("x-stack-access-token", accessToken);
+      return { headers, principal: requestPrincipal(user) };
+    }
   }
-
-  if (!stackClientApp) {
-    return applyLocalDevAuthHeader(headers);
-  }
-
-  const user = await stackClientApp.getUser();
-  if (!user) {
-    return applyLocalDevAuthHeader(headers);
-  }
-
-  const { accessToken } = await user.getAuthJson();
-  if (accessToken) {
-    headers.set("x-stack-access-token", accessToken);
-    return headers;
-  }
-
-  return applyLocalDevAuthHeader(headers);
+  return { headers: applyLocalDevAuthHeader(headers), principal: null };
 }
 
-async function readApiError(response: Response): Promise<ApiError> {
+async function readApiError(
+  response: Response,
+  principal: RequestPrincipal | null,
+): Promise<ApiError> {
   const fallbackMessage = `${response.status} ${response.statusText}`;
 
+  let body: unknown;
   try {
-    const body: unknown = await response.json();
-    return parseApiError(body, fallbackMessage);
+    body = await response.json();
   } catch {
     return { message: fallbackMessage };
   }
+
+  if (response.status === 401) handleSessionExpiry(principal);
+  return parseApiError(body, fallbackMessage);
 }
 
 export async function createAIChatConversation(): Promise<AIChatConversation> {
@@ -293,7 +345,16 @@ export async function deleteAllAIChatHistory(): Promise<void> {
 
 export async function reportAIChatTelemetry(
   event: AIChatTelemetryEvent,
+  related?: AIChatTelemetryEvent,
 ): Promise<void> {
+  if (related) {
+    await postAiChatTelemetryBatch({
+      body: [event, related],
+      keepalive: true,
+      throwOnError: true,
+    });
+    return;
+  }
   await postAiChatTelemetry({
     body: event,
     keepalive: true,
@@ -329,10 +390,11 @@ export async function requestAIChatMessageRecovery(
 
 export async function saveAIChatLatestWorkoutDraft(
   conversationId: number,
-  options: ConversationRequestOptions = {},
+  options: ConversationRequestOptions & { sourceRunId?: number } = {},
 ): Promise<AIChatConversation> {
   const response = await postAiConversationsByIdLatestWorkoutDraftSave({
     path: { id: conversationId },
+    query: { sourceRunId: options.sourceRunId },
     signal: options.signal,
     throwOnError: true,
   });
@@ -345,18 +407,23 @@ export async function streamAIChatMessage(
   prompt: string,
   handlers: StreamHandlers = {},
 ): Promise<AIChatStreamResult> {
+  const auth = await getChatRequestAuth();
+  auth.headers.set("Content-Type", "application/json");
   const response = await fetch(
     `${BASE_URL}/ai/conversations/${conversationId}/messages/stream`,
     {
       method: "POST",
-      headers: await getAuthHeaders(true),
-      body: JSON.stringify({ prompt }),
+      headers: auth.headers,
+      body: JSON.stringify({
+        prompt,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+      }),
       signal: handlers.signal,
     },
   );
 
   if (!response.ok) {
-    throw await readApiError(response);
+    throw await readApiError(response, auth.principal);
   }
 
   return readAIChatStreamResponse(response, handlers);
@@ -372,17 +439,18 @@ export async function resumeAIChatMessageStream(
     runId: String(runId),
     afterSequence: String(afterSequence),
   });
+  const auth = await getChatRequestAuth();
   const response = await fetch(
     `${BASE_URL}/ai/conversations/${conversationId}/messages/stream/resume?${query.toString()}`,
     {
       method: "GET",
-      headers: await getAuthHeaders(),
+      headers: auth.headers,
       signal: handlers.signal,
     },
   );
 
   if (!response.ok) {
-    throw await readApiError(response);
+    throw await readApiError(response, auth.principal);
   }
 
   return readAIChatStreamResponse(response, handlers);
@@ -469,10 +537,7 @@ export async function pollAIChatConversationUntilSettled(
       signal: options.signal,
     });
     throwIfAborted(options.signal);
-    const hasStreamingMessage = detail.messages.some(
-      (message) => message.status === "streaming",
-    );
-    if (!hasStreamingMessage) {
+    if (classifyChatConversation(detail).kind === "settled") {
       return detail;
     }
     await options.onStreaming?.(detail);
@@ -682,7 +747,9 @@ function parseAISaveLatestWorkoutDraftResponse(
   const response = parseRecord(value, "AI chat saved workout draft response");
   return {
     conversation: parseAIChatConversation(response.conversation),
-    workout_id: parseRequiredNumber(response, "workout_id"),
+    ...(response.already_logged === true
+      ? parseOptionalNumberProperty(response, "workout_id")
+      : { workout_id: parseRequiredNumber(response, "workout_id") }),
   };
 }
 
@@ -735,8 +802,9 @@ function parseAIChatStreamEvent(rawEventJson: string): AIChatStreamEvent {
         text: parseOptionalStringValue(event, "text") ?? "",
         ...parseDoneEventContext(event),
       };
-      if (parseOptionalStringValue(event, "status") === "stopped") {
-        doneEvent.status = "stopped";
+      const status = parseOptionalStringValue(event, "status");
+      if (status === "completed" || status === "stopped") {
+        doneEvent.status = status;
       }
 
       const workoutDraft = parseOptionalWorkoutDraft(event.workout_draft);
@@ -809,8 +877,19 @@ function parseOptionalWorkoutDraft(
   const draft = parseRecord(rawDraft, "workout_draft");
   const notes = parseOptionalStringProperty(draft, "notes");
   const workoutFocus = parseOptionalStringProperty(draft, "workoutFocus");
+  const context =
+    draft.recommendations === undefined
+      ? undefined
+      : v.safeParse(
+          v.array(recommendationSnapshotSchema),
+          draft.recommendations,
+        );
 
   return {
+    ...(context &&
+      (context.success
+        ? { recommendations: context.output }
+        : { unsupportedRecommendations: true as const })),
     date: parseRequiredString(draft, "date"),
     ...notes,
     ...workoutFocus,
@@ -831,6 +910,7 @@ function parseWorkoutExercises(
       `workout_draft.exercises[${exerciseIndex}]`,
     );
     return {
+      ...parseOptionalStringProperty(exercise, "catalog_id"),
       name: parseRequiredString(exercise, "name"),
       sets: parseWorkoutSets(exercise.sets, exerciseIndex),
     };

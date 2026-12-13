@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -36,6 +37,9 @@ type Config struct {
 	MetricsUsername string `validate:"omitempty"`
 	MetricsPassword string `validate:"omitempty"`
 
+	// AI model selection is captured with the rest of startup configuration.
+	AIChat AIChat
+
 	// Optional AI chat recovery wiring
 	InngestEventKey   string `validate:"omitempty"`
 	InngestSigningKey string `validate:"omitempty"`
@@ -44,15 +48,22 @@ type Config struct {
 	StripeSecretKey      string `validate:"omitempty"`
 	StripeWebhookSecret  string `validate:"omitempty"`
 	StripePremiumPriceID string `validate:"omitempty"`
+	MCPClients           string
 	AppBaseURL           string `validate:"omitempty,url"`
 	AIChatTrialPromptCap int    `validate:"omitempty,min=1"`
 
 	// Optional local-development E2E auth bootstrap
+	LocalE2EJWKSURL         string
 	LocalE2EAuthEnabled     bool   `validate:"omitempty"`
 	LocalE2EAuthUserID      string `validate:"omitempty"`
 	LocalE2EAuthEmail       string `validate:"omitempty,email"`
 	LocalE2EAuthDisplayName string `validate:"omitempty"`
 }
+
+// Intentionally narrower than general HTTP URLs: literal 127.0.0.1 only (no DNS/hosts
+// resolution), no credentials, aliases, escaping, query or fragment. The local cache
+// client also refuses HTTP redirects.
+var localJWKSURL = regexp.MustCompile(`^http://127\.0\.0\.1:([1-9][0-9]{0,4})/[a-zA-Z0-9._/-]+$`)
 
 // Load reads configuration from environment variables and validates it
 func Load() (*Config, error) {
@@ -65,6 +76,7 @@ func Load() (*Config, error) {
 		Environment:         getEnvString("ENVIRONMENT", "development"),
 		RateLimitRPM:        getEnvInt("RATE_LIMIT_RPM", 100),
 		AllowedOrigins:      os.Getenv("ALLOWED_ORIGINS"),
+		AIChat:              LoadAIChat(),
 		DBMaxConns:          int32(getEnvInt("DB_MAX_CONNS", 15)),
 		DBMinConns:          int32(getEnvInt("DB_MIN_CONNS", 2)),
 		DBMaxConnIdle:       getEnvString("DB_MAX_CONN_IDLE", "30s"),
@@ -79,8 +91,10 @@ func Load() (*Config, error) {
 		StripePremiumPriceID: os.Getenv(
 			"STRIPE_PREMIUM_PRICE_ID",
 		),
+		MCPClients:           os.Getenv("MCP_CLIENTS"),
 		AppBaseURL:           getEnvString("APP_BASE_URL", "http://localhost:5173"),
 		AIChatTrialPromptCap: getEnvInt("AI_CHAT_TRIAL_PROMPT_CAP", 30),
+		LocalE2EJWKSURL:      os.Getenv("E2E_LOCAL_JWKS_URL"),
 		LocalE2EAuthEnabled:  getEnvBool("E2E_LOCAL_AUTH_ENABLED", false),
 		LocalE2EAuthUserID:   getEnvString("E2E_LOCAL_AUTH_USER_ID", "local-e2e-user"),
 		LocalE2EAuthEmail: getEnvString(
@@ -91,6 +105,13 @@ func Load() (*Config, error) {
 			"E2E_LOCAL_AUTH_DISPLAY_NAME",
 			"Local E2E User",
 		),
+	}
+
+	// Review apps share fly.toml but must not inherit the production callbacks.
+	if cfg.Environment == "production" {
+		if _, explicit := os.LookupEnv("MCP_CLIENTS"); !explicit {
+			cfg.MCPClients = os.Getenv("PRODUCTION_MCP_CLIENTS")
+		}
 	}
 
 	// Production cannot opt out of RLS safety checks. Other environments may
@@ -108,6 +129,19 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("RLS_ENFORCEMENT_REQUIRED must be 'true' or 'false'")
 	}
 
+	if cfg.LocalE2EJWKSURL != "" {
+		if !cfg.LocalE2EAuthConfigured() {
+			return nil, fmt.Errorf("E2E_LOCAL_JWKS_URL requires configured local development E2E auth")
+		}
+		parts := localJWKSURL.FindStringSubmatch(cfg.LocalE2EJWKSURL)
+		if parts == nil {
+			return nil, fmt.Errorf("E2E_LOCAL_JWKS_URL must be a plain loopback HTTP URL with a port and path")
+		}
+		if _, err := strconv.ParseUint(parts[1], 10, 16); err != nil {
+			return nil, fmt.Errorf("E2E_LOCAL_JWKS_URL port out of range")
+		}
+	}
+
 	// Validate configuration
 	validate := validator.New()
 	if err := validate.Struct(cfg); err != nil {
@@ -120,13 +154,6 @@ func Load() (*Config, error) {
 func (c *Config) AIChatRecoveryConfigured() bool {
 	return strings.TrimSpace(c.InngestEventKey) != "" &&
 		strings.TrimSpace(c.InngestSigningKey) != ""
-}
-
-func (c *Config) StripeConfigured() bool {
-	return strings.TrimSpace(c.StripeSecretKey) != "" &&
-		strings.TrimSpace(c.StripeWebhookSecret) != "" &&
-		strings.TrimSpace(c.StripePremiumPriceID) != "" &&
-		strings.TrimSpace(c.AppBaseURL) != ""
 }
 
 func (c *Config) LocalE2EAuthConfigured() bool {

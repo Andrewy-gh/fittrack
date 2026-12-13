@@ -9,9 +9,9 @@ import {
   type AIChatMessage,
   type AIWorkoutDraft,
 } from "@/features/chat/api/ai-chat";
-import { saveAIWorkoutDraftToWorkoutForm } from "@/features/chat/utils/ai-workout-draft";
+import { toWorkoutFormDraft } from "@/features/chat/utils/ai-workout-draft";
 import { showErrorToast } from "@/lib/errors";
-import { workoutDraftStorage } from "@/lib/local-storage";
+import { lunaDraftId, lunaWorkoutDraftStorage } from "@/lib/local-storage";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
@@ -25,7 +25,7 @@ import {
   getChatHistoryListState,
 } from "../components/chat-history-entry";
 import { ChatMessageActions } from "../components/chat-message-actions";
-import { ChatTypingIndicator } from "../components/chat-typing-indicator";
+import { ChatReplyMarkdown } from "../components/chat-reply-markdown";
 import {
   ChatWorkoutDraftCard,
   type ChatWorkoutDraftSaveState,
@@ -130,6 +130,7 @@ export function ChatPage({
     stopRun,
     canStop,
   } = useAIChatSession({
+    userId: userId ?? "",
     conversationId,
     initialPrompt,
     onPromptChange: handlePromptChange,
@@ -281,19 +282,31 @@ export function ChatPage({
   }
 
   function handleEditInWorkoutForm(draft: AIWorkoutDraft) {
-    const hasDraft = workoutDraftStorage.load(currentUserId) !== null;
-    if (
-      hasDraft &&
-      !window.confirm(
-        "Replace your current workout draft with the latest AI workout draft?",
-      )
-    ) {
-      return;
-    }
+    if (!conversation) return;
+    const workout = toWorkoutFormDraft(draft);
+    if (!workout) return;
 
-    saveAIWorkoutDraftToWorkoutForm(draft, currentUserId, workoutDraftStorage);
-    toast.success("Workout draft loaded into the form");
-    void navigate({ to: "/workouts/new" });
+    const next = {
+      conversationId: conversation.id,
+      sourceRunId:
+        conversation.latest_workout_draft_status?.source_run_id ?? null,
+      workout,
+    };
+    const id = lunaDraftId(next);
+    const current = lunaWorkoutDraftStorage.load(currentUserId);
+    if (!current || lunaDraftId(current) !== id) {
+      if (
+        current &&
+        !window.confirm("Replace your in-progress Luna workout draft?")
+      ) {
+        return;
+      }
+      if (!lunaWorkoutDraftStorage.save(currentUserId, next)) {
+        toast.error("Could not store the Luna workout draft on this device.");
+        return;
+      }
+    }
+    void navigate({ to: "/workouts/new", search: { lunaDraft: id } });
   }
 
   async function handleSaveWorkoutDraft() {
@@ -469,7 +482,11 @@ export function ChatPage({
                 <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
                   {loadError}
                 </div>
-              ) : isLoadingConversation && messages.length === 0 ? (
+              ) : null}
+              {loadError &&
+              conversation?.id !==
+                conversationId ? null : isLoadingConversation &&
+                messages.length === 0 ? (
                 <div className="text-sm text-muted-foreground">
                   Loading conversation...
                 </div>
@@ -615,13 +632,11 @@ function MessageBubble({
       data-testid={`chat-message-${message.id}`}
       className="flex flex-col gap-2"
     >
-      <div className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-relaxed text-foreground">
-        {message.content}
-        {isStreaming ? (
-          <ChatTypingIndicator
-            className={message.content ? "ml-1" : undefined}
-          />
-        ) : null}
+      <div className="text-sm leading-relaxed text-foreground">
+        <ChatReplyMarkdown
+          content={message.content}
+          isStreaming={isStreaming}
+        />
       </div>
 
       {message.error_message ? (

@@ -10,12 +10,18 @@ import type {
 } from "./client";
 import { client } from "./client.gen";
 import type {
+  DeleteAccountData,
+  DeleteAccountErrors,
+  DeleteAccountResponses,
   DeleteAiConversationsByIdData,
   DeleteAiConversationsByIdErrors,
   DeleteAiConversationsByIdResponses,
   DeleteAiConversationsData,
   DeleteAiConversationsErrors,
   DeleteAiConversationsResponses,
+  DeleteAssistantsByIdData,
+  DeleteAssistantsByIdErrors,
+  DeleteAssistantsByIdResponses,
   DeleteExercisesByIdData,
   DeleteExercisesByIdErrors,
   DeleteExercisesByIdResponses,
@@ -35,6 +41,12 @@ import type {
   GetAnalyticsMuscleContributionsData,
   GetAnalyticsMuscleContributionsErrors,
   GetAnalyticsMuscleContributionsResponses,
+  GetAssistantsData,
+  GetAssistantsErrors,
+  GetAssistantsResponses,
+  GetBillingStatusData,
+  GetBillingStatusErrors,
+  GetBillingStatusResponses,
   GetExerciseCatalogData,
   GetExerciseCatalogErrors,
   GetExerciseCatalogResponses,
@@ -56,6 +68,9 @@ import type {
   GetExercisesData,
   GetExercisesErrors,
   GetExercisesResponses,
+  GetExerciseTargetsData,
+  GetExerciseTargetsErrors,
+  GetExerciseTargetsResponses,
   GetFeaturesAccessData,
   GetFeaturesAccessErrors,
   GetFeaturesAccessResponses,
@@ -83,9 +98,15 @@ import type {
   PatchExercisesByIdHistorical1RmErrors,
   PatchExercisesByIdHistorical1RmResponses,
   PatchExercisesByIdResponses,
+  PostAiChatTelemetryBatchData,
+  PostAiChatTelemetryBatchErrors,
+  PostAiChatTelemetryBatchResponses,
   PostAiChatTelemetryData,
   PostAiChatTelemetryErrors,
   PostAiChatTelemetryResponses,
+  PostAiConversationsByIdLatestWorkoutDraftLogData,
+  PostAiConversationsByIdLatestWorkoutDraftLogErrors,
+  PostAiConversationsByIdLatestWorkoutDraftLogResponses,
   PostAiConversationsByIdLatestWorkoutDraftSaveData,
   PostAiConversationsByIdLatestWorkoutDraftSaveErrors,
   PostAiConversationsByIdLatestWorkoutDraftSaveResponses,
@@ -102,6 +123,21 @@ import type {
   PostAiConversationsData,
   PostAiConversationsErrors,
   PostAiConversationsResponses,
+  PostAiWorkoutDraftLoggedWeightsData,
+  PostAiWorkoutDraftLoggedWeightsErrors,
+  PostAiWorkoutDraftLoggedWeightsResponses,
+  PostAssistantsApproveData,
+  PostAssistantsApproveErrors,
+  PostAssistantsApproveResponses,
+  PostBillingCheckoutSessionData,
+  PostBillingCheckoutSessionErrors,
+  PostBillingCheckoutSessionResponses,
+  PostBillingCustomerPortalSessionData,
+  PostBillingCustomerPortalSessionErrors,
+  PostBillingCustomerPortalSessionResponses,
+  PostBillingSubscriptionCancelPortalSessionData,
+  PostBillingSubscriptionCancelPortalSessionErrors,
+  PostBillingSubscriptionCancelPortalSessionResponses,
   PostExercisesData,
   PostExercisesErrors,
   PostExercisesResponses,
@@ -111,6 +147,9 @@ import type {
   PutExercisesByIdCatalogData,
   PutExercisesByIdCatalogErrors,
   PutExercisesByIdCatalogResponses,
+  PutExerciseTargetsByIdData,
+  PutExerciseTargetsByIdErrors,
+  PutExerciseTargetsByIdResponses,
   PutTrainingProfileData,
   PutTrainingProfileErrors,
   PutTrainingProfileResponses,
@@ -138,6 +177,24 @@ export type Options<
 };
 
 /**
+ * Delete the current user's application data
+ *
+ * Cancels applicable billing subscriptions and removes FitTrack data; does not delete the authentication provider identity.
+ */
+export const deleteAccount = <ThrowOnError extends boolean = false>(
+  options?: Options<DeleteAccountData, ThrowOnError>,
+): RequestResult<DeleteAccountResponses, DeleteAccountErrors, ThrowOnError> =>
+  (options?.client ?? client).delete<
+    DeleteAccountResponses,
+    DeleteAccountErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/account",
+    ...options,
+  });
+
+/**
  * Record AI chat telemetry
  *
  * Records authenticated client-observed AI chat outcomes for observability and rollout gating.
@@ -156,6 +213,32 @@ export const postAiChatTelemetry = <ThrowOnError extends boolean = false>(
   >({
     security: [{ name: "x-stack-access-token", type: "apiKey" }],
     url: "/ai/chat/telemetry",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Record a pair of AI chat telemetry events
+ *
+ * Records two outcomes from one client operation under a fresh, server-resolved cohort. The body is limited to 1024 bytes.
+ */
+export const postAiChatTelemetryBatch = <ThrowOnError extends boolean = false>(
+  options: Options<PostAiChatTelemetryBatchData, ThrowOnError>,
+): RequestResult<
+  PostAiChatTelemetryBatchResponses,
+  PostAiChatTelemetryBatchErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    PostAiChatTelemetryBatchResponses,
+    PostAiChatTelemetryBatchErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/ai/chat/telemetry/batch",
     ...options,
     headers: {
       "Content-Type": "application/json",
@@ -274,9 +357,40 @@ export const getAiConversationsById = <ThrowOnError extends boolean = false>(
   });
 
 /**
+ * Log a workout from the form and link it back to the chat draft
+ *
+ * Saves the submitted workout for the matching latest chat draft. An already logged draft returns already_logged without applying the new submission. The workout ID is omitted if the workout was deleted.
+ */
+export const postAiConversationsByIdLatestWorkoutDraftLog = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    PostAiConversationsByIdLatestWorkoutDraftLogData,
+    ThrowOnError
+  >,
+): RequestResult<
+  PostAiConversationsByIdLatestWorkoutDraftLogResponses,
+  PostAiConversationsByIdLatestWorkoutDraftLogErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    PostAiConversationsByIdLatestWorkoutDraftLogResponses,
+    PostAiConversationsByIdLatestWorkoutDraftLogErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/ai/conversations/{id}/latest-workout-draft/log",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
  * Save the latest AI chat workout draft
  *
- * Creates a workout from the conversation's latest structured workout draft and marks that draft as saved.
+ * Creates a workout from the conversation's latest structured workout draft and marks that draft as saved. Pass sourceRunId to save only the displayed draft.
  */
 export const postAiConversationsByIdLatestWorkoutDraftSave = <
   ThrowOnError extends boolean = false,
@@ -405,6 +519,34 @@ export const postAiConversationsByIdRunsByRunIdStop = <
   });
 
 /**
+ * Preview comparable logged weights in the workout form
+ *
+ * Returns facts about owned, classified exercises. Does not modify a workout or draft.
+ */
+export const postAiWorkoutDraftLoggedWeights = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<PostAiWorkoutDraftLoggedWeightsData, ThrowOnError>,
+): RequestResult<
+  PostAiWorkoutDraftLoggedWeightsResponses,
+  PostAiWorkoutDraftLoggedWeightsErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    PostAiWorkoutDraftLoggedWeightsResponses,
+    PostAiWorkoutDraftLoggedWeightsErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/ai/workout-draft/logged-weights",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
  * Summarize reviewed weekly muscle contributions from logged working sets
  */
 export const getAnalyticsMuscleContributions = <
@@ -427,6 +569,155 @@ export const getAnalyticsMuscleContributions = <
   });
 
 /**
+ * List connected assistants and approved callbacks
+ */
+export const getAssistants = <ThrowOnError extends boolean = false>(
+  options?: Options<GetAssistantsData, ThrowOnError>,
+): RequestResult<GetAssistantsResponses, GetAssistantsErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    GetAssistantsResponses,
+    GetAssistantsErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/assistants",
+    ...options,
+  });
+
+/**
+ * Confirm or deny a read-only assistant connection
+ */
+export const postAssistantsApprove = <ThrowOnError extends boolean = false>(
+  options: Options<PostAssistantsApproveData, ThrowOnError>,
+): RequestResult<
+  PostAssistantsApproveResponses,
+  PostAssistantsApproveErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    PostAssistantsApproveResponses,
+    PostAssistantsApproveErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/assistants/approve",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Revoke one assistant connection
+ */
+export const deleteAssistantsById = <ThrowOnError extends boolean = false>(
+  options: Options<DeleteAssistantsByIdData, ThrowOnError>,
+): RequestResult<
+  DeleteAssistantsByIdResponses,
+  DeleteAssistantsByIdErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    DeleteAssistantsByIdResponses,
+    DeleteAssistantsByIdErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/assistants/{id}",
+    ...options,
+  });
+
+/**
+ * Create billing checkout session
+ */
+export const postBillingCheckoutSession = <
+  ThrowOnError extends boolean = false,
+>(
+  options?: Options<PostBillingCheckoutSessionData, ThrowOnError>,
+): RequestResult<
+  PostBillingCheckoutSessionResponses,
+  PostBillingCheckoutSessionErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).post<
+    PostBillingCheckoutSessionResponses,
+    PostBillingCheckoutSessionErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/billing/checkout-session",
+    ...options,
+  });
+
+/**
+ * Create billing customer portal session
+ */
+export const postBillingCustomerPortalSession = <
+  ThrowOnError extends boolean = false,
+>(
+  options?: Options<PostBillingCustomerPortalSessionData, ThrowOnError>,
+): RequestResult<
+  PostBillingCustomerPortalSessionResponses,
+  PostBillingCustomerPortalSessionErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).post<
+    PostBillingCustomerPortalSessionResponses,
+    PostBillingCustomerPortalSessionErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/billing/customer-portal-session",
+    ...options,
+  });
+
+/**
+ * Get current billing access and trial usage
+ */
+export const getBillingStatus = <ThrowOnError extends boolean = false>(
+  options?: Options<GetBillingStatusData, ThrowOnError>,
+): RequestResult<
+  GetBillingStatusResponses,
+  GetBillingStatusErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    GetBillingStatusResponses,
+    GetBillingStatusErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/billing/status",
+    ...options,
+  });
+
+/**
+ * Create subscription cancellation portal session
+ */
+export const postBillingSubscriptionCancelPortalSession = <
+  ThrowOnError extends boolean = false,
+>(
+  options?: Options<
+    PostBillingSubscriptionCancelPortalSessionData,
+    ThrowOnError
+  >,
+): RequestResult<
+  PostBillingSubscriptionCancelPortalSessionResponses,
+  PostBillingSubscriptionCancelPortalSessionErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).post<
+    PostBillingSubscriptionCancelPortalSessionResponses,
+    PostBillingSubscriptionCancelPortalSessionErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/billing/subscription-cancel-portal-session",
+    ...options,
+  });
+
+/**
  * List reviewed exercise catalog
  */
 export const getExerciseCatalog = <ThrowOnError extends boolean = false>(
@@ -444,6 +735,50 @@ export const getExerciseCatalog = <ThrowOnError extends boolean = false>(
     security: [{ name: "x-stack-access-token", type: "apiKey" }],
     url: "/exercise-catalog",
     ...options,
+  });
+
+/**
+ * Read account exercise targets including cleared versions
+ */
+export const getExerciseTargets = <ThrowOnError extends boolean = false>(
+  options?: Options<GetExerciseTargetsData, ThrowOnError>,
+): RequestResult<
+  GetExerciseTargetsResponses,
+  GetExerciseTargetsErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    GetExerciseTargetsResponses,
+    GetExerciseTargetsErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/exercise-targets",
+    ...options,
+  });
+
+/**
+ * Save an exercise target if its version still matches
+ */
+export const putExerciseTargetsById = <ThrowOnError extends boolean = false>(
+  options: Options<PutExerciseTargetsByIdData, ThrowOnError>,
+): RequestResult<
+  PutExerciseTargetsByIdResponses,
+  PutExerciseTargetsByIdErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).put<
+    PutExerciseTargetsByIdResponses,
+    PutExerciseTargetsByIdErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/exercise-targets/{id}",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
   });
 
 /**

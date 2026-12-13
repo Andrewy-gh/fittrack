@@ -47,8 +47,14 @@ export function StrengthAssessmentResult({
                 {new Intl.DateTimeFormat(undefined, {
                   month: "short",
                   day: "numeric",
-                  timeZone: timezone,
-                }).format(new Date(session.date))}
+                  timeZone: session.localDate ? "UTC" : timezone,
+                }).format(
+                  new Date(
+                    session.localDate
+                      ? `${session.localDate}T00:00:00Z`
+                      : session.date,
+                  ),
+                )}
               </Link>
               <span className="text-sm">
                 {session.workingSets} working{" "}

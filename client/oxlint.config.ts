@@ -32,6 +32,7 @@ export default defineConfig({
   ],
   jsPlugins: [
     { name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },
+    { name: "training-cache", specifier: "./tools/oxlint/training-cache.ts" },
   ],
   rules: {
     "anti-slop/no-chained-type-assertions": "error",
@@ -60,6 +61,7 @@ export default defineConfig({
         "**/*-test.tsx",
       ],
       rules: {
+        "training-cache/no-static-training-data": "error",
         "anti-slop/no-unsafe-dictionary-type": "error",
         "anti-slop/require-safety-comment-for-type-assertion": "error",
       },

@@ -19,6 +19,15 @@ import { AnalyticsPage } from "./analytics-page";
 import type { WorkoutDraftStorage } from "@/lib/local-storage";
 import type { ApplicationUser } from "@/lib/application-user";
 
+vi.mock("@/stack", () => ({
+  stackClientApp: {
+    getUser: async () => ({
+      id: "owner",
+      getAuthJson: async () => ({ accessToken: "synthetic" }),
+    }),
+  },
+}));
+
 vi.mock("@/lib/feature-flags", () => ({
   featureFlags: { trainingGuidance: true },
 }));
@@ -35,6 +44,10 @@ const firstExercise = {
   name: "Alphabetical first",
   created_at: "2026-01-01",
   updated_at: "2026-01-01",
+  catalog_id: null,
+  historical_1rm: null,
+  historical_1rm_source_workout_id: null,
+  historical_1rm_updated_at: null,
   user_id: "owner",
 };
 const savedExercise = { ...firstExercise, id: 9, name: "Saved press" };

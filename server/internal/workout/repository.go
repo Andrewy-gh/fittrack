@@ -17,7 +17,6 @@ type workoutRepository struct {
 	queries      *db.Queries
 	conn         *pgxpool.Pool
 	exerciseRepo exercise.ExerciseRepository
-	txSaver      TxSaver
 }
 
 func NewRepository(logger *slog.Logger, queries *db.Queries, conn *pgxpool.Pool, exerciseRepo exercise.ExerciseRepository) WorkoutRepository {
@@ -26,7 +25,6 @@ func NewRepository(logger *slog.Logger, queries *db.Queries, conn *pgxpool.Pool,
 		queries:      queries,
 		conn:         conn,
 		exerciseRepo: exerciseRepo,
-		txSaver:      NewTxSaver(logger, exerciseRepo),
 	}
 }
 
@@ -63,6 +61,8 @@ func (wr *workoutRepository) ListWorkouts(ctx context.Context, userId string) ([
 			WorkoutFocus: row.WorkoutFocus,
 			CreatedAt:    row.CreatedAt,
 			UpdatedAt:    row.UpdatedAt,
+			DateIntent:   row.DateIntent,
+			CalendarDate: row.CalendarDate,
 			// UserID is not returned by optimized query but was used for filtering
 			UserID: userId,
 		}
@@ -155,6 +155,8 @@ func (wr *workoutRepository) GetWorkout(ctx context.Context, id int32, userID st
 		WorkoutFocus: workoutRow.WorkoutFocus,
 		CreatedAt:    workoutRow.CreatedAt,
 		UpdatedAt:    workoutRow.UpdatedAt,
+		DateIntent:   workoutRow.DateIntent,
+		CalendarDate: workoutRow.CalendarDate,
 		// UserID is not returned by optimized query but was used for filtering
 		UserID: userID,
 	}
@@ -204,17 +206,6 @@ func (wr *workoutRepository) GetWorkoutWithSets(ctx context.Context, id int32, u
 	return workoutWithSets, nil
 }
 
-func (wr *workoutRepository) GetWorkoutRecommendationContext(ctx context.Context, id int32, userID string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-
-	raw, err := wr.queries.GetWorkoutRecommendationContext(ctx, db.GetWorkoutRecommendationContextParams{ID: id, UserID: userID})
-	if err != nil {
-		return nil, fmt.Errorf("failed to get workout recommendations (id: %d): %w", id, err)
-	}
-	return raw, nil
-}
-
 // MARK: SaveWorkout
 func (wr *workoutRepository) SaveWorkout(ctx context.Context, reformatted *ReformattedRequest, userID string) error {
 	_, err := wr.SaveWorkoutWithID(ctx, reformatted, userID)
@@ -234,11 +225,12 @@ func (wr *workoutRepository) SaveWorkoutWithID(ctx context.Context, reformatted 
 	defer tx.Rollback(ctx)
 
 	qtx := wr.queries.WithTx(tx)
-	requestBody, err := toCreateWorkoutRequest(reformatted)
-	if err != nil {
-		return 0, fmt.Errorf("failed to convert reformatted workout to request: %w", err)
+	// The old UTC RFC3339 round trip rejected a year outside four digits
+	// after offset normalization. Keep that boundary without reparsing the date.
+	if year := reformatted.Workout.Date.UTC().Year(); year < 0 || year > 9999 {
+		return 0, fmt.Errorf("failed to transform request: invalid date format: UTC year %d is out of range", year)
 	}
-	workoutID, err := wr.txSaver.SaveWorkoutTx(ctx, qtx, requestBody, userID)
+	workoutID, err := saveReformattedWorkoutTx(ctx, qtx, wr.logger, wr.exerciseRepo, reformatted, userID)
 	if err != nil {
 		return 0, err
 	}
@@ -277,13 +269,16 @@ func (wr *workoutRepository) UpdateWorkout(ctx context.Context, id int32, reform
 	// Create queries instance with transaction
 	qtx := wr.queries.WithTx(tx)
 
-	// Step 1: Update workout metadata
+	// Omitted and JSON null text fields retain their previous values. An explicit
+	// empty string is present, but converts to SQL NULL to clear the value.
 	_, err = qtx.UpdateWorkout(ctx, db.UpdateWorkoutParams{
-		ID:           id,
-		Date:         pgData.Workout.Date,
-		Notes:        pgData.Workout.Notes,
-		WorkoutFocus: pgData.Workout.WorkoutFocus,
-		UserID:       userID,
+		ID:                 id,
+		Date:               pgData.Workout.Date,
+		Notes:              pgData.Workout.Notes,
+		UpdateNotes:        reformatted.Workout.Notes != nil,
+		WorkoutFocus:       pgData.Workout.WorkoutFocus,
+		UpdateWorkoutFocus: reformatted.Workout.WorkoutFocus != nil,
+		UserID:             userID,
 	})
 	if err != nil {
 		// Check for RLS violations
@@ -300,6 +295,18 @@ func (wr *workoutRepository) UpdateWorkout(ctx context.Context, id int32, reform
 				"error", err)
 		}
 		return fmt.Errorf("failed to update workout (id: %d): %w", id, err)
+	}
+
+	// The database clears provenance on timestamp-only changes, including
+	// writes from an older server. Apply deliberate intent separately so even
+	// a new timestamp with the same calendar day is retained. The first
+	// update holds the row lock until both writes (and the sets) commit.
+	if reformatted.Workout.DateIntentPresent || reformatted.Workout.DateIntent != nil {
+		if err := qtx.SetWorkoutDateIntent(ctx, db.SetWorkoutDateIntentParams{
+			ID: id, UserID: userID, DateIntent: pgData.Workout.DateIntent, CalendarDate: pgData.Workout.CalendarDate,
+		}); err != nil {
+			return fmt.Errorf("failed to set workout date intent (id: %d): %w", id, err)
+		}
 	}
 
 	wr.logger.Info("workout metadata updated successfully",

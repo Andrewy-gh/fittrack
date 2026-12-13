@@ -72,7 +72,7 @@ export async function browserStartupReadiness(
         );
         return await Promise.race([
           page
-            .getByRole("link", { name: "Browse Exercise History", exact: true })
+            .getByRole("link", { name: /^browse exercise history$/i })
             .waitFor({ state: "visible", timeout: remaining })
             .then((): Outcome => ({ kind: "ready" })),
           page

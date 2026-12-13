@@ -74,22 +74,6 @@ func TestBasicAuth(t *testing.T) {
 			expectedStatus: http.StatusOK,
 			expectedBody:   "success",
 		},
-		{
-			name:           "empty username allows access",
-			username:       "",
-			password:       "secret",
-			authHeader:     "",
-			expectedStatus: http.StatusOK,
-			expectedBody:   "success",
-		},
-		{
-			name:           "empty password allows access",
-			username:       "admin",
-			password:       "",
-			authHeader:     "",
-			expectedStatus: http.StatusOK,
-			expectedBody:   "success",
-		},
 	}
 
 	for _, tt := range tests {

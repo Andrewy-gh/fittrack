@@ -53,7 +53,7 @@ RETURNING
     created_at,
     updated_at,
     started_at,
-    completed_at
+    completed_at, system_prompt, trial_charge_subscription_id, request_timezone
 `
 
 type ClaimAIChatRunGenerationParams struct {
@@ -97,6 +97,9 @@ func (q *Queries) ClaimAIChatRunGeneration(ctx context.Context, arg ClaimAIChatR
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
+		&i.SystemPrompt,
+		&i.TrialChargeSubscriptionID,
+		&i.RequestTimezone,
 	)
 	return i, err
 }
@@ -246,9 +249,9 @@ INSERT INTO ai_chat_run (
     status,
     request_id,
     error_message,
-    completed_at
+    completed_at, system_prompt, trial_charge_subscription_id, request_timezone, started_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 RETURNING
     id,
     conversation_id,
@@ -270,19 +273,23 @@ RETURNING
     created_at,
     updated_at,
     started_at,
-    completed_at
+    completed_at, system_prompt, trial_charge_subscription_id, request_timezone
 `
 
 type CreateAIChatRunParams struct {
-	ConversationID     int32              `json:"conversation_id"`
-	UserID             string             `json:"user_id"`
-	UserMessageID      int32              `json:"user_message_id"`
-	AssistantMessageID int32              `json:"assistant_message_id"`
-	Model              string             `json:"model"`
-	Status             string             `json:"status"`
-	RequestID          pgtype.Text        `json:"request_id"`
-	ErrorMessage       pgtype.Text        `json:"error_message"`
-	CompletedAt        pgtype.Timestamptz `json:"completed_at"`
+	ConversationID            int32              `json:"conversation_id"`
+	UserID                    string             `json:"user_id"`
+	UserMessageID             int32              `json:"user_message_id"`
+	AssistantMessageID        int32              `json:"assistant_message_id"`
+	Model                     string             `json:"model"`
+	Status                    string             `json:"status"`
+	RequestID                 pgtype.Text        `json:"request_id"`
+	ErrorMessage              pgtype.Text        `json:"error_message"`
+	CompletedAt               pgtype.Timestamptz `json:"completed_at"`
+	SystemPrompt              string             `json:"system_prompt"`
+	TrialChargeSubscriptionID pgtype.Text        `json:"trial_charge_subscription_id"`
+	RequestTimezone           string             `json:"request_timezone"`
+	StartedAt                 pgtype.Timestamptz `json:"started_at"`
 }
 
 func (q *Queries) CreateAIChatRun(ctx context.Context, arg CreateAIChatRunParams) (AiChatRun, error) {
@@ -296,6 +303,10 @@ func (q *Queries) CreateAIChatRun(ctx context.Context, arg CreateAIChatRunParams
 		arg.RequestID,
 		arg.ErrorMessage,
 		arg.CompletedAt,
+		arg.SystemPrompt,
+		arg.TrialChargeSubscriptionID,
+		arg.RequestTimezone,
+		arg.StartedAt,
 	)
 	var i AiChatRun
 	err := row.Scan(
@@ -320,6 +331,9 @@ func (q *Queries) CreateAIChatRun(ctx context.Context, arg CreateAIChatRunParams
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
+		&i.SystemPrompt,
+		&i.TrialChargeSubscriptionID,
+		&i.RequestTimezone,
 	)
 	return i, err
 }
@@ -532,6 +546,29 @@ func (q *Queries) GetAIChatMessage(ctx context.Context, arg GetAIChatMessagePara
 	return i, err
 }
 
+const getAIChatResumeHeader = `-- name: GetAIChatResumeHeader :one
+SELECT assistant_message_id, model FROM ai_chat_run
+WHERE conversation_id = $1 AND id = $2 AND user_id = $3
+`
+
+type GetAIChatResumeHeaderParams struct {
+	ConversationID int32  `json:"conversation_id"`
+	ID             int32  `json:"id"`
+	UserID         string `json:"user_id"`
+}
+
+type GetAIChatResumeHeaderRow struct {
+	AssistantMessageID int32  `json:"assistant_message_id"`
+	Model              string `json:"model"`
+}
+
+func (q *Queries) GetAIChatResumeHeader(ctx context.Context, arg GetAIChatResumeHeaderParams) (GetAIChatResumeHeaderRow, error) {
+	row := q.db.QueryRow(ctx, getAIChatResumeHeader, arg.ConversationID, arg.ID, arg.UserID)
+	var i GetAIChatResumeHeaderRow
+	err := row.Scan(&i.AssistantMessageID, &i.Model)
+	return i, err
+}
+
 const getAIChatRun = `-- name: GetAIChatRun :one
 SELECT
     id,
@@ -554,7 +591,7 @@ SELECT
     created_at,
     updated_at,
     started_at,
-    completed_at
+    completed_at, system_prompt, trial_charge_subscription_id, request_timezone
 FROM ai_chat_run
 WHERE id = $1
   AND user_id = $2
@@ -590,6 +627,9 @@ func (q *Queries) GetAIChatRun(ctx context.Context, arg GetAIChatRunParams) (AiC
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
+		&i.SystemPrompt,
+		&i.TrialChargeSubscriptionID,
+		&i.RequestTimezone,
 	)
 	return i, err
 }
@@ -599,7 +639,7 @@ SELECT id, conversation_id, user_id, user_message_id, assistant_message_id,
        model, status, request_id, error_message, workout_draft,
        generation_status, generation_owner, generation_lease_expires_at,
        generation_heartbeat_at, generation_attempt, interrupted_at,
-       interruption_reason, created_at, updated_at, started_at, completed_at
+       interruption_reason, created_at, updated_at, started_at, completed_at, system_prompt, trial_charge_subscription_id, request_timezone
 FROM ai_chat_run
 WHERE id = $1 AND conversation_id = $2 AND user_id = $3
 FOR UPDATE
@@ -636,6 +676,9 @@ func (q *Queries) GetAIChatRunForUpdate(ctx context.Context, arg GetAIChatRunFor
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
+		&i.SystemPrompt,
+		&i.TrialChargeSubscriptionID,
+		&i.RequestTimezone,
 	)
 	return i, err
 }
@@ -662,7 +705,7 @@ SELECT
     created_at,
     updated_at,
     started_at,
-    completed_at
+    completed_at, system_prompt, trial_charge_subscription_id, request_timezone
 FROM ai_chat_run
 WHERE conversation_id = $1
   AND user_id = $2
@@ -701,25 +744,52 @@ func (q *Queries) GetActiveAIChatRunForConversation(ctx context.Context, arg Get
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
+		&i.SystemPrompt,
+		&i.TrialChargeSubscriptionID,
+		&i.RequestTimezone,
 	)
 	return i, err
 }
 
-const getChatWorkoutSnapshotStats = `-- name: GetChatWorkoutSnapshotStats :one
-SELECT
-    MAX(date)::timestamptz AS last_workout_date,
-    COUNT(*) FILTER (WHERE date >= now() - interval '30 days') AS workouts_last_30d
-FROM workout
-WHERE user_id = $1
+const getChatWorkoutDay = `-- name: GetChatWorkoutDay :one
+SELECT chat_workout_day(w.date,w.date_intent,w.calendar_date,$1::text)::date AS workout_day
+FROM workout w WHERE w.id = $2 AND w.user_id = $3
 `
 
-type GetChatWorkoutSnapshotStatsRow struct {
-	LastWorkoutDate pgtype.Timestamptz `json:"last_workout_date"`
-	WorkoutsLast30d int64              `json:"workouts_last_30d"`
+type GetChatWorkoutDayParams struct {
+	Timezone  string `json:"timezone"`
+	WorkoutID int32  `json:"workout_id"`
+	UserID    string `json:"user_id"`
 }
 
-func (q *Queries) GetChatWorkoutSnapshotStats(ctx context.Context, userID string) (GetChatWorkoutSnapshotStatsRow, error) {
-	row := q.db.QueryRow(ctx, getChatWorkoutSnapshotStats, userID)
+func (q *Queries) GetChatWorkoutDay(ctx context.Context, arg GetChatWorkoutDayParams) (pgtype.Date, error) {
+	row := q.db.QueryRow(ctx, getChatWorkoutDay, arg.Timezone, arg.WorkoutID, arg.UserID)
+	var workout_day pgtype.Date
+	err := row.Scan(&workout_day)
+	return workout_day, err
+}
+
+const getChatWorkoutSnapshotStats = `-- name: GetChatWorkoutSnapshotStats :one
+SELECT MAX(day)::date AS last_workout_date,
+       COUNT(*) FILTER (WHERE day >= $1::date - 29) AS workouts_last_30d
+FROM (SELECT chat_workout_day(date,date_intent,calendar_date,$2::text) AS day
+      FROM workout WHERE user_id = $3) history
+WHERE day <= $1::date
+`
+
+type GetChatWorkoutSnapshotStatsParams struct {
+	Today    pgtype.Date `json:"today"`
+	Timezone string      `json:"timezone"`
+	UserID   string      `json:"user_id"`
+}
+
+type GetChatWorkoutSnapshotStatsRow struct {
+	LastWorkoutDate pgtype.Date `json:"last_workout_date"`
+	WorkoutsLast30d int64       `json:"workouts_last_30d"`
+}
+
+func (q *Queries) GetChatWorkoutSnapshotStats(ctx context.Context, arg GetChatWorkoutSnapshotStatsParams) (GetChatWorkoutSnapshotStatsRow, error) {
+	row := q.db.QueryRow(ctx, getChatWorkoutSnapshotStats, arg.Today, arg.Timezone, arg.UserID)
 	var i GetChatWorkoutSnapshotStatsRow
 	err := row.Scan(&i.LastWorkoutDate, &i.WorkoutsLast30d)
 	return i, err
@@ -733,13 +803,13 @@ WITH latest_workout AS (
     WHERE s.exercise_id = $1
       AND s.user_id = $2
       AND s.set_type = 'working'
-    ORDER BY w.date DESC, w.id DESC
+    ORDER BY chat_workout_day(w.date, w.date_intent, w.calendar_date, $3::text) DESC, w.date DESC, w.id DESC
     LIMIT 1
 )
 SELECT
     s.id AS set_id,
     w.id AS workout_id,
-    w.date AS workout_date,
+    chat_workout_day(w.date, w.date_intent, w.calendar_date, $3::text)::date AS workout_date,
     w.workout_focus AS workout_focus,
     s.weight,
     s.reps,
@@ -758,12 +828,13 @@ ORDER BY s.set_order ASC
 type GetLastSessionSetsForExerciseChatParams struct {
 	ExerciseID int32  `json:"exercise_id"`
 	UserID     string `json:"user_id"`
+	Timezone   string `json:"timezone"`
 }
 
 type GetLastSessionSetsForExerciseChatRow struct {
 	SetID         int32              `json:"set_id"`
 	WorkoutID     int32              `json:"workout_id"`
-	WorkoutDate   pgtype.Timestamptz `json:"workout_date"`
+	WorkoutDate   pgtype.Date        `json:"workout_date"`
 	WorkoutFocus  pgtype.Text        `json:"workout_focus"`
 	Weight        pgtype.Numeric     `json:"weight"`
 	Reps          int32              `json:"reps"`
@@ -773,7 +844,7 @@ type GetLastSessionSetsForExerciseChatRow struct {
 }
 
 func (q *Queries) GetLastSessionSetsForExerciseChat(ctx context.Context, arg GetLastSessionSetsForExerciseChatParams) ([]GetLastSessionSetsForExerciseChatRow, error) {
-	rows, err := q.db.Query(ctx, getLastSessionSetsForExerciseChat, arg.ExerciseID, arg.UserID)
+	rows, err := q.db.Query(ctx, getLastSessionSetsForExerciseChat, arg.ExerciseID, arg.UserID, arg.Timezone)
 	if err != nil {
 		return nil, err
 	}
@@ -963,52 +1034,6 @@ func (q *Queries) ListAIChatMessagesByConversation(ctx context.Context, arg List
 	return items, nil
 }
 
-const listAIChatStreamChunksAfter = `-- name: ListAIChatStreamChunksAfter :many
-SELECT
-    run_id,
-    user_id,
-    sequence,
-    delta_text,
-    created_at
-FROM ai_chat_stream_chunk
-WHERE run_id = $1
-  AND user_id = $2
-  AND sequence > $3
-ORDER BY sequence ASC
-`
-
-type ListAIChatStreamChunksAfterParams struct {
-	RunID    int32  `json:"run_id"`
-	UserID   string `json:"user_id"`
-	Sequence int32  `json:"sequence"`
-}
-
-func (q *Queries) ListAIChatStreamChunksAfter(ctx context.Context, arg ListAIChatStreamChunksAfterParams) ([]AiChatStreamChunk, error) {
-	rows, err := q.db.Query(ctx, listAIChatStreamChunksAfter, arg.RunID, arg.UserID, arg.Sequence)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AiChatStreamChunk
-	for rows.Next() {
-		var i AiChatStreamChunk
-		if err := rows.Scan(
-			&i.RunID,
-			&i.UserID,
-			&i.Sequence,
-			&i.DeltaText,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listExerciseNameMatches = `-- name: ListExerciseNameMatches :many
 SELECT id, name
 FROM exercise
@@ -1056,19 +1081,25 @@ FROM "set" s
 JOIN exercise e ON e.id = s.exercise_id AND e.user_id = s.user_id
 JOIN workout w ON w.id = s.workout_id AND w.user_id = s.user_id
 WHERE s.user_id = $1
-  AND w.date >= now() - interval '90 days'
+  AND chat_workout_day(w.date, w.date_intent, w.calendar_date, $2::text) BETWEEN $3::date - 89 AND $3::date
 GROUP BY e.name
 ORDER BY workout_count DESC, e.name
 LIMIT 5
 `
+
+type ListTopExercisesByFrequencyParams struct {
+	UserID   string      `json:"user_id"`
+	Timezone string      `json:"timezone"`
+	Today    pgtype.Date `json:"today"`
+}
 
 type ListTopExercisesByFrequencyRow struct {
 	Name         string `json:"name"`
 	WorkoutCount int32  `json:"workout_count"`
 }
 
-func (q *Queries) ListTopExercisesByFrequency(ctx context.Context, userID string) ([]ListTopExercisesByFrequencyRow, error) {
-	rows, err := q.db.Query(ctx, listTopExercisesByFrequency, userID)
+func (q *Queries) ListTopExercisesByFrequency(ctx context.Context, arg ListTopExercisesByFrequencyParams) ([]ListTopExercisesByFrequencyRow, error) {
+	rows, err := q.db.Query(ctx, listTopExercisesByFrequency, arg.UserID, arg.Timezone, arg.Today)
 	if err != nil {
 		return nil, err
 	}
@@ -1088,12 +1119,13 @@ func (q *Queries) ListTopExercisesByFrequency(ctx context.Context, userID string
 }
 
 const listWorkoutsWithSetsForChat = `-- name: ListWorkoutsWithSetsForChat :many
-WITH matching_workouts AS (
-    SELECT w.id
-    FROM workout w
-    WHERE w.user_id = $2
-      AND ($3::timestamptz IS NULL OR w.date >= $3::timestamptz)
-      AND ($4::timestamptz IS NULL OR w.date <= $4::timestamptz)
+WITH dated AS (SELECT w.id, w.date, w.notes, w.workout_focus, w.recommendation_context, w.created_at, w.updated_at, w.user_id, w.date_intent, w.calendar_date, chat_workout_day(w.date, w.date_intent, w.calendar_date, $2::text)::date AS day FROM workout w WHERE w.user_id = $3),
+matching_workouts AS (
+    SELECT w.id, w.day
+    FROM dated w
+    WHERE w.user_id = $3
+      AND ($4::date IS NULL OR w.day >= $4::date)
+      AND ($5::date IS NULL OR w.day <= $5::date)
       AND (
           NULLIF($1::text, '') IS NULL
           OR EXISTS (
@@ -1107,15 +1139,15 @@ WITH matching_workouts AS (
           )
       )
       AND (
-          NULLIF($5::text, '') IS NULL
-          OR w.workout_focus ILIKE '%' || $5::text || '%'
+          NULLIF($6::text, '') IS NULL
+          OR w.workout_focus ILIKE '%' || $6::text || '%'
       )
-    ORDER BY w.date DESC, w.id DESC
-    LIMIT $6
+    ORDER BY w.day DESC, w.date DESC, w.id DESC
+    LIMIT $7
 )
 SELECT
     w.id AS workout_id,
-    w.date,
+    mw.day AS date,
     w.notes,
     w.workout_focus,
     e.name AS exercise_name,
@@ -1139,34 +1171,36 @@ LEFT JOIN "set" s ON s.workout_id = w.id
         )
     )
 LEFT JOIN exercise e ON e.id = s.exercise_id AND e.user_id = w.user_id
-ORDER BY w.date DESC, w.id DESC, s.exercise_order, s.set_order, s.id
+ORDER BY mw.day DESC, w.date DESC, w.id DESC, s.exercise_order, s.set_order, s.id
 `
 
 type ListWorkoutsWithSetsForChatParams struct {
-	ExerciseName pgtype.Text        `json:"exercise_name"`
-	UserID       string             `json:"user_id"`
-	StartDate    pgtype.Timestamptz `json:"start_date"`
-	EndDate      pgtype.Timestamptz `json:"end_date"`
-	WorkoutFocus pgtype.Text        `json:"workout_focus"`
-	RowLimit     int32              `json:"row_limit"`
+	ExerciseName pgtype.Text `json:"exercise_name"`
+	Timezone     string      `json:"timezone"`
+	UserID       string      `json:"user_id"`
+	StartDate    pgtype.Date `json:"start_date"`
+	EndDate      pgtype.Date `json:"end_date"`
+	WorkoutFocus pgtype.Text `json:"workout_focus"`
+	RowLimit     int32       `json:"row_limit"`
 }
 
 type ListWorkoutsWithSetsForChatRow struct {
-	WorkoutID     int32              `json:"workout_id"`
-	Date          pgtype.Timestamptz `json:"date"`
-	Notes         pgtype.Text        `json:"notes"`
-	WorkoutFocus  pgtype.Text        `json:"workout_focus"`
-	ExerciseName  pgtype.Text        `json:"exercise_name"`
-	ExerciseOrder pgtype.Int4        `json:"exercise_order"`
-	SetOrder      pgtype.Int4        `json:"set_order"`
-	Weight        pgtype.Numeric     `json:"weight"`
-	Reps          pgtype.Int4        `json:"reps"`
-	SetType       pgtype.Text        `json:"set_type"`
+	WorkoutID     int32          `json:"workout_id"`
+	Date          pgtype.Date    `json:"date"`
+	Notes         pgtype.Text    `json:"notes"`
+	WorkoutFocus  pgtype.Text    `json:"workout_focus"`
+	ExerciseName  pgtype.Text    `json:"exercise_name"`
+	ExerciseOrder pgtype.Int4    `json:"exercise_order"`
+	SetOrder      pgtype.Int4    `json:"set_order"`
+	Weight        pgtype.Numeric `json:"weight"`
+	Reps          pgtype.Int4    `json:"reps"`
+	SetType       pgtype.Text    `json:"set_type"`
 }
 
 func (q *Queries) ListWorkoutsWithSetsForChat(ctx context.Context, arg ListWorkoutsWithSetsForChatParams) ([]ListWorkoutsWithSetsForChatRow, error) {
 	rows, err := q.db.Query(ctx, listWorkoutsWithSetsForChat,
 		arg.ExerciseName,
+		arg.Timezone,
 		arg.UserID,
 		arg.StartDate,
 		arg.EndDate,
@@ -1362,6 +1396,88 @@ func (q *Queries) OwnsAIChatRunGeneration(ctx context.Context, arg OwnsAIChatRun
 	return exists, err
 }
 
+const pollAIChatStream = `-- name: PollAIChatStream :many
+SELECT r.status, r.generation_status, r.generation_owner,
+       r.generation_lease_expires_at, r.updated_at,
+       COALESCE(c.sequence, 0)::int AS sequence,
+       COALESCE(c.delta_text, '')::text AS delta
+FROM ai_chat_run r
+LEFT JOIN ai_chat_stream_chunk c ON c.run_id = r.id AND c.user_id = r.user_id
+    AND c.sequence > $1
+WHERE r.id = $2 AND r.user_id = $3
+    AND r.conversation_id = $4
+ORDER BY c.sequence
+`
+
+type PollAIChatStreamParams struct {
+	AfterSequence  int32  `json:"after_sequence"`
+	RunID          int32  `json:"run_id"`
+	UserID         string `json:"user_id"`
+	ConversationID int32  `json:"conversation_id"`
+}
+
+type PollAIChatStreamRow struct {
+	Status                   string             `json:"status"`
+	GenerationStatus         string             `json:"generation_status"`
+	GenerationOwner          pgtype.Text        `json:"generation_owner"`
+	GenerationLeaseExpiresAt pgtype.Timestamptz `json:"generation_lease_expires_at"`
+	UpdatedAt                pgtype.Timestamptz `json:"updated_at"`
+	Sequence                 int32              `json:"sequence"`
+	Delta                    string             `json:"delta"`
+}
+
+// One MVCC snapshot: a terminal row includes every committed trailing chunk.
+// Sequence zero denotes the left-join row when there is no new output.
+func (q *Queries) PollAIChatStream(ctx context.Context, arg PollAIChatStreamParams) ([]PollAIChatStreamRow, error) {
+	rows, err := q.db.Query(ctx, pollAIChatStream,
+		arg.AfterSequence,
+		arg.RunID,
+		arg.UserID,
+		arg.ConversationID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PollAIChatStreamRow
+	for rows.Next() {
+		var i PollAIChatStreamRow
+		if err := rows.Scan(
+			&i.Status,
+			&i.GenerationStatus,
+			&i.GenerationOwner,
+			&i.GenerationLeaseExpiresAt,
+			&i.UpdatedAt,
+			&i.Sequence,
+			&i.Delta,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const restoreUnusedTrialPrompt = `-- name: RestoreUnusedTrialPrompt :exec
+UPDATE ai_chat_trial_prompt_usage u
+SET prompt_count = u.prompt_count - 1, updated_at = CURRENT_TIMESTAMP
+FROM ai_chat_run r JOIN ai_chat_message m ON m.id = r.assistant_message_id
+WHERE r.id = $1 AND r.status = 'streaming'
+  AND u.user_id = r.user_id AND u.stripe_subscription_id = r.trial_charge_subscription_id
+  AND u.prompt_count > 0 AND u.prompt_count <> 2147483647
+  AND r.workout_draft IS NULL AND btrim(m.content) = ''
+  AND NOT EXISTS (SELECT FROM ai_chat_stream_chunk c WHERE c.run_id = r.id)
+`
+
+// Caller owns the run lock. A failed terminal transition rolls this back.
+func (q *Queries) RestoreUnusedTrialPrompt(ctx context.Context, id int32) error {
+	_, err := q.db.Exec(ctx, restoreUnusedTrialPrompt, id)
+	return err
+}
+
 const setAIChatConversationLatestWorkoutDraft = `-- name: SetAIChatConversationLatestWorkoutDraft :exec
 UPDATE ai_chat_conversation
 SET latest_workout_draft = NULLIF($3::text, '')::jsonb,
@@ -1408,6 +1524,33 @@ type SetAIChatConversationTitleIfEmptyParams struct {
 
 func (q *Queries) SetAIChatConversationTitleIfEmpty(ctx context.Context, arg SetAIChatConversationTitleIfEmptyParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setAIChatConversationTitleIfEmpty, arg.ID, arg.UserID, arg.Title)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setAIChatRunModel = `-- name: SetAIChatRunModel :execrows
+UPDATE ai_chat_run
+SET model = $3, updated_at = CURRENT_TIMESTAMP
+WHERE id = $1 AND user_id = $2 AND status = 'streaming'
+  AND (NULLIF($4::text, '') IS NULL OR generation_owner = $4)
+`
+
+type SetAIChatRunModelParams struct {
+	ID      int32  `json:"id"`
+	UserID  string `json:"user_id"`
+	Model   string `json:"model"`
+	Column4 string `json:"column_4"`
+}
+
+func (q *Queries) SetAIChatRunModel(ctx context.Context, arg SetAIChatRunModelParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setAIChatRunModel,
+		arg.ID,
+		arg.UserID,
+		arg.Model,
+		arg.Column4,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -1669,7 +1812,7 @@ RETURNING
     created_at,
     updated_at,
     started_at,
-    completed_at
+    completed_at, system_prompt, trial_charge_subscription_id, request_timezone
 `
 
 type UpdateAIChatRunCompletedParams struct {
@@ -1711,6 +1854,9 @@ func (q *Queries) UpdateAIChatRunCompleted(ctx context.Context, arg UpdateAIChat
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
+		&i.SystemPrompt,
+		&i.TrialChargeSubscriptionID,
+		&i.RequestTimezone,
 	)
 	return i, err
 }
@@ -1753,7 +1899,7 @@ RETURNING
     created_at,
     updated_at,
     started_at,
-    completed_at
+    completed_at, system_prompt, trial_charge_subscription_id, request_timezone
 `
 
 type UpdateAIChatRunFailedParams struct {
@@ -1795,6 +1941,9 @@ func (q *Queries) UpdateAIChatRunFailed(ctx context.Context, arg UpdateAIChatRun
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
+		&i.SystemPrompt,
+		&i.TrialChargeSubscriptionID,
+		&i.RequestTimezone,
 	)
 	return i, err
 }
@@ -1840,7 +1989,7 @@ RETURNING
     created_at,
     updated_at,
     started_at,
-    completed_at
+    completed_at, system_prompt, trial_charge_subscription_id, request_timezone
 `
 
 type UpdateAIChatRunInterruptedParams struct {
@@ -1890,6 +2039,9 @@ func (q *Queries) UpdateAIChatRunInterrupted(ctx context.Context, arg UpdateAICh
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
+		&i.SystemPrompt,
+		&i.TrialChargeSubscriptionID,
+		&i.RequestTimezone,
 	)
 	return i, err
 }
@@ -1906,7 +2058,7 @@ RETURNING id, conversation_id, user_id, user_message_id, assistant_message_id,
           model, status, request_id, error_message, workout_draft,
           generation_status, generation_owner, generation_lease_expires_at,
           generation_heartbeat_at, generation_attempt, interrupted_at,
-          interruption_reason, created_at, updated_at, started_at, completed_at
+          interruption_reason, created_at, updated_at, started_at, completed_at, system_prompt, trial_charge_subscription_id, request_timezone
 `
 
 type UpdateAIChatRunStoppedParams struct {
@@ -1940,6 +2092,9 @@ func (q *Queries) UpdateAIChatRunStopped(ctx context.Context, arg UpdateAIChatRu
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.CompletedAt,
+		&i.SystemPrompt,
+		&i.TrialChargeSubscriptionID,
+		&i.RequestTimezone,
 	)
 	return i, err
 }

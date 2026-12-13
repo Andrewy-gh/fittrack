@@ -34,7 +34,8 @@ import { PencilLine, Plus, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type {
-  WorkoutCreateWorkoutRequest,
+  WorkoutCreateWorkoutHttpBody,
+  WorkoutDateIntent,
   WorkoutExerciseInput,
   WorkoutUpdateWorkoutRequest,
 } from "@/client";
@@ -52,7 +53,7 @@ type WorkoutCardStyle = CSSProperties & {
 };
 
 type WorkoutFormValues =
-  | WorkoutCreateWorkoutRequest
+  | WorkoutCreateWorkoutHttpBody
   | WorkoutUpdateWorkoutRequest;
 type WorkoutFormSyncValidator<TFormValues> =
   | FormValidateOrFn<TFormValues>
@@ -64,7 +65,10 @@ type LazyFieldComponent<TProps extends object = Record<string, never>> =
   LazyExoticComponent<(props: TProps) => ReactElement>;
 type LazyEmptyFieldComponent = LazyExoticComponent<() => ReactElement>;
 type WorkoutFormFieldComponents = {
-  DatePicker: LazyEmptyFieldComponent;
+  DatePicker: LazyFieldComponent<{
+    originalDate?: string;
+    originalDateIntent?: WorkoutDateIntent | null;
+  }>;
   NotesTextarea: LazyEmptyFieldComponent;
   SetTypeSelect: LazyFieldComponent<{ className?: string }>;
   InputField: LazyFieldComponent<{
@@ -117,6 +121,8 @@ type WorkoutMetadataFieldsProps<
 > = {
   form: WorkoutFormSectionApi<TFormValues>;
   workoutsFocus: WorkoutFocus[];
+  originalDate?: string;
+  originalDateIntent?: WorkoutDateIntent | null;
 };
 
 type WorkoutExerciseCardsProps = {
@@ -132,7 +138,6 @@ type WorkoutExerciseCardsProps = {
   onSaveOrder: () => void;
   formatVolume: (volume: number) => string;
   renderNameSupplement?: (exercise: WorkoutExerciseCard) => ReactNode;
-  renderMetrics?: (exercise: WorkoutExerciseCard) => ReactNode;
 };
 
 type WorkoutFormActionsProps<
@@ -151,12 +156,22 @@ function getExerciseVolume(exercise: WorkoutExerciseCard): number {
 
 export function WorkoutMetadataFields<
   TFormValues extends WorkoutFormValues = WorkoutFormValues,
->({ form, workoutsFocus }: WorkoutMetadataFieldsProps<TFormValues>) {
+>({
+  form,
+  workoutsFocus,
+  originalDate,
+  originalDateIntent,
+}: WorkoutMetadataFieldsProps<TFormValues>) {
   return (
     <div className="grid grid-cols-2 gap-4 mb-4">
       <form.AppField
         name="date"
-        children={(field) => <field.DatePicker />}
+        children={(field) => (
+          <field.DatePicker
+            originalDate={originalDate}
+            originalDateIntent={originalDateIntent}
+          />
+        )}
       />
       <form.AppField
         name="workoutFocus"
@@ -187,7 +202,6 @@ export function WorkoutExerciseCards({
   onSaveOrder,
   formatVolume,
   renderNameSupplement,
-  renderMetrics,
 }: WorkoutExerciseCardsProps) {
   const router = useRouter();
   const sensors = useSensors(
@@ -224,7 +238,6 @@ export function WorkoutExerciseCards({
               exerciseIndex={exerciseIndex}
               formatVolume={formatVolume}
               id={id}
-              renderMetrics={renderMetrics}
               renderNameSupplement={renderNameSupplement}
             />
           );
@@ -238,10 +251,12 @@ export function WorkoutExerciseCards({
             exerciseIndex={exerciseIndex}
             formatVolume={formatVolume}
             onOpenExercise={() => {
-              router.navigate({ to: ".", search: { exerciseIndex } });
+              void router.navigate({
+                to: ".",
+                search: (prev) => ({ ...prev, exerciseIndex }),
+              });
             }}
             onRemoveExercise={onRemoveExercise}
-            renderMetrics={renderMetrics}
             renderNameSupplement={renderNameSupplement}
           />
         );
@@ -327,7 +342,6 @@ function WorkoutExerciseCardContent({
   isReorderMode = false,
   onOpenExercise,
   onRemoveExercise,
-  renderMetrics,
   renderNameSupplement,
   sortableAttributes,
   sortableListeners,
@@ -342,7 +356,6 @@ function WorkoutExerciseCardContent({
   onOpenExercise?: () => void;
   onRemoveExercise?: (index: number) => void;
   renderNameSupplement?: (exercise: WorkoutExerciseCard) => ReactNode;
-  renderMetrics?: (exercise: WorkoutExerciseCard) => ReactNode;
   sortableAttributes?: SortableHandleAttributes;
   sortableListeners?: SortableHandleListeners;
   sortableHandleRef?: SortableHandleRef;
@@ -357,7 +370,7 @@ function WorkoutExerciseCardContent({
       className={cn(
         "p-4 transition-all duration-200",
         isReorderMode
-          ? "border-primary/30 bg-primary/5 shadow-sm workout-card-wiggle"
+          ? "border-primary/30 bg-primary/5 workout-card-wiggle"
           : "hover:shadow-md",
         isDragging && "opacity-80 shadow-lg ring-1 ring-primary/30",
       )}
@@ -368,11 +381,8 @@ function WorkoutExerciseCardContent({
           <div className="flex items-center justify-between gap-3">
             {isReorderMode ? (
               <div className="mb-2 flex min-w-0 items-center gap-2">
-                <div className="h-2 w-2 rounded-full bg-primary"></div>
                 <div className="min-w-0">
-                  <span className="text-sm font-medium text-primary">
-                    {exercise.name}
-                  </span>
+                  <span className="text-sm font-medium">{exercise.name}</span>
                   {renderNameSupplement?.(exercise)}
                 </div>
               </div>
@@ -384,11 +394,8 @@ function WorkoutExerciseCardContent({
                 className="mb-2 flex min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 onClick={onOpenExercise}
               >
-                <div className="h-2 w-2 rounded-full bg-primary"></div>
                 <div className="min-w-0">
-                  <span className="text-sm font-medium text-primary">
-                    {exercise.name}
-                  </span>
+                  <span className="text-sm font-medium">{exercise.name}</span>
                   {renderNameSupplement?.(exercise)}
                 </div>
               </button>
@@ -450,7 +457,6 @@ function WorkoutExerciseCardContent({
                       volume
                     </div>
                   </div>
-                  {renderMetrics?.(exercise)}
                 </div>
               </>
             ) : (
@@ -478,7 +484,6 @@ function WorkoutExerciseCardContent({
                       volume
                     </div>
                   </div>
-                  {renderMetrics?.(exercise)}
                 </div>
               </button>
             )}
@@ -495,7 +500,6 @@ function SortableWorkoutExerciseCard({
   exerciseIndex,
   formatVolume,
   id,
-  renderMetrics,
   renderNameSupplement,
 }: {
   dataTestId: string;
@@ -504,7 +508,6 @@ function SortableWorkoutExerciseCard({
   formatVolume: (volume: number) => string;
   id: string;
   renderNameSupplement?: (exercise: WorkoutExerciseCard) => ReactNode;
-  renderMetrics?: (exercise: WorkoutExerciseCard) => ReactNode;
 }) {
   const {
     attributes,
@@ -531,7 +534,6 @@ function SortableWorkoutExerciseCard({
         formatVolume={formatVolume}
         isDragging={isDragging}
         isReorderMode
-        renderMetrics={renderMetrics}
         renderNameSupplement={renderNameSupplement}
         sortableAttributes={attributes}
         sortableHandleRef={setActivatorNodeRef}
@@ -568,7 +570,7 @@ export function WorkoutFormActions<
           >
             <Link
               to="."
-              search={{ addExercise: true }}
+              search={(prev) => ({ ...prev, addExercise: true })}
             >
               <Plus className="mr-2 h-5 w-5" />
               Add Exercise
@@ -594,7 +596,10 @@ export function WorkoutFormActions<
                 <Button
                   type="submit"
                   disabled={
-                    !state.canSubmit || isReorderMode || Boolean(textError)
+                    state.isSubmitting ||
+                    !state.canSubmit ||
+                    isReorderMode ||
+                    Boolean(textError)
                   }
                   size="action"
                   className="w-full"

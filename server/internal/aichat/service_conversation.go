@@ -16,36 +16,8 @@ import (
 
 const conversationListLimit int32 = 50
 
-func (s *Service) Validate(ctx context.Context, prompt string) (*ValidateResponse, error) {
-	if err := s.ensureAllowed(ctx); err != nil {
-		return nil, err
-	}
-
-	output, err := s.runtime.GenerateValidation(ctx, prompt)
-	if err != nil {
-		return nil, err
-	}
-
-	return &ValidateResponse{
-		Model:  s.runtime.ModelName(),
-		Output: output,
-	}, nil
-}
-
-func (s *Service) EnsureAllowed(ctx context.Context) error {
-	return s.ensureAllowed(ctx)
-}
-
 func (s *Service) CurrentUserHasFeatureAccess(ctx context.Context) (bool, error) {
 	return s.featureAccess.HasCurrentUserFeatureAccess(ctx, featureKeyAIChatbot)
-}
-
-func (s *Service) StreamValidate(ctx context.Context, prompt string, onChunk func(string) error) (*StreamDone, error) {
-	if err := s.ensureAllowed(ctx); err != nil {
-		return nil, err
-	}
-
-	return s.runtime.StreamValidation(ctx, prompt, onChunk)
 }
 
 func (s *Service) CreateConversation(ctx context.Context) (*Conversation, error) {
@@ -156,17 +128,7 @@ func (s *Service) DeleteAllConversations(ctx context.Context) (result *DeleteAll
 		return nil, err
 	}
 
-	s.cancelMu.Lock()
-	cancels := make([]context.CancelFunc, 0, len(result.StoppedRunIDs))
-	for _, runID := range result.StoppedRunIDs {
-		if registration := s.runCancels[runID]; registration.cancel != nil {
-			cancels = append(cancels, registration.cancel)
-		}
-	}
-	s.cancelMu.Unlock()
-	for _, cancel := range cancels {
-		cancel()
-	}
+	s.cancelRegisteredRuns(result.StoppedRunIDs...)
 
 	s.logDeleteAllConversations(ctx, userID, "succeeded", startedAt, result)
 	return result, nil
@@ -190,11 +152,21 @@ func (s *Service) logDeleteAllConversations(ctx context.Context, userID, outcome
 	)
 }
 
-func (s *Service) SaveLatestWorkoutDraft(ctx context.Context, conversationID int32) (*SaveLatestWorkoutDraftResponse, error) {
+func (s *Service) SaveLatestWorkoutDraft(ctx context.Context, conversationID int32, expectedRunID *int32) (*SaveLatestWorkoutDraftResponse, error) {
 	if err := s.ensureFeatureAccess(ctx); err != nil {
 		return nil, err
 	}
 
+	return s.saveLatestWorkout(ctx, conversationID, expectedRunID, nil)
+}
+
+func (s *Service) SaveEditedWorkoutDraft(ctx context.Context, conversationID int32, input SaveEditedWorkoutDraftInput) (*SaveLatestWorkoutDraftResponse, error) {
+	// Editing and logging a previously imported draft is a normal workout
+	// operation; it must still work after AI access expires.
+	return s.saveLatestWorkout(ctx, conversationID, nil, &input)
+}
+
+func (s *Service) saveLatestWorkout(ctx context.Context, conversationID int32, expectedRunID *int32, edited *SaveEditedWorkoutDraftInput) (*SaveLatestWorkoutDraftResponse, error) {
 	userID, err := currentUserID(ctx)
 	if err != nil {
 		return nil, err
@@ -205,6 +177,8 @@ func (s *Service) SaveLatestWorkoutDraft(ctx context.Context, conversationID int
 		UserID:         userID,
 		SavedAt:        time.Now().UTC(),
 		SaveWorkout:    s.saveWorkoutDraftTx,
+		ExpectedRunID:  expectedRunID,
+		Edited:         edited,
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -214,12 +188,16 @@ func (s *Service) SaveLatestWorkoutDraft(ctx context.Context, conversationID int
 	}
 
 	return &SaveLatestWorkoutDraftResponse{
-		Conversation: saved.Conversation,
-		WorkoutID:    saved.WorkoutID,
+		Conversation:  saved.Conversation,
+		WorkoutID:     saved.WorkoutID,
+		AlreadyLogged: saved.AlreadyLogged,
 	}, nil
 }
 
 func (s *Service) saveWorkoutDraftTx(ctx context.Context, qtx *db.Queries, draft workout.CreateWorkoutRequest, userID string) (int32, error) {
+	if err := validateWorkoutDraft(&draft); err != nil {
+		return 0, fmt.Errorf("validate workout draft before saving: %w", err)
+	}
 	if s.workoutDraftSaver == nil {
 		return 0, errors.New("ai chat workout draft saver is unavailable")
 	}

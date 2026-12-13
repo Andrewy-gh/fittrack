@@ -1,4 +1,7 @@
 import { useSuspenseQuery, type QueryClient } from "@tanstack/react-query";
+import { Navigate } from "@tanstack/react-router";
+import { useState } from "react";
+import { lunaDraftId, lunaWorkoutDraftStorage } from "@/lib/local-storage";
 import type { ApplicationUser } from "@/lib/application-user";
 import type { WorkoutUpdateWorkoutRequest } from "@/client";
 import type { DbExercise } from "@/features/exercises/api/exercises";
@@ -16,6 +19,7 @@ import { initializeDemoData } from "@/lib/demo-data/storage";
 import { EditWorkoutPage } from "@/features/workouts/pages/edit-workout-page";
 import {
   NewWorkoutPage,
+  type NewWorkoutFormSearch,
   type WorkoutFormSearch,
 } from "@/features/workouts/pages/new-workout-page";
 
@@ -36,15 +40,15 @@ export async function preloadNewWorkoutRouteData({
   await Promise.all([
     queryClient.query({
       ...getExerciseListQueryOptions(user),
-      staleTime: "static",
+      staleTime: Infinity,
     }),
     queryClient.query({
       ...getNewWorkoutContextQueryOptions(user),
-      staleTime: "static",
+      staleTime: Infinity,
     }),
     queryClient.query({
       ...getWorkoutsFocusQueryOptions(user),
-      staleTime: "static",
+      staleTime: Infinity,
     }),
   ]);
 }
@@ -58,17 +62,17 @@ export async function preloadEditWorkoutRouteData({
   if (!user) initializeDemoData();
 
   await Promise.all([
-    queryClient.query({
+    queryClient.fetchQuery({
       ...getWorkoutByIdQueryOptions(user, workoutId),
-      staleTime: "static",
+      staleTime: 0,
     }),
     queryClient.query({
       ...getExerciseListQueryOptions(user),
-      staleTime: "static",
+      staleTime: Infinity,
     }),
     queryClient.query({
       ...getWorkoutsFocusQueryOptions(user),
-      staleTime: "static",
+      staleTime: Infinity,
     }),
   ]);
 
@@ -79,13 +83,32 @@ function toWorkoutFocus(workoutsFocusValues: string[]): WorkoutFocus[] {
   return workoutsFocusValues.map((name) => ({ name }));
 }
 
+type NewWorkoutRouteProps = {
+  user: WorkoutRouteUser;
+  search: NewWorkoutFormSearch;
+};
+
 export function NewWorkoutRouteComposition({
   user,
   search,
-}: {
-  user: WorkoutRouteUser;
-  search: WorkoutFormSearch;
-}) {
+}: NewWorkoutRouteProps) {
+  return (
+    <NewWorkoutRouteSession
+      key={`${user?.id ?? "demo"}:${search.lunaDraft ?? "manual"}`}
+      user={user}
+      search={search}
+    />
+  );
+}
+
+function NewWorkoutRouteSession({ user, search }: NewWorkoutRouteProps) {
+  // Storage admits a new editor session, but the mounted editor owns its draft
+  // after that. A successful save retires storage before leaving the route.
+  const [lunaDraft] = useState(() => {
+    if (!user || !search.lunaDraft) return null;
+    const draft = lunaWorkoutDraftStorage.load(user.id);
+    return draft && lunaDraftId(draft) === search.lunaDraft ? draft : null;
+  });
   const { data: exercisesResponse } = useSuspenseQuery(
     getExerciseListQueryOptions(user),
   );
@@ -99,10 +122,26 @@ export function NewWorkoutRouteComposition({
   const exercises: DbExercise[] = exercisesResponse.map((exercise) => ({
     id: exercise.id,
     name: exercise.name,
+    goalId:
+      "goal_id" in exercise && typeof exercise.goal_id === "string"
+        ? exercise.goal_id
+        : undefined,
   }));
+
+  if (search.lunaDraft && !lunaDraft) {
+    return (
+      <Navigate
+        to="/workouts"
+        replace
+      />
+    );
+  }
 
   return (
     <NewWorkoutPage
+      lunaEditor={
+        user && lunaDraft ? { userId: user.id, draft: lunaDraft } : undefined
+      }
       user={user}
       exercises={exercises}
       newWorkoutContext={newWorkoutContext}
@@ -131,8 +170,21 @@ export function EditWorkoutRouteComposition({
     getWorkoutsFocusQueryOptions(user),
   );
 
+  if (workout.sets.some((row) => row.workout_id !== workoutId)) {
+    throw new Error("Workout not found");
+  }
+  if (workout.sets.length === 0) {
+    return (
+      <Navigate
+        to="/workouts/$workoutId"
+        params={{ workoutId }}
+        replace
+      />
+    );
+  }
+
   const workoutFormValues: WorkoutUpdateWorkoutRequest =
-    transformToWorkoutFormValues(workout.sets);
+    transformToWorkoutFormValues(workout.sets, workout.dateIntent);
 
   return (
     <EditWorkoutPage

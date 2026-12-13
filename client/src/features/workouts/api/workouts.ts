@@ -1,24 +1,21 @@
 import { useMutation } from "@tanstack/react-query";
+import { invalidateTrainingData } from "./training-data-cache";
 import type { ApplicationUser } from "@/lib/application-user";
 import { queryClient } from "@/lib/api/api";
 import {
-  getExercisesQueryKey,
   getWorkoutsByIdQueryKey,
   getWorkoutsByIdQueryOptions,
-  getWorkoutsNewWorkoutContextQueryKey,
   getWorkoutsNewWorkoutContextQueryOptions,
-  getWorkoutsFocusValuesQueryKey,
-  getWorkoutsQueryKey,
   getWorkoutsQueryOptions,
   getWorkoutsFocusValuesQueryOptions,
-  getWorkoutsContributionDataQueryKey,
   getWorkoutsContributionDataQueryOptions,
   postWorkoutsMutation,
   putWorkoutsByIdMutation,
   deleteWorkoutsByIdMutation,
 } from "@/client/@tanstack/react-query.gen";
 import type {
-  WorkoutUpdateExercise,
+  WorkoutExerciseInput,
+  WorkoutDateIntent,
   WorkoutUpdateWorkoutRequest,
   WorkoutWorkoutWithSetsResponse,
 } from "@/client";
@@ -36,86 +33,76 @@ export type WorkoutFocus = {
 type WorkoutMutationUser = ApplicationUser | null;
 
 // MARK: Get all
-export function workoutsQueryOptions() {
-  return getWorkoutsQueryOptions();
+export function workoutsQueryOptions(userId?: string) {
+  return getWorkoutsQueryOptions(
+    userId ? { headers: { "x-fittrack-expected-user": userId } } : undefined,
+  );
 }
 
 // MARK: Get one
-export function workoutQueryOptions(id: number) {
-  return getWorkoutsByIdQueryOptions({ path: { id } });
+export function workoutQueryOptions(id: number, userId?: string) {
+  return getWorkoutsByIdQueryOptions({
+    path: { id },
+    headers: userId ? { "x-fittrack-expected-user": userId } : undefined,
+  });
 }
 
-export function newWorkoutContextQueryOptions() {
-  return getWorkoutsNewWorkoutContextQueryOptions();
+export function newWorkoutContextQueryOptions(userId?: string) {
+  return getWorkoutsNewWorkoutContextQueryOptions(
+    userId ? { headers: { "x-fittrack-expected-user": userId } } : undefined,
+  );
 }
 
 // MARK: Get focus values
-export function workoutsFocusValuesQueryOptions() {
-  return getWorkoutsFocusValuesQueryOptions();
+export function workoutsFocusValuesQueryOptions(userId?: string) {
+  return getWorkoutsFocusValuesQueryOptions(
+    userId ? { headers: { "x-fittrack-expected-user": userId } } : undefined,
+  );
 }
 
 // MARK: Get contribution data
-export function contributionDataQueryOptions() {
-  return getWorkoutsContributionDataQueryOptions();
-}
-
-function invalidateWorkoutAnalyticsQueries() {
-  queryClient.invalidateQueries({ queryKey: ["training-assessment"] });
-  queryClient.invalidateQueries({ queryKey: ["muscle-contributions"] });
-  queryClient.invalidateQueries({
-    queryKey: getWorkoutsContributionDataQueryKey(),
-  });
-  queryClient.invalidateQueries({
-    queryKey: getWorkoutsFocusValuesQueryKey(),
-  });
-  queryClient.invalidateQueries({
-    queryKey: getWorkoutsNewWorkoutContextQueryKey(),
-  });
-}
-
-// MARK: Create
-// ! TODO: Return data from server to invalidate recent sets for exercise
-// ! TODO: if I want to be granular, but stale time is so low not a priority
-export function useSaveWorkoutMutation() {
-  return useMutation({
-    ...postWorkoutsMutation(),
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: getWorkoutsQueryKey(),
-      });
-      queryClient.invalidateQueries({
-        queryKey: getExercisesQueryKey(),
-      });
-      invalidateWorkoutAnalyticsQueries();
+export function contributionDataQueryOptions(userId?: string) {
+  return getWorkoutsContributionDataQueryOptions({
+    headers: userId ? { "x-fittrack-expected-user": userId } : undefined,
+    query: {
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
     },
   });
 }
 
+// MARK: Create
+export function useSaveWorkoutMutation(userId: string) {
+  return useMutation({
+    ...postWorkoutsMutation({
+      headers: { "x-fittrack-expected-user": userId },
+    }),
+    onMutate: () => userId,
+    onSuccess: (_, _variables, mutationUserId) =>
+      invalidateTrainingData(mutationUserId),
+  });
+}
+
 export function useSaveWorkoutForUserMutation(user: WorkoutMutationUser) {
-  const apiMutation = useSaveWorkoutMutation();
+  const apiMutation = useSaveWorkoutMutation(user?.id ?? "");
   const demoMutation = useMutation(postDemoWorkoutsMutation());
 
   return user ? apiMutation : demoMutation;
 }
 
 // MARK: Update
-export function useUpdateWorkoutMutation() {
+export function useUpdateWorkoutMutation(userId: string) {
   return useMutation({
-    ...putWorkoutsByIdMutation(),
-    onSuccess: (_, { path: { id } }) => {
-      queryClient.invalidateQueries({
-        queryKey: getWorkoutsQueryKey(),
-      });
-      queryClient.invalidateQueries({
-        queryKey: getWorkoutsByIdQueryKey({ path: { id } }),
-      });
-      invalidateWorkoutAnalyticsQueries();
-    },
+    ...putWorkoutsByIdMutation({
+      headers: { "x-fittrack-expected-user": userId },
+    }),
+    onMutate: () => userId,
+    onSuccess: (_, _variables, mutationUserId) =>
+      invalidateTrainingData(mutationUserId),
   });
 }
 
 export function useUpdateWorkoutForUserMutation(user: WorkoutMutationUser) {
-  const apiMutation = useUpdateWorkoutMutation();
+  const apiMutation = useUpdateWorkoutMutation(user?.id ?? "");
   const demoMutation = useMutation(putDemoWorkoutsByIdMutation());
 
   return user ? apiMutation : demoMutation;
@@ -123,27 +110,24 @@ export function useUpdateWorkoutForUserMutation(user: WorkoutMutationUser) {
 
 // MARK: Delete
 // Delete mutation without automatic error toasts (for manual error handling)
-export function useDeleteWorkoutMutation() {
+export function useDeleteWorkoutMutation(userId: string) {
   return useMutation({
-    ...deleteWorkoutsByIdMutation(),
+    ...deleteWorkoutsByIdMutation({
+      headers: { "x-fittrack-expected-user": userId },
+    }),
+    onMutate: () => userId,
     meta: { skipGlobalErrorHandler: true },
-    onSuccess: (_, { path: { id } }) => {
-      queryClient.removeQueries({
-        queryKey: getWorkoutsQueryKey(),
-      });
-      queryClient.invalidateQueries({
-        queryKey: getWorkoutsQueryKey(),
-      });
+    onSuccess: (_, { path: { id } }, mutationUserId) => {
       queryClient.removeQueries({
         queryKey: getWorkoutsByIdQueryKey({ path: { id } }),
       });
-      invalidateWorkoutAnalyticsQueries();
+      return invalidateTrainingData(mutationUserId);
     },
   });
 }
 
 export function useDeleteWorkoutForUserMutation(user: WorkoutMutationUser) {
-  const apiMutation = useDeleteWorkoutMutation();
+  const apiMutation = useDeleteWorkoutMutation(user?.id ?? "");
   const demoMutation = useMutation(deleteDemoWorkoutsByIdMutationWithMeta());
 
   return user ? apiMutation : demoMutation;
@@ -152,10 +136,10 @@ export function useDeleteWorkoutForUserMutation(user: WorkoutMutationUser) {
 // MARK: Utils
 function groupSetsByExercise(
   sortedWorkouts: WorkoutWorkoutWithSetsResponse[],
-): Map<number, { exercise: WorkoutUpdateExercise; order: number }> {
+): Map<number, { exercise: WorkoutExerciseInput; order: number }> {
   const exercisesMap = new Map<
     number,
-    { exercise: WorkoutUpdateExercise; order: number }
+    { exercise: WorkoutExerciseInput; order: number }
   >();
 
   for (const workout of sortedWorkouts) {
@@ -180,7 +164,7 @@ function groupSetsByExercise(
     }
 
     exerciseEntry.exercise.sets.push({
-      weight: workout.weight || 0,
+      weight: workout.weight,
       reps: workout.reps || 0,
       setType,
     });
@@ -190,8 +174,8 @@ function groupSetsByExercise(
 }
 
 function extractOrderedExercises(
-  exercisesMap: Map<number, { exercise: WorkoutUpdateExercise; order: number }>,
-): WorkoutUpdateExercise[] {
+  exercisesMap: Map<number, { exercise: WorkoutExerciseInput; order: number }>,
+): WorkoutExerciseInput[] {
   return Array.from(exercisesMap.values())
     .sort((a, b) => a.order - b.order)
     .map((entry) => entry.exercise);
@@ -199,6 +183,7 @@ function extractOrderedExercises(
 
 export function transformToWorkoutFormValues(
   workouts: WorkoutWorkoutWithSetsResponse[],
+  dateIntent?: WorkoutDateIntent | null,
 ): WorkoutUpdateWorkoutRequest {
   if (workouts.length === 0) {
     return {
@@ -212,10 +197,12 @@ export function transformToWorkoutFormValues(
   const exercisesMap = groupSetsByExercise(sortedWorkouts);
   const orderedExercises = extractOrderedExercises(exercisesMap);
 
-  return {
+  const result: WorkoutUpdateWorkoutRequest = {
     date: workouts[0].workout_date || new Date().toISOString(),
     notes: workouts[0].workout_notes || "",
     workoutFocus: workouts[0].workout_focus || undefined,
     exercises: orderedExercises,
   };
+  if (dateIntent !== undefined) result.dateIntent = dateIntent;
+  return result;
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Andrewy-gh/fittrack/server/internal/workoutday"
 	"log/slog"
 	"time"
 
@@ -133,7 +134,7 @@ func (es *ExerciseService) GetOrCreateExercise(ctx context.Context, name string)
 	return &exercise, nil
 }
 
-func (es *ExerciseService) GetRecentSetsForExercise(ctx context.Context, id int32) ([]db.GetRecentSetsForExerciseRow, error) {
+func (es *ExerciseService) GetRecentSetsForExercise(ctx context.Context, id int32) ([]RecentSetsResponse, error) {
 	userID, ok := user.Current(ctx)
 	if !ok {
 		return nil, &apperrors.Unauthorized{Resource: "exercise", UserID: ""}
@@ -143,7 +144,23 @@ func (es *ExerciseService) GetRecentSetsForExercise(ctx context.Context, id int3
 	if err != nil {
 		return nil, fmt.Errorf("failed to get recent sets for exercise: %w", err)
 	}
-	return sets, nil
+	out := make([]RecentSetsResponse, 0, len(sets))
+	for _, row := range sets {
+		var weight *float64
+		if row.Weight.Valid {
+			n, err := row.Weight.Float64Value()
+			if err != nil {
+				return nil, err
+			}
+			weight = &n.Float64
+		}
+		var focus *string
+		if row.WorkoutFocus.Valid {
+			focus = &row.WorkoutFocus.String
+		}
+		out = append(out, RecentSetsResponse{SetID: row.SetID, WorkoutID: row.WorkoutID, WorkoutDate: row.WorkoutDate.Time, DateIntent: workoutday.FromStorage(row.DateIntent, row.CalendarDate), WorkoutFocus: focus, Weight: weight, Reps: row.Reps, ExerciseOrder: &row.ExerciseOrder, SetOrder: &row.SetOrder, CreatedAt: row.CreatedAt.Time})
+	}
+	return out, nil
 }
 
 // MARK: UpdateExerciseName
@@ -235,6 +252,7 @@ func (es *ExerciseService) convertExerciseWithSetsRows(rows []db.GetExerciseWith
 		response[i] = ExerciseWithSetsResponse{
 			WorkoutID:     row.WorkoutID,
 			WorkoutDate:   row.WorkoutDate.Time,
+			DateIntent:    workoutday.FromStorage(row.DateIntent, row.CalendarDate),
 			WorkoutNotes:  workoutNotes,
 			SetID:         row.SetID,
 			Weight:        weight,

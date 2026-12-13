@@ -30,25 +30,25 @@
     "dev": {
       "setup": [
         "--major",
-        "15"
+        "selected"
       ]
     },
     "test": {
       "setup": [
         "--major",
-        "15"
+        "selected"
       ]
     },
     "rls": {
       "setup": [
         "--major",
-        "15"
+        "selected"
       ]
     },
     "e2e": {
       "setup": [
         "--major",
-        "15"
+        "selected"
       ]
     },
     "unit": {}
@@ -59,7 +59,8 @@
     "environment": [
       "WORKTREE_RUNTIME",
       "FITTRACK_GOOSE",
-      "FITTRACK_LOCAL_POSTGRES_CONTAINER"
+      "FITTRACK_LOCAL_POSTGRES_CONTAINER",
+      "E2E_FRONTEND_MODE"
     ],
     "files": [
       "server/.env.local",

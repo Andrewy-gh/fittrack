@@ -17,6 +17,37 @@
     },
     "basePath": "/api",
     "paths": {
+        "/account": {
+            "delete": {
+                "security": [
+                    {
+                        "StackAuth": []
+                    }
+                ],
+                "description": "Cancels applicable billing subscriptions and removes FitTrack data; does not delete the authentication provider identity.",
+                "tags": [
+                    "account"
+                ],
+                "summary": "Delete the current user's application data",
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/ai/chat/telemetry": {
             "post": {
                 "security": [
@@ -43,6 +74,63 @@
                         "required": true,
                         "schema": {
                             "$ref": "#/definitions/aichat.ClientTelemetryEvent"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    }
+                }
+            }
+        },
+        "/ai/chat/telemetry/batch": {
+            "post": {
+                "security": [
+                    {
+                        "StackAuth": []
+                    }
+                ],
+                "description": "Records two outcomes from one client operation under a fresh, server-resolved cohort. The body is limited to 1024 bytes.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "ai-chat"
+                ],
+                "summary": "Record a pair of AI chat telemetry events",
+                "parameters": [
+                    {
+                        "description": "Exactly two telemetry events",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/aichat.ClientTelemetryEvent"
+                            }
                         }
                     }
                 ],
@@ -319,6 +407,88 @@
                 }
             }
         },
+        "/ai/conversations/{id}/latest-workout-draft/log": {
+            "post": {
+                "security": [
+                    {
+                        "StackAuth": []
+                    }
+                ],
+                "description": "Saves the submitted workout for the matching latest chat draft. An already logged draft returns already_logged without applying the new submission. The workout ID is omitted if the workout was deleted.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "ai-chat"
+                ],
+                "summary": "Log a workout from the form and link it back to the chat draft",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Conversation ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Source run and workout form values",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/aichat.SaveEditedWorkoutDraftInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/aichat.SaveLatestWorkoutDraftResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    }
+                }
+            }
+        },
         "/ai/conversations/{id}/latest-workout-draft/save": {
             "post": {
                 "security": [
@@ -326,7 +496,7 @@
                         "StackAuth": []
                     }
                 ],
-                "description": "Creates a workout from the conversation's latest structured workout draft and marks that draft as saved.",
+                "description": "Creates a workout from the conversation's latest structured workout draft and marks that draft as saved. Pass sourceRunId to save only the displayed draft.",
                 "produces": [
                     "application/json"
                 ],
@@ -341,6 +511,14 @@
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "maximum": 2147483647,
+                        "minimum": 0,
+                        "type": "integer",
+                        "description": "Expected source run ID; 0 means a legacy draft without a run",
+                        "name": "sourceRunId",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -532,6 +710,12 @@
                             "$ref": "#/definitions/response.Error"
                         }
                     },
+                    "413": {
+                        "description": "Request body or conversation context exceeds its budget",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -689,6 +873,78 @@
                 }
             }
         },
+        "/ai/workout-draft/logged-weights": {
+            "post": {
+                "security": [
+                    {
+                        "StackAuth": []
+                    }
+                ],
+                "description": "Returns facts about owned, classified exercises. Does not modify a workout or draft.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "ai-chat"
+                ],
+                "summary": "Preview comparable logged weights in the workout form",
+                "parameters": [
+                    {
+                        "description": "Draft date and exact exercise names",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/aichat.DraftLoggedWeightsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/aichat.DraftLoggedWeight"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.Error"
+                        }
+                    }
+                }
+            }
+        },
         "/analytics/muscle-contributions": {
             "get": {
                 "security": [
@@ -747,6 +1003,410 @@
                 }
             }
         },
+        "/assistants": {
+            "get": {
+                "security": [
+                    {
+                        "StackAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assistants"
+                ],
+                "summary": "List connected assistants and approved callbacks",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/assistant.Connections"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/assistants/approve": {
+            "post": {
+                "security": [
+                    {
+                        "StackAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assistants"
+                ],
+                "summary": "Confirm or deny a read-only assistant connection",
+                "parameters": [
+                    {
+                        "description": "Reviewed authorization request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/assistant.Approval"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/assistant.Redirect"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/assistants/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "StackAuth": []
+                    }
+                ],
+                "tags": [
+                    "assistants"
+                ],
+                "summary": "Revoke one assistant connection",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Connection ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/billing/checkout-session": {
+            "post": {
+                "security": [
+                    {
+                        "StackAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "billing"
+                ],
+                "summary": "Create billing checkout session",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/billing.CheckoutSessionResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/billing/customer-portal-session": {
+            "post": {
+                "security": [
+                    {
+                        "StackAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "billing"
+                ],
+                "summary": "Create billing customer portal session",
+                "parameters": [
+                    {
+                        "enum": [
+                            "chat",
+                            "settings"
+                        ],
+                        "type": "string",
+                        "description": "Return destination; unrecognized values use chat",
+                        "name": "return_to",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/billing.CustomerPortalSessionResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/billing/status": {
+            "get": {
+                "security": [
+                    {
+                        "StackAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "billing"
+                ],
+                "summary": "Get current billing access and trial usage",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/billing.StatusResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/billing/subscription-cancel-portal-session": {
+            "post": {
+                "security": [
+                    {
+                        "StackAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "billing"
+                ],
+                "summary": "Create subscription cancellation portal session",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/billing.CustomerPortalSessionResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/exercise-catalog": {
             "get": {
                 "security": [
@@ -775,6 +1435,132 @@
                         "description": "Unauthorized",
                         "schema": {
                             "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/exercise-targets": {
+            "get": {
+                "security": [
+                    {
+                        "StackAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "exercises"
+                ],
+                "summary": "Read account exercise targets including cleared versions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/assistant.Target"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/exercise-targets/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "StackAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "exercises"
+                ],
+                "summary": "Save an exercise target if its version still matches",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Exercise ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Version 0 creates. Clear by omitting weight, reps and frequency.",
+                        "name": "target",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/assistant.Target"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/assistant.Target"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     }
                 }
@@ -1262,6 +2048,12 @@
                             "$ref": "#/definitions/response.ErrorResponse"
                         }
                     },
+                    "409": {
+                        "description": "Conflict - Historical 1RM cannot represent the best existing set",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -1290,6 +2082,12 @@
                 ],
                 "summary": "Get exercise metrics history",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "IANA timezone for explicit instant workouts",
+                        "name": "timezone",
+                        "in": "query"
+                    },
                     {
                         "type": "integer",
                         "description": "Exercise ID",
@@ -1648,7 +2446,7 @@
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/workout.CreateWorkoutRequest"
+                            "$ref": "#/definitions/workout.CreateWorkoutHTTPBody"
                         }
                     }
                 ],
@@ -1698,6 +2496,14 @@
                     "workouts"
                 ],
                 "summary": "Get contribution graph data",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "IANA timezone for explicit instant workouts",
+                        "name": "timezone",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -1914,6 +2720,12 @@
                             "$ref": "#/definitions/response.ErrorResponse"
                         }
                     },
+                    "409": {
+                        "description": "Conflict - Historical 1RM cannot represent the best existing set",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -1966,6 +2778,12 @@
                     },
                     "404": {
                         "description": "Not Found - Workout not found or doesn't belong to user",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict - Historical 1RM cannot represent the best existing set",
                         "schema": {
                             "$ref": "#/definitions/response.ErrorResponse"
                         }
@@ -2107,6 +2925,62 @@
                 }
             }
         },
+        "aichat.DraftLoggedWeight": {
+            "type": "object",
+            "required": [
+                "catalogId",
+                "exerciseId",
+                "name",
+                "reps",
+                "setType",
+                "weight",
+                "workoutDate"
+            ],
+            "properties": {
+                "catalogId": {
+                    "type": "string"
+                },
+                "exerciseId": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "reps": {
+                    "type": "integer"
+                },
+                "setType": {
+                    "type": "string",
+                    "enum": [
+                        "warmup",
+                        "working"
+                    ]
+                },
+                "weight": {
+                    "type": "number"
+                },
+                "workoutDate": {
+                    "type": "string"
+                }
+            }
+        },
+        "aichat.DraftLoggedWeightsRequest": {
+            "type": "object",
+            "properties": {
+                "date": {
+                    "type": "string"
+                },
+                "exerciseNames": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "timezone": {
+                    "type": "string"
+                }
+            }
+        },
         "aichat.LatestWorkoutDraftStatus": {
             "type": "object",
             "properties": {
@@ -2138,13 +3012,33 @@
                 }
             }
         },
+        "aichat.SaveEditedWorkoutDraftInput": {
+            "type": "object",
+            "required": [
+                "workout"
+            ],
+            "properties": {
+                "sourceRunId": {
+                    "description": "Null identifies a legacy draft without a source run.",
+                    "type": "integer",
+                    "x-nullable": true
+                },
+                "workout": {
+                    "$ref": "#/definitions/workout.CreateWorkoutHTTPBody"
+                }
+            }
+        },
         "aichat.SaveLatestWorkoutDraftResponse": {
             "type": "object",
             "properties": {
+                "already_logged": {
+                    "type": "boolean"
+                },
                 "conversation": {
                     "$ref": "#/definitions/aichat.Conversation"
                 },
                 "workout_id": {
+                    "description": "Absent when the saved workout was deleted.",
                     "type": "integer"
                 }
             }
@@ -2153,6 +3047,9 @@
             "type": "object",
             "properties": {
                 "prompt": {
+                    "type": "string"
+                },
+                "timezone": {
                     "type": "string"
                 }
             }
@@ -2221,6 +3118,189 @@
                 }
             }
         },
+        "assistant.Approval": {
+            "type": "object",
+            "properties": {
+                "deny": {
+                    "type": "boolean"
+                },
+                "history": {
+                    "type": "boolean"
+                },
+                "profile": {
+                    "type": "boolean"
+                },
+                "request": {
+                    "type": "string"
+                },
+                "timezone": {
+                    "type": "string"
+                }
+            }
+        },
+        "assistant.Connection": {
+            "type": "object",
+            "properties": {
+                "client": {
+                    "type": "string"
+                },
+                "expires": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "lastUsed": {
+                    "type": "string"
+                },
+                "pending": {
+                    "type": "boolean"
+                },
+                "scope": {
+                    "type": "string"
+                }
+            }
+        },
+        "assistant.Connections": {
+            "type": "object",
+            "properties": {
+                "clients": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "connections": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/assistant.Connection"
+                    }
+                },
+                "endpoint": {
+                    "type": "string"
+                }
+            }
+        },
+        "assistant.Redirect": {
+            "type": "object",
+            "properties": {
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "assistant.Target": {
+            "type": "object",
+            "properties": {
+                "exerciseId": {
+                    "type": "integer"
+                },
+                "frequency": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "reps": {
+                    "type": "integer"
+                },
+                "unit": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                },
+                "weight": {
+                    "type": "number"
+                }
+            }
+        },
+        "billing.CheckoutSessionResponse": {
+            "type": "object",
+            "required": [
+                "url"
+            ],
+            "properties": {
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "billing.CustomerPortalSessionResponse": {
+            "type": "object",
+            "required": [
+                "url"
+            ],
+            "properties": {
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "billing.StatusResponse": {
+            "type": "object",
+            "required": [
+                "feature_key",
+                "has_access"
+            ],
+            "properties": {
+                "feature_key": {
+                    "type": "string"
+                },
+                "has_access": {
+                    "type": "boolean"
+                },
+                "subscription": {
+                    "$ref": "#/definitions/billing.SubscriptionView"
+                },
+                "trial_usage": {
+                    "$ref": "#/definitions/billing.TrialUsageView"
+                }
+            }
+        },
+        "billing.SubscriptionView": {
+            "type": "object",
+            "required": [
+                "cancellation_scheduled",
+                "status",
+                "stripe_subscription_id"
+            ],
+            "properties": {
+                "access_ends_at": {
+                    "type": "string"
+                },
+                "cancellation_scheduled": {
+                    "type": "boolean"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "stripe_subscription_id": {
+                    "type": "string"
+                },
+                "trial_end": {
+                    "type": "string"
+                }
+            }
+        },
+        "billing.TrialUsageView": {
+            "type": "object",
+            "required": [
+                "limit",
+                "used"
+            ],
+            "properties": {
+                "limit": {
+                    "type": "integer"
+                },
+                "used": {
+                    "type": "integer"
+                }
+            }
+        },
         "exercise.CreateExerciseRequest": {
             "type": "object",
             "required": [
@@ -2235,16 +3315,36 @@
         "exercise.CreateExerciseResponse": {
             "type": "object",
             "required": [
+                "catalog_id",
                 "created_at",
+                "historical_1rm",
+                "historical_1rm_source_workout_id",
+                "historical_1rm_updated_at",
                 "id",
                 "name",
                 "updated_at",
                 "user_id"
             ],
             "properties": {
+                "catalog_id": {
+                    "type": "string",
+                    "x-nullable": true
+                },
                 "created_at": {
                     "type": "string",
                     "example": "2023-01-01T15:04:05Z"
+                },
+                "historical_1rm": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "historical_1rm_source_workout_id": {
+                    "type": "integer",
+                    "x-nullable": true
+                },
+                "historical_1rm_updated_at": {
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer",
@@ -2379,16 +3479,36 @@
         "exercise.ExerciseResponse": {
             "type": "object",
             "required": [
+                "catalog_id",
                 "created_at",
+                "historical_1rm",
+                "historical_1rm_source_workout_id",
+                "historical_1rm_updated_at",
                 "id",
                 "name",
                 "updated_at",
                 "user_id"
             ],
             "properties": {
+                "catalog_id": {
+                    "type": "string",
+                    "x-nullable": true
+                },
                 "created_at": {
                     "type": "string",
                     "example": "2023-01-01T15:04:05Z"
+                },
+                "historical_1rm": {
+                    "type": "number",
+                    "x-nullable": true
+                },
+                "historical_1rm_source_workout_id": {
+                    "type": "integer",
+                    "x-nullable": true
+                },
+                "historical_1rm_updated_at": {
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer",
@@ -2421,6 +3541,9 @@
                 "workout_id"
             ],
             "properties": {
+                "dateIntent": {
+                    "$ref": "#/definitions/workout.DateIntent"
+                },
                 "exercise_id": {
                     "type": "integer",
                     "example": 1
@@ -2484,15 +3607,22 @@
             "type": "object",
             "required": [
                 "created_at",
+                "exercise_order",
                 "reps",
                 "set_id",
+                "set_order",
+                "weight",
                 "workout_date",
+                "workout_focus",
                 "workout_id"
             ],
             "properties": {
                 "created_at": {
                     "type": "string",
                     "example": "2023-01-01T15:04:05Z"
+                },
+                "dateIntent": {
+                    "$ref": "#/definitions/workout.DateIntent"
                 },
                 "exercise_order": {
                     "type": "integer",
@@ -2512,11 +3642,16 @@
                 },
                 "weight": {
                     "type": "number",
+                    "x-nullable": true,
                     "example": 225.5
                 },
                 "workout_date": {
                     "type": "string",
                     "example": "2023-01-01T15:04:05Z"
+                },
+                "workout_focus": {
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "workout_id": {
                     "type": "integer",
@@ -2619,14 +3754,6 @@
                     "type": "string",
                     "example": "ai_chatbot"
                 },
-                "granted_by": {
-                    "type": "string",
-                    "example": "andy"
-                },
-                "note": {
-                    "type": "string",
-                    "example": "dev demo access"
-                },
                 "source": {
                     "type": "string",
                     "example": "manual"
@@ -2705,10 +3832,12 @@
             "type": "object",
             "properties": {
                 "message": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "Error message"
                 },
                 "request_id": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "550e8400-e29b-41d4-a716-446655440000"
                 }
             }
         },
@@ -2736,6 +3865,16 @@
         },
         "trainingprofile.ProfileResponse": {
             "type": "object",
+            "required": [
+                "available_equipment",
+                "avoided_exercises",
+                "experience_level",
+                "goals",
+                "movement_limitations",
+                "preferred_session_duration_minutes",
+                "primary_goal",
+                "usual_training_location"
+            ],
             "properties": {
                 "available_equipment": {
                     "type": "array",
@@ -2750,7 +3889,8 @@
                     }
                 },
                 "experience_level": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "goals": {
                     "type": "array",
@@ -2766,13 +3906,16 @@
                     "x-nullable": true
                 },
                 "preferred_session_duration_minutes": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "primary_goal": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "usual_training_location": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
@@ -2792,7 +3935,8 @@
                     }
                 },
                 "experience_level": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "goals": {
                     "type": "array",
@@ -2808,24 +3952,39 @@
                     "x-nullable": true
                 },
                 "preferred_session_duration_minutes": {
-                    "type": "integer"
+                    "type": "integer",
+                    "x-nullable": true
                 },
                 "primary_goal": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "usual_training_location": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 }
             }
         },
         "workout.AssessmentSession": {
             "type": "object",
+            "required": [
+                "date",
+                "invalidWorkingSets",
+                "reason",
+                "reasonCode",
+                "state",
+                "workingSets",
+                "workoutId"
+            ],
             "properties": {
                 "date": {
                     "type": "string"
                 },
                 "invalidWorkingSets": {
                     "type": "integer"
+                },
+                "localDate": {
+                    "type": "string"
                 },
                 "reason": {
                     "type": "string"
@@ -2834,7 +3993,12 @@
                     "type": "string"
                 },
                 "state": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "below_reference",
+                        "reference_met",
+                        "cannot_assess"
+                    ]
                 },
                 "workingSets": {
                     "type": "integer"
@@ -2877,6 +4041,14 @@
         },
         "workout.ContributionExercise": {
             "type": "object",
+            "required": [
+                "catalogId",
+                "exerciseId",
+                "invalidWorkingSets",
+                "name",
+                "roles",
+                "workingSets"
+            ],
             "properties": {
                 "catalogId": {
                     "type": "string"
@@ -2901,6 +4073,50 @@
                 }
             }
         },
+        "workout.CreateWorkoutHTTPBody": {
+            "type": "object",
+            "required": [
+                "date",
+                "exercises"
+            ],
+            "properties": {
+                "date": {
+                    "type": "string"
+                },
+                "dateIntent": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/workout.DateIntent"
+                        }
+                    ],
+                    "x-nullable": true
+                },
+                "exercises": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/workout.ExerciseInput"
+                    }
+                },
+                "notes": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "x-nullable": true
+                },
+                "recommendations": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                        "$ref": "#/definitions/recommendation.Snapshot"
+                    }
+                },
+                "workoutFocus": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "x-nullable": true
+                }
+            }
+        },
         "workout.CreateWorkoutRequest": {
             "type": "object",
             "required": [
@@ -2920,7 +4136,8 @@
                 },
                 "notes": {
                     "type": "string",
-                    "maxLength": 256
+                    "maxLength": 256,
+                    "x-nullable": true
                 },
                 "recommendations": {
                     "type": "array",
@@ -2931,12 +4148,42 @@
                 },
                 "workoutFocus": {
                     "type": "string",
-                    "maxLength": 256
+                    "maxLength": 256,
+                    "x-nullable": true
+                }
+            }
+        },
+        "workout.DateIntent": {
+            "type": "object",
+            "required": [
+                "kind"
+            ],
+            "properties": {
+                "date": {
+                    "description": "Date is required for calendar intent (YYYY-MM-DD) and omitted for instant intent.",
+                    "type": "string",
+                    "format": "date"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "calendar",
+                        "instant"
+                    ]
                 }
             }
         },
         "workout.EvidencePeriod": {
             "type": "object",
+            "required": [
+                "endAt",
+                "endDate",
+                "observedAt",
+                "partial",
+                "startAt",
+                "startDate",
+                "timezone"
+            ],
             "properties": {
                 "endAt": {
                     "type": "string"
@@ -3019,6 +4266,9 @@
                     "type": "string",
                     "example": "2023-01-01T15:04:05Z"
                 },
+                "dateIntent": {
+                    "$ref": "#/definitions/workout.DateIntent"
+                },
                 "note": {
                     "type": "string",
                     "example": "Great workout today"
@@ -3031,6 +4281,14 @@
         },
         "workout.MuscleContribution": {
             "type": "object",
+            "required": [
+                "directSets",
+                "indirectSets",
+                "invalidMappedSets",
+                "invalidUnresolvedSets",
+                "muscle",
+                "unresolvedSets"
+            ],
             "properties": {
                 "directSets": {
                     "type": "integer"
@@ -3054,6 +4312,18 @@
         },
         "workout.MuscleContributions": {
             "type": "object",
+            "required": [
+                "catalogVersion",
+                "classificationBasis",
+                "exercises",
+                "invalidWorkingSets",
+                "mappingVersion",
+                "muscles",
+                "period",
+                "unclassifiedSets",
+                "unreviewedSets",
+                "workingSets"
+            ],
             "properties": {
                 "catalogVersion": {
                     "type": "string"
@@ -3128,12 +4398,26 @@
                 "weight": {
                     "type": "number",
                     "maximum": 999999999.9,
-                    "minimum": 0
+                    "minimum": 0,
+                    "x-nullable": true
                 }
             }
         },
         "workout.StrengthAssessment": {
             "type": "object",
+            "required": [
+                "applicability",
+                "exerciseId",
+                "limitations",
+                "period",
+                "policyVersion",
+                "reference",
+                "sessions",
+                "sessionsMeetingReference",
+                "sourceUrl",
+                "trainingDays",
+                "workingSets"
+            ],
             "properties": {
                 "applicability": {
                     "type": "string"
@@ -3176,55 +4460,6 @@
                 }
             }
         },
-        "workout.UpdateExercise": {
-            "type": "object",
-            "required": [
-                "name",
-                "sets"
-            ],
-            "properties": {
-                "catalog_id": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string",
-                    "maxLength": 256,
-                    "minLength": 1
-                },
-                "sets": {
-                    "type": "array",
-                    "minItems": 1,
-                    "items": {
-                        "$ref": "#/definitions/workout.UpdateSet"
-                    }
-                }
-            }
-        },
-        "workout.UpdateSet": {
-            "type": "object",
-            "required": [
-                "reps",
-                "setType"
-            ],
-            "properties": {
-                "reps": {
-                    "type": "integer",
-                    "minimum": 1
-                },
-                "setType": {
-                    "type": "string",
-                    "enum": [
-                        "warmup",
-                        "working"
-                    ]
-                },
-                "weight": {
-                    "type": "number",
-                    "maximum": 999999999.9,
-                    "minimum": 0
-                }
-            }
-        },
         "workout.UpdateWorkoutRequest": {
             "type": "object",
             "required": [
@@ -3235,20 +4470,30 @@
                 "date": {
                     "type": "string"
                 },
+                "dateIntent": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/workout.DateIntent"
+                        }
+                    ],
+                    "x-nullable": true
+                },
                 "exercises": {
                     "type": "array",
                     "minItems": 1,
                     "items": {
-                        "$ref": "#/definitions/workout.UpdateExercise"
+                        "$ref": "#/definitions/workout.ExerciseInput"
                     }
                 },
                 "notes": {
                     "type": "string",
-                    "maxLength": 256
+                    "maxLength": 256,
+                    "x-nullable": true
                 },
                 "workoutFocus": {
                     "type": "string",
-                    "maxLength": 256
+                    "maxLength": 256,
+                    "x-nullable": true
                 }
             }
         },
@@ -3259,6 +4504,14 @@
                 "sets"
             ],
             "properties": {
+                "dateIntent": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/workout.DateIntent"
+                        }
+                    ],
+                    "x-nullable": true
+                },
                 "recommendations": {
                     "type": "array",
                     "items": {
@@ -3270,6 +4523,30 @@
                     "items": {
                         "$ref": "#/definitions/workout.WorkoutWithSetsResponse"
                     }
+                },
+                "summary": {
+                    "$ref": "#/definitions/workout.WorkoutHeader"
+                }
+            }
+        },
+        "workout.WorkoutHeader": {
+            "type": "object",
+            "required": [
+                "date",
+                "id"
+            ],
+            "properties": {
+                "date": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "notes": {
+                    "type": "string"
+                },
+                "workout_focus": {
+                    "type": "string"
                 }
             }
         },
@@ -3291,6 +4568,14 @@
                 "date": {
                     "type": "string",
                     "example": "2023-01-01T15:04:05Z"
+                },
+                "dateIntent": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/workout.DateIntent"
+                        }
+                    ],
+                    "x-nullable": true
                 },
                 "id": {
                     "type": "integer",

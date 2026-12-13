@@ -17,7 +17,7 @@ export function AppTopBar({ user }: AppTopBarProps) {
 
   return (
     <header
-      className="flex flex-wrap items-center gap-3 border-b bg-background/95 px-4 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/85"
+      className="flex flex-wrap items-center gap-3 border-b bg-background px-4 py-2"
       data-app-header
     >
       <Link

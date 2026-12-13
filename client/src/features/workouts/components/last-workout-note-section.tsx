@@ -1,3 +1,4 @@
+import type { WorkoutLatestWorkoutNoteResponse } from "@/client";
 import { useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { WorkoutNotesCard } from "@/features/workouts/components/workout-notes-card";
@@ -8,19 +9,13 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 
-type LastWorkoutNoteSectionProps = {
-  title: string;
-  note?: string | null;
-  dateLabel?: string;
-};
-
 export function LastWorkoutNoteSection({
-  title,
-  note,
-  dateLabel,
-}: LastWorkoutNoteSectionProps) {
+  workoutNote,
+}: {
+  workoutNote: WorkoutLatestWorkoutNoteResponse;
+}) {
   const [isOpen, setIsOpen] = useState(false);
-  const trimmedNote = note?.trim();
+  const trimmedNote = workoutNote.note.trim();
 
   if (!trimmedNote) {
     return null;
@@ -49,9 +44,10 @@ export function LastWorkoutNoteSection({
       </CollapsibleTrigger>
       <CollapsibleContent className="pt-3">
         <WorkoutNotesCard
-          title={title}
+          title="Last Workout Note"
           note={trimmedNote}
-          dateLabel={dateLabel}
+          dateLabel={workoutNote.date}
+          dateIntent={workoutNote.dateIntent}
         />
       </CollapsibleContent>
     </Collapsible>

@@ -1,16 +1,31 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+import { createWorkout } from "@/lib/demo-data/storage";
+import { getDemoNewWorkoutContextQueryOptions } from "@/lib/demo-data/query-options";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LastWorkoutNoteSection } from "./last-workout-note-section";
 
 describe("LastWorkoutNoteSection", () => {
-  it("is collapsed by default and reveals the note on demand", () => {
-    render(
-      <LastWorkoutNoteSection
-        title="Last Workout Note"
-        note="Felt better after the second warm-up set."
-        dateLabel="2026-03-10"
-      />,
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    localStorage.clear();
+  });
+  it("reveals a Los Angeles calendar note on its selected day in Honolulu", async () => {
+    vi.stubEnv("TZ", "Pacific/Honolulu");
+    localStorage.clear();
+    const date = "2026-11-22T08:00:00Z";
+    expect(new Date(date).getDate()).toBe(21);
+    createWorkout({
+      date,
+      dateIntent: { kind: "calendar", date: "2026-11-22" },
+      notes: "Felt better after the second warm-up set.",
+      exercises: [],
+    });
+    const { latestWorkoutNote } = await new QueryClient().fetchQuery(
+      getDemoNewWorkoutContextQueryOptions(),
     );
+    if (!latestWorkoutNote) throw new Error("Expected latest workout note");
+    render(<LastWorkoutNoteSection workoutNote={latestWorkoutNote} />);
 
     expect(
       screen.getByRole("button", { name: /show last workout note/i }),
@@ -29,14 +44,18 @@ describe("LastWorkoutNoteSection", () => {
     expect(
       screen.getByText("Felt better after the second warm-up set."),
     ).toBeInTheDocument();
+    expect(screen.getByText("Sun 11/22/2026")).toBeVisible();
     expect(screen.getByText("Last Workout Note")).toBeInTheDocument();
   });
 
   it("renders nothing when the note is blank", () => {
     const { container } = render(
       <LastWorkoutNoteSection
-        title="Last Workout Note"
-        note="   "
+        workoutNote={{
+          note: "   ",
+          workoutId: 1,
+          date: "2026-11-22T08:00:00Z",
+        }}
       />,
     );
 

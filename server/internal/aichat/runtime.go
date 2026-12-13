@@ -14,6 +14,7 @@ import (
 	"github.com/firebase/genkit/go/genkit"
 	"github.com/firebase/genkit/go/plugins/googlegenai"
 
+	"github.com/Andrewy-gh/fittrack/server/internal/config"
 	"github.com/Andrewy-gh/fittrack/server/internal/request"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
 )
@@ -33,6 +34,7 @@ var genkitInit = func(ctx context.Context, opts ...genkit.GenkitOption) *genkit.
 }
 
 type GenkitRuntime struct {
+	fallback             *GenkitRuntime
 	available            bool
 	modelName            string
 	g                    *genkit.Genkit
@@ -43,14 +45,33 @@ type GenkitRuntime struct {
 	dataReader           ChatDataReader
 }
 
-func NewGenkitRuntime(ctx context.Context, reader ChatDataReader) *GenkitRuntime {
-	modelName := resolveModelName()
+func NewGenkitRuntime(ctx context.Context, reader ChatDataReader, settings config.AIChat) *GenkitRuntime {
+	modelName := settings.PrimaryModel()
+	primary := newModelRuntime(ctx, reader, modelName)
+	if modelName == lunaModel && settings.GeminiFallback() {
+		fallback := newModelRuntime(ctx, reader, settings.GeminiModel())
+		if fallback.Available() {
+			if !primary.Available() {
+				slog.Warn("ai chat primary unavailable at startup; using configured fallback")
+				return fallback
+			}
+			primary.fallback = fallback
+		}
+	}
+	return primary
+}
+
+func newModelRuntime(ctx context.Context, reader ChatDataReader, modelName string) *GenkitRuntime {
 	runtime := &GenkitRuntime{
 		modelName:  modelName,
 		dataReader: reader,
 	}
 
-	if configuredAPIKeyEnvVar() == "" {
+	if _, ok := config.ChatContextBudget(modelName); !ok {
+		return runtime
+	}
+
+	if (modelName == lunaModel && strings.TrimSpace(os.Getenv("OPENAI_API_KEY")) == "") || (modelName != lunaModel && configuredAPIKeyEnvVar() == "") {
 		return runtime
 	}
 
@@ -72,19 +93,19 @@ func NewGenkitRuntime(ctx context.Context, reader ChatDataReader) *GenkitRuntime
 func activateGenkitRuntime(ctx context.Context, modelName string, reader ChatDataReader) (_ *genkit.Genkit, _ ai.Tool, _ ai.Tool, _ ai.Tool, _ ai.Tool, ok bool) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			slog.Warn("ai chat runtime initialization skipped after genkit panic",
-				"configured_api_key_env", googleAPIKeyEnvVar,
-				"panic", recovered,
-			)
+			// Panic values may include credentials supplied to provider initialization.
+			slog.Warn("ai chat runtime initialization skipped after genkit panic")
 			ok = false
 		}
 	}()
 
-	g := genkitInit(ctx,
-		genkit.WithPlugins(&googlegenai.GoogleAI{}),
-		genkit.WithDefaultModel(modelName),
-	)
-
+	var g *genkit.Genkit
+	if modelName == lunaModel {
+		g = genkitInit(ctx, genkit.WithDefaultModel(modelName))
+		defineLuna(g)
+	} else {
+		g = genkitInit(ctx, genkit.WithPlugins(&googlegenai.GoogleAI{}), genkit.WithDefaultModel(modelName))
+	}
 	workoutDraftTool := defineWorkoutDraftTool(g, modelName)
 	var getWorkoutsTool ai.Tool
 	var getExerciseStatsTool ai.Tool
@@ -95,7 +116,7 @@ func activateGenkitRuntime(ctx context.Context, modelName string, reader ChatDat
 		updateProfileTool = defineUpdateTrainingProfileTool(g, reader)
 	}
 
-	return g, workoutDraftTool, getWorkoutsTool, getExerciseStatsTool, updateProfileTool, true
+	return g, workoutDraftTool, getWorkoutsTool, getExerciseStatsTool, updateProfileTool, schemasFitAllowance(workoutDraftTool, getWorkoutsTool, getExerciseStatsTool, updateProfileTool)
 }
 
 func (r *GenkitRuntime) ModelName() string {
@@ -109,78 +130,59 @@ func (r *GenkitRuntime) Available() bool {
 		r.workoutDraftTool != nil
 }
 
-func (r *GenkitRuntime) GenerateValidation(ctx context.Context, prompt string) (*ValidationOutput, error) {
-	if !r.Available() {
-		return nil, ErrRuntimeUnavailable
-	}
-
-	output, _, err := genkit.GenerateData[ValidationOutput](ctx, r.g,
-		ai.WithModelName(r.modelName),
-		ai.WithOutputType(ValidationOutput{}),
-		ai.WithPrompt(buildStructuredPrompt(prompt)),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("generate validation output: %w", err)
-	}
-
-	return output, nil
-}
-
-func (r *GenkitRuntime) StreamValidation(ctx context.Context, prompt string, onChunk func(string) error) (*StreamDone, error) {
-	if !r.Available() {
-		return nil, ErrRuntimeUnavailable
-	}
-
-	var builder strings.Builder
-	resp, err := genkit.Generate(ctx, r.g,
-		ai.WithModelName(r.modelName),
-		ai.WithPrompt(buildStreamingPrompt(prompt)),
-		ai.WithStreaming(func(ctx context.Context, chunk *ai.ModelResponseChunk) error {
-			delta := collectChunkText(chunk)
-			if delta == "" {
-				return nil
-			}
-			builder.WriteString(delta)
-			return onChunk(delta)
-		}),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("stream validation output: %w", err)
-	}
-
-	text := strings.TrimSpace(resp.Text())
-	if text == "" {
-		text = strings.TrimSpace(builder.String())
-	}
-
-	return &StreamDone{
-		Model: r.modelName,
-		Text:  text,
-	}, nil
-}
-
 func (r *GenkitRuntime) StreamChat(ctx context.Context, prompt string, history []RuntimeChatMessage, onChunk func(string) error) (*StreamDone, error) {
 	if !r.Available() {
 		return nil, ErrRuntimeUnavailable
 	}
 
+	if r.fallback != nil {
+		return r.streamWithFallback(ctx, prompt, history, onChunk)
+	}
+	return r.streamModel(ctx, prompt, history, onChunk)
+}
+
+func (r *GenkitRuntime) streamModel(ctx context.Context, prompt string, history []RuntimeChatMessage, onChunk func(string) error) (*StreamDone, error) {
+	if selected, ok := ctx.Value(providerSelectedKey{}).(func(context.Context, string) error); ok {
+		if err := selected(ctx, r.modelName); err != nil {
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
+				return nil, fmt.Errorf("%w: %v", ErrGenerationTimeout, err)
+			}
+			return nil, err
+		}
+	}
 	traceStartedAt := time.Now()
 	streamCtx, cancel := context.WithTimeout(ctx, chatStreamTimeout)
 	defer cancel()
 
+	var pendingSpace strings.Builder
 	var builder strings.Builder
 	firstModelDelta := false
-	snapshot, profile := r.trainingContextForChat(ctx)
+	systemPrompt, _ := ctx.Value(admittedSystemPromptKey{}).(string)
+	if systemPrompt == "" { // Standalone generation or a run predating prompt snapshots.
+		snapshot, profile := trainingContextForChat(ctx, r.dataReader)
+		systemPrompt = buildChatSystemPrompt(snapshot, profile, runDate(ctx, time.Now()), r.dataReader != nil)
+	}
 	opts := []ai.GenerateOption{
 		ai.WithModelName(r.modelName),
+		ai.WithUse(requestBudgetGuard(r.modelName)),
 		ai.WithTools(r.chatTools()...),
 		ai.WithMaxTurns(chatMaxTurns),
-		ai.WithMessages(buildChatMessages(history, snapshot, profile, r.dataReader != nil)...),
+		ai.WithMessages(buildChatMessages(history, systemPrompt)...),
 		ai.WithPrompt(prompt),
 		ai.WithStreaming(func(ctx context.Context, chunk *ai.ModelResponseChunk) error {
 			delta := collectChunkText(chunk)
 			if delta == "" {
 				return nil
+			}
+			// A Responses tool continuation starts a new model request inside the
+			// same chat turn. Keep its separator until the next persistable text.
+			if strings.TrimSpace(delta) == "" {
+				pendingSpace.WriteString(delta)
+				return nil
+			}
+			if pendingSpace.Len() > 0 {
+				delta = pendingSpace.String() + delta
+				pendingSpace.Reset()
 			}
 			if !firstModelDelta {
 				firstModelDelta = true
@@ -206,16 +208,28 @@ func (r *GenkitRuntime) StreamChat(ctx context.Context, prompt string, history [
 	var resp *ai.ModelResponse
 	for attempt := 1; ; attempt++ {
 		builder.Reset()
+		pendingSpace.Reset()
 		var err error
 		resp, err = genkit.Generate(streamCtx, r.g, opts...)
 		if err != nil {
 			if errors.Is(err, context.DeadlineExceeded) || errors.Is(streamCtx.Err(), context.DeadlineExceeded) {
 				return nil, fmt.Errorf("%w: %v", ErrGenerationTimeout, err)
 			}
+			if streamCtx.Err() == nil && errors.Is(err, errWorkoutDraftRepairExhausted) {
+				// Complete with text only. A nil draft keeps the previous editable
+				// draft and its source run intact, and exposes no rejected output.
+				return &StreamDone{
+					Model: r.modelName,
+					Text:  "I couldn't finalize a workout draft that fits your request. Ask me to try again, or tell me what you'd like to change.",
+				}, nil
+			}
 			return nil, fmt.Errorf("stream ai chat response: %w", err)
 		}
-		if attempt > chatEmptyResponseRetryLimit || !isEmptyChatModelResponse(resp, builder.String()) {
+		if !isEmptyChatModelResponse(resp, builder.String()) {
 			break
+		}
+		if attempt > chatEmptyResponseRetryLimit {
+			return nil, errors.New("chat provider exhausted its empty response retries")
 		}
 		// Gemini intermittently returns an empty candidate (for example on
 		// MALFORMED_FUNCTION_CALL) when multiple tools are registered; an empty
@@ -244,6 +258,9 @@ func (r *GenkitRuntime) StreamChat(ctx context.Context, prompt string, history [
 		return nil, fmt.Errorf("extract workout draft from history: %w", err)
 	}
 	toolCalls := extractToolCallsFromHistory(resp.History())
+	if text == "" && workoutDraft == nil {
+		return nil, errors.New("chat provider returned no answer after tool execution")
+	}
 	text = finalizeAssistantText(text, workoutDraft)
 
 	return &StreamDone{
@@ -282,8 +299,8 @@ func (r *GenkitRuntime) chatTools() []ai.ToolRef {
 }
 
 // trainingContextForChat loads independent, optional prompt inputs with fixed fan-out.
-func (r *GenkitRuntime) trainingContextForChat(ctx context.Context) (*TrainingSnapshot, *TrainingProfile) {
-	if r == nil || r.dataReader == nil {
+func trainingContextForChat(ctx context.Context, reader ChatDataReader) (*TrainingSnapshot, *TrainingProfile) {
+	if reader == nil {
 		return nil, nil
 	}
 	userID, ok := user.Current(ctx)
@@ -296,13 +313,13 @@ func (r *GenkitRuntime) trainingContextForChat(ctx context.Context) (*TrainingSn
 	go func() {
 		defer reads.Done()
 		var err error
-		snapshot, err = r.dataReader.TrainingSnapshot(ctx, userID)
+		snapshot, err = reader.TrainingSnapshot(ctx, userID)
 		if err != nil {
 			slog.Warn("ai chat training snapshot omitted after reader error", "error", err, "request_id", request.GetRequestID(ctx))
 			snapshot = nil
 		}
 	}()
-	profile, err := r.dataReader.TrainingProfile(ctx, userID)
+	profile, err := reader.TrainingProfile(ctx, userID)
 	if err != nil {
 		slog.Warn("ai chat training profile omitted after reader error", "error", err, "request_id", request.GetRequestID(ctx))
 		profile = nil
@@ -322,38 +339,9 @@ func configuredAPIKeyEnvVar() string {
 	return ""
 }
 
-func resolveModelName() string {
-	if modelName := strings.TrimSpace(os.Getenv("GEMINI_MODEL")); modelName != "" {
-		return modelName
-	}
-	return defaultModelName
-}
-
-func buildStructuredPrompt(prompt string) string {
-	return fmt.Sprintf(`You are validating the phase-0 FitTrack AI chat architecture.
-
-Return JSON with:
-- "summary": one short sentence describing whether the architecture is viable for the authenticated viewer.
-- "next_step": one short sentence naming the highest-value phase-1 implementation step.
-
-Keep the response concise and grounded in this user validation prompt:
-%s`, prompt)
-}
-
-func buildStreamingPrompt(prompt string) string {
-	return fmt.Sprintf(`You are validating the FitTrack phase-0 streaming path.
-
-Respond in 2 short sentences.
-- Sentence 1 should confirm that authenticated fetch-based SSE is viable inside the existing Go API.
-- Sentence 2 should name the most important server-side concern to address next.
-
-User validation prompt:
-%s`, prompt)
-}
-
-func buildChatMessages(history []RuntimeChatMessage, snapshot *TrainingSnapshot, profile *TrainingProfile, dataToolsEnabled bool) []*ai.Message {
+func buildChatMessages(history []RuntimeChatMessage, systemPrompt string) []*ai.Message {
 	messages := []*ai.Message{
-		ai.NewSystemMessage(ai.NewTextPart(buildChatSystemPrompt(snapshot, profile, time.Now(), dataToolsEnabled))),
+		ai.NewSystemMessage(ai.NewTextPart(systemPrompt)),
 	}
 
 	for _, message := range history {

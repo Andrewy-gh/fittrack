@@ -1,15 +1,18 @@
 package aichat
 
 import (
+	"encoding/json"
 	"errors"
 	"time"
 
+	"github.com/Andrewy-gh/fittrack/server/internal/aichat/streamevent"
+	"github.com/Andrewy-gh/fittrack/server/internal/config"
 	"github.com/Andrewy-gh/fittrack/server/internal/workout"
 )
 
 const (
 	featureKeyAIChatbot = "ai_chatbot"
-	defaultModelName    = "googleai/gemini-2.5-flash"
+	defaultModelName    = config.DefaultGeminiModel
 
 	roleUser      = "user"
 	roleAssistant = "assistant"
@@ -28,6 +31,7 @@ var (
 	ErrGenerationTimeout             = errors.New("ai chat generation timed out")
 	ErrStreamDisconnected            = errors.New("ai chat stream disconnected before completion")
 	ErrStreamNotStarted              = errors.New("ai chat stream failed before delivery started")
+	ErrGenerationStartFailed         = errors.New("ai chat generation failed to start")
 	ErrStreamAwaitingRecovery        = errors.New("ai chat stream interrupted and awaiting recovery")
 	ErrLatestWorkoutDraftUnavailable = errors.New("latest ai workout draft is unavailable")
 	ErrLatestWorkoutDraftSuperseded  = errors.New("latest ai workout draft changed before it could be marked saved")
@@ -39,28 +43,29 @@ const (
 	interruptionReasonAttemptsExhausted = "generation_attempts_exhausted"
 )
 
-type ValidateRequest struct {
-	Prompt string `json:"prompt"`
+type timezoneName string
+
+func (z *timezoneName) UnmarshalJSON(data []byte) error {
+	var name *string
+	if err := json.Unmarshal(data, &name); err != nil {
+		return err
+	}
+	if name == nil {
+		return errors.New("timezone must be a string")
+	}
+	*z = timezoneName(*name)
+	return nil
 }
 
 type SendMessageRequest struct {
-	Prompt string `json:"prompt"`
+	Prompt   string       `json:"prompt"`
+	Timezone timezoneName `json:"timezone,omitempty" swaggertype:"string"`
 }
 
 type RecoverMessageResponse struct {
 	ConversationID int32  `json:"conversation_id"`
 	RunID          int32  `json:"run_id,omitempty"`
 	Status         string `json:"status"`
-}
-
-type ValidationOutput struct {
-	Summary  string `json:"summary" jsonschema:"description=A brief production-readiness summary for this FitTrack AI chat validation run."`
-	NextStep string `json:"next_step" jsonschema:"description=One concrete follow-up step for phase 1."`
-}
-
-type ValidateResponse struct {
-	Model  string            `json:"model"`
-	Output *ValidationOutput `json:"output"`
 }
 
 type Conversation struct {
@@ -133,11 +138,13 @@ type ConversationDetail struct {
 }
 
 type SaveLatestWorkoutDraftResponse struct {
-	Conversation *Conversation `json:"conversation"`
-	WorkoutID    int32         `json:"workout_id"`
+	Conversation  *Conversation `json:"conversation"`
+	WorkoutID     int32         `json:"workout_id,omitempty"` // Absent when the saved workout was deleted.
+	AlreadyLogged bool          `json:"already_logged,omitempty"`
 }
 
 type PreparedMessageStream struct {
+	systemPrompt     string
 	Conversation     *Conversation
 	History          []ChatMessage
 	UserMessage      *ChatMessage
@@ -145,6 +152,7 @@ type PreparedMessageStream struct {
 	Run              *ChatRun
 	Prompt           string
 	LastSequence     int32
+	RequestTimezone  string
 }
 
 type PreparedResumeStream struct {
@@ -251,7 +259,12 @@ type StreamDone struct {
 	Sequence       int32                         `json:"sequence,omitempty"`
 	WorkoutDraft   *workout.CreateWorkoutRequest `json:"workout_draft,omitempty"`
 	ToolCalls      []string                      `json:"tool_calls,omitempty"`
-	Status         string                        `json:"status,omitempty"`
+	Status         streamevent.DoneStatus        `json:"status,omitzero"`
+}
+
+func (d *StreamDone) event() streamevent.Event {
+	id := streamevent.Identity{ConversationID: d.ConversationID, RunID: d.RunID, MessageID: d.MessageID}
+	return streamevent.Done(id, d.Status, d.Model, d.Text, d.Sequence, d.WorkoutDraft)
 }
 
 type StopRunResponse struct {
@@ -278,19 +291,4 @@ type ConversationRunView struct {
 	AssistantMessageID int32  `json:"assistant_message_id"`
 	Status             string `json:"status"`
 	LatestSequence     int32  `json:"latest_sequence"`
-}
-
-type StreamEvent struct {
-	Type           string                        `json:"type"`
-	Status         string                        `json:"status,omitempty"`
-	RequestID      string                        `json:"request_id,omitempty"`
-	ConversationID int32                         `json:"conversation_id,omitempty"`
-	RunID          int32                         `json:"run_id,omitempty"`
-	MessageID      int32                         `json:"message_id,omitempty"`
-	Model          string                        `json:"model,omitempty"`
-	Delta          string                        `json:"delta,omitempty"`
-	Text           string                        `json:"text,omitempty"`
-	Message        string                        `json:"message,omitempty"`
-	Sequence       int32                         `json:"sequence,omitempty"`
-	WorkoutDraft   *workout.CreateWorkoutRequest `json:"workout_draft,omitempty"`
 }

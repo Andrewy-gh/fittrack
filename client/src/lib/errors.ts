@@ -3,6 +3,7 @@ import { toast } from "sonner";
 export interface ApiError {
   message: string;
   request_id?: string;
+  status?: number;
 }
 
 export function isApiError(error: unknown): error is ApiError {

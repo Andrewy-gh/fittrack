@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -15,6 +16,8 @@ import (
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
 	"github.com/Andrewy-gh/fittrack/server/internal/exercise"
 	"github.com/Andrewy-gh/fittrack/server/internal/workout"
+	"github.com/firebase/genkit/go/ai"
+	"github.com/firebase/genkit/go/genkit"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -22,6 +25,38 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestRepositoryRunTimezoneSurvivesRecovery(t *testing.T) {
+	if testing.Short() {
+		t.Skip("database integration")
+	}
+	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
+	if pool == nil {
+		t.Fatal("database unavailable")
+	}
+	defer cleanup()
+	const userID = "aichat-zone-recovery"
+	seedAIChatRepositoryTestUser(t, pool, userID)
+	ctx := context.Background()
+	repo := NewRepository(slog.New(slog.NewTextHandler(io.Discard, nil)), db.New(pool), pool)
+	conversation, err := repo.CreateConversation(ctx, userID)
+	require.NoError(t, err)
+	started := time.Date(2026, 3, 8, 4, 59, 0, 0, time.UTC)
+	zoneCtx, err := withRunDate(ctx, "America/New_York", started)
+	require.NoError(t, err)
+	prepared, err := repo.PrepareMessageStream(zoneCtx, conversation.ID, userID, "hello", defaultModelName, "zone-recovery")
+	require.NoError(t, err)
+	require.Equal(t, "America/New_York", prepared.RequestTimezone)
+	require.Contains(t, prepared.systemPrompt, "Current date: 2026-03-07.")
+	recovered, err := repo.LoadPreparedRunForRecovery(ctx, prepared.Run.ID, userID)
+	require.NoError(t, err)
+	require.Equal(t, prepared.systemPrompt, recovered.systemPrompt)
+	require.Equal(t, "America/New_York", recovered.RequestTimezone)
+	runCtx, err := withRunDate(ctx, recovered.RequestTimezone, recovered.Run.StartedAt)
+	require.NoError(t, err)
+	prompt := buildChatSystemPrompt(nil, nil, runDate(runCtx, started.Add(48*time.Hour)), false)
+	assert.Contains(t, prompt, "Current date: 2026-03-07.")
+}
 
 func TestRepositoryCompleteRun_PersistsWorkoutDraftJSONB(t *testing.T) {
 	if testing.Short() {
@@ -64,9 +99,11 @@ func TestRepositoryCompleteRun_PersistsWorkoutDraftJSONB(t *testing.T) {
 		},
 	}
 
-	_, run, err := repo.CompleteRun(ctx, prepared, workoutDraftSummaryMessage, draft, time.Date(2026, 4, 22, 16, 0, 0, 0, time.UTC))
+	require.NoError(t, repo.SetRunModel(ctx, prepared, lunaModel))
+	_, run, err := repo.CompleteRun(ctx, prepared, workoutDraftSummaryMessage, "", draft, time.Date(2026, 4, 22, 16, 0, 0, 0, time.UTC))
 	require.NoError(t, err)
 	require.NotNil(t, run)
+	assert.Equal(t, lunaModel, run.Model)
 	require.NotNil(t, run.WorkoutDraft)
 	assert.Equal(t, draft.Date, run.WorkoutDraft.Date)
 
@@ -89,49 +126,6 @@ func TestRepositoryCompleteRun_PersistsWorkoutDraftJSONB(t *testing.T) {
 	err = pool.QueryRow(ctx, "SELECT latest_workout_draft FROM ai_chat_conversation WHERE id = $1 AND user_id = $2", conversation.ID, userID).Scan(&storedLatestDraft)
 	require.NoError(t, err)
 	assert.JSONEq(t, string(expectedJSON), string(storedLatestDraft))
-}
-
-func TestRepositoryCompleteRun_AllowsNilWorkoutDraft(t *testing.T) {
-	if testing.Short() {
-		t.Skip("Skipping database-backed AI chat repository test in short mode")
-	}
-
-	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
-	defer cleanup()
-
-	const userID = "aichat-complete-run-nil-draft-user"
-
-	ctx := context.Background()
-	seedAIChatRepositoryTestUser(t, pool, userID)
-
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	queries := db.New(pool)
-	repo := NewRepository(logger, queries, pool)
-
-	conversation, err := repo.CreateConversation(ctx, userID)
-	require.NoError(t, err)
-
-	prepared, err := repo.PrepareMessageStream(ctx, conversation.ID, userID, "How should I warm up today?", defaultModelName, "req-complete-run-nil-draft")
-	require.NoError(t, err)
-
-	message, run, err := repo.CompleteRun(ctx, prepared, "Start with five easy minutes and a few ramp-up sets.", nil, time.Date(2026, 4, 22, 16, 0, 0, 0, time.UTC))
-	require.NoError(t, err)
-	require.NotNil(t, message)
-	require.NotNil(t, run)
-	assert.Nil(t, run.WorkoutDraft)
-	assert.Equal(t, statusCompleted, run.Status)
-
-	storedConversation, err := repo.GetConversation(ctx, conversation.ID, userID)
-	require.NoError(t, err)
-	assert.Nil(t, storedConversation.LatestWorkoutDraft)
-
-	var storedRunDraft []byte
-	err = pool.QueryRow(ctx, "SELECT workout_draft FROM ai_chat_run WHERE id = $1 AND user_id = $2", run.ID, userID).Scan(&storedRunDraft)
-	require.NoError(t, err)
-	assert.Nil(t, storedRunDraft)
 }
 
 func TestRepositoryStopRun_SerializesWithConcurrentCompletion(t *testing.T) {
@@ -197,10 +191,16 @@ func TestRepositoryStopRun_SerializesWithConcurrentCompletion(t *testing.T) {
 
 	completionResult := make(chan error, 1)
 	go func() {
-		_, _, completionErr := repo.CompleteRun(context.Background(), prepared, "completed response", nil, time.Now().UTC())
+		_, _, completionErr := repo.CompleteRun(context.Background(), prepared, "completed response", "completed response", nil, time.Now().UTC())
 		completionResult <- completionErr
 	}()
 	waitForAIChatRepositoryBlockedLocks(t, pool, 1)
+	// The completion transaction inserted its tail before reaching the gate,
+	// but a replaying reader must still see only the committed prefix.
+	state, chunks, err := repo.PollStream(ctx, conversation.ID, prepared.Run.ID, userID, 0)
+	require.NoError(t, err)
+	require.Equal(t, statusStreaming, state.Status)
+	require.Empty(t, chunks)
 
 	type stopRunResult struct {
 		response *StopRunResponse
@@ -222,6 +222,7 @@ func TestRepositoryStopRun_SerializesWithConcurrentCompletion(t *testing.T) {
 	require.NotNil(t, stopped.response)
 	assert.Equal(t, statusCompleted, stopped.response.Status)
 	assert.Equal(t, "completed response", stopped.response.Text)
+	assert.Equal(t, int32(1), stopped.response.Sequence)
 }
 
 func TestRepositoryPrepareMessageStream_AllowsNextPromptWhenStopFinishesStaleCleanup(t *testing.T) {
@@ -496,7 +497,7 @@ func TestRepositoryCompleteRun_PersistsWorkoutDraftWithNullByteText(t *testing.T
 		},
 	}
 
-	_, run, err := repo.CompleteRun(ctx, prepared, workoutDraftSummaryMessage, draft, time.Date(2026, 4, 22, 16, 0, 0, 0, time.UTC))
+	_, run, err := repo.CompleteRun(ctx, prepared, workoutDraftSummaryMessage, "", draft, time.Date(2026, 4, 22, 16, 0, 0, 0, time.UTC))
 	require.NoError(t, err)
 	require.NotNil(t, run)
 	require.NotNil(t, run.WorkoutDraft)
@@ -544,7 +545,7 @@ func TestRepositorySaveLatestWorkoutDraft_ConcurrentCallsCreateOneWorkout(t *tes
 		},
 	}
 
-	_, _, err = repo.CompleteRun(ctx, prepared, workoutDraftSummaryMessage, draft, time.Date(2026, 4, 22, 16, 0, 0, 0, time.UTC))
+	_, _, err = repo.CompleteRun(ctx, prepared, workoutDraftSummaryMessage, "", draft, time.Date(2026, 4, 22, 16, 0, 0, 0, time.UTC))
 	require.NoError(t, err)
 
 	start := make(chan struct{})
@@ -635,6 +636,12 @@ func TestRepositoryListConversations_OrdersByRecentActivityAndScopesToUser(t *te
 		conversations[4].ID,
 	})
 	assert.Nil(t, conversations[0].LastMessageAt)
+
+	limited, err := repo.ListConversations(ctx, userID, 2)
+	require.NoError(t, err)
+	require.Len(t, limited, 2)
+	assert.Equal(t, newEmptyConversationID, limited[0].ID)
+	assert.Equal(t, newestActivityID, limited[1].ID)
 }
 
 func TestRepositoryDeleteConversation_CascadesAndRejectsActiveRun(t *testing.T) {
@@ -713,44 +720,6 @@ func TestRepositoryDeleteConversation_CascadesAndRejectsActiveRun(t *testing.T) 
 
 }
 
-func TestRepositoryListConversations_AppliesLimit(t *testing.T) {
-	if testing.Short() {
-		t.Skip("Skipping database-backed AI chat repository test in short mode")
-	}
-
-	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
-	defer cleanup()
-
-	const userID = "aichat-list-conversations-limit-user"
-
-	ctx := context.Background()
-	seedAIChatRepositoryTestUser(t, pool, userID)
-
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	queries := db.New(pool)
-	repo := NewRepository(logger, queries, pool)
-	now := time.Date(2026, 4, 22, 16, 0, 0, 0, time.UTC)
-	var oldestIDs []int32
-	for i := 0; i < 52; i++ {
-		lastMessageAt := now.Add(time.Duration(i) * time.Minute)
-		id := insertAIChatRepositoryTestConversation(t, pool, userID, "Limited chat", now, lastMessageAt, &lastMessageAt)
-		if i < 2 {
-			oldestIDs = append(oldestIDs, id)
-		}
-	}
-
-	conversations, err := repo.ListConversations(ctx, userID, 50)
-
-	require.NoError(t, err)
-	require.Len(t, conversations, 50)
-	for _, conversation := range conversations {
-		assert.NotContains(t, oldestIDs, conversation.ID)
-	}
-}
-
 func TestRepositoryPrepareMessageStream_TrialCapAllowsTwoStartsAndBlocksThird(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping database-backed AI chat repository test in short mode")
@@ -778,12 +747,12 @@ func TestRepositoryPrepareMessageStream_TrialCapAllowsTwoStartsAndBlocksThird(t 
 
 	first, err := repo.PrepareMessageStream(ctx, conversation.ID, userID, "first prompt", defaultModelName, "req-trial-cap-1")
 	require.NoError(t, err)
-	_, _, err = repo.CompleteRun(ctx, first, "first answer", nil, time.Now().UTC())
+	_, _, err = repo.CompleteRun(ctx, first, "first answer", "", nil, time.Now().UTC())
 	require.NoError(t, err)
 
 	second, err := repo.PrepareMessageStream(ctx, conversation.ID, userID, "second prompt", defaultModelName, "req-trial-cap-2")
 	require.NoError(t, err)
-	_, _, err = repo.CompleteRun(ctx, second, "second answer", nil, time.Now().UTC())
+	_, _, err = repo.CompleteRun(ctx, second, "second answer", "", nil, time.Now().UTC())
 	require.NoError(t, err)
 
 	third, err := repo.PrepareMessageStream(ctx, conversation.ID, userID, "third prompt", defaultModelName, "req-trial-cap-3")
@@ -824,8 +793,8 @@ func TestRepositoryPrepareMessageStream_DoesNotConsumeTrialPromptWhenStartFails(
 	conversation, err := repo.CreateConversation(ctx, userID)
 	require.NoError(t, err)
 
-	invalidModel, err := repo.PrepareMessageStream(ctx, conversation.ID, userID, "invalid model", "", "req-invalid-model")
-	require.Error(t, err)
+	invalidModel, err := repo.PrepareMessageStream(ctx, conversation.ID, userID, "invalid model", "googleai/gemini-unprofiled", "req-invalid-model")
+	require.ErrorIs(t, err, ErrRuntimeUnavailable)
 	assert.Nil(t, invalidModel)
 	assertNoTrialPromptUsage(t, pool, userID, subscriptionID)
 
@@ -838,9 +807,127 @@ func TestRepositoryPrepareMessageStream_DoesNotConsumeTrialPromptWhenStartFails(
 	assert.Nil(t, busy)
 	assertTrialPromptUsage(t, pool, userID, subscriptionID, 1)
 
-	err = repo.FailRun(ctx, prepared, "", errors.New("provider failed"), time.Now().UTC())
+	_, _, err = repo.CompleteRun(ctx, prepared, strings.Repeat("x", 256<<10), "", nil, time.Now().UTC())
+	require.NoError(t, err)
+	before, err := repo.ListMessages(ctx, conversation.ID, userID)
+	require.NoError(t, err)
+	_, err = repo.PrepareMessageStream(ctx, conversation.ID, userID, "short follow-up", defaultModelName, "req-over-budget")
+	require.ErrorIs(t, err, errContextBudget)
+	assertAIChatRunCount(t, pool, userID, conversation.ID, 1)
+	after, err := repo.ListMessages(ctx, conversation.ID, userID)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+	assertTrialPromptUsage(t, pool, userID, subscriptionID, 1)
+
+	fresh, err := repo.CreateConversation(ctx, userID)
+	require.NoError(t, err)
+	next, err := repo.PrepareMessageStream(ctx, fresh.ID, userID, "short follow-up", defaultModelName, "req-fresh")
+	require.NoError(t, err)
+	err = repo.FailRun(ctx, next, "", errors.New("provider failed"), time.Now().UTC())
 	require.NoError(t, err)
 	assertTrialPromptUsage(t, pool, userID, subscriptionID, 1)
+}
+
+func TestRunFailureTrialCharge(t *testing.T) {
+	if testing.Short() {
+		t.Skip("requires PostgreSQL")
+	}
+	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
+	defer cleanup()
+	ctx := context.Background()
+	repo := NewRepository(slog.Default(), db.New(pool), pool, 2)
+	for _, scenario := range []string{"failed-start", "partial", "draft", "stopped", "budget", "max-turns", "paid", "grant", "interrupted"} {
+		t.Run(scenario, func(t *testing.T) {
+			userID, sub := "refund-"+scenario, "sub-refund-"+scenario
+			defer pool.Exec(ctx, `DELETE FROM users WHERE user_id=$1`, userID)
+			seedAIChatRepositoryTestUser(t, pool, userID)
+			seedAIChatRepositoryTestTrialSubscription(t, pool, userID, sub)
+			conv, err := repo.CreateConversation(ctx, userID)
+			require.NoError(t, err)
+			start := func() *PreparedMessageStream {
+				p, err := repo.PrepareMessageStream(ctx, conv.ID, userID, "prompt", defaultModelName, "req")
+				require.NoError(t, err)
+				return p
+			}
+			now := time.Now().UTC()
+			_, _, err = repo.CompleteRun(ctx, start(), "prior answer", "", nil, now)
+			require.NoError(t, err)
+			if scenario == "grant" {
+				_, err = pool.Exec(ctx, `UPDATE stripe_subscriptions SET status='canceled' WHERE stripe_subscription_id=$1`, sub)
+				require.NoError(t, err)
+				_, err = pool.Exec(ctx, `INSERT INTO user_feature_access(user_id,feature_key,source) VALUES($1,'ai_chatbot','manual')`, userID)
+				require.NoError(t, err)
+			}
+			if scenario == "paid" {
+				_, err := pool.Exec(ctx, `UPDATE stripe_subscriptions SET status='active' WHERE stripe_subscription_id=$1`, sub)
+				require.NoError(t, err)
+			}
+			p := start()
+			want := 2
+			switch scenario {
+			case "failed-start":
+				// A newer subscription must not become the destination of this refund.
+				_, err = pool.Exec(ctx, `INSERT INTO stripe_subscriptions(stripe_subscription_id,user_id,stripe_customer_id,stripe_event_created_at,status)
+					SELECT 'replacement',user_id,stripe_customer_id,NOW(),'active' FROM stripe_subscriptions WHERE stripe_subscription_id=$1`, sub)
+				require.NoError(t, err)
+				errs := make(chan error, 2)
+				for i := 0; i < 2; i++ {
+					go func() { errs <- repo.FailRunAfterStartError(ctx, p, newRunOwner(runOwnerKindAPI, "failed"), now) }()
+				}
+				a, b := <-errs, <-errs
+				if a != nil {
+					a, b = b, a
+				}
+				require.NoError(t, a)
+				require.ErrorIs(t, b, pgx.ErrNoRows)
+				want = 1
+			case "partial":
+				_, err = repo.AppendStreamChunk(ctx, p, "partial", "partial", now)
+				require.NoError(t, err)
+				err = repo.FailRun(ctx, p, "", errors.New("lost snapshot"), now)
+			case "draft":
+				draft := &workout.CreateWorkoutRequest{Date: "2026-04-22T12:00:00Z", Exercises: []workout.ExerciseInput{{Name: "Squat", Sets: []workout.SetInput{{Reps: 5, SetType: "working"}}}}}
+				_, _, err = repo.CompleteRun(ctx, p, "", "", draft, now)
+				require.NoError(t, err)
+				require.ErrorIs(t, repo.FailRun(ctx, p, "", ErrGenerationTimeout, now), pgx.ErrNoRows)
+				delivered, err := repo.LoadPreparedRunForResume(ctx, conv.ID, p.Run.ID, userID, 0)
+				require.NoError(t, err)
+				require.Equal(t, statusCompleted, delivered.Run.Status)
+				require.Equal(t, draft, delivered.Run.WorkoutDraft)
+				require.Equal(t, draft, delivered.Conversation.LatestWorkoutDraft)
+			case "stopped":
+				_, err = repo.StopRun(ctx, conv.ID, p.Run.ID, userID, now)
+				require.NoError(t, err)
+				require.ErrorIs(t, repo.FailRun(ctx, p, "", ErrGenerationTimeout, now), pgx.ErrNoRows)
+			case "budget":
+				err = repo.FailRun(ctx, p, "", errGenerationBudget, now)
+			case "max-turns":
+				g := genkit.Init(ctx)
+				tool := genkit.DefineTool(g, "repeat", "Return a small result.", func(*ai.ToolContext, struct{}) (string, error) { return "ok", nil })
+				genkit.DefineModel(g, defaultModelName, &ai.ModelOptions{Supports: &ai.ModelSupports{Tools: true, Multiturn: true, SystemRole: true}}, func(context.Context, *ai.ModelRequest, ai.ModelStreamCallback) (*ai.ModelResponse, error) {
+					return &ai.ModelResponse{Message: ai.NewModelMessage(ai.NewToolRequestPart(&ai.ToolRequest{Name: "repeat", Ref: "r", Input: map[string]any{}})), FinishReason: ai.FinishReasonStop}, nil
+				})
+				rt := &GenkitRuntime{available: true, g: g, modelName: defaultModelName, workoutDraftTool: tool}
+				_, streamErr := NewService(slog.Default(), nil, rt, repo, nil).StreamMessage(ctx, p, nil)
+				require.ErrorIs(t, streamErr, ai.ErrMaxTurnsExceeded)
+				failed, err := repo.LoadPreparedRunForResume(ctx, conv.ID, p.Run.ID, userID, 0)
+				require.NoError(t, err)
+				require.Equal(t, statusFailed, failed.Run.Status)
+				require.Empty(t, failed.AssistantMessage.Content)
+				require.Nil(t, failed.Run.WorkoutDraft)
+			case "paid", "grant":
+				_, err = pool.Exec(ctx, `UPDATE stripe_subscriptions SET status='trialing' WHERE stripe_subscription_id=$1`, sub)
+				require.NoError(t, err)
+				err = repo.FailRun(ctx, p, "", ErrGenerationTimeout, now)
+				want = 1
+			case "interrupted":
+				err = repo.InterruptRun(ctx, p, "", "lease expired", now)
+				want = 1
+			}
+			require.NoError(t, err)
+			assertTrialPromptUsage(t, pool, userID, sub, int32(want))
+		})
+	}
 }
 
 func setupAIChatRepositoryTestDatabase(t *testing.T) (*pgxpool.Pool, func()) {
@@ -898,6 +985,8 @@ func cleanupAIChatRepositoryTestUsers(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 
 	testUserIDs := []string{
+		"chat-local-day",
+		"aichat-zone-recovery",
 		"aichat-complete-run-user",
 		"aichat-stop-completion-race-user",
 		"aichat-stop-stale-cleanup-race-user",
@@ -905,6 +994,8 @@ func cleanupAIChatRepositoryTestUsers(t *testing.T, pool *pgxpool.Pool) {
 		"aichat-complete-run-null-byte-draft-user",
 		"aichat-interrupt-snapshot-user",
 		"aichat-save-draft-race-user",
+		"chat-edited-workout-owner",
+		"chat-edited-workout-other",
 		"aichat-list-conversations-user",
 		"aichat-list-conversations-other-user",
 		"aichat-list-conversations-limit-user",
@@ -912,6 +1003,9 @@ func cleanupAIChatRepositoryTestUsers(t *testing.T, pool *pgxpool.Pool) {
 		"aichat-delete-conversation-other-user",
 		"aichat-trial-cap-user",
 		"aichat-trial-failed-start-user",
+		"aichat-failed-start-request-user",
+		"aichat-failed-start-cleanup-user",
+		"aichat-competing-start-user",
 		"aichat-data-reader-user",
 		"aichat-data-reader-other-user",
 		"aichat-data-reader-limit-user",

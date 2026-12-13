@@ -116,8 +116,10 @@ describe("chat stream state before authoritative reload", () => {
         });
       }
       await waitFor(() =>
-        expect(requests.some((url) => url.includes("/messages/stream"))).toBe(
-          true,
+        expect(requests).toContain(
+          mode === "resume"
+            ? "http://localhost/api/ai/conversations/41/messages/stream/resume?runId=91&afterSequence=1"
+            : "http://localhost/api/ai/conversations/41/messages/stream",
         ),
       );
       const send = (event: AIChatStreamEvent) => {
@@ -128,8 +130,7 @@ describe("chat stream state before authoritative reload", () => {
       };
       await act(async () => {
         send({ type: "start", message_id: 72, run_id: 91, sequence: 1 });
-        // The real parser omits delta identity. Submit retains its zero
-        // fallback while resume keeps the loaded run identity.
+        // Delta identity comes from the start/loaded run, not the delta payload.
         send({ type: "delta", delta: "Partial", sequence: 2 });
       });
       await waitFor(() =>
@@ -142,18 +143,20 @@ describe("chat stream state before authoritative reload", () => {
           window.sessionStorage.getItem("fittrack.ai-chat.resume:41") ?? "null",
         ),
       ).toEqual({
-        runId: mode === "resume" ? 91 : 0,
+        runId: 91,
         sequence: 2,
         assistantMessageId: 72,
       });
       expect(started).toEqual(mode === "submit" ? [41] : []);
       await act(async () => {
-        send({
+        const doneEvent: AIChatStreamEvent = {
           type: "done",
           message_id: 73,
           text: "Final workout",
           workout_draft: draft,
-        });
+        };
+        if (mode === "resume") doneEvent.status = "completed";
+        send(doneEvent);
       });
       await waitFor(() => expect(detailRequests).toBe(2));
       expect(result.current.messages.at(-1)).toMatchObject({

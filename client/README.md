@@ -24,7 +24,8 @@ bun run start         # Development server (FRONTEND_PORT, default 3000)
 bun run build         # Production build
 bun run serve         # Preview production build (PREVIEW_PORT, default 4173)
 bun run serve:test    # Preview on E2E_PORT (default 5173)
-bun run openapi-ts    # Generate API client from OpenAPI spec
+bun run api:generate  # Generate Swagger, then the TypeScript API client
+bun run api:check     # Verify all generated API files are fresh (no writes)
 bun run fmt           # Format client files with oxfmt
 bun run fmt:check     # Check client formatting with oxfmt
 bun run test          # Run unit tests (Vitest)
@@ -33,8 +34,11 @@ bun run test:e2e:ci   # Build then run E2E tests (CI mode)
 bun run lint          # Lint with oxlint
 bun run knip          # Check for unused files and dependency drift
 bun run knip:production # Check for code unused by the production app
-bun run tsc           # Type-check without emitting
+bun run tsc           # Type-check client and Vite-only configuration
+bun run test:guardrails # Exercise audit lint/config/Knip CLI regression fixtures
 ```
+
+See [audit static-analysis guardrails](docs/audit-static-guardrails.md) for rule scope, diagnostics and exclusions.
 
 ## Authentication
 
@@ -91,13 +95,26 @@ VITE_E2E_LOCAL_AUTH_ENABLED=true
 
 ## API Client Generation
 
-TypeScript client code is auto-generated from the backend's OpenAPI spec. After the backend swagger docs are updated, regenerate with:
+After changing backend API structs or annotations, run the complete workflow
+from `client/` (Go, Node, and Bun must be on PATH):
 
 ```bash
-bun run openapi-ts
+bun install --frozen-lockfile
+bun run api:generate
+bun run api:check
+bun run tsc
 ```
 
-This reads `../server/docs/swagger.json` and outputs to `src/client/`. Always commit the generated files.
+`api:generate` first runs pinned Swag v1.16.6 to generate Swagger JSON/YAML from
+Go, then the installed `@hey-api/openapi-ts` generator with
+`openapi-ts.config.ts`, followed by formatting/lint fixes. Review and explicitly
+stage `server/docs/swagger.json`, `server/docs/swagger.yaml`, and
+`client/src/client/` with the API change. `server/docs/docs.go` is a custom
+embedding wrapper, not generated output. `bun run openapi-ts` alone only reads
+the existing spec and can miss backend changes.
+
+For managed worktree commands, generator configuration, hook staging safeguards,
+and CI freshness checks, see [API type generation](docs/api-type-generation.md).
 
 ## Adding shadcn Components
 
@@ -128,4 +145,18 @@ bun run test:e2e -- tests/e2e/auth/structured-workout-chat-import.test.ts
 
 ## PWA
 
-The app ships as a Progressive Web App. The service worker caches API responses and serves the app offline.
+`vite.config.js` owns the app manifest. The production build generates and links
+`/manifest.json`, preserving the existing install URL, app identity and icon
+variants. Keep manual favicon and Apple touch-icon links in `index.html`.
+Run `bun run test:pwa` to build and check the delivered manifest, icon assets,
+and service worker.
+
+The production build uses `vite-plugin-pwa` with prompt-based service-worker
+updates. Workbox precaches matching built JS, CSS, HTML, ICO, PNG, and SVG files,
+plus the configured icon assets. Cached app-shell assets can be available offline;
+this does not make authenticated API-backed features work offline.
+
+In `vite.config.js`, navigation fallback excludes `/api/` and `/handler/`.
+The service worker does not runtime-cache API responses or queue offline
+mutations. Existing `api-cache` entries from older builds are not migrated or
+purged by this change.

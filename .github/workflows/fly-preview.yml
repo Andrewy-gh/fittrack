@@ -11,7 +11,8 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
   # Set these to your Fly.io organization and preferred region.
-  FLY_REGION: ${{ vars.FLY_REGION }}
+  # Fly no longer accepts Newark for new review apps. Keep existing production machines in place.
+  FLY_REGION: ${{ vars.FLY_REGION == 'ewr' && 'iad' || vars.FLY_REGION }}
   FLY_ORG: ${{ vars.FLY_ORG }}
 
 jobs:
@@ -45,7 +46,7 @@ jobs:
         if: github.event.action != 'closed'
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version: "1.26.10"
+          go-version: "1.26.12"
           cache: true
           cache-dependency-path: server/go.sum
 
@@ -54,14 +55,11 @@ jobs:
         uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
           path: ~/go/bin
-          key: ${{ runner.os }}-go-tools-goose-v3.24.3
+          key: ${{ runner.os }}-go-tools-goose-${{ hashFiles('scripts/ensure-goose.sh') }}
 
-      - name: Install Goose
+      - name: Install and verify Goose
         if: github.event.action != 'closed'
-        run: |
-          if ! command -v goose &> /dev/null || ! goose -version 2>&1 | grep -qx 'goose version: v3.24.3'; then
-            go install github.com/pressly/goose/v3/cmd/goose@v3.24.3
-          fi
+        run: bash scripts/ensure-goose.sh
 
       - name: Run database migrations for preview
         if: github.event.action != 'closed'

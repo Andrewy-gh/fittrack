@@ -40,6 +40,18 @@ export function ExerciseDetailPage({
       exercise={exerciseDetail.exercise}
       exerciseSets={safeExerciseSets}
       exerciseId={exerciseId}
+      goalScope={
+        user
+          ? { kind: "account", id: user.id }
+          : {
+              kind: "demo",
+              identity:
+                "goal_id" in exerciseDetail.exercise &&
+                typeof exerciseDetail.exercise.goal_id === "string"
+                  ? exerciseDetail.exercise.goal_id
+                  : undefined,
+            }
+      }
       isDemoMode={!user}
       sortOrder={normalizedSortOrder}
       itemsPerPage={normalizedItemsPerPage}

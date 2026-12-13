@@ -37,17 +37,17 @@ func TestResolveExerciseNameForChat(t *testing.T) {
 }
 
 func TestParseChatToolDateForgiving(t *testing.T) {
-	start, note := parseChatToolDate("2026-07-01", false)
+	start, note := parseChatToolDate("2026-07-01", time.UTC)
 	if note != "" || start == nil || start.Format(time.RFC3339Nano) != "2026-07-01T00:00:00Z" {
 		t.Fatalf("start parse = %v note %q", start, note)
 	}
 
-	end, note := parseChatToolDate("July 3, 2026", true)
-	if note != "" || end == nil || end.Format(time.RFC3339Nano) != "2026-07-03T23:59:59.999999999Z" {
+	end, note := parseChatToolDate("July 3, 2026", time.UTC)
+	if note != "" || end == nil || end.Format(time.RFC3339Nano) != "2026-07-03T00:00:00Z" {
 		t.Fatalf("end parse = %v note %q", end, note)
 	}
 
-	invalid, note := parseChatToolDate("last someday-ish", false)
+	invalid, note := parseChatToolDate("last someday-ish", time.UTC)
 	if invalid != nil || !strings.Contains(note, `Ignored invalid date "last someday-ish".`) {
 		t.Fatalf("invalid parse = %v note %q", invalid, note)
 	}

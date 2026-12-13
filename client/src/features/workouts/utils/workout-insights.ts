@@ -1,13 +1,13 @@
 import {
   endOfMonth,
   endOfWeek,
-  isWithinInterval,
+  format,
   startOfMonth,
   startOfWeek,
   subWeeks,
 } from "date-fns";
 import type {
-  WorkoutCreateWorkoutRequest,
+  WorkoutCreateWorkoutHttpBody,
   WorkoutWorkoutResponse,
   WorkoutWorkoutWithSetsResponse,
 } from "@/client";
@@ -24,14 +24,14 @@ export type WorkoutConsistencySummary = {
 export function buildWorkoutDraftFromHistory(
   workout: WorkoutWorkoutWithSetsResponse[],
   now = new Date(),
-): WorkoutCreateWorkoutRequest {
+): WorkoutCreateWorkoutHttpBody {
   const sortedWorkout = sortByExerciseAndSetOrder(workout);
   const groupedExercises = new Map<
     number,
     {
       name: string;
       order: number;
-      sets: WorkoutCreateWorkoutRequest["exercises"][number]["sets"];
+      sets: WorkoutCreateWorkoutHttpBody["exercises"][number]["sets"];
     }
   >();
 
@@ -59,6 +59,7 @@ export function buildWorkoutDraftFromHistory(
 
   return {
     date: now.toISOString(),
+    dateIntent: { kind: "instant" },
     notes: undefined,
     workoutFocus: sortedWorkout[0]?.workout_focus || undefined,
     exercises: Array.from(groupedExercises.values())
@@ -68,7 +69,7 @@ export function buildWorkoutDraftFromHistory(
 }
 
 export function getWorkoutConsistencySummary(
-  workouts: Pick<WorkoutWorkoutResponse, "date">[],
+  workouts: Pick<WorkoutWorkoutResponse, "date" | "dateIntent">[],
   now = new Date(),
 ): WorkoutConsistencySummary {
   const currentWeekInterval = {
@@ -88,22 +89,22 @@ export function getWorkoutConsistencySummary(
     weekStartsOn: 1,
   });
 
-  const workoutsThisWeek = workouts.filter((workout) =>
-    isWithinInterval(new Date(workout.date), currentWeekInterval),
-  ).length;
-  const workoutsLastWeek = workouts.filter((workout) =>
-    isWithinInterval(new Date(workout.date), previousWeekInterval),
-  ).length;
-  const activeDaysThisMonth = new Set(
-    workouts
-      .filter((workout) =>
-        isWithinInterval(new Date(workout.date), currentMonthInterval),
-      )
-      .map((workout) => workout.date.slice(0, 10)),
-  ).size;
-  const workoutsInRollingWindow = workouts.filter(
-    (workout) => new Date(workout.date) >= rollingAverageStart,
-  ).length;
+  const dayKey = (date: Date) => format(date, "yyyy-MM-dd");
+  const days = workouts.map((w) =>
+    w.dateIntent?.kind === "calendar" && w.dateIntent.date
+      ? w.dateIntent.date
+      : dayKey(new Date(w.date)),
+  );
+  const daysIn = ({ start, end }: { start: Date; end: Date }) => {
+    const first = dayKey(start),
+      last = dayKey(end);
+    return days.filter((d) => d >= first && d <= last);
+  };
+  const workoutsThisWeek = daysIn(currentWeekInterval).length;
+  const workoutsLastWeek = daysIn(previousWeekInterval).length;
+  const activeDaysThisMonth = new Set(daysIn(currentMonthInterval)).size;
+  const rollingStart = dayKey(rollingAverageStart);
+  const workoutsInRollingWindow = days.filter((d) => d >= rollingStart).length;
 
   return {
     totalWorkouts: workouts.length,

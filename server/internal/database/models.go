@@ -35,27 +35,30 @@ type AiChatMessage struct {
 }
 
 type AiChatRun struct {
-	ID                       int32              `json:"id"`
-	ConversationID           int32              `json:"conversation_id"`
-	UserID                   string             `json:"user_id"`
-	UserMessageID            int32              `json:"user_message_id"`
-	AssistantMessageID       int32              `json:"assistant_message_id"`
-	Model                    string             `json:"model"`
-	Status                   string             `json:"status"`
-	RequestID                pgtype.Text        `json:"request_id"`
-	ErrorMessage             pgtype.Text        `json:"error_message"`
-	WorkoutDraft             []byte             `json:"workout_draft"`
-	GenerationStatus         string             `json:"generation_status"`
-	GenerationOwner          pgtype.Text        `json:"generation_owner"`
-	GenerationLeaseExpiresAt pgtype.Timestamptz `json:"generation_lease_expires_at"`
-	GenerationHeartbeatAt    pgtype.Timestamptz `json:"generation_heartbeat_at"`
-	GenerationAttempt        int32              `json:"generation_attempt"`
-	InterruptedAt            pgtype.Timestamptz `json:"interrupted_at"`
-	InterruptionReason       pgtype.Text        `json:"interruption_reason"`
-	CreatedAt                pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt                pgtype.Timestamptz `json:"updated_at"`
-	StartedAt                pgtype.Timestamptz `json:"started_at"`
-	CompletedAt              pgtype.Timestamptz `json:"completed_at"`
+	ID                        int32              `json:"id"`
+	ConversationID            int32              `json:"conversation_id"`
+	UserID                    string             `json:"user_id"`
+	UserMessageID             int32              `json:"user_message_id"`
+	AssistantMessageID        int32              `json:"assistant_message_id"`
+	Model                     string             `json:"model"`
+	Status                    string             `json:"status"`
+	RequestID                 pgtype.Text        `json:"request_id"`
+	ErrorMessage              pgtype.Text        `json:"error_message"`
+	WorkoutDraft              []byte             `json:"workout_draft"`
+	GenerationStatus          string             `json:"generation_status"`
+	GenerationOwner           pgtype.Text        `json:"generation_owner"`
+	GenerationLeaseExpiresAt  pgtype.Timestamptz `json:"generation_lease_expires_at"`
+	GenerationHeartbeatAt     pgtype.Timestamptz `json:"generation_heartbeat_at"`
+	GenerationAttempt         int32              `json:"generation_attempt"`
+	InterruptedAt             pgtype.Timestamptz `json:"interrupted_at"`
+	InterruptionReason        pgtype.Text        `json:"interruption_reason"`
+	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
+	StartedAt                 pgtype.Timestamptz `json:"started_at"`
+	CompletedAt               pgtype.Timestamptz `json:"completed_at"`
+	SystemPrompt              string             `json:"system_prompt"`
+	TrialChargeSubscriptionID pgtype.Text        `json:"trial_charge_subscription_id"`
+	RequestTimezone           string             `json:"request_timezone"`
 }
 
 type AiChatStreamChunk struct {
@@ -74,6 +77,23 @@ type AiChatTrialPromptUsage struct {
 	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
 }
 
+type AssistantGrant struct {
+	ID           pgtype.UUID        `json:"id"`
+	UserID       string             `json:"user_id"`
+	ClientID     string             `json:"client_id"`
+	RedirectUri  string             `json:"redirect_uri"`
+	Scope        string             `json:"scope"`
+	Timezone     string             `json:"timezone"`
+	Challenge    pgtype.Text        `json:"challenge"`
+	CodeHash     pgtype.Text        `json:"code_hash"`
+	AccessHash   pgtype.Text        `json:"access_hash"`
+	RefreshHash  pgtype.Text        `json:"refresh_hash"`
+	SpentRefresh []string           `json:"spent_refresh"`
+	AccessUntil  pgtype.Timestamptz `json:"access_until"`
+	ExpiresAt    pgtype.Timestamptz `json:"expires_at"`
+	LastUsed     pgtype.Timestamptz `json:"last_used"`
+}
+
 type Exercise struct {
 	CatalogID                    pgtype.Text        `json:"catalog_id"`
 	ID                           int32              `json:"id"`
@@ -84,6 +104,17 @@ type Exercise struct {
 	CreatedAt                    pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt                    pgtype.Timestamptz `json:"updated_at"`
 	UserID                       string             `json:"user_id"`
+}
+
+type ExerciseTarget struct {
+	UserID     string             `json:"user_id"`
+	ExerciseID int32              `json:"exercise_id"`
+	Weight     pgtype.Float8      `json:"weight"`
+	Unit       string             `json:"unit"`
+	Reps       pgtype.Int4        `json:"reps"`
+	Frequency  pgtype.Int4        `json:"frequency"`
+	Version    int32              `json:"version"`
+	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
 }
 
 type Set struct {
@@ -175,4 +206,6 @@ type Workout struct {
 	CreatedAt             pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
 	UserID                string             `json:"user_id"`
+	DateIntent            pgtype.Text        `json:"date_intent"`
+	CalendarDate          pgtype.Date        `json:"calendar_date"`
 }

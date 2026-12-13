@@ -29,7 +29,7 @@ worktree-runtime doctor --mode e2e --json
 worktree-runtime prepare --mode e2e --json
 # Equivalent FitTrack syntax, including the optional pinned-major assertion:
 node scripts/worktree.ts doctor --mode e2e --json
-node scripts/worktree.ts prepare --mode e2e --major 15 --json
+node scripts/worktree.ts prepare --mode e2e --major 17 --json
 ```
 
 Configure a machine once with a profile outside every checkout. The default is
@@ -43,7 +43,7 @@ references only, never actual credential values:
   "version": 1,
   "environment": {
     "FITTRACK_GOOSE": "C:/path/to/goose.exe",
-    "FITTRACK_LOCAL_POSTGRES_CONTAINER": "fittrack-postgres15"
+    "FITTRACK_LOCAL_POSTGRES_CONTAINER": "fittrack-postgres17"
   },
   "credentials": {
     "provider": "doppler",
@@ -84,9 +84,102 @@ existing database setup under native admission/containment, then doctor again.
 It stops on failure without retries or rollback. FitTrack's existing setup owns
 role/password/data preservation and refuses adoption of unowned databases.
 
-Modes: `dev`, `test` (Go/integration), `rls`, `e2e`, `unit`. Manifest preparation
-pins PostgreSQL major 15 and provisions the existing four isolated DB targets.
-The bridge accepts `--major 15` as an optional assertion; another major is refused.
+Modes: `dev`, `test` (Go/integration), `rls`, `e2e`, `unit`. Preparation
+provisions four isolated database targets. Both local targets use PostgreSQL 17.12;
+the bridge's optional `--major` assertion must match the selected target.
+
+### Separate Supabase PostgreSQL 17.12 worktree on Windows
+
+The optional `.worktree/postgres-target` file with exact text `supabase-17.12`
+selects the pinned Supabase image on `127.0.0.1:26432`. Leave it absent for
+the standard shared PostgreSQL 17.12 setup. This opt-in requires the exact Supabase image digest
+`sha256:8630950b489ecc70563300180287a98c192a4a48f5ae00b4febdaeea1abe85de`,
+a running container labeled `fittrack.local-postgres=17.12` and
+`fittrack.worktree=<native worktree ID>`, and a single loopback Docker port
+mapping `127.0.0.1:26432:5432`. The Go checker verifies the running container,
+address and exact server patch version before database setup. Do not use this
+opt-in to adopt or migrate existing PG15 data. CI stays on its own pin.
+
+For a fresh, clean worktree, launch Docker Desktop's Linux engine and run
+these commands from that worktree's root in PowerShell 7:
+
+```powershell
+$env:WORKTREE_RUNTIME = "$HOME\go\bin\worktree-runtime.exe"
+$env:GOTOOLCHAIN = 'go1.26.12'
+$oldGobin = $env:GOBIN
+try {
+  $env:GOBIN = Join-Path $PWD.Path '.worktree\bin'
+  go install -p=1 -tags='no_mysql,no_sqlite3,no_mssql,no_ydb,no_vertica,no_clickhouse,no_turso' github.com/pressly/goose/v3/cmd/goose@v3.24.3
+  if ($LASTEXITCODE -ne 0) { throw 'Goose installation failed' }
+} finally {
+  $env:GOBIN = $oldGobin
+}
+docker --host npipe:////./pipe/docker_engine pull supabase/postgres@sha256:8630950b489ecc70563300180287a98c192a4a48f5ae00b4febdaeea1abe85de
+./scripts/bootstrap-local-pg17.ps1 -Runtime $env:WORKTREE_RUNTIME
+$env:WORKTREE_PROFILE = (Resolve-Path .worktree/pg17-profile.json).Path
+node scripts/worktree.ts prepare --mode test --major 17 --json
+```
+
+Bootstrap refuses existing containers, volumes, or environment files. It never
+removes data and should not be rerun for an already provisioned checkout. Do
+not export other checkouts' database or provider credentials in this shell.
+The last command creates/migrates the four owned databases. For the frontend
+and API, install locked client dependencies (`cd client; bun install --frozen-lockfile`)
+and add `PROJECT_ID` and `E2E_LOCAL_AUTH_ENABLED=true` to `server/.env.local`.
+Create `client/.env.local` with the matching `VITE_PROJECT_ID`,
+`VITE_PUBLISHABLE_CLIENT_KEY`, and `VITE_E2E_LOCAL_AUTH_ENABLED=true`. Use only
+public Stack SDK configuration from the documented authenticated E2E workflow;
+do not copy any secret keys or account credentials.
+
+For a provisioned PG17 worktree, run from its root in PowerShell:
+
+```powershell
+$env:WORKTREE_RUNTIME = "$HOME\go\bin\worktree-runtime.exe"
+$env:WORKTREE_PROFILE = (Resolve-Path .worktree/pg17-profile.json).Path
+$env:GOTOOLCHAIN = 'go1.26.12'
+# Only when the dedicated container is stopped:
+docker --host npipe:////./pipe/docker_engine start ((Get-Content $env:WORKTREE_PROFILE -Raw | ConvertFrom-Json).environment.FITTRACK_LOCAL_POSTGRES_CONTAINER)
+node scripts/worktree.ts doctor --mode dev --major 17 --json
+```
+
+The ignored profile selects the dedicated container and pinned Goose executable without invoking Doppler. The worktree's
+ignored `server/.env.local` contains freshly generated local-only login URLs;
+do not copy them to another checkout. Use two terminals with the same environment
+above, then run from the worktree root:
+
+```powershell
+# Terminal 1
+Push-Location server
+node ../scripts/worktree.ts run dev -- go run ./cmd/api
+# Terminal 2
+Push-Location client
+node ../scripts/worktree.ts run dev -- bun run dev
+```
+
+Use the frontend URL shown by Vite. With the PG17 opt-in, the managed
+development API, metrics and Vite only listen on loopback. The prepared example uses the documented
+public Stack SDK configuration and local synthetic authentication, not a
+production login. For a manual authenticated browser session, open the local
+frontend, then run the following in that tab's developer console. The two
+ports come from the worktree's allocation: use the frontend and API ports from
+`node scripts/worktree.ts status`. Replace `API_PORT` below.
+The bootstrap call is restricted to development and creates only the local
+synthetic user.
+
+```js
+const r = await fetch("http://127.0.0.1:API_PORT/dev/e2e/auth/bootstrap", { method: "POST" });
+if (!r.ok) throw new Error(`Local bootstrap failed: ${r.status}`);
+const u = await r.json();
+localStorage.setItem("fittrack-local-e2e-auth", JSON.stringify({
+  userId: u.user_id, email: u.email, displayName: u.display_name
+}));
+location.reload();
+```
+
+From the worktree root, `node scripts/worktree.ts stop dev`
+stops the app. To keep the isolated DB data without leaving it running, use
+`docker stop <dedicated-container>`; its named data volume is preserved.
+
 Unit preparation skips database setup and credential-provider retrieval:
 
 ```bash
@@ -100,14 +193,53 @@ and use the client's absolute test API base (`http://localhost/api`) for Node
 Request tests. This includes the `/api` prefix; no API or proxy is started.
 The documented command bounds Vitest to one worker for memory-limited hosts.
 Direct Bun unit launches also receive `--no-env-file` so Bun cannot automatically restore stripped values
-when executing a file or eval; non-unit Bun loading remains unchanged. Native reports have
+when executing a file or eval; non-unit Bun loading remains unchanged.
+Vitest independently disables Vite env-file loading and clears inherited public
+Stack settings for ordinary units. Provider-config tests can use explicit
+synthetic values via `vi.stubEnv`. Before application imports, unit setup guards
+global fetch and Node TCP connection creation (including HTTP/HTTPS and Node's
+fetch/undici). Unexpected transport is recorded and fails hooks even if the
+caller catches its rejection. Diagnostics omit request URLs and credentials.
+Only literal loopback endpoints belonging to servers listening in the same
+worker are allowed; explicit client/fetch mocks remain available. The guard
+persists through worker teardown and does not replace jsdom DOM/storage.
+This is a test-process boundary, **not an OS network sandbox**: it does not
+contain browser/subprocess traffic, raw UDP/DNS APIs, native addons, or sockets
+opened before setup.
+Native reports have
 `version:1`, `ready`, `checks`, and source labels; exit 1 indicates a blocker.
 Statuses distinguish missing/inaccessible/failed/passed/not_required. The adapter
 returns checks, while the native runtime owns schema/exit validation and capture.
 
 Readiness means local preparation, not a completed provider login or product
 scenario. E2E checks installed Chromium and local-auth/Stack configuration; it
-does not sign in. Billing access, webhook forwarding, authenticated checkout and
+does not sign in. Authenticated preparation requires `PROJECT_ID` and matching
+`VITE_PROJECT_ID`, plus `VITE_PUBLISHABLE_CLIENT_KEY`, even for local auth:
+the frontend still constructs StackProvider. The project must also satisfy the
+installed Stack SDK constructor (a project UUID, or Stack's internal identifier). For local auth enable **both**
+`E2E_LOCAL_AUTH_ENABLED` and `VITE_E2E_LOCAL_AUTH_ENABLED` (`1`, `true`, `yes`,
+`on`, ignoring case/outer whitespace). One enabled flag is a blocker, including
+when provider credentials are present. Both disabled flags select Stack auth,
+using `SECRET_SERVER_KEY` or both `E2E_STACK_EMAIL` and `E2E_STACK_PASSWORD`.
+By default, any nonempty `CI` value (including `"false"`) selects Playwright's
+production preview, which refuses local auth. Select `E2E_FRONTEND_MODE=development`
+explicitly for an isolated local-auth CI run; CI safety/worker policy still applies.
+`E2E_FRONTEND_MODE=preview` selects preview outside CI. Invalid mode values are
+refused. Use Stack auth for production preview. An explicitly reused
+external frontend must independently use a development build for local auth;
+doctor cannot inspect its build or configuration.
+
+Doctor and Playwright share bootstrap configuration checks. Native profile/file
+resolution feeds doctor and managed commands; explicit empty session values are
+preserved. Unmanaged Playwright uses session values before `.env.local` and
+`.env` fallbacks for its client/server settings. With no bootstrap credentials
+and neither local flag enabled, Playwright retains guest-only coverage, while
+E2E doctor reports missing authenticated preparation. Public settings and flags
+prove configuration only, not that Stack accepted the project/key or that a
+session exists. Playwright must still observe the app's authenticated
+`GET /api/workouts` before saving auth state.
+
+Billing access, webhook forwarding, authenticated checkout and
 RLS application-policy behavior still require separate scenario verification.
 Ordinary preparation does not require Stripe or provision a persistent cluster.
 
@@ -119,7 +251,7 @@ FitTrack retains policy and actual native/DB integration coverage.
 
 ## Prerequisites and version gate
 
-- Node **24.22.1**, Go **1.26.10**, Bun **1.4.2**, Goose **v3.24.3**.
+- Node **24.22.1**, Go **1.26.12**, Bun **1.4.2**, Goose **v3.24.3**.
 - A separately built/installed **worktree-runtime protocol 1** native executable,
   available on PATH or selected with `WORKTREE_RUNTIME`. Its Go source, OS tests
   and install lifecycle live outside this repository. Build from that tool's
@@ -133,11 +265,11 @@ FitTrack retains policy and actual native/DB integration coverage.
 - A local owning login with `CREATEDB` (and `CREATEROLE` for first setup), plus
   stable local credentials for the shared restricted `fittrack_app` login.
 
-Production reported PostgreSQL **15.8 / 150008** through an authorized read-only
-query on October 5, 2026. Local development and CI pin **15.19 / 150019**:
+Production Supabase runs PostgreSQL **17.12.0.000**. Local development and CI
+pin the same upstream patch (**17.12 / 170012**) using the official image:
 
 ```text
-postgres:15.19-bookworm@sha256:539ceaaae49b3a7c8a04467cf00cc6788d8e3f1675df41860d86eebc4c40524f
+postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
 ```
 
 Review release notes and update Compose, CI, the Docker setup guard, and its test
@@ -175,8 +307,8 @@ case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) docker_host='npipe:////./pipe/docker_engine' ;;
   *) docker_host='unix:///var/run/docker.sock' ;;
 esac
-MSYS_NO_PATHCONV=1 docker --host "$docker_host" compose -p fittrack-local-pg15 up -d postgres
-export FITTRACK_LOCAL_POSTGRES_CONTAINER='fittrack-postgres15'
+MSYS_NO_PATHCONV=1 docker --host "$docker_host" compose -p fittrack-local-pg17 up -d postgres
+export FITTRACK_LOCAL_POSTGRES_CONTAINER='fittrack-postgres17'
 ```
 
 The Bash example works in Git Bash and POSIX shells; `MSYS_NO_PATHCONV` keeps
@@ -186,20 +318,19 @@ supports these local daemons only. It ignores Docker environment/context overrid
 when verifying the named container, its exact pinned image, ownership label,
 running state, and sole `5432/tcp` publication at `127.0.0.1:55432`. It then
 matches the connected server's bridge address/internal port and exact version
-`150019`. Without this opt-in, native PostgreSQL must report the loopback
+`170012`. Native PostgreSQL must report the same patch version and the loopback
 address/port directly. Setup never starts or replaces a container itself.
 
-Compose and all Make lifecycle commands select the separate
-`fittrack-local-pg15` project; Make passes it explicitly even when
-`COMPOSE_PROJECT_NAME` is inherited. Compose uses a separately named container and fresh `server/_db-data-pg15`.
-Leave the old `db` PostgreSQL 16 container and `server/_db-data` untouched.
-Never run PostgreSQL 15 against PostgreSQL 16 storage. Rollback means returning
-to the original PostgreSQL 16 container and its original data; keep both data
-directories separate. `pg_upgrade` cannot downgrade 16 to 15. If old data is
-needed, separately back it up and rehearse a compatible logical/data-only export
-and import into a disposable PostgreSQL 15 database; review unsupported features
-and validate the restored data before planning any migration. No data transfer
-is performed by this workflow.
+Compose and Make explicitly select the `fittrack-local-pg17` project even when
+`COMPOSE_PROJECT_NAME` is inherited. PostgreSQL 17 starts with a fresh
+`server/_db-data-pg17` directory. Leave the old PostgreSQL 15 project, container
+and `server/_db-data-pg15`, and legacy PostgreSQL 16 `server/_db-data`, intact.
+If the old server owns port 55432, coordinate with other worktrees before
+stopping it; update any profile that still names `fittrack-postgres15`.
+Never point a new major at another major's data directory. No data is copied:
+if you need old data, back it up and rehearse a logical restore into a
+disposable PG17 database. For rollback, stop the new server and return to the
+old checkout/configuration, container and its original data.
 
 If global Goose differs, set `FITTRACK_GOOSE` to a separately installed pinned
 executable. On Windows, bound compilation and omit unused database drivers:
@@ -220,11 +351,11 @@ node scripts/worktree.ts init
 node scripts/worktree.ts status
 
 # Set this in every worktree terminal when using the shared Docker server.
-export FITTRACK_LOCAL_POSTGRES_CONTAINER='fittrack-postgres15'
+export FITTRACK_LOCAL_POSTGRES_CONTAINER='fittrack-postgres17'
 # Supply these through a local secret manager/session, never a committed file.
 export FITTRACK_LOCAL_DATABASE_URL='postgresql://LOCAL_OWNER:LOCAL_PASSWORD@127.0.0.1:55432/postgres?sslmode=disable'
 export FITTRACK_LOCAL_RUNTIME_DATABASE_URL='postgresql://fittrack_app:STABLE_LOCAL_PASSWORD@127.0.0.1:55432/postgres?sslmode=disable'
-node scripts/worktree.ts db setup --major 15
+node scripts/worktree.ts db setup --major 17
 ```
 
 In PowerShell, use `$env:NAME='value'` for the same session variables; the
@@ -311,6 +442,55 @@ Do not wrap `make dev`, `make test-*`, or `make migrate-*`; those source
 settings such as `PROJECT_ID` per terminal; setup does not copy `.env` files or
 create Stack accounts.
 
+### Pre-push server verification
+
+For outgoing non-documentation `server/` changes, `.husky/pre-push` first runs
+`node scripts/worktree.ts doctor --mode test --json` from the checkout root.
+This read-only check must validate an **already prepared**, worktree-owned TEST
+database. Only then does the hook run, from `server/`:
+
+```bash
+node ../scripts/worktree.ts run test -- go test -p 1 -short ./...
+```
+
+All Go packages remain selected: `-short` is not a database isolation boundary.
+Do not substitute unit mode or raw `go test`, and do not wrap this hook in a
+legacy Make target. The hook never sources `setenv.sh`, starts services, runs
+migrations, or falls back to an ambient `DATABASE_URL`. Readiness, native
+admission, or test failures block the push. Ref deletions, documentation-only
+changes and pushes without server changes require no database preparation.
+Git inspection failures also block publication. Hook subprocesses receive no
+Git ref stdin, and the hook does not stage, stash or reset user changes.
+Before native runtime discovery it clears Git's hook-local repository variables
+so the `server/` command uses the same checkout allocation; native admission
+and managed caller context are preserved.
+
+Before publishing server changes, deliberately prepare **this checkout** using
+the prerequisites above: pinned Node/Go/Goose, the installed native runtime,
+an operator-approved running local PostgreSQL 17.12 endpoint, and explicit
+`FITTRACK_LOCAL_DATABASE_URL` / `FITTRACK_LOCAL_RUNTIME_DATABASE_URL` credentials
+(session or selected local profile). Docker users must explicitly select their
+approved `FITTRACK_LOCAL_POSTGRES_CONTAINER`; never start an unrelated shared
+cluster just to satisfy a push. Do not copy allocation or environment files
+from another checkout. Preparation can create/migrate this checkout's owned
+databases and must be a separate, intentional action:
+
+```bash
+# From the checkout root, in the same configured session used for the push:
+node scripts/worktree.ts prepare --mode test --json
+node scripts/worktree.ts doctor --mode test --json
+# Invoke Git normally, not inside a managed run (the hook owns TEST admission):
+git -c core.hooksPath=.husky push -u origin HEAD:refs/heads/YOUR_BRANCH
+```
+
+The per-command hook path runs the executable checked-in hook directly, including
+in fresh linked worktrees without the ignored Husky `.husky/_` installation.
+It does not disable hooks or change global/repository Git configuration.
+
+Keep that approved database available until the hook finishes. A missing
+runtime, Node, allocation, credentials or prepared database is a blocker, not a
+reason to bypass hooks.
+
 ## Ports, frontend, and auth
 
 ### Agent status and optional logs
@@ -353,32 +533,11 @@ with existing-server reuse disabled. Build preview/CI assets under the same
 `E2E_BASE_URL`, and `E2E_LOCAL_AUTH_API_BASE_URL`, and forces browser requests to
 same-origin `/api`.
 
-Playwright global setup then gives the browser **120 seconds total** to load
-the landing route and display its React-rendered **Browse Exercise History**
-link. This is a separate browser startup phase after the webServer HTTP check;
-it applies to guest preview and development-auth runs. It navigates once, never
-retries user/session bootstrap, and leaves ordinary scenario and authenticated
-API-read timeouts unchanged. Failed script loads, unhandled page errors, the
-Vite error overlay and the app's route error screen fail early; a blank or
-stalled page fails at the deadline. The temporary page/listeners are released
-on both outcomes, and the existing Playwright/native runtime owns server cleanup.
-
-`browser-startup.json` in the first Playwright project's output directory
-(normally `client/test-results`) records only outcome, elapsed/deadline
-milliseconds and a sanitized failure category. Setup failure exits nonzero;
-inspect the **owned** Vite/build logs for details. Startup success proves the
-landing modules mounted, while the subsequent authenticated browser API read
-and the actual scenarios remain separate proofs. Do not enable existing-server
-reuse to bypass a cold start.
-
-For reproducible cold/warm diagnosis, use a fresh **task-owned** Vite `cacheDir`
-in a temporary config that imports the real `client/vite.config.js` and keeps
-its plugins. Run through the same Playwright configuration/mode twice, stopping
-its owned frontend between runs and retaining that cache only for the warm run.
-Record `browser-startup.json`, total run time, selected mode and cleanup for each.
-Never delete another checkout's `node_modules/.vite` or attach to an unowned
-server. A fixture-backed API can isolate startup diagnosis, but does not prove
-backend, provider or database behavior.
+After HTTP readiness, Playwright waits up to 120 seconds for the landing
+page’s **Browse exercise history** link before starting guest tests or signing
+in. Check `browser-startup.json` in the first project’s output directory for
+the elapsed time and failure category. Module or page failures stop setup
+before authentication. Scenario and API timeouts are separate.
 
 `rls` uses the runtime URL for `_rls`, retains the owning `ADMIN_DATABASE_URL`,
 and enables RLS enforcement. Use CI's dedicated restricted checks, not the full
@@ -401,12 +560,7 @@ test files from the repository root:
 ```bash
 node client/node_modules/typescript/bin/tsc -p scripts/tsconfig.json
 node --test scripts/worktree.test.ts
-node --test scripts/worktree.client.test.ts
 ```
-
-The client boundary check reuses the billing transport tests under the adapter's
-unit environment. CI runs it after installing client dependencies; it requires
-neither the native runtime nor database, auth or Stripe credentials.
 
 With `WORKTREE_RUNTIME` pointing to the separately built executable, also run
 `node --test scripts/worktree.runtime.test.ts` for the real Node-to-Go boundary,
@@ -416,28 +570,7 @@ Windows/Linux lifecycle and allocation suite in its own source repository.
 Node strips types at runtime; the separate strict TypeScript check runs in CI.
 The standalone tool owns native process/socket and real clone/worktree lifecycle
 tests (`go test ./...` in its source checkout). FitTrack's Node suite owns URL,
-RLS and service-endpoint mapping. For the disposable PostgreSQL test, ensure
-the external runtime is available and 55432 is
-unused, set `FITTRACK_TEST_DOCKER=1` for the pinned Docker image (or
-`FITTRACK_TEST_POSTGRES_BIN` for a native PostgreSQL bin directory), and
-`FITTRACK_GOOSE` to v3.24.3, then run:
-
-```bash
-node --test scripts/worktree.database.test.ts
-```
-
-This opt-in test creates a fresh temporary cluster and eight databases in two
-real linked worktrees, exercises migration/write/read/reuse and refusal paths,
-then stops/removes its own resources. A skipped database test or green unit
-tests do not prove database isolation. For live API/proxy verification too,
-build this checkout's API (`go build -p=1 -o ../.worktree/api.exe ./cmd/api`
-from `server/`), install the client's locked dependencies, and set
-`FITTRACK_TEST_API` to that executable. Set `FITTRACK_TEST_PROJECT_ID` to your
-existing local Stack project ID: API initialization requires public JWKS access
-even with local E2E authentication. The test uses two temporary frontend
-checkouts and links their dependencies; it does not regenerate files in your
-checkout. It checks real auth/API/metrics/proxy endpoints and loads Playwright's
-actual configuration, but does not execute the full browser E2E suite.
+RLS and service-endpoint mapping.
 
 References: [atomic Job Object assignment](https://devblogs.microsoft.com/oldnewthing/20230209-00/?p=107812),
 [Job Object lifecycle](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects),

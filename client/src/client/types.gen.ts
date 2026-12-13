@@ -53,6 +53,22 @@ export type AichatConversationSummary = {
   updated_at?: string;
 };
 
+export type AichatDraftLoggedWeight = {
+  catalogId: string;
+  exerciseId: number;
+  name: string;
+  reps: number;
+  setType: "warmup" | "working";
+  weight: number;
+  workoutDate: string;
+};
+
+export type AichatDraftLoggedWeightsRequest = {
+  date?: string;
+  exerciseNames?: Array<string>;
+  timezone?: string;
+};
+
 export type AichatLatestWorkoutDraftStatus = {
   is_saved?: boolean;
   saved_at?: string;
@@ -66,13 +82,26 @@ export type AichatRecoverMessageResponse = {
   status?: string;
 };
 
+export type AichatSaveEditedWorkoutDraftInput = {
+  /**
+   * Null identifies a legacy draft without a source run.
+   */
+  sourceRunId?: number | null;
+  workout: WorkoutCreateWorkoutHttpBody;
+};
+
 export type AichatSaveLatestWorkoutDraftResponse = {
+  already_logged?: boolean;
   conversation?: AichatConversation;
+  /**
+   * Absent when the saved workout was deleted.
+   */
   workout_id?: number;
 };
 
 export type AichatSendMessageRequest = {
   prompt?: string;
+  timezone?: string;
 };
 
 export type AichatStopRunResponse = {
@@ -99,12 +128,84 @@ export type AichatStreamEvent = {
   workout_draft?: WorkoutCreateWorkoutRequest;
 };
 
+export type AssistantApproval = {
+  deny?: boolean;
+  history?: boolean;
+  profile?: boolean;
+  request?: string;
+  timezone?: string;
+};
+
+export type AssistantConnection = {
+  client?: string;
+  expires?: string;
+  id?: string;
+  lastUsed?: string;
+  pending?: boolean;
+  scope?: string;
+};
+
+export type AssistantConnections = {
+  clients?: {
+    [key: string]: string;
+  };
+  connections?: Array<AssistantConnection>;
+  endpoint?: string;
+};
+
+export type AssistantRedirect = {
+  url?: string;
+};
+
+export type AssistantTarget = {
+  exerciseId?: number;
+  frequency?: number;
+  name?: string;
+  reps?: number;
+  unit?: string;
+  updatedAt?: string;
+  version?: number;
+  weight?: number;
+};
+
+export type BillingCheckoutSessionResponse = {
+  url: string;
+};
+
+export type BillingCustomerPortalSessionResponse = {
+  url: string;
+};
+
+export type BillingStatusResponse = {
+  feature_key: string;
+  has_access: boolean;
+  subscription?: BillingSubscriptionView;
+  trial_usage?: BillingTrialUsageView;
+};
+
+export type BillingSubscriptionView = {
+  access_ends_at?: string;
+  cancellation_scheduled: boolean;
+  status: string;
+  stripe_subscription_id: string;
+  trial_end?: string;
+};
+
+export type BillingTrialUsageView = {
+  limit: number;
+  used: number;
+};
+
 export type ExerciseCreateExerciseRequest = {
   name: string;
 };
 
 export type ExerciseCreateExerciseResponse = {
+  catalog_id: string | null;
   created_at: string;
+  historical_1rm: number | null;
+  historical_1rm_source_workout_id: number | null;
+  historical_1rm_updated_at: string | null;
   id: number;
   name: string;
   updated_at: string;
@@ -146,7 +247,11 @@ export type ExerciseExerciseMetricsHistoryResponse = {
 };
 
 export type ExerciseExerciseResponse = {
+  catalog_id: string | null;
   created_at: string;
+  historical_1rm: number | null;
+  historical_1rm_source_workout_id: number | null;
+  historical_1rm_updated_at: string | null;
   id: number;
   name: string;
   updated_at: string;
@@ -154,6 +259,7 @@ export type ExerciseExerciseResponse = {
 };
 
 export type ExerciseExerciseWithSetsResponse = {
+  dateIntent?: WorkoutDateIntent;
   exercise_id: number;
   exercise_name: string;
   exercise_order?: number;
@@ -180,12 +286,14 @@ export type ExerciseMetricsHistoryBucket =
 
 export type ExerciseRecentSetsResponse = {
   created_at: string;
-  exercise_order?: number;
+  dateIntent?: WorkoutDateIntent;
+  exercise_order: number;
   reps: number;
   set_id: number;
-  set_order?: number;
-  weight?: number;
+  set_order: number;
+  weight: number | null;
   workout_date: string;
+  workout_focus: string | null;
   workout_id: number;
 };
 
@@ -217,8 +325,6 @@ export type FeatureaccessFeatureAccessResponse = {
   created_at: string;
   expires_at?: string;
   feature_key: string;
-  granted_by?: string;
-  note?: string;
   source: string;
   source_reference?: string;
   starts_at: string;
@@ -258,35 +364,36 @@ export type ResponseSuccessResponse = {
 };
 
 export type TrainingprofileProfileResponse = {
-  available_equipment?: Array<string>;
-  avoided_exercises?: Array<string>;
-  experience_level?: string;
-  goals?: Array<string>;
-  movement_limitations?: Array<string> | null;
-  preferred_session_duration_minutes?: number;
-  primary_goal?: string;
-  usual_training_location?: string;
+  available_equipment: Array<string>;
+  avoided_exercises: Array<string>;
+  experience_level: string | null;
+  goals: Array<string>;
+  movement_limitations: Array<string> | null;
+  preferred_session_duration_minutes: number | null;
+  primary_goal: string | null;
+  usual_training_location: string | null;
 };
 
 export type TrainingprofileUpdateProfileRequest = {
   available_equipment?: Array<string>;
   avoided_exercises?: Array<string>;
-  experience_level?: string;
+  experience_level?: string | null;
   goals?: Array<string>;
   movement_limitations?: Array<string> | null;
-  preferred_session_duration_minutes?: number;
-  primary_goal?: string;
-  usual_training_location?: string;
+  preferred_session_duration_minutes?: number | null;
+  primary_goal?: string | null;
+  usual_training_location?: string | null;
 };
 
 export type WorkoutAssessmentSession = {
-  date?: string;
-  invalidWorkingSets?: number;
-  reason?: string;
-  reasonCode?: string;
-  state?: string;
-  workingSets?: number;
-  workoutId?: number;
+  date: string;
+  invalidWorkingSets: number;
+  localDate?: string;
+  reason: string;
+  reasonCode: string;
+  state: "below_reference" | "reference_met" | "cannot_assess";
+  workingSets: number;
+  workoutId: number;
 };
 
 export type WorkoutContributionDataResponse = {
@@ -301,32 +408,49 @@ export type WorkoutContributionDay = {
 };
 
 export type WorkoutContributionExercise = {
-  catalogId?: string;
-  exerciseId?: number;
-  invalidWorkingSets?: number;
-  name?: string;
-  roles?: {
+  catalogId: string;
+  exerciseId: number;
+  invalidWorkingSets: number;
+  name: string;
+  roles: {
     [key: string]: string;
   };
-  workingSets?: number;
+  workingSets: number;
+};
+
+export type WorkoutCreateWorkoutHttpBody = {
+  date: string;
+  dateIntent?: WorkoutDateIntent | null;
+  exercises: Array<WorkoutExerciseInput>;
+  notes?: string | null;
+  recommendations?: Array<RecommendationSnapshot>;
+  workoutFocus?: string | null;
 };
 
 export type WorkoutCreateWorkoutRequest = {
   date: string;
   exercises: Array<WorkoutExerciseInput>;
-  notes?: string;
+  notes?: string | null;
   recommendations?: Array<RecommendationSnapshot>;
-  workoutFocus?: string;
+  workoutFocus?: string | null;
+};
+
+export type WorkoutDateIntent = {
+  /**
+   * Date is required for calendar intent (YYYY-MM-DD) and omitted for instant intent.
+   */
+  date?: string;
+  kind: "calendar" | "instant";
 };
 
 export type WorkoutEvidencePeriod = {
-  endAt?: string;
-  endDate?: string;
-  observedAt?: string;
-  partial?: boolean;
-  startAt?: string;
-  startDate?: string;
-  timezone?: string;
+  endAt: string;
+  endDate: string;
+  observedAt: string;
+  partial: boolean;
+  startAt: string;
+  startDate: string;
+  timezone: string;
 };
 
 export type WorkoutExerciseInput = {
@@ -343,30 +467,31 @@ export type WorkoutFocusTemplateResponse = {
 
 export type WorkoutLatestWorkoutNoteResponse = {
   date: string;
+  dateIntent?: WorkoutDateIntent;
   note: string;
   workoutId: number;
 };
 
 export type WorkoutMuscleContribution = {
-  directSets?: number;
-  indirectSets?: number;
-  invalidMappedSets?: number;
-  invalidUnresolvedSets?: number;
-  muscle?: string;
-  unresolvedSets?: number;
+  directSets: number;
+  indirectSets: number;
+  invalidMappedSets: number;
+  invalidUnresolvedSets: number;
+  muscle: string;
+  unresolvedSets: number;
 };
 
 export type WorkoutMuscleContributions = {
-  catalogVersion?: string;
-  classificationBasis?: string;
-  exercises?: Array<WorkoutContributionExercise>;
-  invalidWorkingSets?: number;
-  mappingVersion?: string;
-  muscles?: Array<WorkoutMuscleContribution>;
-  period?: WorkoutEvidencePeriod;
-  unclassifiedSets?: number;
-  unreviewedSets?: number;
-  workingSets?: number;
+  catalogVersion: string;
+  classificationBasis: string;
+  exercises: Array<WorkoutContributionExercise>;
+  invalidWorkingSets: number;
+  mappingVersion: string;
+  muscles: Array<WorkoutMuscleContribution>;
+  period: WorkoutEvidencePeriod;
+  unclassifiedSets: number;
+  unreviewedSets: number;
+  workingSets: number;
 };
 
 export type WorkoutNewWorkoutContextResponse = {
@@ -377,45 +502,43 @@ export type WorkoutNewWorkoutContextResponse = {
 export type WorkoutSetInput = {
   reps: number;
   setType: "warmup" | "working";
-  weight?: number;
+  weight?: number | null;
 };
 
 export type WorkoutStrengthAssessment = {
-  applicability?: string;
-  exerciseId?: number;
-  limitations?: Array<string>;
-  period?: WorkoutEvidencePeriod;
-  policyVersion?: string;
-  reference?: string;
-  sessions?: Array<WorkoutAssessmentSession>;
-  sessionsMeetingReference?: number;
-  sourceUrl?: string;
-  trainingDays?: number;
-  workingSets?: number;
-};
-
-export type WorkoutUpdateExercise = {
-  catalog_id?: string;
-  name: string;
-  sets: Array<WorkoutUpdateSet>;
-};
-
-export type WorkoutUpdateSet = {
-  reps: number;
-  setType: "warmup" | "working";
-  weight?: number;
+  applicability: string;
+  exerciseId: number;
+  limitations: Array<string>;
+  period: WorkoutEvidencePeriod;
+  policyVersion: string;
+  reference: string;
+  sessions: Array<WorkoutAssessmentSession>;
+  sessionsMeetingReference: number;
+  sourceUrl: string;
+  trainingDays: number;
+  workingSets: number;
 };
 
 export type WorkoutUpdateWorkoutRequest = {
   date: string;
-  exercises: Array<WorkoutUpdateExercise>;
-  notes?: string;
-  workoutFocus?: string;
+  dateIntent?: WorkoutDateIntent | null;
+  exercises: Array<WorkoutExerciseInput>;
+  notes?: string | null;
+  workoutFocus?: string | null;
 };
 
 export type WorkoutWorkoutDetailResponse = {
+  dateIntent?: WorkoutDateIntent | null;
   recommendations: Array<RecommendationSnapshot>;
   sets: Array<WorkoutWorkoutWithSetsResponse>;
+  summary?: WorkoutWorkoutHeader;
+};
+
+export type WorkoutWorkoutHeader = {
+  date: string;
+  id: number;
+  notes?: string;
+  workout_focus?: string;
 };
 
 /**
@@ -424,6 +547,7 @@ export type WorkoutWorkoutDetailResponse = {
 export type WorkoutWorkoutResponse = {
   created_at: string;
   date: string;
+  dateIntent?: WorkoutDateIntent | null;
   id: number;
   notes?: string;
   updated_at: string;
@@ -452,6 +576,33 @@ export type WorkoutWorkoutWithSetsResponse = {
   workout_focus?: string;
   workout_id: number;
   workout_notes?: string;
+};
+
+export type DeleteAccountData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/account";
+};
+
+export type DeleteAccountErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ResponseErrorResponse;
+  /**
+   * Internal Server Error
+   */
+  500: ResponseErrorResponse;
+};
+
+export type DeleteAccountError = DeleteAccountErrors[keyof DeleteAccountErrors];
+
+export type DeleteAccountResponses = {
+  /**
+   * No Content
+   */
+  204: unknown;
 };
 
 export type PostAiChatTelemetryData = {
@@ -483,6 +634,41 @@ export type PostAiChatTelemetryError =
   PostAiChatTelemetryErrors[keyof PostAiChatTelemetryErrors];
 
 export type PostAiChatTelemetryResponses = {
+  /**
+   * Accepted
+   */
+  202: unknown;
+};
+
+export type PostAiChatTelemetryBatchData = {
+  /**
+   * Exactly two telemetry events
+   */
+  body: Array<AichatClientTelemetryEvent>;
+  path?: never;
+  query?: never;
+  url: "/ai/chat/telemetry/batch";
+};
+
+export type PostAiChatTelemetryBatchErrors = {
+  /**
+   * Bad Request
+   */
+  400: ResponseError;
+  /**
+   * Unauthorized
+   */
+  401: ResponseError;
+  /**
+   * Internal Server Error
+   */
+  500: ResponseError;
+};
+
+export type PostAiChatTelemetryBatchError =
+  PostAiChatTelemetryBatchErrors[keyof PostAiChatTelemetryBatchErrors];
+
+export type PostAiChatTelemetryBatchResponses = {
   /**
    * Accepted
    */
@@ -688,6 +874,61 @@ export type GetAiConversationsByIdResponses = {
 export type GetAiConversationsByIdResponse =
   GetAiConversationsByIdResponses[keyof GetAiConversationsByIdResponses];
 
+export type PostAiConversationsByIdLatestWorkoutDraftLogData = {
+  /**
+   * Source run and workout form values
+   */
+  body: AichatSaveEditedWorkoutDraftInput;
+  path: {
+    /**
+     * Conversation ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/ai/conversations/{id}/latest-workout-draft/log";
+};
+
+export type PostAiConversationsByIdLatestWorkoutDraftLogErrors = {
+  /**
+   * Bad Request
+   */
+  400: ResponseError;
+  /**
+   * Unauthorized
+   */
+  401: ResponseError;
+  /**
+   * Not Found
+   */
+  404: ResponseError;
+  /**
+   * Conflict
+   */
+  409: ResponseError;
+  /**
+   * Request Entity Too Large
+   */
+  413: ResponseError;
+  /**
+   * Internal Server Error
+   */
+  500: ResponseError;
+};
+
+export type PostAiConversationsByIdLatestWorkoutDraftLogError =
+  PostAiConversationsByIdLatestWorkoutDraftLogErrors[keyof PostAiConversationsByIdLatestWorkoutDraftLogErrors];
+
+export type PostAiConversationsByIdLatestWorkoutDraftLogResponses = {
+  /**
+   * OK
+   */
+  200: AichatSaveLatestWorkoutDraftResponse;
+};
+
+export type PostAiConversationsByIdLatestWorkoutDraftLogResponse =
+  PostAiConversationsByIdLatestWorkoutDraftLogResponses[keyof PostAiConversationsByIdLatestWorkoutDraftLogResponses];
+
 export type PostAiConversationsByIdLatestWorkoutDraftSaveData = {
   body?: never;
   path: {
@@ -696,7 +937,12 @@ export type PostAiConversationsByIdLatestWorkoutDraftSaveData = {
      */
     id: number;
   };
-  query?: never;
+  query?: {
+    /**
+     * Expected source run ID; 0 means a legacy draft without a run
+     */
+    sourceRunId?: number;
+  };
   url: "/ai/conversations/{id}/latest-workout-draft/save";
 };
 
@@ -829,6 +1075,10 @@ export type PostAiConversationsByIdMessagesStreamErrors = {
    */
   409: ResponseError;
   /**
+   * Request body or conversation context exceeds its budget
+   */
+  413: ResponseError;
+  /**
    * Internal Server Error
    */
   500: ResponseError;
@@ -956,6 +1206,52 @@ export type PostAiConversationsByIdRunsByRunIdStopResponses = {
 export type PostAiConversationsByIdRunsByRunIdStopResponse =
   PostAiConversationsByIdRunsByRunIdStopResponses[keyof PostAiConversationsByIdRunsByRunIdStopResponses];
 
+export type PostAiWorkoutDraftLoggedWeightsData = {
+  /**
+   * Draft date and exact exercise names
+   */
+  body: AichatDraftLoggedWeightsRequest;
+  path?: never;
+  query?: never;
+  url: "/ai/workout-draft/logged-weights";
+};
+
+export type PostAiWorkoutDraftLoggedWeightsErrors = {
+  /**
+   * Bad Request
+   */
+  400: ResponseError;
+  /**
+   * Unauthorized
+   */
+  401: ResponseError;
+  /**
+   * Forbidden
+   */
+  403: ResponseError;
+  /**
+   * Request Entity Too Large
+   */
+  413: ResponseError;
+  /**
+   * Internal Server Error
+   */
+  500: ResponseError;
+};
+
+export type PostAiWorkoutDraftLoggedWeightsError =
+  PostAiWorkoutDraftLoggedWeightsErrors[keyof PostAiWorkoutDraftLoggedWeightsErrors];
+
+export type PostAiWorkoutDraftLoggedWeightsResponses = {
+  /**
+   * OK
+   */
+  200: Array<AichatDraftLoggedWeight>;
+};
+
+export type PostAiWorkoutDraftLoggedWeightsResponse =
+  PostAiWorkoutDraftLoggedWeightsResponses[keyof PostAiWorkoutDraftLoggedWeightsResponses];
+
 export type GetAnalyticsMuscleContributionsData = {
   body?: never;
   path?: never;
@@ -1000,6 +1296,314 @@ export type GetAnalyticsMuscleContributionsResponses = {
 export type GetAnalyticsMuscleContributionsResponse =
   GetAnalyticsMuscleContributionsResponses[keyof GetAnalyticsMuscleContributionsResponses];
 
+export type GetAssistantsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/assistants";
+};
+
+export type GetAssistantsErrors = {
+  /**
+   * Unauthorized
+   */
+  401: {
+    [key: string]: string;
+  };
+  /**
+   * Internal Server Error
+   */
+  500: {
+    [key: string]: string;
+  };
+};
+
+export type GetAssistantsError = GetAssistantsErrors[keyof GetAssistantsErrors];
+
+export type GetAssistantsResponses = {
+  /**
+   * OK
+   */
+  200: AssistantConnections;
+};
+
+export type GetAssistantsResponse =
+  GetAssistantsResponses[keyof GetAssistantsResponses];
+
+export type PostAssistantsApproveData = {
+  /**
+   * Reviewed authorization request
+   */
+  body: AssistantApproval;
+  path?: never;
+  query?: never;
+  url: "/assistants/approve";
+};
+
+export type PostAssistantsApproveErrors = {
+  /**
+   * Bad Request
+   */
+  400: {
+    [key: string]: string;
+  };
+  /**
+   * Unauthorized
+   */
+  401: {
+    [key: string]: string;
+  };
+  /**
+   * Internal Server Error
+   */
+  500: {
+    [key: string]: string;
+  };
+};
+
+export type PostAssistantsApproveError =
+  PostAssistantsApproveErrors[keyof PostAssistantsApproveErrors];
+
+export type PostAssistantsApproveResponses = {
+  /**
+   * OK
+   */
+  200: AssistantRedirect;
+};
+
+export type PostAssistantsApproveResponse =
+  PostAssistantsApproveResponses[keyof PostAssistantsApproveResponses];
+
+export type DeleteAssistantsByIdData = {
+  body?: never;
+  path: {
+    /**
+     * Connection ID
+     */
+    id: string;
+  };
+  query?: never;
+  url: "/assistants/{id}";
+};
+
+export type DeleteAssistantsByIdErrors = {
+  /**
+   * Unauthorized
+   */
+  401: {
+    [key: string]: string;
+  };
+  /**
+   * Internal Server Error
+   */
+  500: {
+    [key: string]: string;
+  };
+};
+
+export type DeleteAssistantsByIdError =
+  DeleteAssistantsByIdErrors[keyof DeleteAssistantsByIdErrors];
+
+export type DeleteAssistantsByIdResponses = {
+  /**
+   * No Content
+   */
+  204: unknown;
+};
+
+export type PostBillingCheckoutSessionData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/billing/checkout-session";
+};
+
+export type PostBillingCheckoutSessionErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ResponseErrorResponse;
+  /**
+   * Forbidden
+   */
+  403: ResponseErrorResponse;
+  /**
+   * Not Found
+   */
+  404: ResponseErrorResponse;
+  /**
+   * Conflict
+   */
+  409: ResponseErrorResponse;
+  /**
+   * Internal Server Error
+   */
+  500: ResponseErrorResponse;
+  /**
+   * Service Unavailable
+   */
+  503: ResponseErrorResponse;
+};
+
+export type PostBillingCheckoutSessionError =
+  PostBillingCheckoutSessionErrors[keyof PostBillingCheckoutSessionErrors];
+
+export type PostBillingCheckoutSessionResponses = {
+  /**
+   * OK
+   */
+  200: BillingCheckoutSessionResponse;
+};
+
+export type PostBillingCheckoutSessionResponse =
+  PostBillingCheckoutSessionResponses[keyof PostBillingCheckoutSessionResponses];
+
+export type PostBillingCustomerPortalSessionData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * Return destination; unrecognized values use chat
+     */
+    return_to?: "chat" | "settings";
+  };
+  url: "/billing/customer-portal-session";
+};
+
+export type PostBillingCustomerPortalSessionErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ResponseErrorResponse;
+  /**
+   * Forbidden
+   */
+  403: ResponseErrorResponse;
+  /**
+   * Not Found
+   */
+  404: ResponseErrorResponse;
+  /**
+   * Conflict
+   */
+  409: ResponseErrorResponse;
+  /**
+   * Internal Server Error
+   */
+  500: ResponseErrorResponse;
+  /**
+   * Service Unavailable
+   */
+  503: ResponseErrorResponse;
+};
+
+export type PostBillingCustomerPortalSessionError =
+  PostBillingCustomerPortalSessionErrors[keyof PostBillingCustomerPortalSessionErrors];
+
+export type PostBillingCustomerPortalSessionResponses = {
+  /**
+   * OK
+   */
+  200: BillingCustomerPortalSessionResponse;
+};
+
+export type PostBillingCustomerPortalSessionResponse =
+  PostBillingCustomerPortalSessionResponses[keyof PostBillingCustomerPortalSessionResponses];
+
+export type GetBillingStatusData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/billing/status";
+};
+
+export type GetBillingStatusErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ResponseErrorResponse;
+  /**
+   * Forbidden
+   */
+  403: ResponseErrorResponse;
+  /**
+   * Not Found
+   */
+  404: ResponseErrorResponse;
+  /**
+   * Conflict
+   */
+  409: ResponseErrorResponse;
+  /**
+   * Internal Server Error
+   */
+  500: ResponseErrorResponse;
+  /**
+   * Service Unavailable
+   */
+  503: ResponseErrorResponse;
+};
+
+export type GetBillingStatusError =
+  GetBillingStatusErrors[keyof GetBillingStatusErrors];
+
+export type GetBillingStatusResponses = {
+  /**
+   * OK
+   */
+  200: BillingStatusResponse;
+};
+
+export type GetBillingStatusResponse =
+  GetBillingStatusResponses[keyof GetBillingStatusResponses];
+
+export type PostBillingSubscriptionCancelPortalSessionData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/billing/subscription-cancel-portal-session";
+};
+
+export type PostBillingSubscriptionCancelPortalSessionErrors = {
+  /**
+   * Unauthorized
+   */
+  401: ResponseErrorResponse;
+  /**
+   * Forbidden
+   */
+  403: ResponseErrorResponse;
+  /**
+   * Not Found
+   */
+  404: ResponseErrorResponse;
+  /**
+   * Conflict
+   */
+  409: ResponseErrorResponse;
+  /**
+   * Internal Server Error
+   */
+  500: ResponseErrorResponse;
+  /**
+   * Service Unavailable
+   */
+  503: ResponseErrorResponse;
+};
+
+export type PostBillingSubscriptionCancelPortalSessionError =
+  PostBillingSubscriptionCancelPortalSessionErrors[keyof PostBillingSubscriptionCancelPortalSessionErrors];
+
+export type PostBillingSubscriptionCancelPortalSessionResponses = {
+  /**
+   * OK
+   */
+  200: BillingCustomerPortalSessionResponse;
+};
+
+export type PostBillingSubscriptionCancelPortalSessionResponse =
+  PostBillingSubscriptionCancelPortalSessionResponses[keyof PostBillingSubscriptionCancelPortalSessionResponses];
+
 export type GetExerciseCatalogData = {
   body?: never;
   path?: never;
@@ -1026,6 +1630,96 @@ export type GetExerciseCatalogResponses = {
 
 export type GetExerciseCatalogResponse =
   GetExerciseCatalogResponses[keyof GetExerciseCatalogResponses];
+
+export type GetExerciseTargetsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/exercise-targets";
+};
+
+export type GetExerciseTargetsErrors = {
+  /**
+   * Unauthorized
+   */
+  401: {
+    [key: string]: string;
+  };
+  /**
+   * Internal Server Error
+   */
+  500: {
+    [key: string]: string;
+  };
+};
+
+export type GetExerciseTargetsError =
+  GetExerciseTargetsErrors[keyof GetExerciseTargetsErrors];
+
+export type GetExerciseTargetsResponses = {
+  /**
+   * OK
+   */
+  200: Array<AssistantTarget>;
+};
+
+export type GetExerciseTargetsResponse =
+  GetExerciseTargetsResponses[keyof GetExerciseTargetsResponses];
+
+export type PutExerciseTargetsByIdData = {
+  /**
+   * Version 0 creates. Clear by omitting weight, reps and frequency.
+   */
+  body: AssistantTarget;
+  path: {
+    /**
+     * Exercise ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/exercise-targets/{id}";
+};
+
+export type PutExerciseTargetsByIdErrors = {
+  /**
+   * Bad Request
+   */
+  400: {
+    [key: string]: string;
+  };
+  /**
+   * Unauthorized
+   */
+  401: {
+    [key: string]: string;
+  };
+  /**
+   * Conflict
+   */
+  409: {
+    [key: string]: string;
+  };
+  /**
+   * Internal Server Error
+   */
+  500: {
+    [key: string]: string;
+  };
+};
+
+export type PutExerciseTargetsByIdError =
+  PutExerciseTargetsByIdErrors[keyof PutExerciseTargetsByIdErrors];
+
+export type PutExerciseTargetsByIdResponses = {
+  /**
+   * OK
+   */
+  200: AssistantTarget;
+};
+
+export type PutExerciseTargetsByIdResponse =
+  PutExerciseTargetsByIdResponses[keyof PutExerciseTargetsByIdResponses];
 
 export type GetExercisesData = {
   body?: never;
@@ -1353,6 +2047,10 @@ export type PatchExercisesByIdHistorical1RmErrors = {
    */
   404: ResponseErrorResponse;
   /**
+   * Conflict - Historical 1RM cannot represent the best existing set
+   */
+  409: ResponseErrorResponse;
+  /**
    * Internal Server Error
    */
   500: ResponseErrorResponse;
@@ -1376,7 +2074,12 @@ export type GetExercisesByIdMetricsHistoryData = {
      */
     id: number;
   };
-  query?: never;
+  query?: {
+    /**
+     * IANA timezone for explicit instant workouts
+     */
+    timezone?: string;
+  };
   url: "/exercises/{id}/metrics-history";
 };
 
@@ -1631,7 +2334,7 @@ export type PostWorkoutsData = {
   /**
    * Workout data
    */
-  body: WorkoutCreateWorkoutRequest;
+  body: WorkoutCreateWorkoutHttpBody;
   path?: never;
   query?: never;
   url: "/workouts";
@@ -1667,7 +2370,12 @@ export type PostWorkoutsResponse =
 export type GetWorkoutsContributionDataData = {
   body?: never;
   path?: never;
-  query?: never;
+  query?: {
+    /**
+     * IANA timezone for explicit instant workouts
+     */
+    timezone?: string;
+  };
   url: "/workouts/contribution-data";
 };
 
@@ -1783,6 +2491,10 @@ export type DeleteWorkoutsByIdErrors = {
    */
   404: ResponseErrorResponse;
   /**
+   * Conflict - Historical 1RM cannot represent the best existing set
+   */
+  409: ResponseErrorResponse;
+  /**
    * Internal Server Error
    */
   500: ResponseErrorResponse;
@@ -1866,6 +2578,10 @@ export type PutWorkoutsByIdErrors = {
    * Not Found - Workout not found or doesn't belong to user
    */
   404: ResponseErrorResponse;
+  /**
+   * Conflict - Historical 1RM cannot represent the best existing set
+   */
+  409: ResponseErrorResponse;
   /**
    * Internal Server Error
    */

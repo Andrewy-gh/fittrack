@@ -1,51 +1,55 @@
 package aichat
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
+	"github.com/Andrewy-gh/fittrack/server/internal/aichat/streamevent"
 	"github.com/Andrewy-gh/fittrack/server/internal/billing"
 	apperrors "github.com/Andrewy-gh/fittrack/server/internal/errors"
 	"github.com/Andrewy-gh/fittrack/server/internal/request"
 	"github.com/Andrewy-gh/fittrack/server/internal/response"
+	"github.com/Andrewy-gh/fittrack/server/internal/workout"
 )
-
-func (h *Handler) decodePromptRequest(w http.ResponseWriter, r *http.Request) (*ValidateRequest, bool) {
-	var req ValidateRequest
-
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&req); err != nil {
-		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "failed to decode request body", err)
-		return nil, false
-	}
-
-	req.Prompt = strings.TrimSpace(req.Prompt)
-	if req.Prompt == "" {
-		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "prompt is required", nil)
-		return nil, false
-	}
-
-	return &req, true
-}
 
 func (h *Handler) decodeSendMessageRequest(w http.ResponseWriter, r *http.Request) (*SendMessageRequest, bool) {
 	var req SendMessageRequest
 
-	decoder := json.NewDecoder(r.Body)
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxChatBodyBytes))
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			response.ErrorJSON(w, r, h.logger, http.StatusRequestEntityTooLarge, "chat request body exceeds 64 KiB", nil)
+		} else {
+			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "failed to read request body", err)
+		}
+		return nil, false
+	}
+	if !utf8.Valid(body) {
+		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "request body must be valid UTF-8", nil)
+		return nil, false
+	}
+	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&req); err != nil {
-		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "failed to decode request body", err)
+		response.InvalidRequestJSON(w, r, h.logger, "failed to decode request body", err)
+		return nil, false
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "request body must contain one JSON value", nil)
 		return nil, false
 	}
 
 	req.Prompt = strings.TrimSpace(req.Prompt)
-	if req.Prompt == "" {
-		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "prompt is required", nil)
+	if err := validateChatPrompt(req.Prompt); err != nil {
+		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, err.Error(), nil)
 		return nil, false
 	}
 
@@ -123,6 +127,12 @@ func (h *Handler) writeServiceError(w http.ResponseWriter, r *http.Request, err 
 		response.ErrorJSON(w, r, h.logger, http.StatusUnauthorized, errUnauthorized.Error(), nil)
 	case errors.As(err, &errNotFound):
 		response.ErrorJSON(w, r, h.logger, http.StatusNotFound, errNotFound.Error(), nil)
+	case errors.Is(err, errPromptRequired):
+		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, errPromptRequired.Error(), nil)
+	case errors.Is(err, errContextBudget):
+		response.ErrorJSON(w, r, h.logger, http.StatusRequestEntityTooLarge, errContextBudget.Error(), nil)
+	case errors.Is(err, errPromptTooLarge):
+		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, errPromptTooLarge.Error(), nil)
 	case errors.Is(err, ErrFeatureDisabled):
 		response.ErrorJSON(w, r, h.logger, http.StatusForbidden, "ai chat feature is not enabled for this user", nil)
 	case errors.Is(err, billing.ErrTrialPromptLimitExceeded):
@@ -133,6 +143,8 @@ func (h *Handler) writeServiceError(w http.ResponseWriter, r *http.Request, err 
 		response.ErrorJSON(w, r, h.logger, http.StatusServiceUnavailable, "ai chat recovery is not configured", nil)
 	case errors.Is(err, ErrConversationBusy):
 		response.ErrorJSON(w, r, h.logger, http.StatusConflict, "ai chat conversation already has an active run", nil)
+	case errors.Is(err, workout.ErrInvalidSetNumeric):
+		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "workout draft contains a numeric value outside storage limits", nil)
 	case errors.Is(err, ErrLatestWorkoutDraftUnavailable):
 		response.ErrorJSON(w, r, h.logger, http.StatusConflict, "ai chat conversation does not have a latest workout draft to save", nil)
 	case errors.Is(err, ErrLatestWorkoutDraftSuperseded):
@@ -144,32 +156,25 @@ func (h *Handler) writeServiceError(w http.ResponseWriter, r *http.Request, err 
 	}
 }
 
-func (h *Handler) writeStreamError(sse *sseWriter, r *http.Request, conversationID int32, runID int32, messageID int32, fallbackMessage string, err error) bool {
+func (h *Handler) writeStreamError(sse *sseWriter, id streamevent.Identity, fallbackMessage string, err error) bool {
 	var errUnauthorized *apperrors.Unauthorized
 
-	event := StreamEvent{
-		Type:           "error",
-		ConversationID: conversationID,
-		RunID:          runID,
-		MessageID:      messageID,
-	}
+	message := fallbackMessage
 
 	switch {
 	case errors.As(err, &errUnauthorized):
-		event.Message = errUnauthorized.Error()
+		message = errUnauthorized.Error()
 	case errors.Is(err, ErrFeatureDisabled):
-		event.Message = "ai chat feature is not enabled for this user"
+		message = "ai chat feature is not enabled for this user"
 	case errors.Is(err, billing.ErrTrialPromptLimitExceeded):
-		event.Message = "ai chat trial prompt limit reached"
+		message = "ai chat trial prompt limit reached"
 	case errors.Is(err, ErrRuntimeUnavailable):
-		event.Message = "ai chat runtime is not configured"
+		message = "ai chat runtime is not configured"
 	case errors.Is(err, ErrGenerationTimeout):
-		event.Message = "ai chat generation timed out; retry with a shorter prompt"
-	default:
-		event.Message = fallbackMessage
+		message = "ai chat generation timed out; retry with a shorter prompt"
 	}
 
-	return sse.write("error", event) == nil
+	return sse.write(streamevent.Error(id, message)) == nil
 }
 
 func (h *Handler) logStreamWriteFailure(message string, r *http.Request, err error) {

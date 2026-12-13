@@ -9,6 +9,7 @@ import (
 
 	"github.com/Andrewy-gh/fittrack/server/internal/billing"
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
+	"github.com/Andrewy-gh/fittrack/server/internal/user"
 	"github.com/Andrewy-gh/fittrack/server/internal/workout"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -56,6 +57,10 @@ func (r *repository) PrepareMessageStream(ctx context.Context, conversationID in
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
+	// Read optional inputs before the transaction: a failed input must not abort admission.
+	admitted := runDate(ctx, time.Now())
+	snapshot, profile := trainingContextForChat(user.WithContext(ctx, userID), r)
+	systemPrompt := buildChatSystemPrompt(snapshot, profile, admitted, true)
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin ai chat stream transaction: %w", err)
@@ -112,6 +117,10 @@ func (r *repository) PrepareMessageStream(ctx context.Context, conversationID in
 		return nil, fmt.Errorf("list ai chat history: %w", err)
 	}
 
+	if err := checkAdmissionEnvelope(model, systemPrompt, prompt, historyRows); err != nil {
+		return nil, err
+	}
+
 	completedAt := pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}
 	userMessageRow, err := qtx.CreateAIChatMessage(ctx, db.CreateAIChatMessageParams{
 		ConversationID: conversationID,
@@ -139,33 +148,37 @@ func (r *repository) PrepareMessageStream(ctx context.Context, conversationID in
 		return nil, fmt.Errorf("create ai chat assistant message: %w", err)
 	}
 
-	runRow, err := qtx.CreateAIChatRun(ctx, db.CreateAIChatRunParams{
-		ConversationID:     conversationID,
-		UserID:             userID,
-		UserMessageID:      userMessageRow.ID,
-		AssistantMessageID: assistantMessageRow.ID,
-		Model:              model,
-		Status:             statusStreaming,
-		RequestID:          textToPg(requestID),
-		ErrorMessage:       pgtype.Text{},
-		CompletedAt:        pgtype.Timestamptz{},
-	})
-	if err != nil {
-		if db.IsUniqueConstraintError(err) {
-			return nil, ErrConversationBusy
-		}
-		return nil, fmt.Errorf("create ai chat run: %w", err)
-	}
-
-	allowed, err := qtx.ConsumeAIChatTrialPromptForCurrentSubscription(ctx, db.ConsumeAIChatTrialPromptForCurrentSubscriptionParams{
+	charge, err := qtx.ConsumeAIChatTrialPromptForCurrentSubscription(ctx, db.ConsumeAIChatTrialPromptForCurrentSubscriptionParams{
 		UserID:    userID,
 		PromptCap: r.trialPromptCap,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("consume ai chat trial prompt: %w", err)
 	}
-	if !allowed.Valid || !allowed.Bool {
+	if !charge.Allowed.Valid || !charge.Allowed.Bool {
 		return nil, billing.ErrTrialPromptLimitExceeded
+	}
+
+	runRow, err := qtx.CreateAIChatRun(ctx, db.CreateAIChatRunParams{
+		ConversationID:            conversationID,
+		UserID:                    userID,
+		UserMessageID:             userMessageRow.ID,
+		AssistantMessageID:        assistantMessageRow.ID,
+		Model:                     model,
+		TrialChargeSubscriptionID: textToPg(charge.SubscriptionID),
+		SystemPrompt:              systemPrompt,
+		RequestTimezone:           admitted.Location().String(),
+		StartedAt:                 timePtrToPg(&admitted),
+		Status:                    statusStreaming,
+		RequestID:                 textToPg(requestID),
+		ErrorMessage:              pgtype.Text{},
+		CompletedAt:               pgtype.Timestamptz{},
+	})
+	if err != nil {
+		if db.IsUniqueConstraintError(err) {
+			return nil, ErrConversationBusy
+		}
+		return nil, fmt.Errorf("create ai chat run: %w", err)
 	}
 
 	now := time.Now().UTC()
@@ -226,6 +239,8 @@ func (r *repository) PrepareMessageStream(ctx context.Context, conversationID in
 		AssistantMessage: assistantMessage,
 		Run:              run,
 		Prompt:           prompt,
+		systemPrompt:     systemPrompt,
+		RequestTimezone:  runRow.RequestTimezone,
 		LastSequence:     0,
 	}, nil
 }
@@ -238,7 +253,31 @@ func (r *repository) ClaimRunGeneration(ctx context.Context, run *ChatRun, owner
 		return pgx.ErrNoRows
 	}
 
-	runRow, err := r.queries.ClaimAIChatRunGeneration(ctx, db.ClaimAIChatRunGenerationParams{
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	q := r.queries.WithTx(tx)
+	locked, err := q.GetAIChatRunForUpdate(ctx, db.GetAIChatRunForUpdateParams{ID: run.ID, UserID: run.UserID, ConversationID: run.ConversationID})
+	if err != nil {
+		return err
+	}
+	current, err := mapRun(locked)
+	if err != nil {
+		return err
+	}
+	if !newChatRunLifecycle(current, now).CanClaimGeneration() {
+		return pgx.ErrNoRows
+	}
+	seq, err := q.GetLatestAIChatStreamChunkSequence(ctx, db.GetLatestAIChatStreamChunkSequenceParams{RunID: run.ID, UserID: run.UserID})
+	if err != nil {
+		return err
+	}
+	if seq > 0 {
+		return errRunHasOutput
+	}
+	runRow, err := q.ClaimAIChatRunGeneration(ctx, db.ClaimAIChatRunGenerationParams{
 		ID:     run.ID,
 		UserID: run.UserID,
 		GenerationOwner: pgtype.Text{
@@ -264,6 +303,9 @@ func (r *repository) ClaimRunGeneration(ctx context.Context, run *ChatRun, owner
 
 	claimedRun, err := mapRun(runRow)
 	if err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
 	*run = *claimedRun
@@ -326,12 +368,16 @@ func (r *repository) AppendStreamChunk(ctx context.Context, prepared *PreparedMe
 	qtx := r.queries.WithTx(tx)
 	// Transactions that mutate both rows lock the run before the assistant
 	// message so StopRun and stream persistence cannot deadlock each other.
-	if _, err := qtx.GetAIChatRunForUpdate(ctx, db.GetAIChatRunForUpdateParams{
+	locked, err := qtx.GetAIChatRunForUpdate(ctx, db.GetAIChatRunForUpdateParams{
 		ID:             prepared.Run.ID,
 		ConversationID: prepared.Conversation.ID,
 		UserID:         prepared.Run.UserID,
-	}); err != nil {
+	})
+	if err != nil {
 		return 0, fmt.Errorf("lock ai chat run before appending stream chunk: %w", err)
+	}
+	if locked.Status != statusStreaming || locked.GenerationOwner.String != textValue(prepared.Run.GenerationOwner) {
+		return 0, pgx.ErrNoRows
 	}
 	nextSequence := prepared.LastSequence + 1
 	if _, err := qtx.CreateAIChatStreamChunk(ctx, db.CreateAIChatStreamChunkParams{
@@ -359,6 +405,9 @@ func (r *repository) AppendStreamChunk(ctx context.Context, prepared *PreparedMe
 		return 0, fmt.Errorf("touch ai chat streaming run: %w", err)
 	}
 
+	if err := qtx.TouchAIChatConversation(ctx, db.TouchAIChatConversationParams{ID: prepared.Conversation.ID, UserID: prepared.Run.UserID, LastMessageAt: pgtype.Timestamptz{Time: updatedAt.UTC(), Valid: true}}); err != nil {
+		return 0, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return 0, fmt.Errorf("commit ai chat streaming update transaction: %w", err)
 	}
@@ -391,11 +440,33 @@ func (r *repository) InterruptRun(ctx context.Context, prepared *PreparedMessage
 	}); err != nil {
 		return fmt.Errorf("lock ai chat run before interruption: %w", err)
 	}
+	// Recovery may have loaded its snapshot before the last fenced append.
+	latest, err := qtx.GetAIChatMessage(ctx, db.GetAIChatMessageParams{ID: prepared.AssistantMessage.ID, UserID: prepared.Run.UserID})
+	if err != nil {
+		return err
+	}
+	partialText = latest.Content
+	rows, err := qtx.PollAIChatStream(ctx, db.PollAIChatStreamParams{RunID: prepared.Run.ID, UserID: prepared.Run.UserID, ConversationID: prepared.Conversation.ID})
+	if err != nil {
+		return err
+	}
+	if len(rows) > 0 && rows[0].Sequence > 0 {
+		var prefix strings.Builder
+		for _, row := range rows {
+			prefix.WriteString(row.Delta)
+		}
+		partialText = prefix.String()
+	}
+	if strings.TrimSpace(partialText) == "" {
+		if err := qtx.RestoreUnusedTrialPrompt(ctx, prepared.Run.ID); err != nil {
+			return fmt.Errorf("restore interrupted trial prompt: %w", err)
+		}
+	}
 
 	if _, err := qtx.UpdateAIChatMessageFailed(ctx, db.UpdateAIChatMessageFailedParams{
 		ID:           prepared.AssistantMessage.ID,
 		UserID:       prepared.AssistantMessage.UserID,
-		Content:      strings.TrimSpace(partialText),
+		Content:      partialText,
 		ErrorMessage: textToPg(errorText),
 		CompletedAt:  completedTS,
 	}); err != nil {
@@ -431,7 +502,41 @@ func (r *repository) InterruptRun(ctx context.Context, prepared *PreparedMessage
 	return nil
 }
 
-func (r *repository) CompleteRun(ctx context.Context, prepared *PreparedMessageStream, assistantText string, workoutDraft *workout.CreateWorkoutRequest, completedAt time.Time) (*ChatMessage, *ChatRun, error) {
+func (r *repository) SetRunModel(ctx context.Context, prepared *PreparedMessageStream, model string) error {
+	rows, err := r.queries.SetAIChatRunModel(ctx, db.SetAIChatRunModelParams{ID: prepared.Run.ID, UserID: prepared.Run.UserID, Model: model, Column4: textValue(prepared.Run.GenerationOwner)})
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return pgx.ErrNoRows
+	}
+	prepared.Run.Model = model
+	return nil
+}
+
+// Called under the run lock. The database prefix, not the last acknowledged
+// sequence, is authoritative when a commit response has been lost.
+func terminalText(ctx context.Context, q *db.Queries, p *PreparedMessageStream, text string) (string, int32, error) {
+	m, err := q.GetAIChatMessage(ctx, db.GetAIChatMessageParams{ID: p.AssistantMessage.ID, UserID: p.Run.UserID})
+	if err != nil {
+		return "", 0, err
+	}
+	seq, err := q.GetLatestAIChatStreamChunkSequence(ctx, db.GetLatestAIChatStreamChunkSequenceParams{RunID: p.Run.ID, UserID: p.Run.UserID})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", 0, err
+	}
+	if strings.HasPrefix(m.Content, text) {
+		return m.Content, seq, nil
+	}
+	tail, ok := strings.CutPrefix(text, m.Content)
+	if !ok {
+		return "", 0, fmt.Errorf("terminal text diverges from committed chat prefix")
+	}
+	_, err = q.CreateAIChatStreamChunk(ctx, db.CreateAIChatStreamChunkParams{RunID: p.Run.ID, UserID: p.Run.UserID, Sequence: seq + 1, DeltaText: tail, GenerationOwner: textValue(p.Run.GenerationOwner)})
+	return text, seq + 1, err
+}
+
+func (r *repository) CompleteRun(ctx context.Context, prepared *PreparedMessageStream, assistantText, tail string, workoutDraft *workout.CreateWorkoutRequest, completedAt time.Time) (*ChatMessage, *ChatRun, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
@@ -447,14 +552,29 @@ func (r *repository) CompleteRun(ctx context.Context, prepared *PreparedMessageS
 	if err != nil {
 		return nil, nil, fmt.Errorf("marshal ai chat workout draft: %w", err)
 	}
-	if _, err := qtx.GetAIChatRunForUpdate(ctx, db.GetAIChatRunForUpdateParams{
+	locked, err := qtx.GetAIChatRunForUpdate(ctx, db.GetAIChatRunForUpdateParams{
 		ID:             prepared.Run.ID,
 		ConversationID: prepared.Conversation.ID,
 		UserID:         prepared.Run.UserID,
-	}); err != nil {
+	})
+	if err != nil {
 		return nil, nil, fmt.Errorf("lock ai chat run before completion: %w", err)
 	}
+	if locked.Status != statusStreaming || locked.GenerationOwner.String != textValue(prepared.Run.GenerationOwner) {
+		return nil, nil, pgx.ErrNoRows
+	}
 
+	seq := prepared.LastSequence
+	if tail != "" {
+		seq++
+		_, err = qtx.CreateAIChatStreamChunk(ctx, db.CreateAIChatStreamChunkParams{
+			RunID: prepared.Run.ID, UserID: prepared.Run.UserID, Sequence: seq,
+			DeltaText: tail, GenerationOwner: textValue(prepared.Run.GenerationOwner),
+		})
+		if err != nil {
+			return nil, nil, fmt.Errorf("append final ai chat stream chunk: %w", err)
+		}
+	}
 	messageRow, err := qtx.UpdateAIChatMessageCompleted(ctx, db.UpdateAIChatMessageCompletedParams{
 		ID:          prepared.AssistantMessage.ID,
 		UserID:      prepared.AssistantMessage.UserID,
@@ -502,6 +622,7 @@ func (r *repository) CompleteRun(ctx context.Context, prepared *PreparedMessageS
 		return nil, nil, fmt.Errorf("commit ai chat completion transaction: %w", err)
 	}
 
+	prepared.LastSequence = seq
 	message, err := mapMessage(messageRow)
 	if err != nil {
 		return nil, nil, err
@@ -516,6 +637,16 @@ func (r *repository) CompleteRun(ctx context.Context, prepared *PreparedMessageS
 }
 
 func (r *repository) FailRun(ctx context.Context, prepared *PreparedMessageStream, partialText string, failure error, completedAt time.Time) error {
+	return r.failRun(ctx, prepared, partialText, failure, completedAt, nil)
+}
+
+// FailRunAfterStartError only retires the untouched initial run or the claim
+// made by this starter. A claim can commit even when its response is lost.
+func (r *repository) FailRunAfterStartError(ctx context.Context, prepared *PreparedMessageStream, owner runOwner, completedAt time.Time) error {
+	return r.failRun(ctx, prepared, "", ErrGenerationStartFailed, completedAt, &owner)
+}
+
+func (r *repository) failRun(ctx context.Context, prepared *PreparedMessageStream, partialText string, failure error, completedAt time.Time, startOwner *runOwner) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
@@ -528,12 +659,36 @@ func (r *repository) FailRun(ctx context.Context, prepared *PreparedMessageStrea
 	qtx := r.queries.WithTx(tx)
 	completedTS := pgtype.Timestamptz{Time: completedAt.UTC(), Valid: true}
 	errorText := truncateForStorage(strings.TrimSpace(failure.Error()), 512)
-	if _, err := qtx.GetAIChatRunForUpdate(ctx, db.GetAIChatRunForUpdateParams{
+	lockedRow, err := qtx.GetAIChatRunForUpdate(ctx, db.GetAIChatRunForUpdateParams{
 		ID:             prepared.Run.ID,
 		ConversationID: prepared.Conversation.ID,
 		UserID:         prepared.Run.UserID,
-	}); err != nil {
+	})
+	if err != nil {
 		return fmt.Errorf("lock ai chat run before failure: %w", err)
+	}
+	generationOwner := textValue(prepared.Run.GenerationOwner)
+	if startOwner != nil {
+		// Decide using current ownership under the row lock, not the snapshot
+		// from before the failed claim.
+		untouched := lockedRow.GenerationStatus == generationStatusQueued && !lockedRow.GenerationOwner.Valid && lockedRow.GenerationAttempt == 0
+		ours := lockedRow.GenerationStatus == generationStatusGenerating && lockedRow.GenerationOwner.Valid && lockedRow.GenerationOwner.String == startOwner.Value() && lockedRow.GenerationAttempt == 1
+		if lockedRow.Status != statusStreaming || (!untouched && !ours) {
+			return pgx.ErrNoRows
+		}
+		generationOwner = lockedRow.GenerationOwner.String
+	}
+	if lockedRow.Status != statusStreaming || lockedRow.GenerationOwner.String != generationOwner {
+		return pgx.ErrNoRows
+	}
+	partialText, seq, err := terminalText(ctx, qtx, prepared, partialText)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(partialText) == "" && !isGenerationBudgetFailure(failure) {
+		if err := qtx.RestoreUnusedTrialPrompt(ctx, lockedRow.ID); err != nil {
+			return fmt.Errorf("restore trial prompt: %w", err)
+		}
 	}
 
 	if _, err := qtx.UpdateAIChatMessageFailed(ctx, db.UpdateAIChatMessageFailedParams{
@@ -551,7 +706,7 @@ func (r *repository) FailRun(ctx context.Context, prepared *PreparedMessageStrea
 		UserID:       prepared.Run.UserID,
 		ErrorMessage: textToPg(errorText),
 		CompletedAt:  completedTS,
-		Column5:      textValue(prepared.Run.GenerationOwner),
+		Column5:      generationOwner,
 	}); err != nil {
 		return fmt.Errorf("fail ai chat run: %w", err)
 	}
@@ -567,6 +722,8 @@ func (r *repository) FailRun(ctx context.Context, prepared *PreparedMessageStrea
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit ai chat failure transaction: %w", err)
 	}
+	prepared.LastSequence = seq
+	prepared.AssistantMessage.Content = partialText
 
 	return nil
 }
@@ -601,6 +758,9 @@ func (r *repository) failStaleRun(ctx context.Context, qtx *db.Queries, conversa
 	})
 	if err != nil {
 		return fmt.Errorf("get stale ai chat assistant message: %w", err)
+	}
+	if err := qtx.RestoreUnusedTrialPrompt(ctx, lockedRunRow.ID); err != nil {
+		return fmt.Errorf("restore stale trial prompt: %w", err)
 	}
 
 	completedTS := pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}

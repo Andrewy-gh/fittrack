@@ -19,10 +19,13 @@ Useful optional local vars:
 - `ALLOWED_ORIGINS`: needed when the frontend is not using the default Vite proxy or same-origin `/api`
 - `GEMINI_API_KEY` or `GOOGLE_API_KEY`: enables AI chat and `go run ./cmd/gemini-smoke`
 - `GEMINI_MODEL`: overrides the default Gemini model
+- `AI_CHAT_PRIMARY_MODEL=openai/gpt-6-luna` selects Luna for chat and workout drafts. Supply `OPENAI_API_KEY` in the server environment. Unset the model selection to return to Gemini.
+- With Luna selected, set `AI_CHAT_FALLBACK=gemini` and supply the Gemini key to enable one fallback attempt on transient failures before text or tool execution. After 20 seconds without either, FitTrack switches within the existing 75-second turn deadline.
 - `STRIPE_SECRET_KEY`: enables Stripe customer and checkout session creation
 - `STRIPE_WEBHOOK_SECRET`: verifies Stripe webhook signatures
 - `STRIPE_PREMIUM_PRICE_ID`: Stripe recurring price that grants FitTrack premium AI chat access
-- `APP_BASE_URL`: absolute frontend URL used for Stripe checkout success and cancel redirects, defaults to `http://localhost:5173`
+- `APP_BASE_URL` sets the frontend origin for Stripe redirects and the MCP issuer and resource. It defaults to `http://localhost:5173`. When enabling MCP, use the single external origin serving both the app and the MCP endpoints.
+- `MCP_CLIENTS` enables [read-only assistant connections](connected-assistants.md). Supply a JSON object of client IDs and exact redirect URLs. Production defaults to `PRODUCTION_MCP_CLIENTS` from Fly when unset. An explicit empty value disables remote access.
 - `AI_CHAT_TRIAL_PROMPT_CAP`: number of AI chat prompts allowed while a Stripe subscription is `trialing`, defaults to `30`
 - `VITE_API_BASE_URL`: points the client at a non-default API base URL
 - `VITE_ENABLE_TRAINING_GUIDANCE`: shows the Training assessment (including muscle sets), Today's suggestion, and saved-workout suggestion panels only when set to `true`; defaults to `false`. This is a client build-time flag, so changing it requires rebuilding the frontend.
@@ -63,15 +66,21 @@ prefix, and `ALLOWED_ORIGINS` must allow the frontend origin.
 
 ## Production Deploy
 
-GitHub Actions currently expect these secrets:
+The production workflow, [fly-deploy.yml](../.github/workflows/fly-deploy.yml),
+currently reads these GitHub Actions secrets:
 
 - `DATABASE_URL`
 - `VITE_PROJECT_ID`
 - `VITE_PUBLISHABLE_CLIENT_KEY`
 - `FLY_API_TOKEN`
-- `STRIPE_SECRET_KEY`
-- `STRIPE_WEBHOOK_SECRET`
-- `STRIPE_PREMIUM_PRICE_ID`
+
+Stripe settings are **runtime configuration**, not secrets consumed or synced by
+this workflow. Billing still requires `STRIPE_SECRET_KEY`,
+`STRIPE_WEBHOOK_SECRET`, and `STRIPE_PREMIUM_PRICE_ID` on the deployed API;
+configure them separately in the Fly runtime secret store. Merely adding them
+to GitHub Actions does not configure billing. Preserve existing runtime settings;
+no checked-in workflow currently supplies Stripe credentials. See
+[Stripe Billing](stripe-billing.md) for runtime setup and verification.
 
 Preview deploys use these secrets in the GitHub `review` environment, copied from
 Doppler project `fittrack`, config `stg` (storage in Doppler alone does not sync them):

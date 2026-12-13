@@ -5,28 +5,16 @@ import {
   resumeAIChatMessageStream,
   type AIChatConversationDetail,
 } from "@/features/chat/api/ai-chat";
-import {
-  classifyRecoveryOutcome,
-  isAbortError,
-} from "@/features/chat/utils/ai-chat-observability";
-import { getErrorMessage, showErrorToast } from "@/lib/errors";
-import {
-  clearResumeCursor,
-  getResumeAfterSequence,
-  saveResumeCursor,
-} from "./chat-resume";
-import type {
-  ChatOperation,
-  ChatOperationAttempt,
-  ChatOperationController,
-} from "./chat-operation-controller";
+import { isAbortError } from "@/features/chat/utils/ai-chat-observability";
+import { getErrorMessage } from "@/lib/errors";
+import { clearResumeCursor, getResumeAfterSequence } from "./chat-resume";
 import type {
   ChatSessionState,
   ConversationRequestOptions,
   ConversationRequestResult,
-  RecordChatTelemetry,
+  ConversationResumeResult,
 } from "./chat-session-types";
-import { createChatStreamUpdates } from "./chat-stream-updates";
+import { ChatRequestFailure } from "./chat-session-types";
 
 type RequestContext = {
   state: ChatSessionState;
@@ -34,25 +22,11 @@ type RequestContext = {
   isCurrent: () => boolean;
 };
 
-type ResumeContext = {
-  controller: ChatOperationController;
-  state: ChatSessionState;
-};
-
 type RecoveryRequestFailure = {
   readonly cause: unknown;
 };
 
-export type LoadConversation = (
-  id: number,
-  opts?: ConversationRequestOptions,
-) => Promise<ConversationRequestResult>;
-
-export type RecoverConversation = (
-  id: number,
-  opts?: ConversationRequestOptions,
-) => Promise<ConversationRequestResult>;
-
+/** Load detail only while this route/request still owns its callbacks. */
 export async function loadConversation(
   id: number,
   opts: ConversationRequestOptions | undefined,
@@ -61,7 +35,7 @@ export async function loadConversation(
   try {
     const detail = await getAIChatConversation(id, { signal });
     if (signal.aborted || !isCurrent()) {
-      return { detail: null, aborted: true };
+      return { kind: "cancelled" };
     }
     state.setConversation(detail.conversation);
     state.setMessages(detail.messages);
@@ -72,16 +46,17 @@ export async function loadConversation(
       clearResumeCursor(id);
     }
     state.setLoadError(null);
-    return { detail, aborted: false, error: undefined };
+    return { kind: "loaded", detail };
   } catch (error) {
     if (signal.aborted || !isCurrent() || isAbortError(error)) {
-      return { detail: null, aborted: true, error };
+      return { kind: "cancelled" };
     }
     state.setLoadError(getErrorMessage(error));
-    return { detail: null, aborted: false, error };
+    return { kind: "failed", error: new ChatRequestFailure("load", error) };
   }
 }
 
+/** Request server recovery, then observe persisted state until settled or cancelled. */
 export async function recoverConversation(
   id: number,
   opts: ConversationRequestOptions | undefined,
@@ -110,16 +85,16 @@ export async function recoverConversation(
       },
     });
     if (signal.aborted || !isCurrent()) {
-      return { detail: null, aborted: true };
+      return { kind: "cancelled" };
     }
     state.setConversation(detail.conversation);
     state.setMessages(detail.messages);
     state.setLatestWorkoutDraftMessageId(null);
     state.setLoadError(null);
-    return { detail, aborted: false, error: undefined };
+    return { kind: "loaded", detail };
   } catch (error) {
     if (signal.aborted || !isCurrent() || isAbortError(error)) {
-      return { detail: null, aborted: true, error };
+      return { kind: "cancelled" };
     }
     const recoveryFailure: RecoveryRequestFailure = recoveryRequestError ?? {
       cause: undefined,
@@ -128,9 +103,8 @@ export async function recoverConversation(
       state.setLoadError(getErrorMessage(recoveryFailure.cause ?? error));
     }
     return {
-      detail: null,
-      aborted: false,
-      error: recoveryFailure.cause ?? error,
+      kind: "failed",
+      error: new ChatRequestFailure("recover", recoveryFailure.cause ?? error),
     };
   }
 }
@@ -138,130 +112,57 @@ export async function recoverConversation(
 /** Resume the loaded active run without taking ownership of its lifecycle. */
 export async function resumeConversation(
   detail: AIChatConversationDetail,
-  loadConversation: LoadConversation,
-  { controller, state }: ResumeContext,
-  operation: ChatOperation,
-  attempt: ChatOperationAttempt,
-): Promise<ConversationRequestResult> {
-  const activeRun = detail.active_run;
-  if (!activeRun) return { detail, aborted: false };
-
-  const afterSequence = getResumeAfterSequence(detail);
-  const ownsAttempt = () => controller.ownsAttempt(operation, attempt);
-
+  runId: number,
+  signal: AbortSignal,
+  ownsAttempt: () => boolean,
+  callbacks: Omit<
+    NonNullable<Parameters<typeof resumeAIChatMessageStream>[3]>,
+    "signal"
+  >,
+  reload: () => Promise<ConversationRequestResult>,
+): Promise<ConversationResumeResult> {
   try {
     const streamResult = await resumeAIChatMessageStream(
       detail.conversation.id,
-      activeRun.id,
-      afterSequence,
+      runId,
+      getResumeAfterSequence(detail),
       {
-        onStart: (event) => {
-          if (!ownsAttempt()) return;
-          const assistantMessageId =
-            event.message_id ?? activeRun.assistant_message_id;
-          controller.markStreaming(
-            operation,
-            attempt,
-            activeRun.id,
-            assistantMessageId,
-          );
-          if (event.sequence !== undefined) {
-            saveResumeCursor(detail.conversation.id, {
-              runId: activeRun.id,
-              sequence: event.sequence,
-              assistantMessageId,
-            });
-          }
-        },
-        ...createChatStreamUpdates({
-          conversationId: detail.conversation.id,
-          state,
-          ownsAttempt,
-          getMessageId: () =>
-            operation.assistantMessageId ?? activeRun.assistant_message_id,
-          getRunId: () => activeRun.id,
-        }),
-        signal: attempt.controller.signal,
+        ...callbacks,
+        signal,
       },
     );
-    if (attempt.controller.signal.aborted || !ownsAttempt()) {
-      return { detail: null, aborted: true };
+    if (signal.aborted || !ownsAttempt()) {
+      return { kind: "cancelled" };
     }
 
-    const refreshed = await loadConversation(detail.conversation.id, {
-      silent: true,
-    });
-    const terminalStatus =
-      streamResult.doneEvent?.type === "done"
-        ? (streamResult.doneEvent.status ?? "completed")
-        : streamResult.doneEvent?.type === "error"
-          ? "failed"
-          : undefined;
-    if (!streamResult.endedWithError) {
-      return { ...refreshed, terminalStatus };
-    }
-
+    const refreshed = await reload();
+    if (refreshed.kind === "cancelled" || !ownsAttempt())
+      return { kind: "cancelled" };
+    // An SSE error can mean a replay/read failure. Only a done event carries
+    // terminal evidence; a failed reload cannot turn transport failure into it.
+    const event = streamResult.doneEvent;
     return {
-      detail: refreshed.detail,
-      aborted: refreshed.aborted,
-      error:
-        refreshed.error ??
-        new Error(
-          streamResult.doneEvent?.type === "error"
-            ? streamResult.doneEvent.message
-            : "AI chat resume failed",
-        ),
-      terminalStatus,
+      kind: "finished",
+      reload: refreshed,
+      stream:
+        event?.type === "done"
+          ? { kind: "terminal", status: event.status ?? "completed" }
+          : {
+              kind: "unconfirmed",
+              error: new ChatRequestFailure(
+                "resume",
+                new Error(
+                  event?.type === "error"
+                    ? event.message
+                    : "AI chat resume failed",
+                ),
+              ),
+            },
     };
   } catch (error) {
-    if (
-      attempt.controller.signal.aborted ||
-      !ownsAttempt() ||
-      isAbortError(error)
-    ) {
-      return { detail: null, aborted: true, error };
+    if (signal.aborted || !ownsAttempt() || isAbortError(error)) {
+      return { kind: "cancelled" };
     }
-    return { detail: null, aborted: false, error };
+    return { kind: "failed", error: new ChatRequestFailure("resume", error) };
   }
-}
-
-export async function recoverLoadedConversation({
-  id,
-  recoverConversation,
-  recordTelemetry,
-  setLoadError,
-}: {
-  id: number;
-  recoverConversation: RecoverConversation;
-  recordTelemetry: RecordChatTelemetry;
-  setLoadError: ChatSessionState["setLoadError"];
-}) {
-  const recoveryResult = await recoverConversation(id, { silent: true });
-  const recoveryOutcome = classifyRecoveryOutcome({
-    messages: recoveryResult.detail?.messages,
-    aborted: recoveryResult.aborted,
-    error: recoveryResult.error,
-  });
-  recordTelemetry({ category: "recovery", outcome: recoveryOutcome });
-
-  if (
-    recoveryOutcome !== "recovered_completed" &&
-    recoveryOutcome !== "recovery_aborted"
-  ) {
-    const recoveryError =
-      recoveryResult.error ??
-      new Error("Failed to recover AI chat conversation");
-    recordTelemetry({ category: "ux", outcome: "failure_toast_shown" });
-    if (!recoveryResult.detail) {
-      setLoadError(
-        getErrorMessage(
-          recoveryError,
-          "Failed to recover AI chat conversation",
-        ),
-      );
-    }
-    showErrorToast(recoveryError, "Failed to recover AI chat conversation");
-  }
-
-  return recoveryResult;
 }

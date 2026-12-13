@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { parseWorkoutRouteId } from "@/features/workouts/utils/workout-route-id";
 import {
   EditWorkoutRouteComposition,
   preloadEditWorkoutRouteData,
@@ -8,13 +9,7 @@ import { workoutEditorSearchValidator } from "@/lib/route-search-validation";
 export const Route = createFileRoute("/_layout/workouts/$workoutId/edit")({
   validateSearch: workoutEditorSearchValidator,
   params: {
-    parse: (params) => {
-      const workoutId = parseInt(params.workoutId, 10);
-      if (isNaN(workoutId) || !Number.isInteger(workoutId)) {
-        throw new Error("Invalid workoutId");
-      }
-      return { workoutId };
-    },
+    parse: (params) => ({ workoutId: parseWorkoutRouteId(params.workoutId) }),
   },
   loader: async ({ context, params }): Promise<{ workoutId: number }> => {
     return preloadEditWorkoutRouteData({
@@ -32,6 +27,7 @@ function RouteComponent() {
 
   return (
     <EditWorkoutRouteComposition
+      key={JSON.stringify([user?.id ?? null, workoutId])}
       user={user}
       workoutId={workoutId}
       search={search}

@@ -52,7 +52,7 @@ function AddSetDialogHarness({
 }
 
 describe("AddSetDialog", () => {
-  it("shows reps validation errors and only enables save after the value is valid", async () => {
+  it("shows reps errors only after editing and only enables save for valid reps", async () => {
     const user = userEvent.setup();
     const onSaveSet = vi.fn();
 
@@ -64,14 +64,19 @@ describe("AddSetDialog", () => {
     );
 
     const saveButton = await screen.findByRole("button", { name: "Save Set" });
-    await waitFor(() => {
-      expect(screen.getByText("Reps must be at least 1")).toBeInTheDocument();
-    });
+    const repsInput = screen.getByRole("spinbutton", { name: "Reps" });
+    expect(repsInput).not.toBeInvalid();
+    expect(
+      screen.queryByText("Reps must be at least 1"),
+    ).not.toBeInTheDocument();
     expect(saveButton).toBeDisabled();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
 
-    const repsInput = screen.getByLabelText("Reps");
-    await user.clear(repsInput);
+    await user.type(repsInput, "0");
+    expect(await screen.findByText("Reps must be at least 1")).toBeVisible();
+    expect(repsInput).toBeInvalid();
+    expect(saveButton).toBeDisabled();
+
     await user.type(repsInput, "8");
 
     await waitFor(() => {

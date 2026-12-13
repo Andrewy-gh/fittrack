@@ -1,15 +1,25 @@
 import { workoutTextError } from "@/lib/workout-text";
-import { useNavigate } from "@tanstack/react-router";
+import { Navigate, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
   useUpdateWorkoutForUserMutation,
   type WorkoutFocus,
 } from "@/features/workouts/api/workouts";
 import type { ApplicationUser } from "@/lib/application-user";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { useAppForm } from "@/hooks/form";
 import { Button } from "@/components/ui/button";
-import { MiniChart } from "@/features/workouts/components/form/mini-chart";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { X } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -20,7 +30,7 @@ import {
 import { AddExerciseScreen } from "@/features/workouts/components/form/add-exercise-screen";
 import type {
   ExerciseExerciseResponse,
-  WorkoutCreateWorkoutRequest,
+  WorkoutCreateWorkoutHttpBody,
   WorkoutUpdateWorkoutRequest,
 } from "@/client";
 import {
@@ -66,12 +76,6 @@ function WorkoutExerciseSection({
           toast.success("Exercise order saved");
         }}
         formatVolume={formatWeight}
-        renderMetrics={() => (
-          <MiniChart
-            data={[3, 5, 2, 4, 6, 3, 4]}
-            activeIndex={6}
-          />
-        )}
       />
 
       <WorkoutFormActions
@@ -103,10 +107,12 @@ export function EditWorkoutPage({
 }) {
   const { addExercise, exerciseIndex, newExercise } = search;
   const navigate = useNavigate({ from: "/workouts/$workoutId/edit" });
+  const [exerciseSectionVersion, setExerciseSectionVersion] = useState(0);
 
   const updateWorkoutMutation = useUpdateWorkoutForUserMutation(user);
 
-  const initialValues: WorkoutCreateWorkoutRequest = workout;
+  const initialValues: WorkoutCreateWorkoutHttpBody &
+    WorkoutUpdateWorkoutRequest = workout;
   const form = useAppForm({
     defaultValues: initialValues,
     onSubmit: async ({ value }) => {
@@ -115,12 +121,14 @@ export function EditWorkoutPage({
         toast.error(textError);
         return;
       }
-      const trimmedValue = {
+      const trimmedValue: WorkoutUpdateWorkoutRequest = {
         date: value.date,
         exercises: value.exercises,
-        notes: value.notes?.trim() || undefined,
-        workoutFocus: value.workoutFocus?.trim() || undefined,
+        notes: value.notes?.trim(),
+        workoutFocus: value.workoutFocus?.trim(),
       };
+      if (value.dateIntent !== undefined)
+        trimmedValue.dateIntent = value.dateIntent;
       await updateWorkoutMutation.mutateAsync(
         {
           path: { id: workoutId },
@@ -139,11 +147,11 @@ export function EditWorkoutPage({
     },
   });
 
-  const handleClearForm = () => {
-    if (confirm("Are you sure you want to clear all form data?")) {
-      form.reset();
-      navigate({ search: {} });
-    }
+  const handleDiscardEdits = () => {
+    form.reset();
+    // The pending exercise order is local to the section, not part of the form.
+    setExerciseSectionVersion((version) => version + 1);
+    navigate({ search: {} });
   };
 
   // MARK: Screens
@@ -186,9 +194,13 @@ export function EditWorkoutPage({
 
     // Validate exercise index
     if (exerciseIndex < 0 || exerciseIndex >= exercises.length) {
-      // Silently redirect to main
-      navigate({ search: {} });
-      return null;
+      return (
+        <Navigate
+          to="/workouts/$workoutId/edit"
+          params={{ workoutId }}
+          search={{}}
+        />
+      );
     }
 
     const handleExerciseBack = () => {
@@ -267,15 +279,33 @@ export function EditWorkoutPage({
               </h1>
             </div>
             <div>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={handleClearForm}
-                size="sm"
-              >
-                <X className="w-3.5 h-3.5 mr-1.5" />
-                <span>Clear</span>
-              </Button>
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                  >
+                    <X className="w-3.5 h-3.5 mr-1.5" />
+                    <span>Clear</span>
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Discard workout edits?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This discards unsaved changes and restores the saved
+                      workout in the form.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleDiscardEdits}>
+                      Discard edits
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
             </div>
           </div>
           <form
@@ -288,6 +318,8 @@ export function EditWorkoutPage({
             <WorkoutMetadataFields
               form={form}
               workoutsFocus={workoutsFocus}
+              originalDate={workout.date}
+              originalDateIntent={workout.dateIntent}
             />
 
             {/* MARK: Exercise Cards */}
@@ -297,6 +329,7 @@ export function EditWorkoutPage({
               children={(field) => {
                 return (
                   <WorkoutExerciseSection
+                    key={exerciseSectionVersion}
                     field={field}
                     form={form}
                   />

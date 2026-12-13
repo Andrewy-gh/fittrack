@@ -2,12 +2,13 @@ package workout
 
 import (
 	"errors"
-	"fmt"
+	"github.com/Andrewy-gh/fittrack/server/internal/workoutday"
 	"log/slog"
 	"net/http"
 
 	apperrors "github.com/Andrewy-gh/fittrack/server/internal/errors"
 	"github.com/Andrewy-gh/fittrack/server/internal/recommendation"
+	"github.com/Andrewy-gh/fittrack/server/internal/request"
 	"github.com/Andrewy-gh/fittrack/server/internal/response"
 	"github.com/go-playground/validator/v10"
 )
@@ -50,7 +51,16 @@ func (h *WorkoutHandler) ListWorkouts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := response.JSON(w, http.StatusOK, workouts); err != nil {
+	items := make([]workoutListItem, 0, len(workouts))
+	for _, workout := range workouts {
+		items = append(items, workoutListItem{
+			ID: workout.ID, Date: workout.Date, Notes: workout.Notes, WorkoutFocus: workout.WorkoutFocus,
+			RecommendationContext: workout.RecommendationContext, CreatedAt: workout.CreatedAt,
+			UpdatedAt: workout.UpdatedAt, UserID: workout.UserID,
+			DateIntent: workoutday.FromStorage(workout.DateIntent, workout.CalendarDate),
+		})
+	}
+	if err := response.JSON(w, http.StatusOK, items); err != nil {
 		response.ErrorJSON(w, r, h.logger, http.StatusInternalServerError, "failed to write response", err)
 		return
 	}
@@ -125,6 +135,7 @@ func (h *WorkoutHandler) GetNewWorkoutContext(w http.ResponseWriter, r *http.Req
 // GetContributionData godoc
 // @Summary Get contribution graph data
 // @Description Get complete workout contribution history, including daily working set counts and intensity levels (0-4) for analytics visualizations
+// @Param timezone query string false "IANA timezone for explicit instant workouts"
 // @Tags workouts
 // @Accept json
 // @Produce json
@@ -134,7 +145,13 @@ func (h *WorkoutHandler) GetNewWorkoutContext(w http.ResponseWriter, r *http.Req
 // @Failure 500 {object} response.ErrorResponse "Internal Server Error"
 // @Router /workouts/contribution-data [get]
 func (h *WorkoutHandler) GetContributionData(w http.ResponseWriter, r *http.Request) {
-	contributionData, err := h.workoutService.GetContributionData(r.Context())
+	zone := r.URL.Query().Get("timezone")
+	ctx, ok := request.WithTimezone(r.Context(), zone)
+	if !ok || (r.URL.Query().Has("timezone") && zone == "") {
+		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "timezone must be an explicit IANA timezone", nil)
+		return
+	}
+	contributionData, err := h.workoutService.GetContributionData(ctx)
 	if err != nil {
 		var errUnauthorized *apperrors.Unauthorized
 		if errors.As(err, &errUnauthorized) {
@@ -174,9 +191,13 @@ func (h *WorkoutHandler) GetWorkoutWithSets(w http.ResponseWriter, r *http.Reque
 	workoutWithSets, err := h.workoutService.GetWorkoutWithSets(r.Context(), workoutID)
 	if err != nil {
 		var errUnauthorized *apperrors.Unauthorized
-		if errors.As(err, &errUnauthorized) {
+		var errNotFound *apperrors.NotFound
+		switch {
+		case errors.As(err, &errUnauthorized):
 			response.ErrorJSON(w, r, h.logger, http.StatusUnauthorized, errUnauthorized.Error(), nil)
-		} else {
+		case errors.As(err, &errNotFound):
+			response.ErrorJSON(w, r, h.logger, http.StatusNotFound, errNotFound.Error(), nil)
+		default:
 			response.ErrorJSON(w, r, h.logger, http.StatusInternalServerError, "failed to get workout with sets", err)
 		}
 		return
@@ -196,16 +217,16 @@ func (h *WorkoutHandler) GetWorkoutWithSets(w http.ResponseWriter, r *http.Reque
 // @Accept json
 // @Produce json
 // @Security StackAuth
-// @Param request body workout.CreateWorkoutRequest true "Workout data"
+// @Param request body workout.CreateWorkoutHTTPBody true "Workout data"
 // @Success 200 {object} response.SuccessResponse
 // @Failure 400 {object} response.ErrorResponse "Bad Request"
 // @Failure 401 {object} response.ErrorResponse "Unauthorized"
 // @Failure 500 {object} response.ErrorResponse "Internal Server Error"
 // @Router /workouts [post]
 func (h *WorkoutHandler) CreateWorkout(w http.ResponseWriter, r *http.Request) {
-	var req CreateWorkoutRequest
+	var req CreateWorkoutHTTPBody
 	if err := decodeStrictJSON(w, r, &req); err != nil {
-		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "failed to decode request body", err)
+		response.InvalidRequestJSON(w, r, h.logger, "failed to decode request body", err)
 		return
 	}
 
@@ -214,8 +235,8 @@ func (h *WorkoutHandler) CreateWorkout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.workoutService.CreateWorkout(r.Context(), req); err != nil {
-		if errors.Is(err, ErrInvalidCatalog) {
+	if _, err := h.workoutService.createWorkout(r.Context(), req.CreateWorkoutRequest, req.DateIntent); err != nil {
+		if errors.Is(err, ErrInvalidCatalog) || errors.Is(err, ErrInvalidSetNumeric) || errors.Is(err, ErrInvalidDateIntent) {
 			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, err.Error(), nil)
 			return
 		}
@@ -252,6 +273,7 @@ func (h *WorkoutHandler) CreateWorkout(w http.ResponseWriter, r *http.Request) {
 // @Failure 400 {object} response.ErrorResponse "Bad Request - Invalid input or validation error"
 // @Failure 401 {object} response.ErrorResponse "Unauthorized - Invalid token"
 // @Failure 404 {object} response.ErrorResponse "Not Found - Workout not found or doesn't belong to user"
+// @Failure 409 {object} response.ErrorResponse "Conflict - Historical 1RM cannot represent the best existing set"
 // @Failure 500 {object} response.ErrorResponse "Internal Server Error"
 // @Router /workouts/{id} [put]
 func (h *WorkoutHandler) UpdateWorkout(w http.ResponseWriter, r *http.Request) {
@@ -262,7 +284,7 @@ func (h *WorkoutHandler) UpdateWorkout(w http.ResponseWriter, r *http.Request) {
 
 	var req UpdateWorkoutRequest
 	if err := decodeStrictJSON(w, r, &req); err != nil {
-		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "failed to decode request body", err)
+		response.InvalidRequestJSON(w, r, h.logger, "failed to decode request body", err)
 		return
 	}
 
@@ -274,19 +296,22 @@ func (h *WorkoutHandler) UpdateWorkout(w http.ResponseWriter, r *http.Request) {
 
 	// Delegate to service layer for business logic
 	if err := h.workoutService.UpdateWorkout(r.Context(), workoutID, req); err != nil {
-		if errors.Is(err, ErrInvalidCatalog) {
+		if errors.Is(err, ErrInvalidCatalog) || errors.Is(err, ErrInvalidSetNumeric) || errors.Is(err, ErrInvalidDateIntent) {
 			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, err.Error(), nil)
 			return
 		}
 		// Handle different error types with appropriate HTTP status codes
 		var errUnauthorized *apperrors.Unauthorized
 		var errNotFound *apperrors.NotFound
+		var errConflict *apperrors.Historical1RMConflict
 
 		switch {
 		case errors.As(err, &errUnauthorized):
 			response.ErrorJSON(w, r, h.logger, http.StatusUnauthorized, errUnauthorized.Error(), nil)
 		case errors.As(err, &errNotFound):
 			response.ErrorJSON(w, r, h.logger, http.StatusNotFound, errNotFound.Error(), nil)
+		case errors.As(err, &errConflict):
+			response.ErrorJSON(w, r, h.logger, http.StatusConflict, errConflict.Error(), nil)
 		default:
 			response.ErrorJSON(w, r, h.logger, http.StatusInternalServerError, "failed to update workout", err)
 		}
@@ -311,6 +336,7 @@ func (h *WorkoutHandler) UpdateWorkout(w http.ResponseWriter, r *http.Request) {
 // @Failure 400 {object} response.ErrorResponse "Bad Request - Invalid workout ID"
 // @Failure 401 {object} response.ErrorResponse "Unauthorized - Invalid token"
 // @Failure 404 {object} response.ErrorResponse "Not Found - Workout not found or doesn't belong to user"
+// @Failure 409 {object} response.ErrorResponse "Conflict - Historical 1RM cannot represent the best existing set"
 // @Failure 500 {object} response.ErrorResponse "Internal Server Error"
 // @Router /workouts/{id} [delete]
 func (h *WorkoutHandler) DeleteWorkout(w http.ResponseWriter, r *http.Request) {
@@ -324,12 +350,15 @@ func (h *WorkoutHandler) DeleteWorkout(w http.ResponseWriter, r *http.Request) {
 		// Handle different error types with appropriate HTTP status codes
 		var errUnauthorized *apperrors.Unauthorized
 		var errNotFound *apperrors.NotFound
+		var errConflict *apperrors.Historical1RMConflict
 
 		switch {
 		case errors.As(err, &errUnauthorized):
 			response.ErrorJSON(w, r, h.logger, http.StatusUnauthorized, errUnauthorized.Error(), nil)
 		case errors.As(err, &errNotFound):
 			response.ErrorJSON(w, r, h.logger, http.StatusNotFound, errNotFound.Error(), nil)
+		case errors.As(err, &errConflict):
+			response.ErrorJSON(w, r, h.logger, http.StatusConflict, errConflict.Error(), nil)
 		default:
 			response.ErrorJSON(w, r, h.logger, http.StatusInternalServerError, "failed to delete workout", err)
 		}
@@ -339,30 +368,4 @@ func (h *WorkoutHandler) DeleteWorkout(w http.ResponseWriter, r *http.Request) {
 	// Success: Return 204 No Content
 	w.WriteHeader(http.StatusNoContent)
 	// No body content for 204 response
-}
-
-// MARK: FormatValidationErrors
-func FormatValidationErrors(err error) string {
-	var validationErrors validator.ValidationErrors
-	if errors.As(err, &validationErrors) {
-		var messages []string
-		for _, fieldError := range validationErrors {
-			switch fieldError.Tag() {
-			case "required":
-				messages = append(messages, fmt.Sprintf("%s is required", fieldError.Field()))
-			case "min":
-				messages = append(messages, fmt.Sprintf("%s must be at least %s characters", fieldError.Field(), fieldError.Param()))
-			case "max":
-				messages = append(messages, fmt.Sprintf("%s must be at most %s characters", fieldError.Field(), fieldError.Param()))
-			case "gte":
-				messages = append(messages, fmt.Sprintf("%s must be greater than or equal to %s", fieldError.Field(), fieldError.Param()))
-			case "datetime":
-				messages = append(messages, fmt.Sprintf("%s must be a valid datetime in RFC3339 format", fieldError.Field()))
-			default:
-				messages = append(messages, fmt.Sprintf("%s failed validation (%s)", fieldError.Field(), fieldError.Tag()))
-			}
-		}
-		return fmt.Sprintf("Validation errors: %v", messages)
-	}
-	return err.Error()
 }

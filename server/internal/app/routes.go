@@ -42,9 +42,12 @@ func (api *api) routes(wh *workout.WorkoutHandler, eh *exercise.ExerciseHandler,
 		mux.HandleFunc("POST /stripe/webhook", bh.Webhook)
 	}
 
-	// Wrap with basic auth if credentials are configured
-	protectedMetrics := middleware.BasicAuth(api.cfg.MetricsUsername, api.cfg.MetricsPassword, api.logger)(api.metricsHandler())
-	mux.Handle("GET /metrics", protectedMetrics)
+	// Keep this route explicit so incomplete credentials cannot expose metrics or the SPA.
+	if api.cfg.MetricsUsername == "" || api.cfg.MetricsPassword == "" {
+		mux.Handle("GET /metrics", http.NotFoundHandler())
+	} else {
+		mux.Handle("GET /metrics", middleware.BasicAuth(api.cfg.MetricsUsername, api.cfg.MetricsPassword, api.logger)(api.metricsHandler()))
+	}
 
 	// API endpoints (authentication required)
 	mux.HandleFunc("GET /api/workouts", wh.ListWorkouts)
@@ -90,6 +93,9 @@ func (api *api) routes(wh *workout.WorkoutHandler, eh *exercise.ExerciseHandler,
 	mux.HandleFunc("POST /api/ai/conversations/{id}/messages/recover", ah.RecoverMessage)
 	mux.HandleFunc("POST /api/ai/conversations/{id}/runs/{runID}/stop", ah.StopRun)
 	mux.HandleFunc("POST /api/ai/chat/telemetry", ah.RecordTelemetry)
+	mux.HandleFunc("POST /api/ai/chat/telemetry/batch", ah.RecordTelemetryBatch)
+	mux.HandleFunc("POST /api/ai/workout-draft/logged-weights", ah.DraftLoggedWeights)
+	mux.HandleFunc("POST /api/ai/conversations/{id}/latest-workout-draft/log", ah.SaveEditedWorkoutDraft)
 	if api.inngestHandler != nil {
 		mux.Handle("GET /inngest", api.inngestHandler)
 		mux.Handle("PUT /inngest", api.inngestHandler)
@@ -183,7 +189,34 @@ func (api *api) handleStaticFiles() http.HandlerFunc {
 
 		file, err := http.Dir("./dist").Open(r.URL.Path)
 		if err == nil {
+			info, statErr := file.Stat()
+			if statErr != nil {
+				_ = file.Close()
+				http.NotFound(w, r)
+				return
+			}
+			// FileServer redirects index.html and non-directory paths ending in a
+			// slash. Leave those cases and directories to its canonical handling.
+			if info.Mode().IsRegular() && !strings.HasSuffix(r.URL.Path, "/") && !strings.HasSuffix(r.URL.Path, "/index.html") {
+				defer file.Close()
+				setStaticCacheHeader(w, r.URL.Path)
+				http.ServeContent(w, r, info.Name(), info.ModTime(), file)
+				return
+			}
 			_ = file.Close()
+			if info.IsDir() {
+				index, indexErr := http.Dir("./dist").Open(path.Join(r.URL.Path, "index.html"))
+				if indexErr != nil {
+					http.NotFound(w, r)
+					return
+				}
+				indexInfo, indexStatErr := index.Stat()
+				_ = index.Close()
+				if indexStatErr != nil || indexInfo.IsDir() {
+					http.NotFound(w, r)
+					return
+				}
+			}
 			setStaticCacheHeader(w, r.URL.Path)
 			fs.ServeHTTP(w, r)
 			return

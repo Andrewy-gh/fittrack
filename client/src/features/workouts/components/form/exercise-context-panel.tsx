@@ -1,9 +1,5 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import {
-  formatExerciseGoalSummary,
-  getExerciseGoal,
-} from "@/features/exercises/utils/exercise-goals";
 
 function ExerciseContextCard({ goalSummary }: { goalSummary: string | null }) {
   if (!goalSummary) {
@@ -28,19 +24,9 @@ function ExerciseContextCard({ goalSummary }: { goalSummary: string | null }) {
 }
 
 export function ExerciseContextPanel({
-  exerciseId,
-  exerciseName,
+  goalSummary,
 }: {
-  exerciseId: number | null;
-  exerciseName: string;
+  goalSummary: string | null;
 }) {
-  const goalSummary = formatExerciseGoalSummary(
-    getExerciseGoal({ exerciseId, exerciseName }),
-  );
-
-  if (!exerciseId) {
-    return <ExerciseContextCard goalSummary={goalSummary} />;
-  }
-
   return <ExerciseContextCard goalSummary={goalSummary} />;
 }

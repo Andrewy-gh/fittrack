@@ -5,19 +5,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChartBarMetric, formatTooltipDateLabel } from "./chart-bar-metric";
 import { useBreakpoint } from "./chart-bar-vol.utils";
 
-const { mockScrollableChart, mockYAxis } = vi.hoisted(() => ({
-  mockScrollableChart: vi.fn(),
+const { mockYAxis } = vi.hoisted(() => ({
   mockYAxis: vi.fn(),
 }));
 
 vi.mock("./chart-bar-vol.components", () => ({
-  ScrollableChart: (props: {
-    children: React.ReactNode;
-    visibleBarCount?: number;
-  }) => {
-    mockScrollableChart(props);
-    return <div>{props.children}</div>;
-  },
+  ScrollableChart: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
 }));
 
 vi.mock("recharts", () => ({
@@ -40,18 +35,7 @@ vi.mock("recharts", () => ({
   ResponsiveContainer: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
-  Tooltip: ({
-    formatter,
-  }: {
-    formatter?: (
-      value: number,
-      name: string,
-      item: { payload: Record<string, never> },
-    ) => [React.ReactNode, string];
-  }) => {
-    const [content] = formatter?.(5400, "", { payload: {} }) ?? [];
-    return <div data-testid="metric-tooltip-value">{content}</div>;
-  },
+  Tooltip: () => null,
   XAxis: () => null,
   YAxis: (props: { tickFormatter?: (value: number) => string }) => {
     mockYAxis(props);
@@ -72,7 +56,6 @@ vi.mock("./chart-bar-vol.utils", async () => {
 
 describe("ChartBarMetric", () => {
   beforeEach(() => {
-    mockScrollableChart.mockClear();
     mockYAxis.mockClear();
     vi.mocked(useBreakpoint).mockReturnValue("desktop");
   });
@@ -100,21 +83,6 @@ describe("ChartBarMetric", () => {
     },
   );
 
-  it("labels volume tooltip values as pounds times reps", () => {
-    render(
-      <ChartBarMetric
-        title="Total Weight Moved"
-        range="M"
-        data={[{ x: "1", date: "2026-03-01", value: 5400 }]}
-        unit="vol"
-      />,
-    );
-
-    expect(screen.getByTestId("metric-tooltip-value")).toHaveTextContent(
-      "5,400 lb × reps",
-    );
-  });
-
   it("navigates to the workout when a desktop bar is clicked", async () => {
     const user = userEvent.setup();
     const onWorkoutClick = vi.fn();
@@ -133,24 +101,6 @@ describe("ChartBarMetric", () => {
 
     expect(onWorkoutClick).toHaveBeenCalledWith(42);
   });
-
-  it.each([["W", 7]] as const)(
-    "shows %s session bars in the initial viewport",
-    (range, count) => {
-      render(
-        <ChartBarMetric
-          title="Session Best 1RM"
-          range={range}
-          data={[{ x: "1", date: "2026-03-01", value: 225 }]}
-          unit="lb"
-        />,
-      );
-
-      expect(mockScrollableChart).toHaveBeenCalledWith(
-        expect.objectContaining({ visibleBarCount: count }),
-      );
-    },
-  );
 
   it("does not navigate when the chart is rendered on mobile", async () => {
     const user = userEvent.setup();

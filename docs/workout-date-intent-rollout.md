@@ -1,0 +1,11 @@
+# Workout date intent rollout
+
+The workouts/analytics slice adds date intent to the existing workout POST and PUT. The editable Luna workout form saves the user's date choice as well. Chat generation, stored chat drafts and unedited quick saves retain their preexisting timestamp rules. Historical rows keep their prior semantics. A calendar selection is stored as a day; an explicit instant can be grouped in the request zone. This does not infer intent from existing timestamps.
+
+After the existing catalog migration 00037, apply Goose 00038 (nullable provenance columns) and 00039 (timestamp-update guard) before deploying the new application. No backfill or rollout flag is needed. Base binaries use strict JSON decoding: if a new client reaches a base binary during deployment or binary rollback, a request containing `dateIntent` returns HTTP 400 without saving. The client must not strip the field and retry as a legacy write: that would change the workout's meaning. Keep the unsaved form/draft and retry against the updated service. Legacy clients can keep sending their existing payloads to either version. As long as both versions serve, intent-bearing submissions can fail visibly on the base version; this is not a zero-error mixed-version rollout.
+
+Detail reads return intent, workout fields, sets and saved suggestions from one database statement so the edit form cannot combine two versions of a workout. An owned workout with no sets still returns an empty array; missing and foreign IDs still return 404.
+
+For explicit instants, the activity and metrics queries resolve the accepted zone in PostgreSQL's tzdata namespace rather than its abbreviation table (for example, `CET` uses summer time). Omitted zones and unmarked rows keep their existing grouping. Application and database tzdata should be kept current.
+
+For an application rollback, roll back to the pre-slice binary **with both migrations retained**. Do not run Goose down as part of binary rollback. The old binary still reads timestamps in its original way. Same-instant edits preserve existing intent in storage; a timestamp change from the old binary clears intent and calendar day. Do not deploy the uncorrected `a0f7b626` intermediate binary against the guarded schema: it does not use the two-write transaction contract.

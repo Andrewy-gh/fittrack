@@ -7,6 +7,7 @@ DO $$
 DECLARE
     user_a CONSTANT TEXT := '__runtime_smoke_a__';
     user_b CONSTANT TEXT := '__runtime_smoke_b__';
+    target_exercise INTEGER;
     workout_a INTEGER;
     workout_b INTEGER;
     visible_count BIGINT;
@@ -22,7 +23,16 @@ BEGIN
     INSERT INTO stripe_customers (user_id, stripe_customer_id)
         VALUES (user_a, 'cus_runtime_smoke_a');
 
+    INSERT INTO exercise (name, user_id) VALUES ('Bench', user_a) RETURNING id INTO target_exercise;
+    INSERT INTO exercise_target (user_id, exercise_id, unit, reps) VALUES (user_a, target_exercise, 'lb', 5);
+    UPDATE exercise_target SET reps = 6 WHERE exercise_id = target_exercise;
+    INSERT INTO assistant_grant (user_id, client_id, redirect_uri, scope, timezone, access_hash, expires_at)
+        VALUES (user_a, 'fixture', 'https://example.test/cb', 'profile:read', 'UTC', 'fixture-digest', now() + interval '1 minute');
+    UPDATE assistant_grant SET last_used = now() WHERE user_id = user_a;
     PERFORM set_config('app.current_user_id', user_b, true);
+    IF EXISTS (SELECT 1 FROM exercise_target) OR EXISTS (SELECT 1 FROM assistant_grant) THEN
+        RAISE EXCEPTION 'user B can see user A targets or grants';
+    END IF;
     INSERT INTO users (user_id) VALUES (user_b);
     INSERT INTO workout (user_id, date) VALUES (user_b, now()) RETURNING id INTO workout_b;
 
@@ -56,6 +66,14 @@ BEGIN
     UPDATE workout SET notes = 'own update' WHERE id = workout_a;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'user A cannot update their own workout';
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM exercise_target WHERE exercise_id=target_exercise AND reps=6) THEN
+        RAISE EXCEPTION 'account target was not updated';
+    END IF;
+    DELETE FROM assistant_grant WHERE user_id=user_a AND last_used IS NOT NULL;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'owner could not revoke their grant';
     END IF;
 
     -- Unauthenticated webhooks may use narrow functions, not direct table access.

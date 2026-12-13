@@ -21,6 +21,41 @@ test.describe("Demo Mode - Workout Detail", () => {
     await expect(exerciseCard.first()).toBeVisible();
   });
 
+  test("opens a workout after its last exercise has been removed", async ({
+    page,
+  }) => {
+    const workout = await page.evaluate(() => {
+      const workouts = JSON.parse(
+        localStorage.getItem("fittrack-demo-workouts") ?? "[]",
+      );
+      const target = workouts.find(
+        (item: { workout_focus?: string }) =>
+          item.workout_focus === "Lower Body",
+      );
+      const sets = JSON.parse(
+        localStorage.getItem("fittrack-demo-sets") ?? "[]",
+      );
+      localStorage.setItem(
+        "fittrack-demo-sets",
+        JSON.stringify(
+          sets.filter(
+            (set: { workout_id: number }) => set.workout_id !== target.id,
+          ),
+        ),
+      );
+      return target;
+    });
+    await page.reload();
+    await page
+      .getByRole("link", { name: /lower body/i })
+      .last()
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/workouts/${workout.id}/?$`));
+    await expect(page.getByText("LOWER BODY").first()).toBeVisible();
+    await expect(page.getByText("No exercises in this workout.")).toBeVisible();
+    await expect(page.getByRole("button", { name: /delete/i })).toBeVisible();
+  });
+
   test("should show edit and delete buttons in demo mode", async ({ page }) => {
     await lowerBodyWorkout(page).click();
 

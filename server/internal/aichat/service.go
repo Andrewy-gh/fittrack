@@ -16,8 +16,6 @@ type featureAccessService interface {
 type runtime interface {
 	ModelName() string
 	Available() bool
-	GenerateValidation(ctx context.Context, prompt string) (*ValidationOutput, error)
-	StreamValidation(ctx context.Context, prompt string, onChunk func(string) error) (*StreamDone, error)
 	StreamChat(ctx context.Context, prompt string, history []RuntimeChatMessage, onChunk func(string) error) (*StreamDone, error)
 }
 
@@ -33,12 +31,7 @@ type Service struct {
 	recovery          recoveryDispatcher
 	workoutDraftSaver workout.TxSaver
 	cancelMu          sync.Mutex
-	runCancels        map[int32]runCancellation
-}
-
-type runCancellation struct {
-	owner  string
-	cancel context.CancelFunc
+	runCancels        map[int32]map[runOwner]context.CancelFunc
 }
 
 const (
@@ -55,7 +48,7 @@ func NewService(logger *slog.Logger, featureAccess featureAccessService, runtime
 		runtime:           runtime,
 		repo:              repo,
 		workoutDraftSaver: workoutDraftSaver,
-		runCancels:        make(map[int32]runCancellation),
+		runCancels:        make(map[int32]map[runOwner]context.CancelFunc),
 	}
 }
 

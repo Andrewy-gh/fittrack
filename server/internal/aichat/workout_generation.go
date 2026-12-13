@@ -3,6 +3,7 @@ package aichat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/Andrewy-gh/fittrack/server/internal/request"
 	"github.com/Andrewy-gh/fittrack/server/internal/workout"
 	"github.com/firebase/genkit/go/ai"
+	"github.com/firebase/genkit/go/core/status"
 	"github.com/firebase/genkit/go/genkit"
 	"github.com/go-playground/validator/v10"
 )
@@ -22,6 +24,8 @@ const (
 )
 
 var workoutDraftValidator = validator.New()
+
+var errWorkoutDraftRepairExhausted = errors.New("workout draft repair exhausted")
 
 type workoutDraftGenerator func(
 	ctx context.Context,
@@ -59,7 +63,7 @@ func defineWorkoutDraftTool(g *genkit.Genkit, modelName string) ai.Tool {
 				return nil, err
 			}
 
-			draft, err := generateWorkoutDraft(ctx, g, modelName, input, time.Now())
+			draft, err := generateWorkoutDraft(ctx, g, modelName, input, runDate(ctx, time.Now()))
 			logAIChatTraceContext(ctx, "workout_draft_tool_finished",
 				"elapsed_ms", time.Since(startedAt).Milliseconds(),
 				"model", modelName,
@@ -121,6 +125,21 @@ func generateWorkoutDraft(
 	return generateWorkoutDraftWith(ctx, g, modelName, input, now, generateWorkoutDraftData)
 }
 
+// Generated drafts cannot supply catalog links or recommendation snapshots: those
+// references come from the exercise catalog and user-specific application state.
+// Stored drafts and workout requests retain their existing, broader shape.
+type generatedWorkoutDraft struct {
+	Date         string                     `json:"date"`
+	Notes        *string                    `json:"notes,omitempty"`
+	WorkoutFocus *string                    `json:"workoutFocus,omitempty"`
+	Exercises    []generatedWorkoutExercise `json:"exercises"`
+}
+
+type generatedWorkoutExercise struct {
+	Name string             `json:"name"`
+	Sets []workout.SetInput `json:"sets"`
+}
+
 func generateWorkoutDraftData(
 	ctx context.Context,
 	g *genkit.Genkit,
@@ -128,16 +147,34 @@ func generateWorkoutDraftData(
 	systemPrompt string,
 	userPrompt string,
 ) (*workout.CreateWorkoutRequest, error) {
-	output, _, err := genkit.GenerateData[workout.CreateWorkoutRequest](ctx, g,
+	output, response, err := genkit.GenerateData[generatedWorkoutDraft](ctx, g,
 		ai.WithModelName(modelName),
+		ai.WithUse(requestBudgetGuard(modelName)),
 		ai.WithSystem(systemPrompt),
 		ai.WithPrompt(userPrompt),
 	)
 	if err != nil {
+		// Genkit can accept the schema and still fail decoding into Go types
+		// (e.g. an integer outside int range). Provider failures populate
+		// response.Error; only classify a decode failure on a successful response.
+		var decodeErr *json.UnmarshalTypeError
+		if response != nil && response.Error == nil && errors.As(err, &decodeErr) {
+			return nil, status.Errorf(status.ErrInvalidOutput, "decode workout draft: %w", err)
+		}
 		return nil, err
 	}
 
-	return output, nil
+	if output == nil {
+		return nil, nil
+	}
+	draft := &workout.CreateWorkoutRequest{
+		Date: output.Date, Notes: output.Notes, WorkoutFocus: output.WorkoutFocus,
+		Exercises: make([]workout.ExerciseInput, len(output.Exercises)),
+	}
+	for i, exercise := range output.Exercises {
+		draft.Exercises[i] = workout.ExerciseInput{Name: exercise.Name, Sets: exercise.Sets}
+	}
+	return draft, nil
 }
 
 func generateWorkoutDraftWith(
@@ -170,6 +207,9 @@ func generateWorkoutDraftWith(
 				"error", traceError(err),
 				"request_id", request.GetRequestID(ctx),
 			)
+			if attempt == 2 && errors.Is(err, status.ErrInvalidOutput) {
+				return nil, fmt.Errorf("%w: invalid structured output after repair retry: %w", errWorkoutDraftRepairExhausted, err)
+			}
 			return nil, fmt.Errorf("generate workout draft: %w", err)
 		}
 		logAIChatTraceContext(ctx, "workout_draft_generation_attempt_finished",
@@ -182,15 +222,21 @@ func generateWorkoutDraftWith(
 
 		normalizeWorkoutDraft(output)
 		if err := validateWorkoutDraft(output); err != nil {
+			if attempt == 2 {
+				return nil, fmt.Errorf("%w: validate workout draft after repair retry: %w", errWorkoutDraftRepairExhausted, err)
+			}
 			return nil, fmt.Errorf("validate workout draft: %w", err)
 		}
 
+		if strings.TrimSpace(input.WorkoutDate) == "" {
+			output.Date = now.Format(time.RFC3339)
+		}
 		qualityErr := validateWorkoutDraftQuality(input, output)
 		if qualityErr == nil {
 			return output, nil
 		}
 		if attempt == 2 {
-			return nil, fmt.Errorf("validate workout draft quality after repair retry: %w", qualityErr)
+			return nil, fmt.Errorf("%w: validate workout draft quality after repair retry: %w", errWorkoutDraftRepairExhausted, qualityErr)
 		}
 
 		// Trace marker: explains why the tool is about to spend time on a second model call.
@@ -203,7 +249,7 @@ func generateWorkoutDraftWith(
 		userPrompt = buildWorkoutGenerationRepairPrompt(input, qualityErr)
 	}
 
-	return nil, fmt.Errorf("generate workout draft: exhausted quality repair attempts")
+	return nil, errWorkoutDraftRepairExhausted
 }
 
 func workoutDraftExerciseCount(draft *workout.CreateWorkoutRequest) int {
@@ -225,8 +271,8 @@ func buildWorkoutGenerationPrompt(input WorkoutGenerationToolInput, now time.Tim
 	dateInstruction := fmt.Sprintf("If the user did not specify a workout date, use %s for the date field.", currentTimestamp)
 	if requested := strings.TrimSpace(input.WorkoutDate); requested != "" {
 		dateInstruction = fmt.Sprintf(
-			`Use the user's requested workout date "%s" for the "date" field. If the request is relative, interpret it from the user's local day rather than UTC, and do not shift it because of a UTC date boundary. Return the final value as an RFC3339 timestamp in the "date" field.`,
-			requested,
+			`Use the user's requested workout date "%s" for the "date" field. If the request is relative, interpret it from the user's local day rather than UTC (current local time: %s), and do not shift it because of a UTC date boundary. Return the final value as an RFC3339 timestamp in the "date" field.`,
+			requested, currentTimestamp,
 		)
 	}
 

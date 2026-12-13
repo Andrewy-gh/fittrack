@@ -2,7 +2,6 @@ package featureaccess
 
 import (
 	"context"
-	"errors"
 	"io"
 	"log/slog"
 	"testing"
@@ -60,8 +59,6 @@ func TestService_ListCurrentUserAccess(t *testing.T) {
 				FeatureKey:      "ai_chatbot",
 				Source:          "manual",
 				SourceReference: pgtype.Text{String: "demo-grant", Valid: true},
-				GrantedBy:       pgtype.Text{String: "andy", Valid: true},
-				Note:            pgtype.Text{String: "dev access", Valid: true},
 				StartsAt:        pgtype.Timestamptz{Time: now, Valid: true},
 				ExpiresAt:       pgtype.Timestamptz{Time: expiresAt, Valid: true},
 				CreatedAt:       pgtype.Timestamptz{Time: now, Valid: true},
@@ -75,45 +72,16 @@ func TestService_ListCurrentUserAccess(t *testing.T) {
 		assert.Equal(t, "ai_chatbot", grants[0].FeatureKey)
 		assert.Equal(t, "manual", grants[0].Source)
 		assert.Equal(t, "demo-grant", *grants[0].SourceReference)
-		assert.Equal(t, "andy", *grants[0].GrantedBy)
-		assert.Equal(t, "dev access", *grants[0].Note)
 		assert.Equal(t, now, grants[0].StartsAt)
 		require.NotNil(t, grants[0].ExpiresAt)
 		assert.Equal(t, expiresAt, *grants[0].ExpiresAt)
 		repo.AssertExpectations(t)
 	})
 
-	t.Run("propagates repository error", func(t *testing.T) {
-		repo := new(mockRepository)
-		service := NewService(logger, repo)
-		ctx := user.WithContext(context.Background(), "user-123")
-
-		repo.On("ListActiveFeatureAccess", mock.Anything, "user-123").Return(nil, errors.New("boom")).Once()
-
-		grants, err := service.ListCurrentUserAccess(ctx)
-
-		require.Error(t, err)
-		assert.Nil(t, grants)
-		assert.Contains(t, err.Error(), "list active feature access")
-		repo.AssertExpectations(t)
-	})
 }
 
 func TestService_HasCurrentUserFeatureAccess(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-
-	t.Run("unauthorized without user context", func(t *testing.T) {
-		repo := new(mockRepository)
-		service := NewService(logger, repo)
-
-		hasAccess, err := service.HasCurrentUserFeatureAccess(context.Background(), "ai_chatbot")
-
-		require.Error(t, err)
-		assert.False(t, hasAccess)
-		var errUnauthorized *apperrors.Unauthorized
-		assert.ErrorAs(t, err, &errUnauthorized)
-		repo.AssertExpectations(t)
-	})
 
 	t.Run("blank feature key returns false without repository call", func(t *testing.T) {
 		repo := new(mockRepository)

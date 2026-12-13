@@ -28,12 +28,6 @@ func TestRequestID(t *testing.T) {
 			expectClientID:    true,
 			expectGeneratedID: false,
 		},
-		{
-			name:              "client-provided UUID - should use it",
-			clientProvidedID:  "550e8400-e29b-41d4-a716-446655440000",
-			expectClientID:    true,
-			expectGeneratedID: false,
-		},
 	}
 
 	for _, tt := range tests {

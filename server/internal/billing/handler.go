@@ -9,6 +9,7 @@ import (
 
 	apperrors "github.com/Andrewy-gh/fittrack/server/internal/errors"
 	"github.com/Andrewy-gh/fittrack/server/internal/response"
+	"github.com/stripe/stripe-go/v83/webhook"
 )
 
 const maxWebhookPayloadBytes = 1 << 20
@@ -33,6 +34,19 @@ func NewHandler(logger *slog.Logger, service billingService) *Handler {
 	}
 }
 
+// CreateCheckoutSession godoc
+// @Summary Create billing checkout session
+// @Tags billing
+// @Produce json
+// @Security StackAuth
+// @Success 200 {object} billing.CheckoutSessionResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 403 {object} response.ErrorResponse
+// @Failure 404 {object} response.ErrorResponse
+// @Failure 409 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Failure 503 {object} response.ErrorResponse
+// @Router /billing/checkout-session [post]
 func (h *Handler) CreateCheckoutSession(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.service.CreateCheckoutSession(r.Context())
 	if err != nil {
@@ -45,6 +59,20 @@ func (h *Handler) CreateCheckoutSession(w http.ResponseWriter, r *http.Request) 
 	}
 }
 
+// CreateCustomerPortalSession godoc
+// @Summary Create billing customer portal session
+// @Tags billing
+// @Produce json
+// @Security StackAuth
+// @Param return_to query string false "Return destination; unrecognized values use chat" Enums(chat,settings)
+// @Success 200 {object} billing.CustomerPortalSessionResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 403 {object} response.ErrorResponse
+// @Failure 404 {object} response.ErrorResponse
+// @Failure 409 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Failure 503 {object} response.ErrorResponse
+// @Router /billing/customer-portal-session [post]
 func (h *Handler) CreateCustomerPortalSession(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.service.CreateCustomerPortalSession(r.Context(), parsePortalReturnDestination(r))
 	if err != nil {
@@ -64,6 +92,19 @@ func parsePortalReturnDestination(r *http.Request) PortalReturnDestination {
 	return PortalReturnChat
 }
 
+// CreateSubscriptionCancelPortalSession godoc
+// @Summary Create subscription cancellation portal session
+// @Tags billing
+// @Produce json
+// @Security StackAuth
+// @Success 200 {object} billing.CustomerPortalSessionResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 403 {object} response.ErrorResponse
+// @Failure 404 {object} response.ErrorResponse
+// @Failure 409 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Failure 503 {object} response.ErrorResponse
+// @Router /billing/subscription-cancel-portal-session [post]
 func (h *Handler) CreateSubscriptionCancelPortalSession(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.service.CreateSubscriptionCancelPortalSession(r.Context())
 	if err != nil {
@@ -76,6 +117,19 @@ func (h *Handler) CreateSubscriptionCancelPortalSession(w http.ResponseWriter, r
 	}
 }
 
+// CurrentStatus godoc
+// @Summary Get current billing access and trial usage
+// @Tags billing
+// @Produce json
+// @Security StackAuth
+// @Success 200 {object} billing.StatusResponse
+// @Failure 401 {object} response.ErrorResponse
+// @Failure 403 {object} response.ErrorResponse
+// @Failure 404 {object} response.ErrorResponse
+// @Failure 409 {object} response.ErrorResponse
+// @Failure 500 {object} response.ErrorResponse
+// @Failure 503 {object} response.ErrorResponse
+// @Router /billing/status [get]
 func (h *Handler) CurrentStatus(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.service.CurrentStatus(r.Context())
 	if err != nil {
@@ -96,7 +150,15 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.service.HandleWebhook(r.Context(), payload, r.Header.Get("Stripe-Signature")); err != nil {
-		h.writeServiceError(w, r, err, http.StatusBadRequest, "failed to process stripe webhook")
+		switch {
+		case errors.Is(err, webhook.ErrNotSigned), errors.Is(err, webhook.ErrInvalidHeader), errors.Is(err, webhook.ErrNoValidSignature):
+			// Preserve the existing redacted 400 for these signature failures.
+			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "unauthorized", err)
+		case errors.Is(err, errInvalidWebhook):
+			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "failed to process stripe webhook", err)
+		default:
+			response.ErrorJSON(w, r, h.logger, http.StatusInternalServerError, "failed to process stripe webhook", err)
+		}
 		return
 	}
 

@@ -1,5 +1,7 @@
-import type { WorkoutCreateWorkoutRequest } from "../client/types.gen";
+import { WorkoutDateIntentSchema } from "@/features/workouts/utils/workout-day";
+import type { WorkoutCreateWorkoutHttpBody } from "../client/types.gen";
 import * as v from "valibot";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { recommendationSnapshotSchema } from "@/features/workouts/utils/recommendation-context";
 
 const STORAGE_KEY = "workout-entry-form-data";
@@ -10,9 +12,18 @@ const getStorageKey = (userId?: string): string => {
   return userId ? `${STORAGE_KEY}-${userId}` : STORAGE_KEY;
 };
 
+export type ImportedRecommendationContext = {
+  baseline: WorkoutCreateWorkoutHttpBody;
+  recommendations?: WorkoutCreateWorkoutHttpBody["recommendations"];
+};
+
+export type StoredWorkoutDraft = WorkoutCreateWorkoutHttpBody & {
+  importedRecommendationContext?: ImportedRecommendationContext;
+};
+
 export type WorkoutDraftStorage = {
-  save: (data: WorkoutCreateWorkoutRequest, userId?: string) => void;
-  load: (userId?: string) => WorkoutCreateWorkoutRequest | null;
+  save: (data: StoredWorkoutDraft, userId?: string) => void;
+  load: (userId?: string) => StoredWorkoutDraft | null;
   clear: (userId?: string) => void;
 };
 
@@ -23,11 +34,27 @@ const WorkoutSetSchema = v.object({
 });
 
 const WorkoutExerciseSchema = v.object({
+  catalog_id: v.optional(v.string()),
   name: v.string(),
   sets: v.array(WorkoutSetSchema),
 });
 
+const WorkoutValuesSchema = v.object({
+  dateIntent: v.optional(v.nullable(WorkoutDateIntentSchema)),
+  date: v.string(),
+  notes: v.optional(v.string()),
+  workoutFocus: v.optional(v.string()),
+  exercises: v.array(WorkoutExerciseSchema),
+});
+
 const WorkoutDraftSchema = v.object({
+  importedRecommendationContext: v.optional(
+    v.object({
+      baseline: WorkoutValuesSchema,
+      recommendations: v.optional(v.array(recommendationSnapshotSchema)),
+    }),
+  ),
+  dateIntent: v.optional(v.nullable(WorkoutDateIntentSchema)),
   recommendations: v.optional(
     v.fallback(v.array(recommendationSnapshotSchema), []),
   ),
@@ -37,7 +64,7 @@ const WorkoutDraftSchema = v.object({
   exercises: v.array(WorkoutExerciseSchema),
 });
 
-function parseWorkoutDraft(input: unknown): WorkoutCreateWorkoutRequest | null {
+function parseWorkoutDraft(input: unknown): StoredWorkoutDraft | null {
   const result = v.safeParse(WorkoutDraftSchema, input);
 
   if (!result.success) {
@@ -49,18 +76,23 @@ function parseWorkoutDraft(input: unknown): WorkoutCreateWorkoutRequest | null {
     return null;
   }
 
-  return {
+  const draft: StoredWorkoutDraft = {
+    ...(result.output.importedRecommendationContext && {
+      importedRecommendationContext:
+        result.output.importedRecommendationContext,
+    }),
     recommendations: result.output.recommendations,
     date: result.output.date,
     notes: result.output.notes,
     workoutFocus: result.output.workoutFocus,
     exercises: result.output.exercises,
   };
+  if (result.output.dateIntent !== undefined)
+    draft.dateIntent = result.output.dateIntent;
+  return draft;
 }
 
-function deserializeDraft(
-  rawValue: string,
-): WorkoutCreateWorkoutRequest | null {
+function deserializeDraft(rawValue: string): StoredWorkoutDraft | null {
   try {
     const parsed: unknown = JSON.parse(rawValue);
     return parseWorkoutDraft(parsed);
@@ -79,7 +111,7 @@ export function createWorkoutDraftStorage(
       }
 
       try {
-        storage.setItem(getStorageKey(userId), JSON.stringify(data));
+        writeDraft(storage, getStorageKey(userId), JSON.stringify(data));
       } catch (error) {
         console.warn("Failed to save to localStorage:", error);
       }
@@ -103,7 +135,7 @@ export function createWorkoutDraftStorage(
       }
 
       try {
-        storage.removeItem(getStorageKey(userId));
+        removeDraft(storage, getStorageKey(userId));
       } catch (error) {
         console.warn("Failed to clear localStorage:", error);
       }
@@ -127,16 +159,150 @@ function getBrowserStorage(): StorageLike | undefined {
 export const workoutDraftStorage =
   createWorkoutDraftStorage(getBrowserStorage());
 
-export const loadFromLocalStorage = (
-  userId?: string,
-  draftStorage: WorkoutDraftStorage = workoutDraftStorage,
-): WorkoutCreateWorkoutRequest | null => {
-  return draftStorage.load(userId);
+/** A workout form tied to the exact Luna conversation draft it came from. */
+export type LunaWorkoutDraft = {
+  conversationId: number;
+  sourceRunId: number | null;
+  workout: StoredWorkoutDraft;
 };
 
-export const clearLocalStorage = (
-  userId?: string,
-  draftStorage: WorkoutDraftStorage = workoutDraftStorage,
-) => {
-  draftStorage.clear(userId);
+/** Stable route identity; an old URL must never open a replacement draft. */
+export function lunaDraftId(draft: Omit<LunaWorkoutDraft, "workout">): string {
+  return `${draft.conversationId}:${draft.sourceRunId ?? 0}`;
+}
+
+/** Separate from manual and demo drafts; only authenticated users have this slot. */
+export const lunaWorkoutDraftStorage = {
+  load(userId: string): LunaWorkoutDraft | null {
+    const raw = readRawDraft(getBrowserStorage(), getLunaStorageKey(userId));
+    return raw ? deserializeLunaDraft(raw) : null;
+  },
+  save(userId: string, draft: LunaWorkoutDraft): boolean {
+    try {
+      const storage = getBrowserStorage();
+      if (!storage) return false;
+      writeDraft(storage, getLunaStorageKey(userId), JSON.stringify(draft));
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  clear(userId: string): void {
+    try {
+      const storage = getBrowserStorage();
+      if (storage) removeDraft(storage, getLunaStorageKey(userId));
+    } catch (error) {
+      console.warn("Failed to clear Luna workout draft:", error);
+    }
+  },
 };
+
+function getLunaStorageKey(userId: string) {
+  return `luna-workout-form-data-${userId}`;
+}
+
+function deserializeLunaDraft(raw: string): LunaWorkoutDraft | null {
+  try {
+    const parsed = v.safeParse(
+      v.object({
+        conversationId: v.pipe(v.number(), v.integer(), v.minValue(1)),
+        sourceRunId: v.nullable(v.pipe(v.number(), v.integer(), v.minValue(1))),
+        workout: v.unknown(),
+      }),
+      JSON.parse(raw),
+    );
+    if (!parsed.success) return null;
+    const workout = parseWorkoutDraft(parsed.output.workout);
+    return workout ? { ...parsed.output, workout } : null;
+  } catch {
+    return null;
+  }
+}
+
+function readRawDraft(storage: StorageLike | undefined, key: string) {
+  try {
+    return storage?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function draftChangeEvent(key: string) {
+  return `fittrack:draft-change:${key}`;
+}
+
+function notifyDraftChange(storage: StorageLike, key: string) {
+  // A native storage event only reaches other tabs. Ignore injected stores.
+  if (storage === getBrowserStorage()) {
+    window.dispatchEvent(new Event(draftChangeEvent(key)));
+  }
+}
+
+function writeDraft(storage: StorageLike, key: string, raw: string) {
+  // Read the real slot: another tab may have changed it since the last save.
+  // Changed drafts still write synchronously, with no pending data to flush.
+  if (readRawDraft(storage, key) === raw) return;
+  storage.setItem(key, raw);
+  notifyDraftChange(storage, key);
+}
+
+function removeDraft(storage: StorageLike, key: string) {
+  storage.removeItem(key);
+  notifyDraftChange(storage, key);
+}
+
+function emptyDraftSnapshot() {
+  return null;
+}
+
+function useRawDraft(key: string | null) {
+  const snapshot = useCallback(
+    () => (key === null ? null : readRawDraft(getBrowserStorage(), key)),
+    [key],
+  );
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      if (key === null) return () => {};
+      const event = draftChangeEvent(key);
+      function onStorage(change: StorageEvent) {
+        if (
+          (change.key === key || change.key === null) &&
+          change.storageArea === getBrowserStorage()
+        ) {
+          onChange();
+        }
+      }
+      window.addEventListener(event, onChange);
+      window.addEventListener("storage", onStorage);
+      return () => {
+        window.removeEventListener(event, onChange);
+        window.removeEventListener("storage", onStorage);
+      };
+    },
+    [key],
+  );
+  return useSyncExternalStore(subscribe, snapshot, emptyDraftSnapshot);
+}
+
+/** Subscribe to the manual/demo and Luna resume links without re-parsing unchanged drafts. */
+export function useWorkoutDraftStatus(userId?: string) {
+  const manualRaw = useRawDraft(getStorageKey(userId));
+  const lunaRaw = useRawDraft(userId ? getLunaStorageKey(userId) : null);
+  const hasWorkoutInProgress = useMemo(
+    () => !!manualRaw && deserializeDraft(manualRaw) !== null,
+    [manualRaw],
+  );
+  const lunaResumeId = useMemo(() => {
+    const draft = lunaRaw ? deserializeLunaDraft(lunaRaw) : null;
+    return draft ? lunaDraftId(draft) : null;
+  }, [lunaRaw]);
+  return { hasWorkoutInProgress, lunaResumeId };
+}
+
+/** Clear this device's demo drafts and the requested account's drafts, notifying the workout list. */
+export function clearWorkoutDraftsForDevice(userId?: string): void {
+  workoutDraftStorage.clear();
+  if (!userId) return;
+  workoutDraftStorage.clear(userId);
+  lunaWorkoutDraftStorage.clear(userId);
+}

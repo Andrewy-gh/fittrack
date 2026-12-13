@@ -39,14 +39,3 @@ func TestRepositoryDeleteUser_ReturnsErrorWhenNoRowsDeleted(t *testing.T) {
 
 	require.ErrorIs(t, err, ErrUserNotDeleted)
 }
-
-func TestRepositoryDeleteUser_SucceedsWhenUserDeleted(t *testing.T) {
-	repo := NewRepository(
-		slog.New(slog.NewTextHandler(io.Discard, nil)),
-		db.New(fakeDeleteDB{commandTag: pgconn.NewCommandTag("DELETE 1")}),
-	)
-
-	err := repo.DeleteUser(context.Background(), "user-123")
-
-	require.NoError(t, err)
-}

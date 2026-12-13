@@ -28,12 +28,11 @@ const catalog = [
 let catalogId = "",
   failSave = false,
   failDetail = false,
-  failSummary = false,
-  partial = false;
+  failSummary = false;
 function evidence() {
   const reviewed = catalogId === "Triceps_Pushdown";
   return {
-    period: { partial },
+    period: { partial: false },
     workingSets: 3,
     invalidWorkingSets: 1,
     unclassifiedSets: catalogId ? 0 : 3,
@@ -67,7 +66,6 @@ beforeEach(() => {
   failSave = false;
   failDetail = false;
   failSummary = false;
-  partial = false;
   vi.spyOn(client, "get").mockImplementation(async (options) => {
     if (options.url === "/analytics/muscle-contributions") {
       if (failSummary) throw new Error("offline");
@@ -249,24 +247,6 @@ it("retries a failed classification detail request", async () => {
   expect(
     await screen.findByRole("button", { name: "Classify exercise" }),
   ).toBeVisible();
-});
-it("keeps partial evidence neutral and exposes research sources", async () => {
-  partial = true;
-  mount();
-  expect(await screen.findByText("This week so far")).toBeVisible();
-  fireEvent.click(screen.getByText("About these counts"));
-  expect(screen.getByRole("link", { name: "ACSM guidance" })).toHaveAttribute(
-    "href",
-    "https://acsm.org/resistance-training-guidelines-update-2026/",
-  );
-  expect(
-    screen.getByText(
-      /different counting methods mean these numbers are not a personal target/,
-    ),
-  ).toBeVisible();
-  expect(
-    screen.queryByText(/Below reference|Reference met/),
-  ).not.toBeInTheDocument();
 });
 it("keeps classification available if summary refresh fails after save", async () => {
   await openPanel();

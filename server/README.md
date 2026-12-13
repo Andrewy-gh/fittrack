@@ -50,7 +50,7 @@ source ./setenv.sh
 2. Start database:
 
 ```bash
-docker compose --project-name fittrack-local-pg15 up -d postgres
+docker compose --project-name fittrack-local-pg17 up -d postgres
 ```
 
 3. Initialize the database (first time only):
@@ -77,7 +77,9 @@ go run ./cmd/gemini-smoke
 
 Expected env var: `GEMINI_API_KEY` or `GOOGLE_API_KEY`
 
-Optional env var: `GEMINI_MODEL` (defaults to `googleai/gemini-2.5-flash`)
+Optional env var: `GEMINI_MODEL` (defaults to `googleai/gemini-2.5-flash`). Chat requires an exact model profile in `internal/config/ai_chat.go`; a new model ID needs an explicit budget before use.
+
+Chat admission uses an application safety envelope, **not an exact provider token count**: 256 KiB for Gemini Flash, 128 KiB for Luna. Inside the locked transaction it charges escaped UTF-8 bytes for the prompt, every stored message, the rendered training/system instructions, plus framing and a 16 KiB tool-schema allowance checked at runtime initialization. Both profiles reserve 32 KiB each for output and tool growth. Over-budget admission returns HTTP 413 without storing the turn or spending a trial prompt; the client restores the input and suggests starting a new conversation. Nothing is trimmed to fit. Later provider calls recheck the actual serialized request including tool results; exceeding that request budget or the tool-turn limit retains the charge. Other definitive failures before any assistant text or draft restore the prompt to the trial subscription that paid for it. Stopping a run retains the charge.
 
 The command respects existing shell env first, then loads `server/.env` and `server/setenv.sh` if present. It sends one real Genkit request to Gemini, times out after 20 seconds, and prints a short model response to stdout.
 
@@ -233,7 +235,8 @@ The structured workout chat slice exposes persisted chat endpoints under `/api/a
 - `GET /api/ai/conversations/{id}`
 - `POST /api/ai/conversations/{id}/messages/stream`
 - `POST /api/ai/conversations/{id}/messages/recover`
-- `POST /api/ai/chat/telemetry`
+- `POST /api/ai/chat/telemetry` (one event)
+- `POST /api/ai/chat/telemetry/batch` (two related events, one fresh cohort lookup)
 
 `GET /api/ai/conversations/{id}` also returns the conversation's `latest_workout_draft` when the assistant has produced a structured workout draft for that thread.
 
@@ -274,10 +277,10 @@ make DB_READY_TIMEOUT=60 dev
 
 ```bash
 # Check database logs
-docker compose --project-name fittrack-local-pg15 logs postgres
+docker compose --project-name fittrack-local-pg17 logs postgres
 
 # Check database health
-docker compose --project-name fittrack-local-pg15 ps
+docker compose --project-name fittrack-local-pg17 ps
 ```
 
 **Missing goose:**
@@ -289,17 +292,15 @@ export PATH="$HOME/go/bin:$PATH"
 
 **Postgres auth failures after changing DB_USER/DB_PASSWORD or switching branches:**
 
-PostgreSQL 15.19 uses the dedicated `fittrack-local-pg15` Compose project,
-`fittrack-postgres15` container, and fresh `server/_db-data-pg15` storage.
+PostgreSQL 17.12 uses the dedicated `fittrack-local-pg17` Compose project,
+`fittrack-postgres17` container, and fresh `server/_db-data-pg17` storage.
 Make targets explicitly select that project even if `COMPOSE_PROJECT_NAME`
-is inherited. The old `db` container and `server/_db-data` (PostgreSQL 16)
-are left untouched. Do not remove either directory to repair an authentication
-error: verify the selected container and its original initialization credentials.
+is inherited. Leave the old PG15 and PG16 containers and data directories
+intact. Do not delete data to repair an authentication error: verify the
+selected container and its original initialization credentials.
 
-See [worktree setup and rollback](../docs/worktrees.md) before any storage
-transition. PostgreSQL 16 data cannot be opened by PostgreSQL 15, and
-`pg_upgrade` cannot downgrade it. Back up and separately rehearse any optional
-logical data transfer. Concurrent worktrees use the documented wrapper commands;
+See [worktree setup and rollback](../docs/worktrees.md) before switching
+servers or transferring any existing data. Concurrent worktrees use the documented wrapper commands;
 legacy Make targets operate the shared server and must not be wrapped in a
 worktree command.
 
@@ -325,7 +326,7 @@ make sqlc              # Generate SQL code from query.sql
 make test              # Run all tests
 make test-fast         # Run the quick short suite without the DB package
 make test-short        # Start the local DB and run the short suite
-make test-integration  # Start the local DB and run the full suite with integration tests
+make test-integration  # Run the full suite on the prepared isolated worktree TEST database
 make vet               # Run go vet
 make migrate-up        # Apply all pending migrations
 make migrate-down      # Rollback last migration
@@ -334,5 +335,5 @@ make docker-down       # Stop PostgreSQL container
 make clean             # Clean build files and cache
 ```
 
-Use `make test` for the full Go suite without local DB setup, and `make test-fast` for the quick no-DB-package short-mode check used by pre-commit. Use `make test-short` when you need the local DB boot and migrations but still want short-mode tests, and use `make test-integration` when you need DB-backed integration tests because it runs the full suite without `-short`.
+Use `make test-fast` for the quick short-mode check used by pre-commit. For the full DB-backed suite, first follow [worktree setup](../docs/worktrees.md) and run `node scripts/worktree.ts prepare --mode test --json` from the repository root; then run `make test-integration` from `server/`. The target checks readiness and runs through the native TEST owner; it does not start services or prepare databases. `make test` and `make test-short` are legacy/unmanaged entry points and do not provide that isolation; the catalog storage test refuses an unowned target.
 

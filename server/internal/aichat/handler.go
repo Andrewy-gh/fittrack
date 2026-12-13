@@ -4,25 +4,28 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"strconv"
 	"time"
 
+	"github.com/Andrewy-gh/fittrack/server/internal/aichat/streamevent"
 	"github.com/Andrewy-gh/fittrack/server/internal/request"
 	"github.com/Andrewy-gh/fittrack/server/internal/response"
 )
 
 type chatService interface {
-	Validate(ctx context.Context, prompt string) (*ValidateResponse, error)
-	EnsureAllowed(ctx context.Context) error
 	CurrentUserHasFeatureAccess(ctx context.Context) (bool, error)
-	StreamValidate(ctx context.Context, prompt string, onChunk func(string) error) (*StreamDone, error)
 	CreateConversation(ctx context.Context) (*Conversation, error)
 	ListConversations(ctx context.Context) ([]ConversationSummary, error)
 	GetConversation(ctx context.Context, conversationID int32) (*ConversationDetail, error)
+	DraftLoggedWeights(ctx context.Context, names []string, planned time.Time) ([]DraftLoggedWeight, error)
 	DeleteConversation(ctx context.Context, conversationID int32) error
 	DeleteAllConversations(ctx context.Context) (*DeleteAllConversationsResult, error)
-	SaveLatestWorkoutDraft(ctx context.Context, conversationID int32) (*SaveLatestWorkoutDraftResponse, error)
+	SaveLatestWorkoutDraft(ctx context.Context, conversationID int32, expectedRunID *int32) (*SaveLatestWorkoutDraftResponse, error)
+	SaveEditedWorkoutDraft(ctx context.Context, conversationID int32, input SaveEditedWorkoutDraftInput) (*SaveLatestWorkoutDraftResponse, error)
 	RequestMessageRecovery(ctx context.Context, conversationID int32, reason string) (*RecoverMessageResponse, error)
 	PrepareMessageStream(ctx context.Context, conversationID int32, prompt string, requestID string) (*PreparedMessageStream, error)
 	StartMessageGeneration(ctx context.Context, prepared *PreparedMessageStream) error
@@ -74,72 +77,6 @@ func NewHandler(logger *slog.Logger, service chatService) *Handler {
 	return &Handler{
 		logger:  logger,
 		service: service,
-	}
-}
-
-// Validate runs the unrouted Phase-0 AI chat validation flow.
-func (h *Handler) Validate(w http.ResponseWriter, r *http.Request) {
-	req, ok := h.decodePromptRequest(w, r)
-	if !ok {
-		return
-	}
-
-	resp, err := h.service.Validate(r.Context(), req.Prompt)
-	if err != nil {
-		h.writeServiceError(w, r, err, http.StatusBadGateway, "failed to generate ai chat validation")
-		return
-	}
-
-	if err := response.JSON(w, http.StatusOK, resp); err != nil {
-		response.ErrorJSON(w, r, h.logger, http.StatusInternalServerError, "failed to write response", err)
-	}
-}
-
-// StreamValidate runs the unrouted Phase-0 streaming validation flow.
-func (h *Handler) StreamValidate(w http.ResponseWriter, r *http.Request) {
-	req, ok := h.decodePromptRequest(w, r)
-	if !ok {
-		return
-	}
-
-	if err := h.service.EnsureAllowed(r.Context()); err != nil {
-		h.writeServiceError(w, r, err, http.StatusBadGateway, "failed to start ai chat validation stream")
-		return
-	}
-
-	sse, err := h.startSSE(w)
-	if err != nil {
-		response.ErrorJSON(w, r, h.logger, http.StatusInternalServerError, "failed to start ai chat validation stream", err)
-		return
-	}
-
-	if err := sse.write("start", StreamEvent{
-		Type:      "start",
-		RequestID: request.GetRequestID(r.Context()),
-	}); err != nil {
-		h.logStreamWriteFailure("failed to start ai chat validation stream", r, err)
-		return
-	}
-
-	done, err := h.service.StreamValidate(r.Context(), req.Prompt, func(delta string) error {
-		return sse.write("delta", StreamEvent{
-			Type:  "delta",
-			Delta: delta,
-		})
-	})
-	if err != nil {
-		if !h.writeStreamError(sse, r, 0, 0, 0, "failed to generate ai chat validation", err) {
-			h.logServiceFailure("failed to stream ai chat validation response", r, err)
-		}
-		return
-	}
-
-	if err := sse.write("done", StreamEvent{
-		Type:  "done",
-		Model: done.Model,
-		Text:  done.Text,
-	}); err != nil {
-		h.logStreamWriteFailure("failed to finish ai chat validation stream", r, err)
 	}
 }
 
@@ -268,11 +205,12 @@ func (h *Handler) DeleteAllConversations(w http.ResponseWriter, r *http.Request)
 
 // SaveLatestWorkoutDraft godoc
 // @Summary Save the latest AI chat workout draft
-// @Description Creates a workout from the conversation's latest structured workout draft and marks that draft as saved.
+// @Description Creates a workout from the conversation's latest structured workout draft and marks that draft as saved. Pass sourceRunId to save only the displayed draft.
 // @Tags ai-chat
 // @Produce json
 // @Security StackAuth
 // @Param id path int true "Conversation ID"
+// @Param sourceRunId query int false "Expected source run ID; 0 means a legacy draft without a run" minimum(0) maximum(2147483647)
 // @Success 200 {object} aichat.SaveLatestWorkoutDraftResponse
 // @Failure 400 {object} response.Error
 // @Failure 401 {object} response.Error
@@ -287,7 +225,26 @@ func (h *Handler) SaveLatestWorkoutDraft(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	resp, err := h.service.SaveLatestWorkoutDraft(r.Context(), conversationID)
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "invalid workout draft source", nil)
+		return
+	}
+	var expectedRunID *int32
+	if values, present := query["sourceRunId"]; present {
+		if len(values) != 1 {
+			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "invalid workout draft source", nil)
+			return
+		}
+		runID, err := strconv.ParseInt(values[0], 10, 32)
+		if err != nil || runID < 0 {
+			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "invalid workout draft source", nil)
+			return
+		}
+		expectedRunID = new(int32(runID))
+	}
+
+	resp, err := h.service.SaveLatestWorkoutDraft(r.Context(), conversationID, expectedRunID)
 	if err != nil {
 		h.writeServiceError(w, r, err, http.StatusInternalServerError, "failed to save ai chat workout draft")
 		return
@@ -317,23 +274,64 @@ func (h *Handler) RecordTelemetry(w http.ResponseWriter, r *http.Request) {
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&event); err != nil {
-		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "failed to decode request body", err)
+		response.InvalidRequestJSON(w, r, h.logger, "failed to decode request body", err)
 		return
 	}
 
-	event = normalizeClientTelemetryEvent(event)
-	if err := validateClientTelemetryEvent(event); err != nil {
-		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "invalid ai chat telemetry event", err)
+	h.recordTelemetryEvents(w, r, []ClientTelemetryEvent{event})
+}
+
+// RecordTelemetryBatch godoc
+// @Summary Record a pair of AI chat telemetry events
+// @Description Records two outcomes from one client operation under a fresh, server-resolved cohort. The body is limited to 1024 bytes.
+// @Tags ai-chat
+// @Accept json
+// @Produce json
+// @Security StackAuth
+// @Param request body []aichat.ClientTelemetryEvent true "Exactly two telemetry events"
+// @Success 202
+// @Failure 400 {object} response.Error
+// @Failure 401 {object} response.Error
+// @Failure 500 {object} response.Error
+// @Router /ai/chat/telemetry/batch [post]
+func (h *Handler) RecordTelemetryBatch(w http.ResponseWriter, r *http.Request) {
+	var events []ClientTelemetryEvent
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&events); err != nil {
+		response.InvalidRequestJSON(w, r, h.logger, "failed to decode request body", err)
 		return
 	}
+	if err := decoder.Decode(new(json.RawMessage)); err != io.EOF {
+		response.InvalidRequestJSON(w, r, h.logger, "expected a single telemetry batch", err)
+		return
+	}
+	if len(events) != 2 {
+		response.InvalidRequestJSON(w, r, h.logger, "expected exactly two telemetry events", nil)
+		return
+	}
+	h.recordTelemetryEvents(w, r, events)
+}
 
+func (h *Handler) recordTelemetryEvents(w http.ResponseWriter, r *http.Request, events []ClientTelemetryEvent) {
+	for _, event := range events {
+		if err := validateClientTelemetryEvent(event); err != nil {
+			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "invalid ai chat telemetry event", err)
+			return
+		}
+	}
+
+	// Resolve once, after the whole payload is valid. Don't consult an earlier
+	// operation's grant or hold a database connection while reading the body.
 	hasFeatureAccess, err := h.service.CurrentUserHasFeatureAccess(r.Context())
 	if err != nil {
 		h.writeServiceError(w, r, err, http.StatusInternalServerError, "failed to record ai chat telemetry")
 		return
 	}
 
-	recordClientTelemetry(hasFeatureAccess, event)
+	for _, event := range events {
+		recordClientTelemetry(hasFeatureAccess, event)
+	}
 	w.WriteHeader(http.StatusAccepted)
 }
 
@@ -378,12 +376,13 @@ func (h *Handler) RecoverMessage(w http.ResponseWriter, r *http.Request) {
 // @Security StackAuth
 // @Param id path int true "Conversation ID"
 // @Param request body aichat.SendMessageRequest true "Send message request"
-// @Success 200 {object} aichat.StreamEvent
+// @Success 200 {object} streamevent.Payload
 // @Failure 400 {object} response.Error
 // @Failure 401 {object} response.Error
 // @Failure 403 {object} response.Error
 // @Failure 404 {object} response.Error
 // @Failure 409 {object} response.Error
+// @Failure 413 {object} response.Error "Request body or conversation context exceeds its budget"
 // @Failure 503 {object} response.Error
 // @Failure 500 {object} response.Error
 // @Router /ai/conversations/{id}/messages/stream [post]
@@ -399,7 +398,12 @@ func (h *Handler) StreamMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	prepared, err := h.service.PrepareMessageStream(r.Context(), conversationID, req.Prompt, request.GetRequestID(r.Context()))
+	ctx, err := withRunDate(r.Context(), string(req.Timezone), time.Now())
+	if err != nil {
+		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "timezone must be an explicit IANA timezone", nil)
+		return
+	}
+	prepared, err := h.service.PrepareMessageStream(ctx, conversationID, req.Prompt, request.GetRequestID(r.Context()))
 	if err != nil {
 		h.writeServiceError(w, r, err, http.StatusInternalServerError, "failed to start ai chat stream")
 		return
@@ -414,14 +418,8 @@ func (h *Handler) StreamMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := sse.write("start", StreamEvent{
-		Type:           "start",
-		RequestID:      request.GetRequestID(r.Context()),
-		ConversationID: prepared.Conversation.ID,
-		RunID:          prepared.Run.ID,
-		MessageID:      prepared.AssistantMessage.ID,
-		Model:          prepared.Run.Model,
-	}); err != nil {
+	streamID := streamevent.Identity{ConversationID: prepared.Conversation.ID, RunID: prepared.Run.ID, MessageID: prepared.AssistantMessage.ID}
+	if err := sse.write(streamevent.Start(streamID, request.GetRequestID(r.Context()), prepared.Run.Model, 0)); err != nil {
 		// If the initial SSE start event never reaches the client, treat the run
 		// as never started. Recovery only applies after streaming has begun.
 		if abortErr := h.service.AbortPreparedMessageStream(r.Context(), prepared, ErrStreamNotStarted); abortErr != nil {
@@ -439,13 +437,7 @@ func (h *Handler) StreamMessage(w http.ResponseWriter, r *http.Request) {
 		"request_id", request.GetRequestID(r.Context()),
 	)
 
-	if err := h.service.StartMessageGeneration(r.Context(), prepared); err != nil {
-		if !h.writeStreamError(sse, r, prepared.Conversation.ID, prepared.Run.ID, prepared.AssistantMessage.ID, "failed to start ai chat generation", err) {
-			h.logServiceFailure("failed to start ai chat generation", r, err)
-		}
-		return
-	}
-
+	// Capture the reader cursor before the writer starts advancing it.
 	resumePrepared := &PreparedResumeStream{
 		Conversation:     prepared.Conversation,
 		AssistantMessage: prepared.AssistantMessage,
@@ -454,21 +446,24 @@ func (h *Handler) StreamMessage(w http.ResponseWriter, r *http.Request) {
 		LastSequence:     prepared.LastSequence,
 	}
 
+	if err := h.service.StartMessageGeneration(r.Context(), prepared); err != nil {
+		if !h.writeStreamError(sse, streamID, "failed to start ai chat generation", err) {
+			h.logServiceFailure("failed to start ai chat generation", r, err)
+		}
+		return
+	}
+
 	firstDeltaWritten := false
 	done, err := h.service.ResumeMessageStream(r.Context(), resumePrepared, func(chunk StreamChunk) error {
-		err := sse.write("delta", StreamEvent{
-			Type:     "delta",
-			Delta:    chunk.Delta,
-			Sequence: chunk.Sequence,
-		})
+		err := sse.write(streamevent.Delta(chunk.Delta, chunk.Sequence))
 		if err == nil && !firstDeltaWritten {
 			firstDeltaWritten = true
 			// Trace marker: separates "stream opened" from "assistant text became visible."
 			logAIChatTrace(h.logger, "first_delta_written",
 				"elapsed_ms", time.Since(traceStartedAt).Milliseconds(),
-				"conversation_id", prepared.Conversation.ID,
-				"run_id", prepared.Run.ID,
-				"message_id", prepared.AssistantMessage.ID,
+				"conversation_id", resumePrepared.Conversation.ID,
+				"run_id", resumePrepared.Run.ID,
+				"message_id", resumePrepared.AssistantMessage.ID,
 				"sequence", chunk.Sequence,
 				"request_id", request.GetRequestID(r.Context()),
 			)
@@ -479,23 +474,13 @@ func (h *Handler) StreamMessage(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, ErrStreamAwaitingRecovery) || errors.Is(err, ErrStreamDisconnected) || errors.Is(err, context.Canceled) {
 			return
 		}
-		if !h.writeStreamError(sse, r, prepared.Conversation.ID, prepared.Run.ID, prepared.AssistantMessage.ID, "failed to generate ai chat response", err) {
+		if !h.writeStreamError(sse, streamID, "failed to generate ai chat response", err) {
 			h.logServiceFailure("failed to stream ai chat response", r, err)
 		}
 		return
 	}
 
-	if err := sse.write("done", StreamEvent{
-		Type:           "done",
-		Status:         done.Status,
-		ConversationID: done.ConversationID,
-		RunID:          done.RunID,
-		MessageID:      done.MessageID,
-		Model:          done.Model,
-		Text:           done.Text,
-		Sequence:       done.Sequence,
-		WorkoutDraft:   done.WorkoutDraft,
-	}); err != nil {
+	if err := sse.write(done.event()); err != nil {
 		h.logStreamWriteFailure("failed to finish ai chat stream", r, err)
 		return
 	}
@@ -520,7 +505,7 @@ func (h *Handler) StreamMessage(w http.ResponseWriter, r *http.Request) {
 // @Param id path int true "Conversation ID"
 // @Param runId query int true "Run ID"
 // @Param afterSequence query int false "Replay everything after this sequence"
-// @Success 200 {object} aichat.StreamEvent
+// @Success 200 {object} streamevent.Payload
 // @Failure 400 {object} response.Error
 // @Failure 401 {object} response.Error
 // @Failure 403 {object} response.Error
@@ -550,47 +535,26 @@ func (h *Handler) ResumeMessageStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := sse.write("start", StreamEvent{
-		Type:           "start",
-		RequestID:      request.GetRequestID(r.Context()),
-		ConversationID: prepared.Conversation.ID,
-		RunID:          prepared.Run.ID,
-		MessageID:      prepared.AssistantMessage.ID,
-		Model:          prepared.Run.Model,
-		Sequence:       prepared.AfterSequence,
-	}); err != nil {
+	streamID := streamevent.Identity{ConversationID: prepared.Conversation.ID, RunID: prepared.Run.ID, MessageID: prepared.AssistantMessage.ID}
+	if err := sse.write(streamevent.Start(streamID, request.GetRequestID(r.Context()), prepared.Run.Model, prepared.AfterSequence)); err != nil {
 		h.logStreamWriteFailure("failed to start ai chat resume stream", r, err)
 		return
 	}
 
 	done, err := h.service.ResumeMessageStream(r.Context(), prepared, func(chunk StreamChunk) error {
-		return sse.write("delta", StreamEvent{
-			Type:     "delta",
-			Delta:    chunk.Delta,
-			Sequence: chunk.Sequence,
-		})
+		return sse.write(streamevent.Delta(chunk.Delta, chunk.Sequence))
 	})
 	if err != nil {
 		if errors.Is(err, ErrStreamAwaitingRecovery) || errors.Is(err, ErrStreamDisconnected) || errors.Is(err, context.Canceled) {
 			return
 		}
-		if !h.writeStreamError(sse, r, prepared.Conversation.ID, prepared.Run.ID, prepared.AssistantMessage.ID, "failed to resume ai chat response", err) {
+		if !h.writeStreamError(sse, streamID, "failed to resume ai chat response", err) {
 			h.logServiceFailure("failed to resume ai chat response", r, err)
 		}
 		return
 	}
 
-	if err := sse.write("done", StreamEvent{
-		Type:           "done",
-		Status:         done.Status,
-		ConversationID: done.ConversationID,
-		RunID:          done.RunID,
-		MessageID:      done.MessageID,
-		Model:          done.Model,
-		Text:           done.Text,
-		Sequence:       done.Sequence,
-		WorkoutDraft:   done.WorkoutDraft,
-	}); err != nil {
+	if err := sse.write(done.event()); err != nil {
 		h.logStreamWriteFailure("failed to finish ai chat resume stream", r, err)
 	}
 }

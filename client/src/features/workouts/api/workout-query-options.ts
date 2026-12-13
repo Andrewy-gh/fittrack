@@ -19,7 +19,7 @@ type WorkoutQueryUser = ApplicationUser | null;
 
 export function getWorkoutListQueryOptions(user: WorkoutQueryUser) {
   return user
-    ? normalizeQueryOptions(workoutsQueryOptions())
+    ? normalizeQueryOptions(workoutsQueryOptions(user.id), user.id)
     : normalizeQueryOptions(getDemoWorkoutsQueryOptions());
 }
 
@@ -28,24 +28,24 @@ export function getWorkoutByIdQueryOptions(
   workoutId: number,
 ) {
   return user
-    ? normalizeQueryOptions(workoutQueryOptions(workoutId))
+    ? normalizeQueryOptions(workoutQueryOptions(workoutId, user.id), user.id)
     : normalizeQueryOptions(getDemoWorkoutsByIdQueryOptions(workoutId));
 }
 
 export function getNewWorkoutContextQueryOptions(user: WorkoutQueryUser) {
   return user
-    ? normalizeQueryOptions(newWorkoutContextQueryOptions())
+    ? normalizeQueryOptions(newWorkoutContextQueryOptions(user.id), user.id)
     : normalizeQueryOptions(getDemoNewWorkoutContextQueryOptions());
 }
 
 export function getWorkoutsFocusQueryOptions(user: WorkoutQueryUser) {
   return user
-    ? normalizeQueryOptions(workoutsFocusValuesQueryOptions())
+    ? normalizeQueryOptions(workoutsFocusValuesQueryOptions(user.id), user.id)
     : normalizeQueryOptions(getDemoWorkoutsFocusValuesQueryOptions());
 }
 
 export function getWorkoutContributionQueryOptions(user: WorkoutQueryUser) {
   return user
-    ? normalizeQueryOptions(contributionDataQueryOptions())
+    ? normalizeQueryOptions(contributionDataQueryOptions(user.id), user.id)
     : normalizeQueryOptions(getDemoContributionDataQueryOptions());
 }

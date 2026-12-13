@@ -82,6 +82,45 @@ definitions:
       updated_at:
         type: string
     type: object
+  aichat.DraftLoggedWeight:
+    properties:
+      catalogId:
+        type: string
+      exerciseId:
+        type: integer
+      name:
+        type: string
+      reps:
+        type: integer
+      setType:
+        enum:
+        - warmup
+        - working
+        type: string
+      weight:
+        type: number
+      workoutDate:
+        type: string
+    required:
+    - catalogId
+    - exerciseId
+    - name
+    - reps
+    - setType
+    - weight
+    - workoutDate
+    type: object
+  aichat.DraftLoggedWeightsRequest:
+    properties:
+      date:
+        type: string
+      exerciseNames:
+        items:
+          type: string
+        type: array
+      timezone:
+        type: string
+    type: object
   aichat.LatestWorkoutDraftStatus:
     properties:
       is_saved:
@@ -102,16 +141,32 @@ definitions:
       status:
         type: string
     type: object
+  aichat.SaveEditedWorkoutDraftInput:
+    properties:
+      sourceRunId:
+        description: Null identifies a legacy draft without a source run.
+        type: integer
+        x-nullable: true
+      workout:
+        $ref: '#/definitions/workout.CreateWorkoutHTTPBody'
+    required:
+    - workout
+    type: object
   aichat.SaveLatestWorkoutDraftResponse:
     properties:
+      already_logged:
+        type: boolean
       conversation:
         $ref: '#/definitions/aichat.Conversation'
       workout_id:
+        description: Absent when the saved workout was deleted.
         type: integer
     type: object
   aichat.SendMessageRequest:
     properties:
       prompt:
+        type: string
+      timezone:
         type: string
     type: object
   aichat.StopRunResponse:
@@ -156,6 +211,126 @@ definitions:
       workout_draft:
         $ref: '#/definitions/workout.CreateWorkoutRequest'
     type: object
+  assistant.Approval:
+    properties:
+      deny:
+        type: boolean
+      history:
+        type: boolean
+      profile:
+        type: boolean
+      request:
+        type: string
+      timezone:
+        type: string
+    type: object
+  assistant.Connection:
+    properties:
+      client:
+        type: string
+      expires:
+        type: string
+      id:
+        type: string
+      lastUsed:
+        type: string
+      pending:
+        type: boolean
+      scope:
+        type: string
+    type: object
+  assistant.Connections:
+    properties:
+      clients:
+        additionalProperties:
+          type: string
+        type: object
+      connections:
+        items:
+          $ref: '#/definitions/assistant.Connection'
+        type: array
+      endpoint:
+        type: string
+    type: object
+  assistant.Redirect:
+    properties:
+      url:
+        type: string
+    type: object
+  assistant.Target:
+    properties:
+      exerciseId:
+        type: integer
+      frequency:
+        type: integer
+      name:
+        type: string
+      reps:
+        type: integer
+      unit:
+        type: string
+      updatedAt:
+        type: string
+      version:
+        type: integer
+      weight:
+        type: number
+    type: object
+  billing.CheckoutSessionResponse:
+    properties:
+      url:
+        type: string
+    required:
+    - url
+    type: object
+  billing.CustomerPortalSessionResponse:
+    properties:
+      url:
+        type: string
+    required:
+    - url
+    type: object
+  billing.StatusResponse:
+    properties:
+      feature_key:
+        type: string
+      has_access:
+        type: boolean
+      subscription:
+        $ref: '#/definitions/billing.SubscriptionView'
+      trial_usage:
+        $ref: '#/definitions/billing.TrialUsageView'
+    required:
+    - feature_key
+    - has_access
+    type: object
+  billing.SubscriptionView:
+    properties:
+      access_ends_at:
+        type: string
+      cancellation_scheduled:
+        type: boolean
+      status:
+        type: string
+      stripe_subscription_id:
+        type: string
+      trial_end:
+        type: string
+    required:
+    - cancellation_scheduled
+    - status
+    - stripe_subscription_id
+    type: object
+  billing.TrialUsageView:
+    properties:
+      limit:
+        type: integer
+      used:
+        type: integer
+    required:
+    - limit
+    - used
+    type: object
   exercise.CreateExerciseRequest:
     properties:
       name:
@@ -165,9 +340,21 @@ definitions:
     type: object
   exercise.CreateExerciseResponse:
     properties:
+      catalog_id:
+        type: string
+        x-nullable: true
       created_at:
         example: "2023-01-01T15:04:05Z"
         type: string
+      historical_1rm:
+        type: number
+        x-nullable: true
+      historical_1rm_source_workout_id:
+        type: integer
+        x-nullable: true
+      historical_1rm_updated_at:
+        type: string
+        x-nullable: true
       id:
         example: 1
         type: integer
@@ -181,7 +368,11 @@ definitions:
         example: user-123
         type: string
     required:
+    - catalog_id
     - created_at
+    - historical_1rm
+    - historical_1rm_source_workout_id
+    - historical_1rm_updated_at
     - id
     - name
     - updated_at
@@ -267,9 +458,21 @@ definitions:
     type: object
   exercise.ExerciseResponse:
     properties:
+      catalog_id:
+        type: string
+        x-nullable: true
       created_at:
         example: "2023-01-01T15:04:05Z"
         type: string
+      historical_1rm:
+        type: number
+        x-nullable: true
+      historical_1rm_source_workout_id:
+        type: integer
+        x-nullable: true
+      historical_1rm_updated_at:
+        type: string
+        x-nullable: true
       id:
         example: 1
         type: integer
@@ -283,7 +486,11 @@ definitions:
         example: user-123
         type: string
     required:
+    - catalog_id
     - created_at
+    - historical_1rm
+    - historical_1rm_source_workout_id
+    - historical_1rm_updated_at
     - id
     - name
     - updated_at
@@ -291,6 +498,8 @@ definitions:
     type: object
   exercise.ExerciseWithSetsResponse:
     properties:
+      dateIntent:
+        $ref: '#/definitions/workout.DateIntent'
       exercise_id:
         example: 1
         type: integer
@@ -348,6 +557,8 @@ definitions:
       created_at:
         example: "2023-01-01T15:04:05Z"
         type: string
+      dateIntent:
+        $ref: '#/definitions/workout.DateIntent'
       exercise_order:
         example: 0
         type: integer
@@ -363,17 +574,25 @@ definitions:
       weight:
         example: 225.5
         type: number
+        x-nullable: true
       workout_date:
         example: "2023-01-01T15:04:05Z"
         type: string
+      workout_focus:
+        type: string
+        x-nullable: true
       workout_id:
         example: 1
         type: integer
     required:
     - created_at
+    - exercise_order
     - reps
     - set_id
+    - set_order
+    - weight
     - workout_date
+    - workout_focus
     - workout_id
     type: object
   exercise.UpdateCatalogRequest:
@@ -439,12 +658,6 @@ definitions:
       feature_key:
         example: ai_chatbot
         type: string
-      granted_by:
-        example: andy
-        type: string
-      note:
-        example: dev demo access
-        type: string
       source:
         example: manual
         type: string
@@ -504,8 +717,10 @@ definitions:
   response.Error:
     properties:
       message:
+        example: Error message
         type: string
       request_id:
+        example: 550e8400-e29b-41d4-a716-446655440000
         type: string
     type: object
   response.ErrorResponse:
@@ -535,6 +750,7 @@ definitions:
         type: array
       experience_level:
         type: string
+        x-nullable: true
       goals:
         items:
           type: string
@@ -546,10 +762,22 @@ definitions:
         x-nullable: true
       preferred_session_duration_minutes:
         type: integer
+        x-nullable: true
       primary_goal:
         type: string
+        x-nullable: true
       usual_training_location:
         type: string
+        x-nullable: true
+    required:
+    - available_equipment
+    - avoided_exercises
+    - experience_level
+    - goals
+    - movement_limitations
+    - preferred_session_duration_minutes
+    - primary_goal
+    - usual_training_location
     type: object
   trainingprofile.UpdateProfileRequest:
     properties:
@@ -563,6 +791,7 @@ definitions:
         type: array
       experience_level:
         type: string
+        x-nullable: true
       goals:
         items:
           type: string
@@ -574,10 +803,13 @@ definitions:
         x-nullable: true
       preferred_session_duration_minutes:
         type: integer
+        x-nullable: true
       primary_goal:
         type: string
+        x-nullable: true
       usual_training_location:
         type: string
+        x-nullable: true
     type: object
   workout.AssessmentSession:
     properties:
@@ -585,16 +817,30 @@ definitions:
         type: string
       invalidWorkingSets:
         type: integer
+      localDate:
+        type: string
       reason:
         type: string
       reasonCode:
         type: string
       state:
+        enum:
+        - below_reference
+        - reference_met
+        - cannot_assess
         type: string
       workingSets:
         type: integer
       workoutId:
         type: integer
+    required:
+    - date
+    - invalidWorkingSets
+    - reason
+    - reasonCode
+    - state
+    - workingSets
+    - workoutId
     type: object
   workout.ContributionDataResponse:
     properties:
@@ -632,6 +878,43 @@ definitions:
         type: object
       workingSets:
         type: integer
+    required:
+    - catalogId
+    - exerciseId
+    - invalidWorkingSets
+    - name
+    - roles
+    - workingSets
+    type: object
+  workout.CreateWorkoutHTTPBody:
+    properties:
+      date:
+        type: string
+      dateIntent:
+        allOf:
+        - $ref: '#/definitions/workout.DateIntent'
+        x-nullable: true
+      exercises:
+        items:
+          $ref: '#/definitions/workout.ExerciseInput'
+        minItems: 1
+        type: array
+      notes:
+        maxLength: 256
+        type: string
+        x-nullable: true
+      recommendations:
+        items:
+          $ref: '#/definitions/recommendation.Snapshot'
+        maxItems: 100
+        type: array
+      workoutFocus:
+        maxLength: 256
+        type: string
+        x-nullable: true
+    required:
+    - date
+    - exercises
     type: object
   workout.CreateWorkoutRequest:
     properties:
@@ -645,6 +928,7 @@ definitions:
       notes:
         maxLength: 256
         type: string
+        x-nullable: true
       recommendations:
         items:
           $ref: '#/definitions/recommendation.Snapshot'
@@ -653,9 +937,25 @@ definitions:
       workoutFocus:
         maxLength: 256
         type: string
+        x-nullable: true
     required:
     - date
     - exercises
+    type: object
+  workout.DateIntent:
+    properties:
+      date:
+        description: Date is required for calendar intent (YYYY-MM-DD) and omitted
+          for instant intent.
+        format: date
+        type: string
+      kind:
+        enum:
+        - calendar
+        - instant
+        type: string
+    required:
+    - kind
     type: object
   workout.EvidencePeriod:
     properties:
@@ -673,6 +973,14 @@ definitions:
         type: string
       timezone:
         type: string
+    required:
+    - endAt
+    - endDate
+    - observedAt
+    - partial
+    - startAt
+    - startDate
+    - timezone
     type: object
   workout.ExerciseInput:
     properties:
@@ -712,6 +1020,8 @@ definitions:
       date:
         example: "2023-01-01T15:04:05Z"
         type: string
+      dateIntent:
+        $ref: '#/definitions/workout.DateIntent'
       note:
         example: Great workout today
         type: string
@@ -737,6 +1047,13 @@ definitions:
         type: string
       unresolvedSets:
         type: integer
+    required:
+    - directSets
+    - indirectSets
+    - invalidMappedSets
+    - invalidUnresolvedSets
+    - muscle
+    - unresolvedSets
     type: object
   workout.MuscleContributions:
     properties:
@@ -764,6 +1081,17 @@ definitions:
         type: integer
       workingSets:
         type: integer
+    required:
+    - catalogVersion
+    - classificationBasis
+    - exercises
+    - invalidWorkingSets
+    - mappingVersion
+    - muscles
+    - period
+    - unclassifiedSets
+    - unreviewedSets
+    - workingSets
     type: object
   workout.NewWorkoutContextResponse:
     properties:
@@ -788,6 +1116,7 @@ definitions:
         maximum: 9.999999999e+08
         minimum: 0
         type: number
+        x-nullable: true
     required:
     - reps
     - setType
@@ -820,63 +1149,50 @@ definitions:
         type: integer
       workingSets:
         type: integer
-    type: object
-  workout.UpdateExercise:
-    properties:
-      catalog_id:
-        type: string
-      name:
-        maxLength: 256
-        minLength: 1
-        type: string
-      sets:
-        items:
-          $ref: '#/definitions/workout.UpdateSet'
-        minItems: 1
-        type: array
     required:
-    - name
-    - sets
-    type: object
-  workout.UpdateSet:
-    properties:
-      reps:
-        minimum: 1
-        type: integer
-      setType:
-        enum:
-        - warmup
-        - working
-        type: string
-      weight:
-        maximum: 9.999999999e+08
-        minimum: 0
-        type: number
-    required:
-    - reps
-    - setType
+    - applicability
+    - exerciseId
+    - limitations
+    - period
+    - policyVersion
+    - reference
+    - sessions
+    - sessionsMeetingReference
+    - sourceUrl
+    - trainingDays
+    - workingSets
     type: object
   workout.UpdateWorkoutRequest:
     properties:
       date:
         type: string
+      dateIntent:
+        allOf:
+        - $ref: '#/definitions/workout.DateIntent'
+        x-nullable: true
       exercises:
         items:
-          $ref: '#/definitions/workout.UpdateExercise'
+          $ref: '#/definitions/workout.ExerciseInput'
         minItems: 1
         type: array
       notes:
         maxLength: 256
         type: string
+        x-nullable: true
       workoutFocus:
         maxLength: 256
         type: string
+        x-nullable: true
     required:
     - date
     - exercises
     type: object
   workout.WorkoutDetailResponse:
     properties:
+      dateIntent:
+        allOf:
+        - $ref: '#/definitions/workout.DateIntent'
+        x-nullable: true
       recommendations:
         items:
           $ref: '#/definitions/recommendation.Snapshot'
@@ -885,9 +1201,25 @@ definitions:
         items:
           $ref: '#/definitions/workout.WorkoutWithSetsResponse'
         type: array
+      summary:
+        $ref: '#/definitions/workout.WorkoutHeader'
     required:
     - recommendations
     - sets
+    type: object
+  workout.WorkoutHeader:
+    properties:
+      date:
+        type: string
+      id:
+        type: integer
+      notes:
+        type: string
+      workout_focus:
+        type: string
+    required:
+    - date
+    - id
     type: object
   workout.WorkoutResponse:
     description: Workout response model
@@ -898,6 +1230,10 @@ definitions:
       date:
         example: "2023-01-01T15:04:05Z"
         type: string
+      dateIntent:
+        allOf:
+        - $ref: '#/definitions/workout.DateIntent'
+        x-nullable: true
       id:
         example: 1
         type: integer
@@ -995,6 +1331,26 @@ info:
   title: FitTrack API
   version: "1.0"
 paths:
+  /account:
+    delete:
+      description: Cancels applicable billing subscriptions and removes FitTrack data;
+        does not delete the authentication provider identity.
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - StackAuth: []
+      summary: Delete the current user's application data
+      tags:
+      - account
   /ai/chat/telemetry:
     post:
       consumes:
@@ -1028,6 +1384,43 @@ paths:
       security:
       - StackAuth: []
       summary: Record AI chat telemetry
+      tags:
+      - ai-chat
+  /ai/chat/telemetry/batch:
+    post:
+      consumes:
+      - application/json
+      description: Records two outcomes from one client operation under a fresh, server-resolved
+        cohort. The body is limited to 1024 bytes.
+      parameters:
+      - description: Exactly two telemetry events
+        in: body
+        name: request
+        required: true
+        schema:
+          items:
+            $ref: '#/definitions/aichat.ClientTelemetryEvent'
+          type: array
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Error'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Error'
+      security:
+      - StackAuth: []
+      summary: Record a pair of AI chat telemetry events
       tags:
       - ai-chat
   /ai/conversations:
@@ -1194,15 +1587,77 @@ paths:
       summary: Get AI chat conversation
       tags:
       - ai-chat
-  /ai/conversations/{id}/latest-workout-draft/save:
+  /ai/conversations/{id}/latest-workout-draft/log:
     post:
-      description: Creates a workout from the conversation's latest structured workout
-        draft and marks that draft as saved.
+      consumes:
+      - application/json
+      description: Saves the submitted workout for the matching latest chat draft.
+        An already logged draft returns already_logged without applying the new submission.
+        The workout ID is omitted if the workout was deleted.
       parameters:
       - description: Conversation ID
         in: path
         name: id
         required: true
+        type: integer
+      - description: Source run and workout form values
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/aichat.SaveEditedWorkoutDraftInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/aichat.SaveLatestWorkoutDraftResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Error'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.Error'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.Error'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/response.Error'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Error'
+      security:
+      - StackAuth: []
+      summary: Log a workout from the form and link it back to the chat draft
+      tags:
+      - ai-chat
+  /ai/conversations/{id}/latest-workout-draft/save:
+    post:
+      description: Creates a workout from the conversation's latest structured workout
+        draft and marks that draft as saved. Pass sourceRunId to save only the displayed
+        draft.
+      parameters:
+      - description: Conversation ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Expected source run ID; 0 means a legacy draft without a run
+        in: query
+        maximum: 2147483647
+        minimum: 0
+        name: sourceRunId
         type: integer
       produces:
       - application/json
@@ -1331,6 +1786,10 @@ paths:
           description: Conflict
           schema:
             $ref: '#/definitions/response.Error'
+        "413":
+          description: Request body or conversation context exceeds its budget
+          schema:
+            $ref: '#/definitions/response.Error'
         "500":
           description: Internal Server Error
           schema:
@@ -1438,6 +1897,53 @@ paths:
       summary: Stop an AI chat run
       tags:
       - ai-chat
+  /ai/workout-draft/logged-weights:
+    post:
+      consumes:
+      - application/json
+      description: Returns facts about owned, classified exercises. Does not modify
+        a workout or draft.
+      parameters:
+      - description: Draft date and exact exercise names
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/aichat.DraftLoggedWeightsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/aichat.DraftLoggedWeight'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.Error'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.Error'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.Error'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/response.Error'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Error'
+      security:
+      - StackAuth: []
+      summary: Preview comparable logged weights in the workout form
+      tags:
+      - ai-chat
   /analytics/muscle-contributions:
     get:
       parameters:
@@ -1476,6 +1982,261 @@ paths:
         sets
       tags:
       - analytics
+  /assistants:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/assistant.Connections'
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - StackAuth: []
+      summary: List connected assistants and approved callbacks
+      tags:
+      - assistants
+  /assistants/{id}:
+    delete:
+      parameters:
+      - description: Connection ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - StackAuth: []
+      summary: Revoke one assistant connection
+      tags:
+      - assistants
+  /assistants/approve:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Reviewed authorization request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/assistant.Approval'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/assistant.Redirect'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - StackAuth: []
+      summary: Confirm or deny a read-only assistant connection
+      tags:
+      - assistants
+  /billing/checkout-session:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/billing.CheckoutSessionResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - StackAuth: []
+      summary: Create billing checkout session
+      tags:
+      - billing
+  /billing/customer-portal-session:
+    post:
+      parameters:
+      - description: Return destination; unrecognized values use chat
+        enum:
+        - chat
+        - settings
+        in: query
+        name: return_to
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/billing.CustomerPortalSessionResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - StackAuth: []
+      summary: Create billing customer portal session
+      tags:
+      - billing
+  /billing/status:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/billing.StatusResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - StackAuth: []
+      summary: Get current billing access and trial usage
+      tags:
+      - billing
+  /billing/subscription-cancel-portal-session:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/billing.CustomerPortalSessionResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - StackAuth: []
+      summary: Create subscription cancellation portal session
+      tags:
+      - billing
   /exercise-catalog:
     get:
       produces:
@@ -1494,6 +2255,86 @@ paths:
       security:
       - StackAuth: []
       summary: List reviewed exercise catalog
+      tags:
+      - exercises
+  /exercise-targets:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/assistant.Target'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - StackAuth: []
+      summary: Read account exercise targets including cleared versions
+      tags:
+      - exercises
+  /exercise-targets/{id}:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Exercise ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Version 0 creates. Clear by omitting weight, reps and frequency.
+        in: body
+        name: target
+        required: true
+        schema:
+          $ref: '#/definitions/assistant.Target'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/assistant.Target'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - StackAuth: []
+      summary: Save an exercise target if its version still matches
       tags:
       - exercises
   /exercises:
@@ -1807,6 +2648,11 @@ paths:
           description: Not Found - Exercise not found or doesn't belong to user
           schema:
             $ref: '#/definitions/response.ErrorResponse'
+        "409":
+          description: Conflict - Historical 1RM cannot represent the best existing
+            set
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -1823,6 +2669,10 @@ paths:
       description: Get the complete time-series of per-workout session metrics for
         an exercise.
       parameters:
+      - description: IANA timezone for explicit instant workouts
+        in: query
+        name: timezone
+        type: string
       - description: Exercise ID
         in: path
         name: id
@@ -2054,7 +2904,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/workout.CreateWorkoutRequest'
+          $ref: '#/definitions/workout.CreateWorkoutHTTPBody'
       produces:
       - application/json
       responses:
@@ -2106,6 +2956,11 @@ paths:
             $ref: '#/definitions/response.ErrorResponse'
         "404":
           description: Not Found - Workout not found or doesn't belong to user
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "409":
+          description: Conflict - Historical 1RM cannot represent the best existing
+            set
           schema:
             $ref: '#/definitions/response.ErrorResponse'
         "500":
@@ -2188,6 +3043,11 @@ paths:
           description: Not Found - Workout not found or doesn't belong to user
           schema:
             $ref: '#/definitions/response.ErrorResponse'
+        "409":
+          description: Conflict - Historical 1RM cannot represent the best existing
+            set
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -2203,6 +3063,11 @@ paths:
       - application/json
       description: Get complete workout contribution history, including daily working
         set counts and intensity levels (0-4) for analytics visualizations
+      parameters:
+      - description: IANA timezone for explicit instant workouts
+        in: query
+        name: timezone
+        type: string
       produces:
       - application/json
       responses:

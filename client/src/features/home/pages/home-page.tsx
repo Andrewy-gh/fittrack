@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, Bot, Dumbbell, Target } from "lucide-react";
 import type { ApplicationUser } from "@/lib/application-user";
 import { AppBottomBar } from "@/components/nav/app-bottom-bar";
 import { LandingTopBar } from "@/components/nav/landing-top-bar";
@@ -28,13 +27,10 @@ export function HomePage({ user }: { user: ApplicationUser | null }) {
           <div className="space-y-6 text-center">
             {/* Use the content width, excluding padding and visible scrollbars. */}
             <h1 className="text-[length:clamp(1.5rem,calc(100cqw/10.2),4.5rem)] font-bold leading-snug tracking-wide text-foreground">
-              Log workouts fast.
-              <br />
-              See progress clearly.
+              Track your workouts
             </h1>
             <p className="mx-auto max-w-3xl text-lg leading-relaxed text-muted-foreground">
-              Track exercises, sets, reps, weight, and notes, then review your
-              history and progress in one place.
+              Log sets and review your training history.
             </p>
             <div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
               <Button
@@ -46,8 +42,7 @@ export function HomePage({ user }: { user: ApplicationUser | null }) {
                   to="/workouts"
                   preload={false}
                 >
-                  <Dumbbell className="mr-1 h-5 w-5" />
-                  {user ? "Open Workouts" : "Try the App"}
+                  {user ? "Open workouts" : "Try the workout demo"}
                 </Link>
               </Button>
               <Button
@@ -60,7 +55,7 @@ export function HomePage({ user }: { user: ApplicationUser | null }) {
                   to="/exercises"
                   preload={false}
                 >
-                  Browse Exercise History
+                  Browse exercise history
                 </Link>
               </Button>
             </div>
@@ -82,14 +77,13 @@ export function HomePage({ user }: { user: ApplicationUser | null }) {
         <div className="mx-auto max-w-4xl">
           <h2
             id="also-in-fittrack-heading"
-            className="mb-8 text-center text-sm font-semibold uppercase tracking-widest text-primary"
+            className="mb-8 text-center text-2xl font-semibold text-foreground"
           >
             Also in FitTrack
           </h2>
           <div className="grid gap-8 md:grid-cols-2">
             <div>
-              <h3 className="flex items-center gap-3 text-lg font-semibold text-foreground">
-                <Target className="h-5 w-5 shrink-0 text-primary" />
+              <h3 className="text-lg font-semibold text-foreground">
                 Exercise goals
               </h3>
               <p className="mt-2 leading-7 text-muted-foreground">
@@ -97,39 +91,13 @@ export function HomePage({ user }: { user: ApplicationUser | null }) {
               </p>
             </div>
             <div>
-              <h3 className="flex items-center gap-3 text-lg font-semibold text-foreground">
-                <Bot className="h-5 w-5 shrink-0 text-primary" />
-                AI Chat
-              </h3>
+              <h3 className="text-lg font-semibold text-foreground">AI Chat</h3>
               <p className="mt-2 leading-7 text-muted-foreground">
                 Ask about your training and get workout drafts you can save.
                 Requires sign-in; paid after a 7-day trial of 30 prompts.
               </p>
             </div>
           </div>
-        </div>
-      </section>
-
-      <section className="px-6 py-16">
-        <div className="mx-auto max-w-4xl text-center">
-          <h2 className="mb-8 text-[length:clamp(1.5rem,calc((100vw-3rem)/11.5),3.75rem)] font-bold leading-snug tracking-wide text-foreground">
-            Keep training data
-            <br />
-            <span className="text-muted-foreground">clear and reusable.</span>
-          </h2>
-          <Button
-            size="lg"
-            className="bg-primary px-8 py-4 text-primary-foreground hover:bg-primary/90"
-            asChild
-          >
-            <Link
-              to="/workouts"
-              preload={false}
-            >
-              <ArrowRight className="mr-2 h-5 w-5" />
-              {user ? "Open FitTrack" : "Try FitTrack"}
-            </Link>
-          </Button>
         </div>
       </section>
 

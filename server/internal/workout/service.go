@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Andrewy-gh/fittrack/server/internal/workoutday"
 	"log/slog"
 	"sort"
 	"sync"
@@ -19,6 +20,7 @@ import (
 )
 
 var ErrInvalidCatalog = errors.New("invalid or conflicting exercise catalog selection")
+var ErrInvalidDateIntent = errors.New("invalid workout date intent")
 
 // WorkoutRepository supports concurrent reads of focus templates and latest notes.
 type WorkoutRepository interface {
@@ -27,7 +29,6 @@ type WorkoutRepository interface {
 	GetLatestWorkoutNote(ctx context.Context, userID string) (db.GetLatestWorkoutNoteRow, error)
 	GetWorkout(ctx context.Context, id int32, userID string) (db.Workout, error)
 	GetWorkoutWithSets(ctx context.Context, id int32, userID string) ([]db.GetWorkoutWithSetsRow, error)
-	GetWorkoutRecommendationContext(ctx context.Context, id int32, userID string) ([]byte, error)
 	ListWorkoutFocusValues(ctx context.Context, userID string) ([]string, error)
 	GetContributionData(ctx context.Context, userID string) ([]db.GetContributionDataRow, error)
 	SaveWorkout(ctx context.Context, reformatted *ReformattedRequest, userID string) error
@@ -104,9 +105,10 @@ func (ws *WorkoutService) GetNewWorkoutContext(ctx context.Context) (*NewWorkout
 
 	if err == nil && latestNote.Notes.Valid {
 		response.LatestWorkoutNote = &LatestWorkoutNoteResponse{
-			WorkoutID: latestNote.WorkoutID,
-			Date:      latestNote.Date.Time,
-			Note:      latestNote.Notes.String,
+			WorkoutID:  latestNote.WorkoutID,
+			Date:       latestNote.Date.Time,
+			Note:       latestNote.Notes.String,
+			DateIntent: workoutday.FromStorage(latestNote.DateIntent, latestNote.CalendarDate),
 		}
 	}
 
@@ -118,29 +120,37 @@ func (ws *WorkoutService) GetWorkoutWithSets(ctx context.Context, id int32) (*Wo
 	if !ok {
 		return nil, &apperrors.Unauthorized{Resource: "workout", UserID: ""}
 	}
-	workoutWithSets, err := ws.repo.GetWorkoutWithSets(ctx, id, userID)
+	// One statement supplies both intent and the timestamp, notes and sets that
+	// the editor sends back together. Separate statements can see different edits.
+	rows, err := ws.repo.GetWorkoutWithSets(ctx, id, userID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get workout with sets: %w", err)
 	}
-	sets, err := ws.convertWorkoutWithSetsRows(workoutWithSets)
+	if len(rows) == 0 {
+		return nil, &apperrors.NotFound{Resource: "workout", ID: fmt.Sprintf("%d", id)}
+	}
+	header := rows[0]
+	detail := &WorkoutDetailResponse{
+		DateIntent:      workoutday.FromStorage(header.DateIntent, header.CalendarDate),
+		Sets:            []WorkoutWithSetsResponse{},
+		Recommendations: []recommendation.Snapshot{},
+	}
+	if !header.HasSet {
+		detail.Summary = &WorkoutHeader{ID: header.WorkoutID, Date: header.WorkoutDate.Time, Notes: header.WorkoutNotes.String, WorkoutFocus: header.WorkoutFocus.String}
+		return detail, nil
+	}
+	detail.Sets, err = ws.convertWorkoutWithSetsRows(rows)
 	if err != nil {
 		return nil, fmt.Errorf("failed to convert workout with sets rows: %w", err)
 	}
-	if len(sets) == 0 {
-		return &WorkoutDetailResponse{Sets: sets, Recommendations: []recommendation.Snapshot{}}, nil
-	}
-	rawRecommendations, err := ws.repo.GetWorkoutRecommendationContext(ctx, id, userID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get workout recommendations: %w", err)
-	}
 	var recommendations []recommendation.Snapshot
-	if err := json.Unmarshal(rawRecommendations, &recommendations); err != nil {
+	if err := json.Unmarshal(header.RecommendationContext, &recommendations); err != nil {
 		return nil, fmt.Errorf("failed to read workout recommendations: %w", err)
 	}
-	if recommendations == nil {
-		recommendations = []recommendation.Snapshot{}
+	if recommendations != nil {
+		detail.Recommendations = recommendations
 	}
-	return &WorkoutDetailResponse{Sets: sets, Recommendations: recommendations}, nil
+	return detail, nil
 }
 
 func (ws *WorkoutService) CreateWorkout(ctx context.Context, requestBody CreateWorkoutRequest) error {
@@ -149,12 +159,16 @@ func (ws *WorkoutService) CreateWorkout(ctx context.Context, requestBody CreateW
 }
 
 func (ws *WorkoutService) CreateWorkoutWithID(ctx context.Context, requestBody CreateWorkoutRequest) (int32, error) {
+	return ws.createWorkout(ctx, requestBody, nil)
+}
+
+func (ws *WorkoutService) createWorkout(ctx context.Context, requestBody CreateWorkoutRequest, intent *DateIntent) (int32, error) {
 	userID, ok := user.Current(ctx)
 	if !ok {
 		return 0, &apperrors.Unauthorized{Resource: "workout", UserID: ""}
 	}
 	// Transform the request to our internal format
-	reformatted, err := ws.transformRequest(requestBody)
+	reformatted, err := ws.transformCreateWithIntent(requestBody, intent)
 	if err != nil {
 		return 0, fmt.Errorf("failed to transform request: %w", err)
 	}
@@ -369,63 +383,44 @@ func (ws *WorkoutService) parseWorkouts(workoutsJSON []byte) []WorkoutSummary {
 
 func newCreateWorkoutDraft(request CreateWorkoutRequest) workoutRequestDraft {
 	return workoutRequestDraft{
+		DateIntent:   request.FormDateIntent,
 		Date:         request.Date,
 		Notes:        request.Notes,
 		WorkoutFocus: request.WorkoutFocus,
-		Exercises:    exerciseInputsToDraft(request.Exercises),
+		Exercises:    request.Exercises,
 	}
 }
 
 func newUpdateWorkoutDraft(request UpdateWorkoutRequest) workoutRequestDraft {
 	return workoutRequestDraft{
-		Date:         request.Date,
-		Notes:        request.Notes,
-		WorkoutFocus: request.WorkoutFocus,
-		Exercises:    updateExercisesToDraft(request.Exercises),
+		Date:              request.Date,
+		DateIntent:        request.DateIntent,
+		DateIntentPresent: request.DateIntentPresent,
+		Notes:             request.Notes,
+		WorkoutFocus:      request.WorkoutFocus,
+		Exercises:         request.Exercises,
 	}
-}
-
-func exerciseInputsToDraft(exercises []ExerciseInput) []exerciseRequestDraft {
-	draftExercises := make([]exerciseRequestDraft, 0, len(exercises))
-	for _, exercise := range exercises {
-		draftSets := make([]setRequestDraft, 0, len(exercise.Sets))
-		for _, set := range exercise.Sets {
-			draftSets = append(draftSets, setRequestDraft{
-				Weight:  set.Weight,
-				Reps:    set.Reps,
-				SetType: set.SetType,
-			})
-		}
-		draftExercises = append(draftExercises, exerciseRequestDraft{
-			Name:      exercise.Name,
-			CatalogID: exercise.CatalogID,
-			Sets:      draftSets,
-		})
-	}
-	return draftExercises
-}
-
-func updateExercisesToDraft(exercises []UpdateExercise) []exerciseRequestDraft {
-	draftExercises := make([]exerciseRequestDraft, 0, len(exercises))
-	for _, exercise := range exercises {
-		draftSets := make([]setRequestDraft, 0, len(exercise.Sets))
-		for _, set := range exercise.Sets {
-			draftSets = append(draftSets, setRequestDraft{
-				Weight:  set.Weight,
-				Reps:    set.Reps,
-				SetType: set.SetType,
-			})
-		}
-		draftExercises = append(draftExercises, exerciseRequestDraft{
-			Name:      exercise.Name,
-			CatalogID: exercise.CatalogID,
-			Sets:      draftSets,
-		})
-	}
-	return draftExercises
 }
 
 func transformWorkoutRequest(logger *slog.Logger, request workoutRequestDraft) (*ReformattedRequest, error) {
+	if request.DateIntent != nil {
+		switch request.DateIntent.Kind {
+		case "instant":
+			if request.DateIntent.Date != nil {
+				return nil, ErrInvalidDateIntent
+			}
+		case "calendar":
+			if request.DateIntent.Date == nil {
+				return nil, ErrInvalidDateIntent
+			}
+			parsed, err := time.Parse("2006-01-02", *request.DateIntent.Date)
+			if err != nil || parsed.Format("2006-01-02") != *request.DateIntent.Date {
+				return nil, ErrInvalidDateIntent
+			}
+		default:
+			return nil, ErrInvalidDateIntent
+		}
+	}
 	// Parse date
 	parsedDate, err := time.Parse("2006-01-02T15:04:05Z07:00", request.Date)
 	if err != nil {
@@ -435,9 +430,11 @@ func transformWorkoutRequest(logger *slog.Logger, request workoutRequestDraft) (
 
 	// Create workout data
 	workout := WorkoutData{
-		Date:         parsedDate,
-		Notes:        request.Notes,
-		WorkoutFocus: request.WorkoutFocus,
+		Date:              parsedDate,
+		DateIntent:        request.DateIntent,
+		DateIntentPresent: request.DateIntentPresent,
+		Notes:             request.Notes,
+		WorkoutFocus:      request.WorkoutFocus,
 	}
 
 	// Process exercises and sets
@@ -483,11 +480,27 @@ func transformWorkoutRequest(logger *slog.Logger, request workoutRequestDraft) (
 }
 
 func (ws *WorkoutService) transformRequest(request CreateWorkoutRequest) (*ReformattedRequest, error) {
-	reformatted, err := transformWorkoutRequest(ws.logger, newCreateWorkoutDraft(request))
+	return ws.transformCreateWithIntent(request, nil)
+}
+
+func (ws *WorkoutService) transformCreateWithIntent(request CreateWorkoutRequest, intent *DateIntent) (*ReformattedRequest, error) {
+	draft := newCreateWorkoutDraft(request)
+	draft.DateIntent = intent
+	reformatted, err := transformWorkoutRequest(ws.logger, draft)
 	if err != nil {
 		return nil, err
 	}
 	reformatted.Recommendations = request.Recommendations
+
+	// Manual create has always inserted all sets for an exercise together,
+	// in first-exercise order, even when the payload repeats an exercise later.
+	exerciseOrder := make(map[string]int, len(reformatted.Exercises))
+	for i, exercise := range reformatted.Exercises {
+		exerciseOrder[exercise.Name] = i
+	}
+	sort.SliceStable(reformatted.Sets, func(i, j int) bool {
+		return exerciseOrder[reformatted.Sets[i].ExerciseName] < exerciseOrder[reformatted.Sets[j].ExerciseName]
+	})
 	return reformatted, nil
 }
 

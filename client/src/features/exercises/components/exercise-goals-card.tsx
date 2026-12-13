@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useRef, useState } from "react";
+import {
+  targetSummary,
+  useExerciseTargets,
+  useSaveTarget,
+} from "@/features/exercises/api/targets";
+import type { AssistantTarget } from "@/client/types.gen";
 import { Target } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -13,54 +19,142 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  formatExerciseGoalSummary,
-  getExerciseGoal,
-  parseExerciseGoalInput,
-  saveExerciseGoal,
-  type ExerciseGoal,
+  beginExerciseGoalEdit,
+  getExerciseGoalSummary,
+  saveExerciseGoalEdit,
+  validateExerciseGoalFields,
+  type GoalScope,
 } from "@/features/exercises/utils/exercise-goals";
 
-type GoalFieldErrors = {
-  targetWeight?: string;
-  targetReps?: string;
-  frequencyPerWeek?: string;
+type Sync = {
+  target?: AssistantTarget;
+  save: (target: AssistantTarget) => Promise<AssistantTarget>;
+  pending: boolean;
+  checking: boolean;
+  retry?: () => void;
 };
-
-function toInputValue(value?: number): string {
-  return value == null ? "" : String(value);
-}
-
-export function ExerciseGoalsCard({
-  exerciseId,
-  exerciseName,
-}: {
+type Props = {
+  sync?: Sync;
+  scope: GoalScope;
   exerciseId: number;
   exerciseName: string;
-}) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [goal, setGoal] = useState<ExerciseGoal>(
-    () => getExerciseGoal({ exerciseId, exerciseName }) ?? {},
+};
+
+export function AccountGoalsCard(props: Props & { userId: string }) {
+  const query = useExerciseTargets(props.userId);
+  const save = useSaveTarget(props.userId, props.exerciseId);
+  const target = query.data?.find((t) => t.exerciseId === props.exerciseId);
+  return (
+    <ExerciseGoalsCard
+      {...props}
+      sync={{
+        target,
+        save: save.mutateAsync,
+        pending: save.isPending,
+        checking: query.isFetching,
+        retry:
+          query.isError || query.isPaused
+            ? () => void query.refetch()
+            : undefined,
+      }}
+    />
   );
-  const [targetWeight, setTargetWeight] = useState("");
-  const [targetReps, setTargetReps] = useState("");
-  const [frequencyPerWeek, setFrequencyPerWeek] = useState("");
-  const [errors, setErrors] = useState<GoalFieldErrors>({});
+}
 
-  useEffect(() => {
-    const storedGoal = getExerciseGoal({ exerciseId, exerciseName }) ?? {};
-    setGoal(storedGoal);
-  }, [exerciseId, exerciseName]);
+/** Reset all local editor state synchronously when the account or exercise changes. */
+export function ExerciseGoalsCard(props: Props) {
+  const scopeKey =
+    props.scope.kind === "account"
+      ? JSON.stringify(["account", props.scope.id])
+      : JSON.stringify(["demo", props.scope.identity]);
+  return (
+    <GoalCard
+      key={JSON.stringify([scopeKey, props.exerciseId, props.exerciseName])}
+      {...props}
+    />
+  );
+}
 
-  useEffect(() => {
-    if (!isOpen) {
-      setTargetWeight(toInputValue(goal.targetWeight));
-      setTargetReps(toInputValue(goal.targetReps));
-      setFrequencyPerWeek(toInputValue(goal.frequencyPerWeek));
-      setErrors({});
+function GoalCard({ scope, exerciseId, exerciseName, sync }: Props) {
+  const lookup = { exerciseId, exerciseName };
+  const [edit, setEdit] =
+    useState<ReturnType<typeof beginExerciseGoalEdit>>(null);
+  const [weight, setWeight] = useState("");
+  const [reps, setReps] = useState("");
+  const [frequency, setFrequency] = useState("");
+  const [message, setMessage] = useState("");
+  const [errors, setErrors] = useState<
+    ReturnType<typeof validateExerciseGoalFields>
+  >({ weight: undefined, reps: undefined, frequency: undefined });
+  const opener = useRef<HTMLButtonElement>(null);
+  const [revision, setRevision] = useState(0);
+  void revision;
+  const localSummary = getExerciseGoalSummary(scope, lookup);
+  const summary = sync?.target ? targetSummary(sync.target) : localSummary;
+  const version = useRef(0);
+  // Refreshes must not discard an open draft. Save checks the original version.
+  if (!edit && sync?.checking) return <p role="status">Loading goals…</p>;
+  if (!edit && sync?.retry)
+    return (
+      <p role="alert">
+        Couldn't load account goals.{" "}
+        <Button
+          variant="outline"
+          onClick={sync.retry}
+        >
+          Try again
+        </Button>
+      </p>
+    );
+
+  const snapshotFor = (unit?: "kg" | "lb") => {
+    const t = sync?.target;
+    if (!sync || (!t && localSummary))
+      return beginExerciseGoalEdit(scope, lookup, unit);
+    const original = t?.unit === "kg" ? "kg" : "lb";
+    const selected: "kg" | "lb" = unit ?? original;
+    const amount = t?.weight;
+    const converted =
+      amount == null
+        ? ""
+        : String(
+            original === selected
+              ? amount
+              : Number(
+                  (original === "lb"
+                    ? amount * 0.45359237
+                    : amount / 0.45359237
+                  ).toPrecision(6),
+                ),
+          );
+    return {
+      key: "account",
+      raw: String(t?.version ?? 0),
+      epoch: null,
+      goal: {},
+      unit: selected,
+      weight: converted,
+      reps: String(t?.reps ?? ""),
+      frequency: String(t?.frequency ?? ""),
+    };
+  };
+
+  function open() {
+    version.current = sync?.target?.version ?? 0;
+    const snapshot = snapshotFor();
+    if (!snapshot) {
+      setMessage(
+        "Goals are unavailable. Allow site storage or free device space, then try again.",
+      );
+      return;
     }
-  }, [goal, isOpen]);
-
-  const goalSummary = useMemo(() => formatExerciseGoalSummary(goal), [goal]);
+    setWeight(snapshot.weight);
+    setReps(snapshot.reps);
+    setFrequency(snapshot.frequency);
+    setMessage("");
+    setErrors({ weight: undefined, reps: undefined, frequency: undefined });
+    setEdit(snapshot);
+  }
 
   return (
     <>
@@ -69,148 +163,243 @@ export function ExerciseGoalsCard({
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                <Target className="h-4 w-4 text-primary" />
-                Simple Goals
+                <Target className="h-4 w-4 text-primary" /> Simple Goals
               </div>
               <div className="text-2xl font-semibold tracking-tight">
-                {goalSummary ?? "No goal set"}
+                {summary ?? "No goal set"}
               </div>
               <p className="text-xs text-muted-foreground">
-                Save a target weight, reps, or weekly frequency for this lift.
+                {sync
+                  ? sync.target
+                    ? "Saved to your account. Only assistants with profile access can read these goals."
+                    : localSummary
+                      ? "On this device only. Review and save to sync this goal to your account."
+                      : "New goals sync to your account."
+                  : "Goals stay on this device. Earlier goals cannot be safely associated with an account; recreate any targets you know."}
+                {sync?.target && localSummary && localSummary !== summary && (
+                  <span className="block">
+                    Earlier device goal: {localSummary}. Your account goal takes
+                    priority.
+                  </span>
+                )}
               </p>
+              {message && !edit && (
+                <p
+                  role="alert"
+                  className="text-sm text-destructive"
+                >
+                  {message}
+                </p>
+              )}
             </div>
             <Button
               size="sm"
               variant="outline"
-              onClick={() => setIsOpen(true)}
+              ref={opener}
+              onClick={open}
             >
-              {goalSummary ? "Edit" : "Set"}
+              {summary ? "Edit" : "Set"}
             </Button>
           </div>
         </CardContent>
       </Card>
-
       <Dialog
-        open={isOpen}
-        onOpenChange={setIsOpen}
+        open={!!edit}
+        onOpenChange={(open) => {
+          if (!open) setEdit(null);
+        }}
       >
-        <DialogContent>
+        <DialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            opener.current?.focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>Exercise Goals</DialogTitle>
             <DialogDescription>
-              Keep goals lightweight. Add only the targets you actually use.
+              {sync
+                ? "Weight and reps apply to one working set. Weekly frequency counts distinct training days. Clear all fields to remove this goal from your account."
+                : "Keep goals lightweight. Add only the targets you actually use."}
             </DialogDescription>
           </DialogHeader>
-
           <div className="space-y-4 py-2">
             <div className="space-y-2">
-              <Label htmlFor="exercise-goal-weight">Target Weight (lb)</Label>
+              <Label htmlFor="goal-unit">Weight unit</Label>
+              <select
+                id="goal-unit"
+                value={edit?.unit}
+                onChange={(event) => {
+                  const next = event.target.value === "kg" ? "kg" : "lb";
+                  if (
+                    !edit ||
+                    weight !== edit.weight ||
+                    reps !== edit.reps ||
+                    frequency !== edit.frequency
+                  ) {
+                    setMessage(
+                      "Save or discard your changes before switching units.",
+                    );
+                    return;
+                  }
+                  // Never replace an existing snapshot with a newer write from another editor.
+                  const snapshot = snapshotFor(next);
+                  if (
+                    !snapshot ||
+                    snapshot.key !== edit.key ||
+                    snapshot.raw !== edit.raw ||
+                    snapshot.epoch !== edit.epoch
+                  ) {
+                    setEdit(null);
+                    setMessage("This goal changed. Reopen the editor.");
+                    return;
+                  }
+                  setEdit(snapshot);
+                  setWeight(snapshot.weight);
+                  setMessage("");
+                }}
+              >
+                <option value="lb">lb</option>
+                <option value="kg">kg</option>
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="exercise-goal-weight">
+                Target Weight ({edit?.unit})
+              </Label>
               <Input
                 id="exercise-goal-weight"
                 inputMode="decimal"
-                placeholder="225"
-                value={targetWeight}
-                onChange={(event) => {
-                  setTargetWeight(event.target.value);
-                  setErrors((prev) => ({ ...prev, targetWeight: undefined }));
-                }}
+                aria-invalid={!!errors.weight}
+                aria-describedby={
+                  errors.weight ? "goal-weight-error" : undefined
+                }
+                value={weight}
+                onChange={(event) => setWeight(event.target.value)}
               />
-              {errors.targetWeight && (
-                <p className="text-sm text-destructive">
-                  {errors.targetWeight}
+              {errors.weight && (
+                <p
+                  id="goal-weight-error"
+                  role="alert"
+                >
+                  {errors.weight}
                 </p>
               )}
             </div>
-
             <div className="space-y-2">
               <Label htmlFor="exercise-goal-reps">Target Reps</Label>
               <Input
                 id="exercise-goal-reps"
                 inputMode="numeric"
-                placeholder="5"
-                value={targetReps}
-                onChange={(event) => {
-                  setTargetReps(event.target.value);
-                  setErrors((prev) => ({ ...prev, targetReps: undefined }));
-                }}
+                aria-invalid={!!errors.reps}
+                aria-describedby={errors.reps ? "goal-reps-error" : undefined}
+                value={reps}
+                onChange={(event) => setReps(event.target.value)}
               />
-              {errors.targetReps && (
-                <p className="text-sm text-destructive">{errors.targetReps}</p>
+              {errors.reps && (
+                <p
+                  id="goal-reps-error"
+                  role="alert"
+                >
+                  {errors.reps}
+                </p>
               )}
             </div>
-
             <div className="space-y-2">
               <Label htmlFor="exercise-goal-frequency">Weekly Frequency</Label>
               <Input
                 id="exercise-goal-frequency"
                 inputMode="numeric"
-                placeholder="2"
-                value={frequencyPerWeek}
-                onChange={(event) => {
-                  setFrequencyPerWeek(event.target.value);
-                  setErrors((prev) => ({
-                    ...prev,
-                    frequencyPerWeek: undefined,
-                  }));
-                }}
+                aria-invalid={!!errors.frequency}
+                aria-describedby={
+                  errors.frequency ? "goal-frequency-error" : undefined
+                }
+                value={frequency}
+                onChange={(event) => setFrequency(event.target.value)}
               />
-              {errors.frequencyPerWeek && (
-                <p className="text-sm text-destructive">
-                  {errors.frequencyPerWeek}
+              {errors.frequency && (
+                <p
+                  id="goal-frequency-error"
+                  role="alert"
+                >
+                  {errors.frequency}
                 </p>
               )}
             </div>
+            {message && (
+              <p
+                role="alert"
+                className="text-sm text-destructive"
+              >
+                {message}
+              </p>
+            )}
           </div>
-
           <DialogFooter>
             <Button
               type="button"
               variant="outline"
-              onClick={() => setIsOpen(false)}
+              onClick={() => setEdit(null)}
             >
               Cancel
             </Button>
             <Button
               type="button"
-              onClick={() => {
-                const parsedTargetWeight = parseExerciseGoalInput(
-                  targetWeight,
-                  "Target Weight",
+              disabled={sync?.pending}
+              onClick={async () => {
+                if (!edit) return;
+                const nextErrors = validateExerciseGoalFields(
+                  { weight, reps, frequency },
+                  edit.unit,
                 );
-                const parsedTargetReps = parseExerciseGoalInput(
-                  targetReps,
-                  "Target Reps",
-                  { integer: true },
-                );
-                const parsedFrequencyPerWeek = parseExerciseGoalInput(
-                  frequencyPerWeek,
-                  "Weekly Frequency",
-                  { integer: true },
-                );
-
-                const nextErrors: GoalFieldErrors = {
-                  targetWeight: parsedTargetWeight.error,
-                  targetReps: parsedTargetReps.error,
-                  frequencyPerWeek: parsedFrequencyPerWeek.error,
-                };
-
-                if (Object.values(nextErrors).some(Boolean)) {
-                  setErrors(nextErrors);
+                setErrors(nextErrors);
+                if (sync) {
+                  if (Object.values(nextErrors).some(Boolean)) return;
+                  if (version.current !== (sync.target?.version ?? 0)) {
+                    setMessage(
+                      "This goal changed. Close and reopen the editor.",
+                    );
+                    return;
+                  }
+                  try {
+                    await sync.save({
+                      unit: edit.unit,
+                      weight: weight.trim() ? Number(weight) : undefined,
+                      reps: reps.trim() ? Number(reps) : undefined,
+                      frequency: frequency.trim()
+                        ? Number(frequency)
+                        : undefined,
+                      version: version.current,
+                    });
+                    setEdit(null);
+                    setMessage("");
+                  } catch {
+                    setMessage(
+                      "Couldn't save this version. Check your connection and reopen the editor if the goal changed.",
+                    );
+                  }
                   return;
                 }
-
-                const nextGoal = {
-                  targetWeight: parsedTargetWeight.value,
-                  targetReps: parsedTargetReps.value,
-                  frequencyPerWeek: parsedFrequencyPerWeek.value,
-                };
-
-                saveExerciseGoal({ exerciseId, exerciseName }, nextGoal);
-                setGoal(nextGoal);
-                setIsOpen(false);
+                const result = saveExerciseGoalEdit(scope, lookup, edit, {
+                  weight,
+                  reps,
+                  frequency,
+                });
+                if (result === "ok") {
+                  setRevision((value) => value + 1);
+                  setEdit(null);
+                  setMessage("");
+                } else
+                  setMessage(
+                    result === "invalid"
+                      ? "Correct the highlighted fields."
+                      : result === "stale"
+                        ? "This goal changed. Close and reopen the editor."
+                        : "Could not save. Allow site storage or free device space, then retry; your draft is still here.",
+                  );
               }}
             >
-              Save
+              {sync ? (sync.pending ? "Saving…" : "Save to account") : "Save"}
             </Button>
           </DialogFooter>
         </DialogContent>

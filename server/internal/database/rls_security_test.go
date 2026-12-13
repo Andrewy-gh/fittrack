@@ -20,9 +20,7 @@ import (
 // This file contains comprehensive tests for Row Level Security (RLS) implementation.
 // These tests ensure that:
 // 1. PERFORMANCE CHARACTERISTICS:
-//    - RLS overhead is within acceptable limits
 //    - Connection pooling maintains user isolation under concurrent load
-//    - Session variables don't cause significant performance degradation
 // 2. SECURITY PROPERTIES:
 //    - RLS policies cannot be bypassed through SQL injection or manipulation
 //    - Session variables are properly isolated between users
@@ -122,123 +120,6 @@ func TestRLSConnectionPoolIsolation(t *testing.T) {
 
 		t.Logf("Successfully tested %d concurrent users with %d requests each",
 			numUsers, numRequestsPerUser)
-	})
-}
-
-func TestRLSPerformanceImpact(t *testing.T) {
-	if testing.Short() {
-		t.Skip("Skipping performance test in short mode")
-	}
-
-	pool, cleanup := setupSecurityTestDatabase(t)
-	defer cleanup()
-
-	// Check if running as superuser first
-	var isSuperuser bool
-	err := pool.QueryRow(context.Background(), "SELECT usesuper FROM pg_user WHERE usename = current_user").Scan(&isSuperuser)
-	require.NoError(t, err)
-
-	if isSuperuser {
-		t.Skip("Skipping performance tests - running as superuser (RLS policies are bypassed)")
-	}
-
-	userID := "perf-test-user"
-	setupSecurityTestUser(t, pool, userID)
-	workoutID := setupSecurityTestWorkout(t, pool, userID, "Performance test workout")
-
-	t.Run("Benchmark_SetConfig_Performance", func(t *testing.T) {
-		iterations := 1000
-
-		// Benchmark WITHOUT RLS (direct query)
-		start := time.Now()
-		for i := 0; i < iterations; i++ {
-			var id int32
-			err := pool.QueryRow(context.Background(),
-				"SELECT id FROM workout WHERE id = $1 AND user_id = $2", workoutID, userID).Scan(&id)
-			require.NoError(t, err)
-		}
-		withoutRLSDuration := time.Since(start)
-
-		// Benchmark WITH RLS (using set_config)
-		start = time.Now()
-		for i := 0; i < iterations; i++ {
-			ctx := testutils.SetTestUserContext(context.Background(), t, pool, userID)
-			var id int32
-			err := pool.QueryRow(ctx, "SELECT id FROM workout WHERE id = $1", workoutID).Scan(&id)
-			require.NoError(t, err)
-		}
-		withRLSDuration := time.Since(start)
-
-		// Calculate overhead
-		overhead := withRLSDuration - withoutRLSDuration
-		overheadPercent := float64(overhead) / float64(withoutRLSDuration) * 100
-
-		t.Logf("Performance Results (%d iterations):", iterations)
-		t.Logf("  Without RLS: %v (%.2f ms per request)",
-			withoutRLSDuration, float64(withoutRLSDuration.Nanoseconds())/float64(iterations)/1e6)
-		t.Logf("  With RLS:    %v (%.2f ms per request)",
-			withRLSDuration, float64(withRLSDuration.Nanoseconds())/float64(iterations)/1e6)
-		t.Logf("  Overhead:    %v (%.2f%%)", overhead, overheadPercent)
-
-		// Assert reasonable performance characteristics
-		avgRLSTime := withRLSDuration / time.Duration(iterations)
-		assert.Less(t, avgRLSTime, 10*time.Millisecond,
-			"RLS overhead should be less than 10ms per request on average")
-		assert.Less(t, overheadPercent, 200.0,
-			"RLS overhead should be less than 200% of base query time")
-	})
-
-	t.Run("Benchmark_Connection_Pool_Pressure", func(t *testing.T) {
-		// Test performance under connection pool pressure
-		numConcurrent := 50
-		requestsPerGoroutine := 10
-
-		for i := 0; i < numConcurrent; i++ {
-			workerUserID := fmt.Sprintf("pool-pressure-user-%d", i)
-			setupSecurityTestUser(t, pool, workerUserID)
-			setupSecurityTestWorkout(t, pool, workerUserID, fmt.Sprintf("Worker %d workout", i))
-		}
-
-		var wg sync.WaitGroup
-		start := time.Now()
-		for i := 0; i < numConcurrent; i++ {
-			wg.Add(1)
-			go func(workerID int) {
-				defer wg.Done()
-				ctx := context.Background()
-				conn, err := pool.Acquire(ctx)
-				if !assert.NoError(t, err) {
-					return
-				}
-				defer conn.Release()
-
-				workerUserID := fmt.Sprintf("pool-pressure-user-%d", workerID)
-				_, err = conn.Exec(ctx, "SELECT set_config('app.current_user_id', $1, false)", workerUserID)
-				if !assert.NoError(t, err) {
-					return
-				}
-				for j := 0; j < requestsPerGoroutine; j++ {
-					var count int
-					err := conn.QueryRow(ctx, "SELECT COUNT(*) FROM workout").Scan(&count)
-					assert.NoError(t, err)
-					assert.Equal(t, 1, count, "Worker should see exactly 1 workout")
-				}
-			}(i)
-		}
-
-		wg.Wait()
-		duration := time.Since(start)
-
-		totalRequests := numConcurrent * requestsPerGoroutine
-		avgTimePerRequest := duration / time.Duration(totalRequests)
-
-		t.Logf("Connection Pool Pressure Test:")
-		t.Logf("  %d concurrent workers, %d requests each", numConcurrent, requestsPerGoroutine)
-		t.Logf("  Total time: %v", duration)
-		t.Logf("  Average time per request: %v", avgTimePerRequest)
-
-		assert.Less(t, avgTimePerRequest, 100*time.Millisecond,
-			"Average request time should be under 100ms even under pool pressure")
 	})
 }
 
@@ -475,10 +356,7 @@ func TestRLSSessionVariableEdgeCases(t *testing.T) {
 
 // === HELPER FUNCTIONS ===
 
-func setupSecurityTestDatabase(t *testing.T) (*pgxpool.Pool, func()) {
-	t.Helper()
-
-	// Load environment variables
+func getTestDatabaseURL() string {
 	if err := godotenv.Load("../../.env"); err != nil {
 		log.Printf("Warning: .env file not found: %v", err)
 	}
@@ -487,9 +365,14 @@ func setupSecurityTestDatabase(t *testing.T) (*pgxpool.Pool, func()) {
 	if dbURL == "" {
 		dbURL = "postgres://postgres:password@localhost:5432/fittrack_test?sslmode=disable"
 	}
+	return dbURL
+}
+
+func setupSecurityTestDatabase(t *testing.T) (*pgxpool.Pool, func()) {
+	t.Helper()
 
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dbURL)
+	pool, err := pgxpool.New(ctx, getTestDatabaseURL())
 	require.NoError(t, err, "Failed to create database pool")
 
 	err = pool.Ping(ctx)

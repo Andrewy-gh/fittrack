@@ -32,7 +32,8 @@ const result = {
   sessions: [
     {
       workoutId: 1,
-      date: "2026-09-15T12:00:00Z",
+      date: "2026-09-15T02:00:00Z",
+      localDate: "2026-09-14",
       workingSets: 1,
       invalidWorkingSets: 0,
       state: "below_reference",
@@ -104,6 +105,7 @@ describe("Training assessment", () => {
       await screen.findByText("1 of 2 logged sessions reached 2 working sets."),
     ).toBeInTheDocument();
     expect(screen.getByText("Below reference")).toBeInTheDocument();
+    expect(screen.getByText("Sep 14")).toBeInTheDocument();
     expect(
       screen.getByText("Reference met in logged training"),
     ).toBeInTheDocument();

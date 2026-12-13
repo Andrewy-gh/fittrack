@@ -1,8 +1,20 @@
-import { createFileRoute, useLocation } from "@tanstack/react-router";
+import { createFileRoute, redirect, useLocation } from "@tanstack/react-router";
 import { StackHandler } from "@stackframe/react";
 import { stackClientApp } from "@/stack";
 
 export const Route = createFileRoute("/handler/$")({
+  // Older installed workers already fetch /handler/ from the network.
+  // Continue inside the fresh app so a cached shell cannot intercept consent.
+  beforeLoad: ({ location }) => {
+    if (location.pathname === "/handler/fittrack/consent") {
+      const mcp = new URLSearchParams(location.searchStr).get("mcp");
+      throw redirect({
+        to: "/settings/assistants",
+        search: { mcp: mcp ?? undefined },
+        replace: true,
+      });
+    }
+  },
   component: RouteComponent,
 });
 

@@ -1,3 +1,7 @@
+-- Canonical storage representation for SQLC, not a deployment bootstrap.
+-- Runtime security/functions/grants live in migrations and role provisioning.
+-- See schema-verification.md for disposable-database parity verification.
+
 -- Users table
 CREATE TABLE users (
     id SERIAL PRIMARY KEY,
@@ -106,7 +110,7 @@ CREATE TABLE ai_chat_message (
         role IN ('user', 'assistant')
     ),
     CONSTRAINT ai_chat_message_status_valid CHECK (
-        status IN ('streaming', 'completed', 'failed')
+        status IN ('streaming', 'completed', 'failed', 'stopped')
     ),
     CONSTRAINT ai_chat_message_error_not_empty CHECK (
         error_message IS NULL OR btrim(error_message) <> ''
@@ -137,8 +141,11 @@ CREATE TABLE ai_chat_run (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     started_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     completed_at TIMESTAMPTZ,
+    system_prompt TEXT NOT NULL DEFAULT '',
+    trial_charge_subscription_id VARCHAR(256) REFERENCES stripe_subscriptions(stripe_subscription_id) ON DELETE SET NULL,
+    request_timezone TEXT NOT NULL DEFAULT 'UTC',
     CONSTRAINT ai_chat_run_status_valid CHECK (
-        status IN ('streaming', 'completed', 'failed')
+        status IN ('streaming', 'completed', 'failed', 'stopped')
     ),
     CONSTRAINT ai_chat_run_model_not_empty CHECK (btrim(model) <> ''),
     CONSTRAINT ai_chat_run_request_id_not_empty CHECK (
@@ -148,7 +155,7 @@ CREATE TABLE ai_chat_run (
         error_message IS NULL OR btrim(error_message) <> ''
     ),
     CONSTRAINT ai_chat_run_generation_status_valid CHECK (
-        generation_status IN ('queued', 'generating', 'completed', 'failed', 'interrupted')
+        generation_status IN ('queued', 'generating', 'completed', 'failed', 'interrupted', 'stopped')
     ),
     CONSTRAINT ai_chat_run_generation_owner_not_empty CHECK (
         generation_owner IS NULL OR btrim(generation_owner) <> ''
@@ -249,56 +256,150 @@ CREATE TABLE user_training_profile (
 );
 
 -- Workouts table
+CREATE FUNCTION chat_workout_day(stamp timestamptz, intent text, calendar_day date, zone text)
+RETURNS date LANGUAGE SQL STABLE AS $$
+    SELECT CASE WHEN intent = 'calendar' THEN calendar_day
+                WHEN intent = 'instant' THEN (stamp AT TIME ZONE (':' || zone))::date
+                ELSE stamp::date END
+$$;
+
 CREATE TABLE workout (
     id SERIAL PRIMARY KEY,
     date TIMESTAMPTZ NOT NULL,
     notes VARCHAR(256),
     workout_focus VARCHAR(256),
-    recommendation_context JSONB NOT NULL DEFAULT '[]'::jsonb,
+    recommendation_context JSONB NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(recommendation_context) = 'array'),
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ,
-    user_id VARCHAR(256) NOT NULL REFERENCES users(user_id) ON DELETE CASCADE
+    user_id VARCHAR(256) NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    date_intent TEXT,
+    calendar_date DATE,
+    CONSTRAINT workout_date_intent_valid CHECK (
+        (date_intent IS NULL AND calendar_date IS NULL)
+        OR (date_intent IS NOT NULL AND date_intent = 'calendar' AND calendar_date IS NOT NULL)
+        OR (date_intent IS NOT NULL AND date_intent = 'instant' AND calendar_date IS NULL)
+    )
 );
+
+-- Treat a changed timestamp without a separate intent write as legacy.
+-- A new writer can replace intent in the same transaction, without assigning date.
+CREATE FUNCTION clear_workout_date_intent_on_date_change()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    NEW.date_intent := NULL;
+    NEW.calendar_date := NULL;
+    RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION clear_workout_date_intent_on_date_change() FROM PUBLIC;
+
+CREATE TRIGGER workout_clear_date_intent_on_date_change
+BEFORE UPDATE OF date ON workout
+FOR EACH ROW
+WHEN (OLD.date IS DISTINCT FROM NEW.date AND OLD.date_intent IS NOT NULL)
+EXECUTE FUNCTION clear_workout_date_intent_on_date_change();
 
 -- Exercises table  
 CREATE TABLE exercise (
+    -- BEGIN GENERATED CATALOG MEMBERSHIP
     catalog_id TEXT CHECK (catalog_id IN (
+    'Ab_Roller',
     'Barbell_Bench_Press_-_Medium_Grip',
     'Barbell_Curl',
     'Barbell_Deadlift',
     'Barbell_Full_Squat',
     'Bent_Over_Barbell_Row',
+    'Butterfly',
+    'Cable_Hammer_Curls_-_Rope_Attachment',
+    'Cable_Internal_Rotation',
+    'Cable_Rear_Delt_Fly',
+    'Calf_Press',
     'Crunches',
     'Dumbbell_Bench_Press',
+    'Dumbbell_Flyes',
     'Dumbbell_Lunges',
     'Dumbbell_Shoulder_Press',
+    'Hack_Squat',
     'Hammer_Curls',
+    'Incline_Dumbbell_Curl',
     'Incline_Dumbbell_Press',
+    'Incline_Hammer_Curls',
+    'JM_Press',
     'Leg_Extensions',
     'Leg_Press',
+    'Leverage_Iso_Row',
     'Lying_Leg_Curls',
+    'Machine_Bench_Press',
+    'Machine_Preacher_Curls',
+    'Machine_Shoulder_Military_Press',
     'One-Arm_Dumbbell_Row',
     'Plank',
+    'Preacher_Hammer_Dumbbell_Curl',
     'Pullups',
     'Pushups',
+    'Reverse_Machine_Flyes',
     'Romanian_Deadlift',
     'Seated_Cable_Rows',
     'Seated_Calf_Raise',
+    'Seated_Dumbbell_Curl',
+    'Seated_Dumbbell_Press',
+    'Seated_Leg_Curl',
     'Side_Lateral_Raise',
+    'Split_Squat_with_Dumbbells',
     'Standing_Calf_Raises',
+    'Standing_Low-Pulley_Deltoid_Raise',
+    'Standing_Military_Press',
+    'Thigh_Abductor',
+    'Thigh_Adductor',
     'Triceps_Pushdown',
+    'Triceps_Pushdown_-_V-Bar_Attachment',
+    'Two-Arm_Dumbbell_Preacher_Curl',
     'Wide-Grip_Lat_Pulldown'
 )),
+    -- END GENERATED CATALOG MEMBERSHIP
     id SERIAL PRIMARY KEY,
     name VARCHAR(256) NOT NULL,
     historical_1rm NUMERIC(8,2),
     historical_1rm_updated_at TIMESTAMPTZ,
     historical_1rm_source_workout_id INTEGER REFERENCES workout(id),
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMPTZ,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     user_id VARCHAR(256) NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    CONSTRAINT exercise_user_id_name_key UNIQUE (user_id, name)
+    CONSTRAINT exercise_user_id_name_key UNIQUE NULLS NOT DISTINCT (user_id, name)
 );
+
+CREATE TABLE exercise_target (
+    user_id varchar(256) NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    exercise_id integer NOT NULL REFERENCES exercise(id) ON DELETE CASCADE,
+    weight double precision CHECK (weight BETWEEN 0 AND 1000000),
+    unit text NOT NULL CHECK (unit IN ('kg','lb')),
+    reps integer CHECK (reps BETWEEN 0 AND 1000000),
+    frequency integer CHECK (frequency BETWEEN 0 AND 1000000),
+    version integer NOT NULL DEFAULT 1,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, exercise_id)
+);
+
+CREATE TABLE assistant_grant (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id varchar(256) NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    client_id text NOT NULL,
+    redirect_uri text NOT NULL,
+    scope text NOT NULL,
+    timezone text NOT NULL,
+    challenge text,
+    code_hash text UNIQUE,
+    access_hash text UNIQUE,
+    refresh_hash text UNIQUE,
+    spent_refresh text[] NOT NULL DEFAULT '{}',
+    access_until timestamptz,
+    expires_at timestamptz NOT NULL,
+    last_used timestamptz
+);
+
+CREATE INDEX assistant_grant_owner ON assistant_grant(user_id);
 
 -- Sets table
 CREATE TABLE "set" (
@@ -316,6 +417,12 @@ CREATE TABLE "set" (
     CONSTRAINT weight_non_negative CHECK (weight IS NULL OR weight >= 0)
 );
 
+-- The conversation/run cycle and later-created workout table require these
+-- references after all three tables exist (migration 00020).
+ALTER TABLE ai_chat_conversation
+    ADD FOREIGN KEY (latest_workout_draft_source_run_id) REFERENCES ai_chat_run(id) ON DELETE SET NULL,
+    ADD FOREIGN KEY (latest_workout_draft_saved_workout_id) REFERENCES workout(id) ON DELETE SET NULL;
+
 -- Indexes for foreign keys
 CREATE INDEX idx_set_exercise_id ON "set"(exercise_id);
 CREATE INDEX idx_set_workout_id ON "set"(workout_id);
@@ -325,7 +432,9 @@ CREATE INDEX idx_set_user_exercise_id ON "set"(user_id, exercise_id);
 -- Additional indexes for performance
 CREATE INDEX idx_workout_user_id ON workout(user_id);
 CREATE INDEX idx_exercise_user_id ON exercise(user_id);
+CREATE INDEX idx_exercise_historical_1rm_source_workout_id ON exercise(historical_1rm_source_workout_id) WHERE historical_1rm_source_workout_id IS NOT NULL;
 CREATE INDEX idx_workout_user_date ON workout(user_id, date);
+CREATE INDEX idx_workout_user_focus ON workout(user_id, workout_focus);
 CREATE INDEX idx_user_feature_access_user_feature ON user_feature_access(user_id, feature_key, starts_at DESC);
 CREATE INDEX idx_user_feature_access_active_lookup ON user_feature_access(user_id, starts_at DESC) WHERE revoked_at IS NULL;
 CREATE INDEX idx_stripe_subscriptions_user_updated ON stripe_subscriptions(user_id, stripe_event_created_at DESC);

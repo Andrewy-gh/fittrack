@@ -1,6 +1,14 @@
 {
   "$schema": "./node_modules/knip/schema.json",
-  "include": ["files", "dependencies", "unlisted", "exports"],
+  "include": [
+    "files",
+    "dependencies",
+    "unlisted",
+    "unresolved",
+    "binaries",
+    "exports"
+  ],
+  "ignoreBinaries": ["ffmpeg"],
   "project": [
     "**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,css}!",
     "!scripts/**!",
@@ -17,12 +25,5 @@
     "src/features/**/test/**": ["exports"],
     "tests/e2e/helpers/**": ["exports"]
   },
-  "ignoreFiles": [
-    "src/client/schemas.gen.ts",
-    "src/components/date-picker-base.tsx",
-    "src/components/dialog-base.tsx",
-    "src/components/error-boundary-test.tsx",
-    "src/components/mode-toggle.tsx",
-    "src/components/ui/table.tsx"
-  ]
+  "ignoreFiles": ["src/client/schemas.gen.ts"]
 }

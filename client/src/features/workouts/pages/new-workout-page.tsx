@@ -1,12 +1,14 @@
+import { useExerciseTargets } from "@/features/exercises/api/targets";
 import { Suspense, type ReactNode } from "react";
+import { Navigate } from "@tanstack/react-router";
 import { type WorkoutFocus } from "@/features/workouts/api/workouts";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { MiniChart } from "@/features/workouts/components/form/mini-chart";
 import { X } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import type { ApplicationUser } from "@/lib/application-user";
 import {
+  type LunaWorkoutDraft,
   type WorkoutDraftStorage,
   workoutDraftStorage,
 } from "@/lib/local-storage";
@@ -22,7 +24,7 @@ import { ExerciseRecommendationPanel } from "@/features/workouts/components/form
 import { featureFlags } from "@/lib/feature-flags";
 import { LastWorkoutNoteSection } from "@/features/workouts/components/last-workout-note-section";
 import type {
-  WorkoutCreateWorkoutRequest,
+  WorkoutCreateWorkoutHttpBody,
   WorkoutNewWorkoutContextResponse,
 } from "@/client";
 import {
@@ -61,6 +63,8 @@ import {
 } from "@/features/workouts/components/form/workout-form-sections";
 import { useExerciseReorder } from "@/features/workouts/components/form/use-exercise-reorder";
 import { useNewWorkoutFormWorkflow } from "@/features/workouts/hooks/use-new-workout-form-workflow";
+import { buildNewWorkoutRequest } from "@/features/workouts/utils/recommendation-context";
+import { LoggedWeights } from "@/features/workouts/components/form/logged-weights";
 
 function WorkoutExerciseSection({
   field,
@@ -69,7 +73,7 @@ function WorkoutExerciseSection({
   renderExerciseGoalSummary,
 }: {
   field: WorkoutExerciseArrayField;
-  form: WorkoutFormSectionApi<WorkoutCreateWorkoutRequest>;
+  form: WorkoutFormSectionApi<WorkoutCreateWorkoutHttpBody>;
   formatVolume: (value: number) => string;
   renderExerciseGoalSummary: (exercise: { name: string }) => ReactNode;
 }) {
@@ -95,12 +99,6 @@ function WorkoutExerciseSection({
         }}
         formatVolume={formatVolume}
         renderNameSupplement={renderExerciseGoalSummary}
-        renderMetrics={() => (
-          <MiniChart
-            data={[3, 5, 2, 4, 6, 3, 4]}
-            activeIndex={6}
-          />
-        )}
       />
 
       <WorkoutFormActions
@@ -117,29 +115,40 @@ export type WorkoutFormSearch = {
   newExercise?: boolean;
 };
 
+export type NewWorkoutFormSearch = WorkoutFormSearch & { lunaDraft?: string };
+
 export function NewWorkoutPage({
   user,
   exercises,
   newWorkoutContext,
   workoutsFocus,
   search,
+  lunaEditor,
   draftStorage = workoutDraftStorage,
 }: {
   user: ApplicationUser | null; // need user for localStorage
   exercises: DbExercise[];
   newWorkoutContext: WorkoutNewWorkoutContextResponse;
   workoutsFocus: WorkoutFocus[];
-  search: WorkoutFormSearch;
+  search: NewWorkoutFormSearch;
+  lunaEditor?: { userId: string; draft: LunaWorkoutDraft };
   draftStorage?: WorkoutDraftStorage;
 }) {
   const { addExercise, exerciseIndex, newExercise } = search;
+  const targets = useExerciseTargets(user?.id);
   const workoutForm = useNewWorkoutFormWorkflow({
+    targets:
+      targets.isSuccess && targets.fetchStatus === "idle"
+        ? targets.data
+        : undefined,
     user,
     exercises,
     newWorkoutContext,
     draftStorage,
+    lunaEditor,
   });
-  const { form, focusAreaTemplates, latestWorkoutNote } = workoutForm;
+  const { form, focusAreaTemplates, latestWorkoutNote, originalContext } =
+    workoutForm;
 
   const renderExerciseGoalSummary = (exercise: { name: string }) => {
     const exerciseGoalSummary = workoutForm.getExerciseGoalSummary(
@@ -158,6 +167,22 @@ export function NewWorkoutPage({
   };
 
   // MARK: Screens
+  if (workoutForm.savedLunaWorkout) {
+    const { isReturning, returnToChat } = workoutForm.savedLunaWorkout;
+    return (
+      <div className="max-w-md mx-auto space-y-4 px-4 py-6">
+        <h1 className="text-2xl font-bold">Luna workout saved</h1>
+        <Button
+          type="button"
+          disabled={isReturning}
+          onClick={returnToChat}
+        >
+          {isReturning ? "Returning to chat…" : "Return to chat"}
+        </Button>
+      </div>
+    );
+  }
+
   if (addExercise) {
     return (
       <ErrorBoundary
@@ -193,9 +218,12 @@ export function NewWorkoutPage({
 
     // Validate exercise index
     if (exerciseIndex < 0 || exerciseIndex >= exercises.length) {
-      // Silently redirect to main
-      workoutForm.clearSearch();
-      return null;
+      return (
+        <Navigate
+          to="/workouts/new"
+          search={{ lunaDraft: search.lunaDraft }}
+        />
+      );
     }
 
     const exerciseName = exercises[exerciseIndex]?.name;
@@ -231,10 +259,16 @@ export function NewWorkoutPage({
             contextPanel={
               <div className="space-y-4">
                 <ExerciseContextPanel
-                  exerciseId={exerciseId}
-                  exerciseName={exerciseName}
+                  goalSummary={workoutForm.getExerciseGoalSummary(exerciseName)}
                 />
-                {featureFlags.trainingGuidance &&
+                {originalContext?.recommendations !== undefined ? (
+                  <p className="text-sm text-muted-foreground">
+                    This imported draft has original recommendation context. It
+                    is saved only if the workout inputs are unchanged; return to
+                    the workout to see its status.
+                  </p>
+                ) : (
+                  featureFlags.trainingGuidance &&
                   (user && exerciseId ? (
                     <ExerciseRecommendationPanel
                       key={`${user.id}:${exerciseId}`}
@@ -252,7 +286,8 @@ export function NewWorkoutPage({
                         ? "Log this exercise once to get set suggestions next time."
                         : "Sign in to get set suggestions from your past workouts."}
                     </p>
-                  ))}
+                  ))
+                )}
               </div>
             }
             recentSets={
@@ -295,7 +330,7 @@ export function NewWorkoutPage({
           <div className="flex items-center justify-between pt-6 pb-2">
             <div>
               <h1 className="font-bold text-2xl tracking-tight text-foreground">
-                Today's Training
+                {lunaEditor ? "Luna workout draft" : "Today's Training"}
               </h1>
             </div>
             <div>
@@ -314,9 +349,24 @@ export function NewWorkoutPage({
             onSubmit={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              form.handleSubmit();
+              if (!form.state.isSubmitting) void form.handleSubmit();
             }}
           >
+            {originalContext?.recommendations !== undefined && (
+              <form.Subscribe selector={(state) => state.values}>
+                {(values) => (
+                  <p
+                    className="mb-4 text-sm text-muted-foreground"
+                    role="status"
+                  >
+                    {buildNewWorkoutRequest(values, originalContext)
+                      .recommendations !== undefined
+                      ? "Original recommendation context will be saved with this unchanged workout."
+                      : "The workout has changed, so its original recommendation context will not be saved. Undo all changes to restore it. The chat draft remains unchanged."}
+                  </p>
+                )}
+              </form.Subscribe>
+            )}
             <form.Subscribe
               selector={(state) =>
                 shouldShowRecentFocusAreaCard({
@@ -327,7 +377,7 @@ export function NewWorkoutPage({
               }
             >
               {(showRecentFocusAreaCard) =>
-                showRecentFocusAreaCard ? (
+                !lunaEditor && showRecentFocusAreaCard ? (
                   <Card className="mb-4 p-4">
                     <div className="space-y-3">
                       <div className="space-y-2">
@@ -366,18 +416,34 @@ export function NewWorkoutPage({
 
             {latestWorkoutNote && (
               <div className="mb-4">
-                <LastWorkoutNoteSection
-                  title="Last Workout Note"
-                  note={latestWorkoutNote.note}
-                  dateLabel={latestWorkoutNote.date}
-                />
+                <LastWorkoutNoteSection workoutNote={latestWorkoutNote} />
               </div>
             )}
 
             <WorkoutMetadataFields
+              originalDate={lunaEditor && originalContext?.baseline.date}
+              originalDateIntent={
+                lunaEditor && originalContext?.baseline.dateIntent
+              }
               form={form}
               workoutsFocus={workoutsFocus}
             />
+
+            {user && originalContext && (
+              <form.Subscribe selector={(state) => state.values}>
+                {(values) => (
+                  <LoggedWeights
+                    userId={user.id}
+                    baseline={originalContext.baseline}
+                    values={values}
+                    readValues={() => form.state.values}
+                    updateExercises={(next) =>
+                      form.setFieldValue("exercises", next)
+                    }
+                  />
+                )}
+              </form.Subscribe>
+            )}
 
             {/* MARK: Exercise Cards */}
             <form.AppField

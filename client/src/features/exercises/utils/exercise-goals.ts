@@ -1,183 +1,230 @@
 import * as v from "valibot";
+import { getDemoGoalIdentity } from "@/lib/demo-data/storage";
 
-export type ExerciseGoal = {
-  targetWeight?: number;
-  targetReps?: number;
-  frequencyPerWeek?: number;
+type GoalUnit = "lb" | "kg";
+export type GoalScope =
+  | { kind: "account"; id: string }
+  | { kind: "demo"; identity?: string };
+type Lookup = { exerciseId?: number | null; exerciseName?: string | null };
+type Goal = {
+  weight?: { amount: string; unit: GoalUnit };
+  reps?: number;
+  frequency?: number;
 };
 
-type ExerciseGoalParseOptions = {
-  integer?: boolean;
-};
-
-type ExerciseGoalLookup = {
-  exerciseId?: number | null;
-  exerciseName?: string | null;
-};
-
-type ExerciseGoalParseResult = {
-  value?: number;
-  error?: string;
-};
-
-const STORAGE_KEY = "fittrack-exercise-goals-v1";
-
-const ExerciseGoalSchema = v.object({
-  targetWeight: v.optional(v.number()),
-  targetReps: v.optional(v.number()),
-  frequencyPerWeek: v.optional(v.number()),
+const prefix = "fittrack-exercise-goals-v2:";
+const accountEpochKey = (id: string) =>
+  prefix + JSON.stringify(["account-epoch", id]);
+const accountUnitKey = (id: string) => prefix + JSON.stringify(["unit", id]);
+const schema = v.strictObject({
+  weight: v.optional(
+    v.strictObject({ amount: v.string(), unit: v.picklist(["lb", "kg"]) }),
+  ),
+  reps: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
+  frequency: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
 });
 
-const ExerciseGoalRecordSchema = v.record(v.string(), ExerciseGoalSchema);
-
-function normalizeExerciseName(exerciseName: string): string {
-  return exerciseName.trim().toLowerCase();
-}
-
-function getExerciseGoalKey({
-  exerciseId,
-  exerciseName,
-}: ExerciseGoalLookup): string | null {
-  if (exerciseId != null) {
-    return `id:${exerciseId}`;
-  }
-
-  if (exerciseName && normalizeExerciseName(exerciseName)) {
-    return `name:${normalizeExerciseName(exerciseName)}`;
-  }
-
-  return null;
-}
-
-function parseExerciseGoalRecord(
-  input: unknown,
-): Record<string, ExerciseGoal> | null {
-  const result = v.safeParse(ExerciseGoalRecordSchema, input);
-  return result.success ? result.output : null;
-}
-
-function readExerciseGoals(): Record<string, ExerciseGoal> {
-  if (typeof window === "undefined") {
-    return {};
-  }
-
-  const storedValue = localStorage.getItem(STORAGE_KEY);
-  if (!storedValue) {
-    return {};
-  }
-
-  try {
-    const parsed: unknown = JSON.parse(storedValue);
-    return parseExerciseGoalRecord(parsed) ?? {};
-  } catch {
-    return {};
-  }
-}
-
-function writeExerciseGoals(goals: Record<string, ExerciseGoal>): void {
-  if (typeof window === "undefined") {
-    return;
-  }
-
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(goals));
-}
-
-export function getExerciseGoal(
-  lookup: ExerciseGoalLookup,
-): ExerciseGoal | null {
-  const goalKey = getExerciseGoalKey(lookup);
-  if (!goalKey) {
+function keyFor(scope: GoalScope, lookup: Lookup): string | null {
+  if (!lookup.exerciseId || !Number.isSafeInteger(lookup.exerciseId))
     return null;
+  if (scope.kind === "account") {
+    if (!scope.id.trim()) return null;
+    return prefix + JSON.stringify(["account", scope.id, lookup.exerciseId]);
   }
-
-  const goals = readExerciseGoals();
-  return goals[goalKey] ?? null;
+  const identity = getDemoGoalIdentity(lookup.exerciseId);
+  return identity && scope.identity === identity
+    ? prefix + JSON.stringify(["demo", identity])
+    : null;
 }
 
-export function saveExerciseGoal(
-  lookup: ExerciseGoalLookup,
-  goal: ExerciseGoal,
-): void {
-  const goalKey = getExerciseGoalKey(lookup);
-  if (!goalKey) {
-    return;
-  }
-
-  const hasValues = Object.values(goal).some((value) => value != null);
-  const goals = readExerciseGoals();
-
-  if (!hasValues) {
-    delete goals[goalKey];
-  } else {
-    goals[goalKey] = goal;
-  }
-
-  writeExerciseGoals(goals);
+function validAmount(amount: string, unit: GoalUnit): boolean {
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(amount)) return false;
+  const value = Number(amount);
+  const converted = unit === "lb" ? value * 0.45359237 : value / 0.45359237;
+  return (
+    Number.isFinite(value) &&
+    Number.isFinite(converted) &&
+    (converted > 0 || !/[1-9]/.test(amount.split(/e/i)[0]))
+  );
 }
 
-export function formatExerciseGoalSummary(
-  goal?: ExerciseGoal | null,
+type StoredGoal = { raw: string | null; goal: Goal };
+
+function load(key: string): StoredGoal {
+  const raw = localStorage.getItem(key);
+  if (raw === null) return { raw, goal: {} };
+  const parsed = v.safeParse(schema, JSON.parse(raw));
+  if (
+    !parsed.success ||
+    (parsed.output.weight &&
+      !validAmount(parsed.output.weight.amount, parsed.output.weight.unit))
+  )
+    throw new Error("Invalid goal");
+  return { raw, goal: parsed.output };
+}
+
+function preferredUnit(scope: GoalScope, weight: Goal["weight"]): GoalUnit {
+  const stored =
+    scope.kind === "account"
+      ? localStorage.getItem(accountUnitKey(scope.id))
+      : null;
+  return stored === "kg" || stored === "lb" ? stored : (weight?.unit ?? "lb");
+}
+
+function displayWeight(weight: Goal["weight"], unit: GoalUnit): string {
+  if (!weight) return "";
+  if (weight.unit === unit) return weight.amount;
+  const converted =
+    weight.unit === "lb"
+      ? Number(weight.amount) * 0.45359237
+      : Number(weight.amount) / 0.45359237;
+  return String(Number(converted.toPrecision(6)));
+}
+
+/** Read only the current account's or demo exercise's locally stored goal. */
+export function getExerciseGoalSummary(
+  scope: GoalScope,
+  lookup: Lookup,
 ): string | null {
-  if (!goal) {
+  try {
+    const key = keyFor(scope, lookup);
+    if (!key) return null;
+    const { goal } = load(key);
+    const unit = preferredUnit(scope, goal.weight);
+    return (
+      [
+        goal.weight && `${displayWeight(goal.weight, unit)} ${unit}`,
+        goal.reps != null && `${goal.reps} reps`,
+        goal.frequency != null && `${goal.frequency}x / week`,
+      ]
+        .filter((part) => part !== false && part != null)
+        .join(" • ") || null
+    );
+  } catch {
     return null;
   }
-
-  const parts: string[] = [];
-
-  if (goal.targetWeight != null) {
-    parts.push(`${goal.targetWeight} lb`);
-  }
-
-  if (goal.targetReps != null) {
-    parts.push(`${goal.targetReps} reps`);
-  }
-
-  if (goal.frequencyPerWeek != null) {
-    parts.push(`${goal.frequencyPerWeek}x / week`);
-  }
-
-  return parts.length > 0 ? parts.join(" • ") : null;
 }
 
-export function parseExerciseGoalInput(
-  value: string,
-  label: string,
-  options: ExerciseGoalParseOptions = {},
-): ExerciseGoalParseResult {
-  const trimmedValue = value.trim();
-  if (!trimmedValue) {
-    return {};
-  }
-
-  const parsedValue = Number(trimmedValue);
-
-  if (!Number.isFinite(parsedValue)) {
+/** Open a snapshot for an editor. It must be saved against the same exercise and unit. */
+export function beginExerciseGoalEdit(
+  scope: GoalScope,
+  lookup: Lookup,
+  unit?: GoalUnit,
+) {
+  try {
+    const key = keyFor(scope, lookup);
+    if (!key) return null;
+    const { raw, goal } = load(key);
+    const selectedUnit = unit ?? preferredUnit(scope, goal.weight);
     return {
-      error: `${label} must be a number`,
+      key,
+      raw,
+      goal,
+      epoch:
+        scope.kind === "account"
+          ? localStorage.getItem(accountEpochKey(scope.id))
+          : null,
+      unit: selectedUnit,
+      weight: displayWeight(goal.weight, selectedUnit),
+      reps: goal.reps == null ? "" : String(goal.reps),
+      frequency: goal.frequency == null ? "" : String(goal.frequency),
     };
+  } catch {
+    return null;
   }
+}
 
-  if (parsedValue < 0) {
-    return {
-      error: `${label} must be 0 or greater`,
-    };
-  }
+type Edit = NonNullable<ReturnType<typeof beginExerciseGoalEdit>>;
 
-  if (options.integer && !Number.isInteger(parsedValue)) {
-    return {
-      error: `${label} must be a whole number`,
-    };
-  }
-
+/** Validate goal fields independently for accessible error feedback. */
+export function validateExerciseGoalFields(
+  fields: { weight: string; reps: string; frequency: string },
+  unit: GoalUnit,
+) {
+  const count = (value: string) =>
+    value.trim() === "" ||
+    (/^\d+$/.test(value.trim()) && Number.isSafeInteger(Number(value)));
   return {
-    value: parsedValue,
+    weight:
+      fields.weight.trim() && !validAmount(fields.weight.trim(), unit)
+        ? "Enter a non-negative weight."
+        : undefined,
+    reps: !count(fields.reps)
+      ? "Enter a non-negative whole number of reps."
+      : undefined,
+    frequency: !count(fields.frequency)
+      ? "Enter a non-negative whole number for frequency."
+      : undefined,
   };
 }
-
-export function clearExerciseGoals(): void {
-  if (typeof window === "undefined") {
-    return;
+/** Save only if the original identity and stored snapshot still match. */
+export function saveExerciseGoalEdit(
+  scope: GoalScope,
+  lookup: Lookup,
+  edit: Edit,
+  fields: { weight: string; reps: string; frequency: string },
+): "ok" | "invalid" | "stale" | "storage-error" {
+  const weight = fields.weight.trim();
+  if (
+    Object.values(validateExerciseGoalFields(fields, edit.unit)).some(Boolean)
+  )
+    return "invalid";
+  try {
+    if (
+      keyFor(scope, lookup) !== edit.key ||
+      (scope.kind === "account" &&
+        localStorage.getItem(accountEpochKey(scope.id)) !== edit.epoch) ||
+      localStorage.getItem(edit.key) !== edit.raw
+    )
+      return "stale";
+    const goal: Goal = {
+      weight:
+        weight === edit.weight
+          ? edit.goal.weight
+          : weight
+            ? { amount: weight, unit: edit.unit }
+            : undefined,
+      reps: fields.reps.trim() ? Number(fields.reps) : undefined,
+      frequency: fields.frequency.trim() ? Number(fields.frequency) : undefined,
+    };
+    const unitKey = scope.kind === "account" ? accountUnitKey(scope.id) : null;
+    const previousUnit = unitKey ? localStorage.getItem(unitKey) : null;
+    const changeUnit = unitKey !== null && previousUnit !== edit.unit;
+    if (changeUnit) localStorage.setItem(unitKey, edit.unit);
+    try {
+      if (Object.values(goal).some((value) => value !== undefined))
+        localStorage.setItem(edit.key, JSON.stringify(goal));
+      else localStorage.removeItem(edit.key);
+    } catch {
+      if (changeUnit) {
+        if (previousUnit === null) localStorage.removeItem(unitKey);
+        else localStorage.setItem(unitKey, previousUnit);
+      }
+      return "storage-error";
+    }
+    return "ok";
+  } catch {
+    return "storage-error";
   }
+}
 
-  localStorage.removeItem(STORAGE_KEY);
+/** Remove one demo exercise incarnation without touching ownerless legacy data. */
+export function clearDemoExerciseGoal(identity: string): void {
+  if (typeof window !== "undefined" && identity)
+    localStorage.removeItem(prefix + JSON.stringify(["demo", identity]));
+}
+
+/** Remove only the departing account's v2 goals; legacy ownerless bytes are untouched. */
+export function clearAccountExerciseGoals(userId: string): void {
+  if (!userId.trim() || typeof window === "undefined") return;
+  // Invalidate even editors opened on absent goals before deleting any records.
+  localStorage.setItem(accountEpochKey(userId), crypto.randomUUID());
+  localStorage.removeItem(accountUnitKey(userId));
+  const start = prefix + `["account",${JSON.stringify(userId)},`;
+  const keys: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key?.startsWith(start)) keys.push(key);
+  }
+  keys.forEach((key) => localStorage.removeItem(key));
 }

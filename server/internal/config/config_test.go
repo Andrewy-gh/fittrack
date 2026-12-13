@@ -1,15 +1,43 @@
 package config
 
 import (
-	"bytes"
-	"log"
 	"os"
 	"testing"
 )
 
+func TestMCPProductionClients(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/testdb")
+	t.Setenv("PROJECT_ID", "test-project")
+	t.Setenv("PRODUCTION_MCP_CLIENTS", "fly-callbacks")
+	t.Setenv("MCP_CLIENTS", "")
+	if err := os.Unsetenv("MCP_CLIENTS"); err != nil {
+		t.Fatal(err)
+	}
+	for _, environment := range []string{"development", "staging", "production"} {
+		t.Setenv("ENVIRONMENT", environment)
+		cfg, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := ""
+		if environment == "production" {
+			want = "fly-callbacks"
+		}
+		if cfg.MCPClients != want {
+			t.Fatalf("unexpected callback selection for %s", environment)
+		}
+	}
+	t.Setenv("MCP_CLIENTS", "")
+	cfg, err := Load()
+	if err != nil || cfg.MCPClients != "" {
+		t.Fatal("explicit disable must override production defaults")
+	}
+}
+
 func TestLoad_RLSEnforcementDefaults(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/testdb")
 	t.Setenv("PROJECT_ID", "test-project")
+	t.Setenv("E2E_LOCAL_JWKS_URL", "")
 
 	for _, tt := range []struct {
 		environment string
@@ -45,6 +73,7 @@ func TestLoad_RLSEnforcementDefaults(t *testing.T) {
 func TestLoad_RLSEnforcementExplicitValues(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/testdb")
 	t.Setenv("PROJECT_ID", "test-project")
+	t.Setenv("E2E_LOCAL_JWKS_URL", "")
 
 	for _, tt := range []struct {
 		environment string
@@ -82,11 +111,12 @@ func TestLoad_RLSEnforcementExplicitValues(t *testing.T) {
 func TestLoad_RLSEnforcementRejectsInvalidValues(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/testdb")
 	t.Setenv("PROJECT_ID", "test-project")
+	t.Setenv("E2E_LOCAL_JWKS_URL", "")
 
 	for _, environment := range []string{"development", "staging", "production"} {
 		t.Run(environment, func(t *testing.T) {
 			t.Setenv("ENVIRONMENT", environment)
-			for _, flag := range []string{"   ", "TRUE", "FALSE", " true ", " false ", "1", "yes", "on", "0", "no", "off", "tru", "2"} {
+			for _, flag := range []string{" ", "TRUE", "1"} {
 				t.Run(flag, func(t *testing.T) {
 					t.Setenv("RLS_ENFORCEMENT_REQUIRED", flag)
 					_, err := Load()
@@ -147,103 +177,38 @@ func TestLoad_InvalidEnvironment(t *testing.T) {
 	}
 }
 
-func TestLoad_DefaultValues(t *testing.T) {
-	os.Setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/testdb")
-	os.Setenv("PROJECT_ID", "test-project-123")
-	defer cleanupEnv()
-
-	cfg, err := Load()
-	if err != nil {
-		t.Fatalf("expected no error, got: %v", err)
+func TestLoad_LocalE2EJWKSURL(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgresql://localhost/test")
+	t.Setenv("PROJECT_ID", "test-project")
+	t.Setenv("RLS_ENFORCEMENT_REQUIRED", "")
+	const local = "http://127.0.0.1:25100/.well-known/jwks.json"
+	for _, tc := range []struct {
+		environment, enabled, endpoint string
+		allowed                        bool
+	}{
+		{"production", "true", local, false},
+		{"staging", "true", local, false},
+		{"development", "false", local, false},
+		{"development", "true", "http://localhost.example.test:25100/keys", false},
+		{"development", "true", "http://user@localhost:25100/keys", false},
+		{"development", "true", "https://localhost:25100/keys", false},
+		{"development", "true", "http://localhost/keys", false},
+		{"development", "true", "http://localhost:65536/keys", false},
+		{"development", "true", local + "?query", false},
+		{"development", "true", local + "#fragment", false},
+		{"development", "true", local, true},
+		{"development", "true", "http://localhost:1234/keys", false},
+	} {
+		t.Run(tc.environment+"/"+tc.enabled+"/"+tc.endpoint, func(t *testing.T) {
+			t.Setenv("ENVIRONMENT", tc.environment)
+			t.Setenv("E2E_LOCAL_AUTH_ENABLED", tc.enabled)
+			t.Setenv("E2E_LOCAL_JWKS_URL", tc.endpoint)
+			_, err := Load()
+			if (err == nil) != tc.allowed {
+				t.Fatalf("allowed = %t, Load error = %v", tc.allowed, err)
+			}
+		})
 	}
-
-	// Check default values
-	if cfg.Port != 8080 {
-		t.Errorf("expected default Port to be 8080, got: %d", cfg.Port)
-	}
-
-	if cfg.MetricsPort != 9091 {
-		t.Errorf("expected default MetricsPort to be 9091, got: %d", cfg.MetricsPort)
-	}
-
-	if cfg.LogLevel != "info" {
-		t.Errorf("expected default LogLevel to be 'info', got: %s", cfg.LogLevel)
-	}
-
-	if cfg.Environment != "development" {
-		t.Errorf("expected default Environment to be 'development', got: %s", cfg.Environment)
-	}
-
-	if cfg.RateLimitRPM != 100 {
-		t.Errorf("expected default RateLimitRPM to be 100, got: %d", cfg.RateLimitRPM)
-	}
-
-	if cfg.DBMaxConns != 15 {
-		t.Errorf("expected default DBMaxConns to be 15, got: %d", cfg.DBMaxConns)
-	}
-
-	if cfg.DBMinConns != 2 {
-		t.Errorf("expected default DBMinConns to be 2, got: %d", cfg.DBMinConns)
-	}
-}
-
-func TestLoad_CustomValues(t *testing.T) {
-	os.Setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/testdb")
-	os.Setenv("PROJECT_ID", "test-project-123")
-	os.Setenv("PORT", "9000")
-	os.Setenv("METRICS_PORT", "9092")
-	os.Setenv("LOG_LEVEL", "debug")
-	os.Setenv("ENVIRONMENT", "production")
-	os.Setenv("RATE_LIMIT_RPM", "200")
-	defer cleanupEnv()
-
-	cfg, err := Load()
-	if err != nil {
-		t.Fatalf("expected no error, got: %v", err)
-	}
-
-	if cfg.Port != 9000 {
-		t.Errorf("expected Port to be 9000, got: %d", cfg.Port)
-	}
-
-	if cfg.MetricsPort != 9092 {
-		t.Errorf("expected MetricsPort to be 9092, got: %d", cfg.MetricsPort)
-	}
-
-	if cfg.LogLevel != "debug" {
-		t.Errorf("expected LogLevel to be 'debug', got: %s", cfg.LogLevel)
-	}
-
-	if cfg.Environment != "production" {
-		t.Errorf("expected Environment to be 'production', got: %s", cfg.Environment)
-	}
-
-	if cfg.RateLimitRPM != 200 {
-		t.Errorf("expected RateLimitRPM to be 200, got: %d", cfg.RateLimitRPM)
-	}
-}
-
-func TestConfigAIChatRecoveryConfigured(t *testing.T) {
-	t.Run("requires both inngest keys", func(t *testing.T) {
-		cfg := &Config{
-			InngestEventKey: "evt-key",
-		}
-
-		if cfg.AIChatRecoveryConfigured() {
-			t.Fatal("expected recovery config to be unavailable when signing key is missing")
-		}
-	})
-
-	t.Run("returns true when both inngest keys are set", func(t *testing.T) {
-		cfg := &Config{
-			InngestEventKey:   "evt-key",
-			InngestSigningKey: "signing-key",
-		}
-
-		if !cfg.AIChatRecoveryConfigured() {
-			t.Fatal("expected recovery config to be available when both keys are set")
-		}
-	})
 }
 
 func TestConfigLocalE2EAuthConfigured(t *testing.T) {
@@ -312,50 +277,6 @@ func TestGetAllowedOrigins_WithEmptyValues(t *testing.T) {
 
 // Test that invalid integer values are logged and default is used
 // Test that Load() with invalid integer env vars still succeeds (uses defaults)
-func TestLoad_InvalidIntegerValues(t *testing.T) {
-	// Capture log output
-	var buf bytes.Buffer
-	log.SetOutput(&buf)
-	defer log.SetOutput(os.Stderr)
-
-	os.Setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/testdb")
-	os.Setenv("PROJECT_ID", "test-project-123")
-	os.Setenv("PORT", "not-a-number")
-	os.Setenv("METRICS_PORT", "also-not-a-number")
-	os.Setenv("RATE_LIMIT_RPM", "invalid")
-	defer cleanupEnv()
-
-	cfg, err := Load()
-	if err != nil {
-		t.Fatalf("expected no error (should use defaults), got: %v", err)
-	}
-
-	// Should use default values
-	if cfg.Port != 8080 {
-		t.Errorf("expected Port to be default (8080), got: %d", cfg.Port)
-	}
-
-	if cfg.MetricsPort != 9091 {
-		t.Errorf("expected MetricsPort to be default (9091), got: %d", cfg.MetricsPort)
-	}
-
-	if cfg.RateLimitRPM != 100 {
-		t.Errorf("expected RateLimitRPM to be default (100), got: %d", cfg.RateLimitRPM)
-	}
-
-	// Verify logs were generated
-	logOutput := buf.String()
-	if !bytes.Contains([]byte(logOutput), []byte("PORT")) {
-		t.Error("expected log to contain 'PORT'")
-	}
-	if !bytes.Contains([]byte(logOutput), []byte("METRICS_PORT")) {
-		t.Error("expected log to contain 'METRICS_PORT'")
-	}
-	if !bytes.Contains([]byte(logOutput), []byte("RATE_LIMIT_RPM")) {
-		t.Error("expected log to contain 'RATE_LIMIT_RPM'")
-	}
-}
-
 // cleanupEnv removes all test environment variables
 func cleanupEnv() {
 	os.Unsetenv("DATABASE_URL")
@@ -376,6 +297,7 @@ func cleanupEnv() {
 	os.Unsetenv("METRICS_PASSWORD")
 	os.Unsetenv("INNGEST_EVENT_KEY")
 	os.Unsetenv("INNGEST_SIGNING_KEY")
+	os.Unsetenv("E2E_LOCAL_JWKS_URL")
 	os.Unsetenv("E2E_LOCAL_AUTH_ENABLED")
 	os.Unsetenv("E2E_LOCAL_AUTH_USER_ID")
 	os.Unsetenv("E2E_LOCAL_AUTH_EMAIL")

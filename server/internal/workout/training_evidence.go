@@ -54,13 +54,13 @@ type TrainingEvidence struct {
 
 // EvidencePeriod records both the requested local dates and their timestamp bounds.
 type EvidencePeriod struct {
-	StartDate  string    `json:"startDate"`
-	EndDate    string    `json:"endDate"`
-	Timezone   string    `json:"timezone"`
-	StartAt    time.Time `json:"startAt"`
-	EndAt      time.Time `json:"endAt"`
-	ObservedAt time.Time `json:"observedAt"`
-	Partial    bool      `json:"partial"`
+	StartDate  string    `json:"startDate" validate:"required"`
+	EndDate    string    `json:"endDate" validate:"required"`
+	Timezone   string    `json:"timezone" validate:"required"`
+	StartAt    time.Time `json:"startAt" validate:"required"`
+	EndAt      time.Time `json:"endAt" validate:"required"`
+	ObservedAt time.Time `json:"observedAt" validate:"required"`
+	Partial    bool      `json:"partial" validate:"required"`
 }
 
 // EvidenceActivity keeps logging and working-set frequency separate.
@@ -121,6 +121,16 @@ func NewEvidenceService(queries EvidenceQuerier, now func() time.Time) *Evidence
 
 // Summarize returns current-catalog, descriptive evidence for one explicit local-date period.
 func (s *EvidenceService) Summarize(ctx context.Context, request TrainingEvidenceRequest) (*TrainingEvidence, error) {
+	return s.summarize(ctx, request, false)
+}
+
+// SummarizeMonth uses the same ownership, classification, and date semantics as
+// the seven-day view. It accepts only the first local date of a calendar month.
+func (s *EvidenceService) SummarizeMonth(ctx context.Context, request TrainingEvidenceRequest) (*TrainingEvidence, error) {
+	return s.summarize(ctx, request, true)
+}
+
+func (s *EvidenceService) summarize(ctx context.Context, request TrainingEvidenceRequest, monthly bool) (*TrainingEvidence, error) {
 	observedAt := s.now().UTC()
 
 	userID, ok := user.Current(ctx)
@@ -133,10 +143,25 @@ func (s *EvidenceService) Summarize(ctx context.Context, request TrainingEvidenc
 		return nil, err
 	}
 
+	if monthly {
+		first := period.StartAt.In(location)
+		if first.Day() != 1 {
+			return nil, ErrInvalidTrainingEvidencePeriod
+		}
+		next := time.Date(first.Year(), first.Month()+1, 1, 0, 0, 0, 0, time.UTC)
+		end, err := localMidnight(next, location)
+		if err != nil {
+			return nil, err
+		}
+		period.EndAt = end
+		period.EndDate = next.Format(evidenceDateLayout)
+		period.Partial = end.After(observedAt)
+	}
 	rows, err := s.queries.ListTrainingEvidence(ctx, db.ListTrainingEvidenceParams{
 		UserID:     userID,
-		StartAt:    pgTimestamp(period.StartAt),
-		EndAt:      pgTimestamp(period.EndAt),
+		StartDay:   pgtype.Date{Time: period.StartAt.In(location), Valid: true},
+		EndDay:     pgtype.Date{Time: period.EndAt.In(location), Valid: true},
+		Timezone:   period.Timezone,
 		ObservedAt: pgTimestamp(period.ObservedAt),
 	})
 	if err != nil {
@@ -193,13 +218,31 @@ func newEvidencePeriod(request TrainingEvidenceRequest, observedAt time.Time) (E
 }
 
 func localMidnight(date time.Time, location *time.Location) (time.Time, error) {
+	// IANA offsets are within a day of UTC. Visit each constant-offset
+	// interval in chronological order so a repeated midnight selects the
+	// first occurrence. For a gap, the interval may start after 00:00.
 	year, month, day := date.Date()
-	local := time.Date(year, month, day, 0, 0, 0, 0, location)
-	actual := local.In(location)
-	if actual.Year() != year || actual.Month() != month || actual.Day() != day || actual.Hour() != 0 || actual.Minute() != 0 || actual.Second() != 0 || actual.Nanosecond() != 0 {
-		return time.Time{}, fmt.Errorf("%w: local midnight on %s cannot be represented in %s", ErrInvalidTrainingEvidencePeriod, date.Format(evidenceDateLayout), location.String())
+	label := time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+	for start := label.Add(-24 * time.Hour); start.Before(label.Add(24 * time.Hour)); {
+		local := start.In(location)
+		_, offset := local.Zone()
+		_, end := local.ZoneBounds()
+		candidate := label.Add(-time.Duration(offset) * time.Second)
+		if candidate.Before(start) {
+			candidate = start
+		}
+		if end.IsZero() || candidate.Before(end) {
+			y, m, d := candidate.In(location).Date()
+			if y == year && m == month && d == day {
+				return candidate.UTC(), nil
+			}
+		}
+		if end.IsZero() || !end.After(start) {
+			break
+		}
+		start = end
 	}
-	return local.UTC(), nil
+	return time.Time{}, fmt.Errorf("%w: local date %s cannot be represented in %s", ErrInvalidTrainingEvidencePeriod, date.Format(evidenceDateLayout), location.String())
 }
 
 func pgTimestamp(value time.Time) pgtype.Timestamptz {
@@ -219,6 +262,7 @@ type muscleAccumulator struct {
 
 func assembleTrainingEvidence(rows []db.ListTrainingEvidenceRow, period EvidencePeriod, location *time.Location) (*TrainingEvidence, error) {
 	workouts := make(map[int32]time.Time)
+	workoutDays := make(map[int32]string)
 	workingSetsByWorkout := make(map[int32]int)
 	muscles := make(map[muscleRoleKey]*muscleAccumulator)
 	classification := EvidenceClassification{}
@@ -232,6 +276,14 @@ func assembleTrainingEvidence(rows []db.ListTrainingEvidenceRow, period Evidence
 			return nil, fmt.Errorf("%w: workout %d has conflicting timestamps", ErrInvalidTrainingEvidenceData, row.WorkoutID)
 		}
 		workouts[row.WorkoutID] = workoutDate
+		localDay := workoutDate.In(location).Format(evidenceDateLayout)
+		if row.CalendarDate.Valid {
+			localDay = row.CalendarDate.Time.Format(evidenceDateLayout)
+		}
+		if previous, exists := workoutDays[row.WorkoutID]; exists && previous != localDay {
+			return nil, fmt.Errorf("%w: workout %d has conflicting calendar dates", ErrInvalidTrainingEvidenceData, row.WorkoutID)
+		}
+		workoutDays[row.WorkoutID] = localDay
 
 		if row.WorkingSetCount < 0 {
 			return nil, fmt.Errorf("%w: workout %d has a negative working-set count", ErrInvalidTrainingEvidenceData, row.WorkoutID)
@@ -264,14 +316,13 @@ func assembleTrainingEvidence(rows []db.ListTrainingEvidenceRow, period Evidence
 		}
 
 		classification.ClassifiedWorkingSetCount += workingSetCount
-		localDay := workoutDate.In(location).Format(evidenceDateLayout)
 		addCatalogRoleEvidence(muscles, catalog.PrimaryMuscles, "primary", workingSetCount, row.WorkoutID, localDay)
 		addCatalogRoleEvidence(muscles, catalog.SecondaryMuscles, "secondary", workingSetCount, row.WorkoutID, localDay)
 	}
 
 	workingSetDays := make(map[string]struct{})
 	for workoutID := range workingSetsByWorkout {
-		workingSetDays[workouts[workoutID].In(location).Format(evidenceDateLayout)] = struct{}{}
+		workingSetDays[workoutDays[workoutID]] = struct{}{}
 	}
 
 	classification.CoverageStatus = coverageStatus(classification.TotalWorkingSetCount, classification.ClassifiedWorkingSetCount)

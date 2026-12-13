@@ -25,6 +25,10 @@ type routeBillingService struct{}
 
 type routeAccountService struct{}
 
+func (routeAccountService) DeleteCurrentUser(context.Context) error {
+	return nil
+}
+
 func (routeBillingService) CreateCheckoutSession(context.Context) (*billing.CheckoutSessionResponse, error) {
 	return &billing.CheckoutSessionResponse{URL: "https://checkout.stripe.test/session"}, nil
 }
@@ -42,10 +46,6 @@ func (routeBillingService) CurrentStatus(context.Context) (*billing.StatusRespon
 }
 
 func (routeBillingService) HandleWebhook(context.Context, []byte, string) error {
-	return nil
-}
-
-func (routeAccountService) DeleteCurrentUser(context.Context) error {
 	return nil
 }
 
@@ -113,60 +113,73 @@ func TestRoutes_DoesNotExposeAIChatValidationEndpoints(t *testing.T) {
 	}
 }
 
-func TestRoutes_ProtectsPublicMetricsWhenCredentialsConfigured(t *testing.T) {
+func TestRoutes_PublicMetricsAuthentication(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	api := &api{
-		logger: logger,
-		cfg: &config.Config{
-			MetricsUsername: "metrics-user",
-			MetricsPassword: "metrics-password",
-		},
-		pool: nil,
+	cases := []struct {
+		name, username, password, requestUser, requestPassword string
+		auth                                                   bool
+		status                                                 int
+	}{
+		{"complete missing auth", "user", "password", "", "", false, http.StatusUnauthorized},
+		{"complete wrong user", "user", "password", "wrong", "password", true, http.StatusUnauthorized},
+		{"complete wrong password", "user", "password", "user", "wrong", true, http.StatusUnauthorized},
+		{"complete correct auth", "user", "password", "user", "password", true, http.StatusOK},
+		{"missing both anonymous", "", "", "", "", false, http.StatusNotFound},
+		{"missing username anonymous", "", "password", "", "", false, http.StatusNotFound},
+		{"missing password anonymous", "user", "", "", "", false, http.StatusNotFound},
+		{"missing both", "", "", "user", "password", true, http.StatusNotFound},
+		{"missing username", "", "password", "user", "password", true, http.StatusNotFound},
+		{"missing password", "user", "", "user", "password", true, http.StatusNotFound},
 	}
-
-	wh := &workout.WorkoutHandler{}
-	eh := &exercise.ExerciseHandler{}
-	fh := &featureaccess.Handler{}
-	hh := health.NewHandler(logger, nil)
-	ah := aichat.NewHandler(logger, nil)
-
-	mux := api.routes(wh, eh, fh, hh, ah, nil, nil, nil, nil)
-	req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
-	rr := httptest.NewRecorder()
-
-	mux.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusUnauthorized {
-		t.Fatalf("expected status %d, got %d", http.StatusUnauthorized, rr.Code)
+	for _, tc := range cases {
+		for _, method := range []string{http.MethodGet, http.MethodHead} {
+			t.Run(tc.name+"/"+method, func(t *testing.T) {
+				cfg := &config.Config{MetricsUsername: tc.username, MetricsPassword: tc.password}
+				api := &api{logger: logger, cfg: cfg}
+				mux := api.routes(&workout.WorkoutHandler{}, &exercise.ExerciseHandler{}, &featureaccess.Handler{}, health.NewHandler(logger, nil), aichat.NewHandler(logger, nil), nil, nil, nil, nil)
+				req := httptest.NewRequest(method, "/metrics", nil)
+				req.Header.Set("Accept", "text/html")
+				if tc.auth {
+					req.SetBasicAuth(tc.requestUser, tc.requestPassword)
+				}
+				rr := httptest.NewRecorder()
+				mux.ServeHTTP(rr, req)
+				if rr.Code != tc.status {
+					t.Fatalf("status = %d, want %d", rr.Code, tc.status)
+				}
+				if tc.status == http.StatusUnauthorized && rr.Header().Get("WWW-Authenticate") != `Basic realm="Metrics"` {
+					t.Fatalf("missing Basic challenge: %v", rr.Header())
+				}
+				if tc.status == http.StatusOK {
+					if !strings.Contains(rr.Header().Get("Content-Type"), "text/plain") {
+						t.Fatalf("unexpected content type: %v", rr.Header())
+					}
+					if method == http.MethodGet && !strings.Contains(rr.Body.String(), "go_goroutines") {
+						t.Fatal("missing Prometheus exposition")
+					}
+				} else if strings.Contains(rr.Body.String(), "go_goroutines") || strings.Contains(rr.Header().Get("Content-Type"), "text/html") || strings.Contains(strings.ToLower(rr.Body.String()), "<html") {
+					t.Fatalf("denial exposed metrics or HTML: %q", rr.Body.String())
+				}
+			})
+		}
 	}
 }
 
-func TestRoutes_RegistersBillingSubscriptionCancelPortalSession(t *testing.T) {
+func TestMetricsServer_InternalScrapeIgnoresPublicCredentials(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	api := &api{
-		logger: logger,
-		cfg:    &config.Config{},
-		pool:   nil,
-	}
-
-	wh := &workout.WorkoutHandler{}
-	eh := &exercise.ExerciseHandler{}
-	fh := &featureaccess.Handler{}
-	hh := health.NewHandler(logger, nil)
-	ah := aichat.NewHandler(logger, nil)
-	bh := billing.NewHandler(logger, routeBillingService{})
-
-	mux := api.routes(wh, eh, fh, hh, ah, bh, nil, nil, nil)
-	req := httptest.NewRequest(http.MethodPost, "/api/billing/subscription-cancel-portal-session", nil)
-	rr := httptest.NewRecorder()
-
-	mux.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusOK {
-		t.Fatalf("expected status %d, got %d with body %s", http.StatusOK, rr.Code, rr.Body.String())
-	}
-	if !strings.Contains(rr.Body.String(), "https://billing.stripe.test/cancel-session") {
-		t.Fatalf("expected billing cancel portal URL response, got %s", rr.Body.String())
+	for _, cfg := range []*config.Config{
+		{MetricsUsername: "user", MetricsPassword: "password"},
+		{MetricsUsername: "user"},
+		{MetricsPassword: "password"},
+		{},
+	} {
+		api := &api{logger: logger, cfg: cfg}
+		server := newMetricsServer(cfg, api.metricsHandler(), logger)
+		rr := httptest.NewRecorder()
+		server.Handler.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+		if rr.Code != http.StatusOK || !strings.Contains(rr.Header().Get("Content-Type"), "text/plain") || !strings.Contains(rr.Body.String(), "go_goroutines") {
+			t.Fatalf("internal scrape: status %d, content type %q, expected Prometheus exposition", rr.Code, rr.Header().Get("Content-Type"))
+		}
 	}
 }
 
@@ -214,20 +227,20 @@ func TestStaticFiles_SetCacheHeadersForPWAUpdates(t *testing.T) {
 	writeStaticTestFile(t, "sw.js", "self.skipWaiting()")
 	writeStaticTestFile(t, "manifest.webmanifest", "{}")
 	writeStaticTestFile(t, "robots.txt", "User-agent: *\nDisallow:\n")
-	writeStaticTestFile(t, "sitemap.xml", "<urlset></urlset>")
-	writeStaticTestFile(t, "llms.txt", "# FitTrack\n")
 	writeStaticTestFile(t, filepath.Join("assets", "index-abc123.js"), "console.log('ok')")
+	writeStaticTestFile(t, filepath.Join("guide", "index.html"), "guide index")
 
 	api := &api{}
 	handler := api.handleStaticFiles()
 
 	tests := []struct {
-		name       string
-		path       string
-		accept     string
-		wantStatus int
-		wantCache  string
-		wantBody   string
+		name         string
+		path         string
+		accept       string
+		wantStatus   int
+		wantCache    string
+		wantBody     string
+		wantLocation string
 	}{
 		{
 			name:       "app shell fallback is revalidated",
@@ -256,24 +269,42 @@ func TestStaticFiles_SetCacheHeadersForPWAUpdates(t *testing.T) {
 			wantBody:   "User-agent: *\nDisallow:\n",
 		},
 		{
-			name:       "sitemap is served as a static asset",
-			path:       "/sitemap.xml",
-			wantStatus: http.StatusOK,
-			wantCache:  "public, max-age=3600",
-			wantBody:   "<urlset></urlset>",
-		},
-		{
-			name:       "llms document is served as a static asset",
-			path:       "/llms.txt",
-			wantStatus: http.StatusOK,
-			wantCache:  "public, max-age=3600",
-			wantBody:   "# FitTrack\n",
-		},
-		{
 			name:       "hashed assets are immutable",
 			path:       "/assets/index-abc123.js",
 			wantStatus: http.StatusOK,
 			wantCache:  "public, max-age=31536000, immutable",
+		},
+		{
+			name:       "directories do not expose listings",
+			path:       "/assets/",
+			accept:     "text/html",
+			wantStatus: http.StatusNotFound,
+		},
+		{
+			name:       "directory without trailing slash does not redirect to a listing",
+			path:       "/assets",
+			wantStatus: http.StatusNotFound,
+		},
+		{
+			name:       "directory index remains available",
+			path:       "/guide/",
+			wantStatus: http.StatusOK,
+			wantCache:  "public, max-age=3600",
+			wantBody:   "guide index",
+		},
+		{
+			name:         "directory index path redirects",
+			path:         "/guide/index.html?source=test",
+			wantStatus:   http.StatusMovedPermanently,
+			wantCache:    "public, max-age=3600",
+			wantLocation: "./?source=test",
+		},
+		{
+			name:         "indexed directory redirects to trailing slash",
+			path:         "/guide",
+			wantStatus:   http.StatusMovedPermanently,
+			wantCache:    "public, max-age=3600",
+			wantLocation: "guide/",
 		},
 		{
 			name:       "missing old assets are still not rewritten to html",
@@ -302,7 +333,21 @@ func TestStaticFiles_SetCacheHeadersForPWAUpdates(t *testing.T) {
 			if tt.wantBody != "" && rr.Body.String() != tt.wantBody {
 				t.Fatalf("expected body %q, got %q", tt.wantBody, rr.Body.String())
 			}
+			if tt.wantLocation != "" && rr.Header().Get("Location") != tt.wantLocation {
+				t.Fatalf("expected Location %q, got %q", tt.wantLocation, rr.Header().Get("Location"))
+			}
 		})
+	}
+}
+
+func TestStaticFiles_RootWithoutIndexDoesNotList(t *testing.T) {
+	withStaticTestDirectory(t)
+	writeStaticTestFile(t, "asset.js", "asset")
+
+	rr := httptest.NewRecorder()
+	(&api{}).handleStaticFiles().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rr.Code != http.StatusNotFound || strings.Contains(rr.Body.String(), "asset.js") {
+		t.Fatalf("root without index: status %d, body %q", rr.Code, rr.Body.String())
 	}
 }
 

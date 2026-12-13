@@ -35,9 +35,13 @@ function executeQuerySource<TData, TQueryKey extends QueryKey>(
  */
 export function normalizeQueryOptions<TData, TQueryKey extends QueryKey>(
   source: QuerySource<TData, TQueryKey>,
+  cacheScope?: string,
 ) {
   return queryOptions<TData, unknown, TData, QueryKey>({
-    queryKey: source.queryKey,
+    queryKey:
+      cacheScope === undefined
+        ? source.queryKey
+        : [...source.queryKey, cacheScope],
     queryFn: (context) => executeQuerySource(source, context),
   });
 }

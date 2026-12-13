@@ -339,7 +339,17 @@ func activeInjuryText(value string) string {
 		injuries = strings.ReplaceAll(injuries, phrase, " ")
 	}
 
-	return normalizeQualityText(injuries)
+	injuries = normalizeQualityText(injuries)
+	// Exempt only the standalone return-to-training idiom. Additional context
+	// can describe a real injury, so keep the full text for those checks.
+	phrase := strings.Trim(injuries, " .,;:!?\"'“”‘’")
+	phrase = strings.TrimPrefix(phrase, "i'm ")
+	phrase = strings.TrimPrefix(phrase, "i’m ")
+	phrase = strings.TrimPrefix(phrase, "i am ")
+	if strings.TrimPrefix(phrase, "just ") == "coming back from a break" {
+		return ""
+	}
+	return injuries
 }
 
 func allowsLowerVolume(input WorkoutGenerationToolInput) bool {

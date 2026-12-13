@@ -85,7 +85,8 @@ export const {
   mockBillingCancellationQueryResult,
 } = mocks;
 
-vi.mock("@tanstack/react-query", () => ({
+vi.mock(import("@tanstack/react-query"), async (importOriginal) => ({
+  ...(await importOriginal()),
   useMutation: mockUseMutation,
   useQuery: mockUseQuery,
 }));
@@ -94,7 +95,8 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mockNavigate,
 }));
 
-vi.mock("@/features/chat/api/ai-chat", () => ({
+vi.mock(import("@/features/chat/api/ai-chat"), async (importOriginal) => ({
+  ...(await importOriginal()),
   createAIChatConversation: mockCreateConversation,
   deleteAIChatConversation: mockDeleteConversation,
   getAIChatConversation: mockGetConversation,

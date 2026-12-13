@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Andrewy-gh/fittrack/server/internal/aichat/streamevent"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -16,6 +17,11 @@ func (s *Service) PrepareMessageStream(ctx context.Context, conversationID int32
 
 	userID, err := currentUserID(ctx)
 	if err != nil {
+		return nil, err
+	}
+
+	prompt = strings.TrimSpace(prompt)
+	if err := validateChatPrompt(prompt); err != nil {
 		return nil, err
 	}
 
@@ -41,6 +47,7 @@ func (s *Service) StartMessageGeneration(ctx context.Context, prepared *Prepared
 	if err := s.repo.ClaimRunGeneration(claimCtx, prepared.Run, owner, now); err != nil {
 		s.unregisterRunCancellation(prepared.Run.ID, owner)
 		claimCancel()
+		s.retireFailedStart(ctx, prepared, owner)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrConversationBusy
 		}
@@ -56,6 +63,29 @@ func (s *Service) StartMessageGeneration(ctx context.Context, prepared *Prepared
 	return nil
 }
 
+func (s *Service) retireFailedStart(ctx context.Context, prepared *PreparedMessageStream, owner runOwner) {
+	const maxAttempts = 3
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	failedAt := time.Now().UTC()
+
+	// A database error can leave the outcome ambiguous. The repository checks
+	// the same run and owner under lock on every attempt, even after a commit.
+	for attempt := 1; attempt <= maxAttempts && ctx.Err() == nil; attempt++ {
+		err := s.repo.FailRunAfterStartError(ctx, prepared, owner, failedAt)
+		if err == nil || errors.Is(err, pgx.ErrNoRows) {
+			return
+		}
+		if attempt < maxAttempts {
+			select {
+			case <-ctx.Done():
+			case <-time.After(50 * time.Millisecond << (attempt - 1)):
+			}
+		}
+	}
+	s.logger.Error("failed to clean up ai chat generation start", "conversation_id", prepared.Conversation.ID, "run_id", prepared.Run.ID, "error_present", true)
+}
+
 func (s *Service) PrepareResumeMessageStream(ctx context.Context, conversationID int32, runID int32, afterSequence int32) (*PreparedResumeStream, error) {
 	if err := s.ensureFeatureAccess(ctx); err != nil {
 		return nil, err
@@ -66,7 +96,7 @@ func (s *Service) PrepareResumeMessageStream(ctx context.Context, conversationID
 		return nil, err
 	}
 
-	prepared, err := s.repo.LoadPreparedRunForResume(ctx, conversationID, runID, userID, afterSequence)
+	prepared, err := s.repo.PrepareResume(ctx, conversationID, runID, userID, afterSequence)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, newConversationNotFound(conversationID)
@@ -79,9 +109,13 @@ func (s *Service) PrepareResumeMessageStream(ctx context.Context, conversationID
 
 func (s *Service) ResumeMessageStream(ctx context.Context, prepared *PreparedResumeStream, onChunk func(StreamChunk) error) (*StreamDone, error) {
 	currentSequence := prepared.AfterSequence
+	delay := streamResumePollInterval
 
 	for {
-		chunks, err := s.repo.ListStreamChunksAfter(ctx, prepared.Run.ID, prepared.Run.UserID, currentSequence)
+		state, chunks, err := s.repo.PollStream(ctx, prepared.Conversation.ID, prepared.Run.ID, prepared.Run.UserID, currentSequence)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, newConversationNotFound(prepared.Conversation.ID)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -95,17 +129,17 @@ func (s *Service) ResumeMessageStream(ctx context.Context, prepared *PreparedRes
 			}
 		}
 
-		refreshed, err := s.repo.LoadPreparedRunForResume(ctx, prepared.Conversation.ID, prepared.Run.ID, prepared.Run.UserID, currentSequence)
-		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return nil, newConversationNotFound(prepared.Conversation.ID)
+		if state.Status != statusStreaming {
+			refreshed, err := s.repo.LoadPreparedRunForResume(ctx, prepared.Conversation.ID, prepared.Run.ID, prepared.Run.UserID, currentSequence)
+			if err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					return nil, newConversationNotFound(prepared.Conversation.ID)
+				}
+				return nil, err
 			}
-			return nil, err
-		}
-		prepared = refreshed
+			prepared = refreshed
 
-		if prepared.Run.Status != statusStreaming {
-			if prepared.Run.Status == statusCompleted || prepared.Run.Status == statusStopped {
+			if status, ok := streamevent.ParseDoneStatus(prepared.Run.Status); ok {
 				return &StreamDone{
 					ConversationID: prepared.Conversation.ID,
 					RunID:          prepared.Run.ID,
@@ -114,7 +148,7 @@ func (s *Service) ResumeMessageStream(ctx context.Context, prepared *PreparedRes
 					Text:           prepared.AssistantMessage.Content,
 					Sequence:       prepared.LastSequence,
 					WorkoutDraft:   prepared.Run.WorkoutDraft,
-					Status:         prepared.Run.Status,
+					Status:         status,
 				}, nil
 			}
 
@@ -127,14 +161,24 @@ func (s *Service) ResumeMessageStream(ctx context.Context, prepared *PreparedRes
 			return nil, errors.New(failureMessage)
 		}
 
-		if shouldStopResumeAndRecover(prepared.Run, time.Now().UTC()) {
+		if len(chunks) > 0 {
+			delay = streamResumePollInterval
+		}
+		if shouldStopResumeAndRecover(state, time.Now().UTC()) {
+			// Flushing deltas can outlast this snapshot's lease. Confirm
+			// recovery from the advanced cursor before closing the stream.
+			if len(chunks) > 0 {
+				continue
+			}
 			return nil, ErrStreamAwaitingRecovery
 		}
-
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
-		case <-time.After(streamResumePollInterval):
+		case <-time.After(delay):
+			if len(chunks) == 0 {
+				delay = min(2*delay, time.Second)
+			}
 		}
 	}
 }
@@ -159,9 +203,19 @@ func (s *Service) executeOwnedRun(generationCtx context.Context, prepared *Prepa
 	defer s.unregisterRunCancellation(prepared.Run.ID, owner)
 
 	heartbeatDone := make(chan struct{})
-	go s.heartbeatRunGeneration(generationCtx, cancel, prepared, owner, heartbeatDone)
+	// The callback below runs only after a fenced append commits. Multiple
+	// commits before the monitor wakes need only one timer reset.
+	activity := make(chan struct{}, 1)
+	run := *prepared.Run
+	go s.heartbeatRunGeneration(generationCtx, cancel, &run, owner, activity, heartbeatDone)
 
-	done, err := s.executePreparedRun(generationCtx, prepared, nil)
+	done, err := s.executePreparedRun(generationCtx, prepared, func(StreamChunk) error {
+		select {
+		case activity <- struct{}{}:
+		default:
+		}
+		return nil
+	})
 	cancel()
 	<-heartbeatDone
 	return done, err
@@ -170,7 +224,11 @@ func (s *Service) executeOwnedRun(generationCtx context.Context, prepared *Prepa
 func (s *Service) registerRunCancellation(ctx context.Context, runID int32, owner runOwner) (context.Context, context.CancelFunc) {
 	generationCtx, cancel := context.WithCancel(ctx)
 	s.cancelMu.Lock()
-	s.runCancels[runID] = runCancellation{owner: owner.Value(), cancel: cancel}
+	// Multiple attempts may register before the database decides ownership.
+	if s.runCancels[runID] == nil {
+		s.runCancels[runID] = make(map[runOwner]context.CancelFunc)
+	}
+	s.runCancels[runID][owner] = cancel
 	s.cancelMu.Unlock()
 	return generationCtx, cancel
 }
@@ -178,16 +236,27 @@ func (s *Service) registerRunCancellation(ctx context.Context, runID int32, owne
 func (s *Service) unregisterRunCancellation(runID int32, owner runOwner) {
 	s.cancelMu.Lock()
 	defer s.cancelMu.Unlock()
-	if registration, ok := s.runCancels[runID]; ok && registration.owner == owner.Value() {
+	delete(s.runCancels[runID], owner)
+	if len(s.runCancels[runID]) == 0 {
 		delete(s.runCancels, runID)
 	}
 }
 
-func (s *Service) heartbeatRunGeneration(ctx context.Context, cancel context.CancelFunc, prepared *PreparedMessageStream, owner runOwner, done chan<- struct{}) {
+func (s *Service) cancelRegisteredRuns(runIDs ...int32) {
+	s.cancelMu.Lock()
+	defer s.cancelMu.Unlock()
+	for _, runID := range runIDs {
+		for _, cancel := range s.runCancels[runID] {
+			cancel()
+		}
+	}
+}
+
+func (s *Service) heartbeatRunGeneration(ctx context.Context, cancel context.CancelFunc, run *ChatRun, owner runOwner, activity <-chan struct{}, done chan<- struct{}) {
 	defer close(done)
 
-	stopTicker := time.NewTicker(generationStopPollInterval)
-	defer stopTicker.Stop()
+	silence := time.NewTimer(generationStopPollInterval)
+	defer silence.Stop()
 	heartbeatTicker := time.NewTicker(generationHeartbeatInterval)
 	defer heartbeatTicker.Stop()
 
@@ -195,54 +264,67 @@ func (s *Service) heartbeatRunGeneration(ctx context.Context, cancel context.Can
 		select {
 		case <-ctx.Done():
 			return
-		case <-stopTicker.C:
-			owned, err := s.repo.OwnsRunGeneration(context.WithoutCancel(ctx), prepared.Run, owner)
+		case <-activity:
+			silence.Reset(generationStopPollInterval)
+		case <-silence.C:
+			select {
+			case <-activity:
+				silence.Reset(generationStopPollInterval)
+				continue
+			default:
+			}
+			silence.Reset(generationStopPollInterval)
+			owned, err := s.repo.OwnsRunGeneration(context.WithoutCancel(ctx), run, owner)
 			if err != nil {
 				s.logger.Error("failed to check ai chat generation ownership",
 					"error", err,
-					"conversation_id", prepared.Conversation.ID,
-					"run_id", prepared.Run.ID,
+					"conversation_id", run.ConversationID,
+					"run_id", run.ID,
 					"owner", owner.Value(),
 				)
 				continue
 			}
 			if !owned {
 				s.logger.Warn("ai chat generation lost ownership",
-					"conversation_id", prepared.Conversation.ID,
-					"run_id", prepared.Run.ID,
+					"conversation_id", run.ConversationID,
+					"run_id", run.ID,
 					"owner", owner.Value(),
 				)
 				cancel()
 				return
 			}
 		case now := <-heartbeatTicker.C:
-			ok, err := s.repo.HeartbeatRunGeneration(context.WithoutCancel(ctx), prepared.Run, owner, now.UTC())
+			ok, err := s.repo.HeartbeatRunGeneration(context.WithoutCancel(ctx), run, owner, now.UTC())
 			if err != nil {
 				s.logger.Error("failed to heartbeat ai chat generation",
 					"error", err,
-					"conversation_id", prepared.Conversation.ID,
-					"run_id", prepared.Run.ID,
+					"conversation_id", run.ConversationID,
+					"run_id", run.ID,
 					"owner", owner.Value(),
 				)
 				continue
 			}
 			if !ok {
 				s.logger.Warn("ai chat generation lost ownership lease",
-					"conversation_id", prepared.Conversation.ID,
-					"run_id", prepared.Run.ID,
+					"conversation_id", run.ConversationID,
+					"run_id", run.ID,
 					"owner", owner.Value(),
 				)
 				cancel()
 				return
 			}
+			silence.Reset(generationStopPollInterval)
 		}
 	}
 }
+
+type admittedSystemPromptKey struct{}
 
 func (s *Service) executePreparedRun(ctx context.Context, prepared *PreparedMessageStream, onChunk func(StreamChunk) error) (*StreamDone, error) {
 	traceStartedAt := time.Now()
 	history := toRuntimeHistory(prepared.History)
 	var partial strings.Builder
+	var committed string
 	persistCtx := context.WithoutCancel(ctx)
 
 	// Trace marker: measures the whole service layer around model streaming and persistence.
@@ -253,14 +335,32 @@ func (s *Service) executePreparedRun(ctx context.Context, prepared *PreparedMess
 		"history_messages", len(history),
 	)
 	firstChunkPersisted := false
+	ctx, cancelProvider := context.WithCancel(ctx)
+	defer cancelProvider()
 	runtimeCtx := contextWithTrainingProfileSource(ctx, prepared.Conversation.ID, prepared.Run.UserMessageID)
-	done, err := s.runtime.StreamChat(runtimeCtx, prepared.Prompt, history, func(delta string) error {
+	runtimeCtx, err := withRunDate(runtimeCtx, prepared.RequestTimezone, prepared.Run.StartedAt)
+	if err != nil {
+		return nil, err
+	}
+	runtimeCtx = context.WithValue(runtimeCtx, admittedSystemPromptKey{}, prepared.systemPrompt)
+	runtimeCtx = context.WithValue(runtimeCtx, providerSelectedKey{}, func(ctx context.Context, model string) error {
+		if prepared.Run.Model == model {
+			return nil
+		}
+		return s.repo.SetRunModel(ctx, prepared, model)
+	})
+	batch := chunkBatch{cancel: cancelProvider, flush: func(delta string) error {
 		partial.WriteString(delta)
-		partialText := strings.TrimSpace(partial.String())
+		partialText := partial.String()
 		sequence, err := s.repo.AppendStreamChunk(persistCtx, prepared, delta, partialText, time.Now().UTC())
+		if prepared.Run.GenerationOwner != nil && errors.Is(err, pgx.ErrNoRows) {
+			cancelProvider()
+			return context.Canceled
+		}
 		if err != nil {
 			return err
 		}
+		committed = partialText
 		if !firstChunkPersisted {
 			firstChunkPersisted = true
 			// Trace marker: shows when the first model delta was persisted before SSE delivery.
@@ -279,12 +379,17 @@ func (s *Service) executePreparedRun(ctx context.Context, prepared *PreparedMess
 			return normalizeStreamChunkError(ctx, err)
 		}
 		return nil
-	})
+	}}
+	done, err := s.runtime.StreamChat(runtimeCtx, prepared.Prompt, history, batch.append)
+	tail, flushErr := batch.finish()
+	if flushErr != nil {
+		err = flushErr
+	}
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
-			return nil, err
+			return nil, context.Canceled
 		}
-		if failErr := s.failPreparedRun(persistCtx, prepared, partial.String(), err); failErr != nil {
+		if failErr := s.failPreparedRun(persistCtx, prepared, committed+tail, err); failErr != nil {
 			s.logger.Error("failed to persist ai chat run failure", "error", failErr, "conversation_id", prepared.Conversation.ID, "run_id", prepared.Run.ID)
 		}
 		return nil, err
@@ -298,16 +403,30 @@ func (s *Service) executePreparedRun(ctx context.Context, prepared *PreparedMess
 		"has_workout_draft", done.WorkoutDraft != nil,
 	)
 
-	text := strings.TrimSpace(done.Text)
-	if text == "" {
-		text = strings.TrimSpace(partial.String())
+	rawText := committed + tail
+	text := done.Text
+	switch {
+	case text == "":
+		text = rawText
+	case text == strings.TrimSpace(rawText):
+		// The message is normalized, but chunk replay preserves provider bytes.
+	default:
+		// A tool result can extend the stream or replace it entirely.
+		suffix, extends := strings.CutPrefix(text, committed)
+		tail = ""
+		if extends {
+			tail = suffix
+		}
 	}
 
 	completeStartedAt := time.Now()
-	message, run, err := s.repo.CompleteRun(persistCtx, prepared, text, done.WorkoutDraft, time.Now().UTC())
+	message, run, err := s.repo.CompleteRun(persistCtx, prepared, text, tail, done.WorkoutDraft, time.Now().UTC())
 	if err != nil {
+		if prepared.Run.GenerationOwner != nil && errors.Is(err, pgx.ErrNoRows) {
+			return nil, context.Canceled
+		}
 		persistErr := err
-		if failErr := s.failPreparedRun(persistCtx, prepared, text, err); failErr != nil {
+		if failErr := s.failPreparedRun(persistCtx, prepared, rawText, err); failErr != nil {
 			s.logger.Error("failed to mark ai chat run failed after completion error", "error", failErr, "conversation_id", prepared.Conversation.ID, "run_id", prepared.Run.ID)
 		}
 		return nil, persistErr
@@ -323,6 +442,11 @@ func (s *Service) executePreparedRun(ctx context.Context, prepared *PreparedMess
 	)
 	prepared.AssistantMessage = message
 	prepared.Run = run
+	if onChunk != nil && tail != "" {
+		if err := onChunk(StreamChunk{Delta: tail, Sequence: prepared.LastSequence}); err != nil {
+			return nil, normalizeStreamChunkError(ctx, err)
+		}
+	}
 
 	return &StreamDone{
 		ConversationID: prepared.Conversation.ID,
@@ -344,15 +468,12 @@ func (s *Service) AbortPreparedMessageStream(ctx context.Context, prepared *Prep
 }
 
 func (s *Service) failPreparedRun(ctx context.Context, prepared *PreparedMessageStream, partialText string, failure error) error {
-	partialText = strings.TrimSpace(partialText)
-	failure = normalizeStreamFailure(failure)
 	completedAt := time.Now().UTC()
 	if err := s.repo.FailRun(ctx, prepared, partialText, failure, completedAt); err != nil {
 		return err
 	}
 	failureMessage := failure.Error()
 
-	prepared.AssistantMessage.Content = partialText
 	prepared.AssistantMessage.Status = statusFailed
 	prepared.AssistantMessage.ErrorMessage = &failureMessage
 	prepared.AssistantMessage.CompletedAt = &completedAt
@@ -387,16 +508,6 @@ func normalizeStreamChunkError(ctx context.Context, err error) error {
 	}
 }
 
-func normalizeStreamFailure(err error) error {
-	if err == nil {
-		return nil
-	}
-	if errors.Is(err, ErrStreamDisconnected) || errors.Is(err, ErrStreamNotStarted) {
-		return err
-	}
-	return err
-}
-
 func toRuntimeHistory(history []ChatMessage) []RuntimeChatMessage {
 	messages := make([]RuntimeChatMessage, 0, len(history))
 	for _, message := range history {
@@ -419,14 +530,6 @@ func toRuntimeHistory(history []ChatMessage) []RuntimeChatMessage {
 	}
 
 	return messages
-}
-
-func isClientSafeError(err error) bool {
-	return errors.Is(err, ErrFeatureDisabled) ||
-		errors.Is(err, ErrRuntimeUnavailable) ||
-		errors.Is(err, ErrRecoveryUnavailable) ||
-		errors.Is(err, ErrConversationBusy) ||
-		errors.Is(err, ErrGenerationTimeout)
 }
 
 func shouldStopResumeAndRecover(run *ChatRun, now time.Time) bool {

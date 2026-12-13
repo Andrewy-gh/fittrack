@@ -4,13 +4,17 @@ import { queryOptions, type UseMutationOptions } from "@tanstack/react-query";
 
 import { client } from "../client.gen";
 import {
+  deleteAccount,
   deleteAiConversations,
   deleteAiConversationsById,
+  deleteAssistantsById,
   deleteExercisesById,
   deleteWorkoutsById,
   getAiConversations,
   getAiConversationsById,
   getAnalyticsMuscleContributions,
+  getAssistants,
+  getBillingStatus,
   getExerciseCatalog,
   getExercises,
   getExercisesById,
@@ -18,6 +22,7 @@ import {
   getExercisesByIdMetricsHistory,
   getExercisesByIdRecentSets,
   getExercisesByIdRecommendation,
+  getExerciseTargets,
   getFeaturesAccess,
   getTrainingProfile,
   getWorkouts,
@@ -29,21 +34,33 @@ import {
   patchExercisesById,
   patchExercisesByIdHistorical1Rm,
   postAiChatTelemetry,
+  postAiChatTelemetryBatch,
   postAiConversations,
+  postAiConversationsByIdLatestWorkoutDraftLog,
   postAiConversationsByIdLatestWorkoutDraftSave,
   postAiConversationsByIdMessagesRecover,
   postAiConversationsByIdRunsByRunIdStop,
+  postAiWorkoutDraftLoggedWeights,
+  postAssistantsApprove,
+  postBillingCheckoutSession,
+  postBillingCustomerPortalSession,
+  postBillingSubscriptionCancelPortalSession,
   postExercises,
   postWorkouts,
   putExercisesByIdCatalog,
+  putExerciseTargetsById,
   putTrainingProfile,
   putWorkoutsById,
 } from "../sdk.gen";
 import type {
+  DeleteAccountData,
+  DeleteAccountError,
   DeleteAiConversationsByIdData,
   DeleteAiConversationsByIdError,
   DeleteAiConversationsData,
   DeleteAiConversationsError,
+  DeleteAssistantsByIdData,
+  DeleteAssistantsByIdError,
   DeleteExercisesByIdData,
   DeleteExercisesByIdError,
   DeleteWorkoutsByIdData,
@@ -57,6 +74,12 @@ import type {
   GetAnalyticsMuscleContributionsData,
   GetAnalyticsMuscleContributionsError,
   GetAnalyticsMuscleContributionsResponse,
+  GetAssistantsData,
+  GetAssistantsError,
+  GetAssistantsResponse,
+  GetBillingStatusData,
+  GetBillingStatusError,
+  GetBillingStatusResponse,
   GetExerciseCatalogData,
   GetExerciseCatalogError,
   GetExerciseCatalogResponse,
@@ -78,6 +101,9 @@ import type {
   GetExercisesData,
   GetExercisesError,
   GetExercisesResponse,
+  GetExerciseTargetsData,
+  GetExerciseTargetsError,
+  GetExerciseTargetsResponse,
   GetFeaturesAccessData,
   GetFeaturesAccessError,
   GetFeaturesAccessResponse,
@@ -103,8 +129,13 @@ import type {
   PatchExercisesByIdError,
   PatchExercisesByIdHistorical1RmData,
   PatchExercisesByIdHistorical1RmError,
+  PostAiChatTelemetryBatchData,
+  PostAiChatTelemetryBatchError,
   PostAiChatTelemetryData,
   PostAiChatTelemetryError,
+  PostAiConversationsByIdLatestWorkoutDraftLogData,
+  PostAiConversationsByIdLatestWorkoutDraftLogError,
+  PostAiConversationsByIdLatestWorkoutDraftLogResponse,
   PostAiConversationsByIdLatestWorkoutDraftSaveData,
   PostAiConversationsByIdLatestWorkoutDraftSaveError,
   PostAiConversationsByIdLatestWorkoutDraftSaveResponse,
@@ -117,6 +148,21 @@ import type {
   PostAiConversationsData,
   PostAiConversationsError,
   PostAiConversationsResponse,
+  PostAiWorkoutDraftLoggedWeightsData,
+  PostAiWorkoutDraftLoggedWeightsError,
+  PostAiWorkoutDraftLoggedWeightsResponse,
+  PostAssistantsApproveData,
+  PostAssistantsApproveError,
+  PostAssistantsApproveResponse,
+  PostBillingCheckoutSessionData,
+  PostBillingCheckoutSessionError,
+  PostBillingCheckoutSessionResponse,
+  PostBillingCustomerPortalSessionData,
+  PostBillingCustomerPortalSessionError,
+  PostBillingCustomerPortalSessionResponse,
+  PostBillingSubscriptionCancelPortalSessionData,
+  PostBillingSubscriptionCancelPortalSessionError,
+  PostBillingSubscriptionCancelPortalSessionResponse,
   PostExercisesData,
   PostExercisesError,
   PostExercisesResponse,
@@ -125,12 +171,44 @@ import type {
   PostWorkoutsResponse,
   PutExercisesByIdCatalogData,
   PutExercisesByIdCatalogError,
+  PutExerciseTargetsByIdData,
+  PutExerciseTargetsByIdError,
+  PutExerciseTargetsByIdResponse,
   PutTrainingProfileData,
   PutTrainingProfileError,
   PutTrainingProfileResponse,
   PutWorkoutsByIdData,
   PutWorkoutsByIdError,
 } from "../types.gen";
+
+/**
+ * Delete the current user's application data
+ *
+ * Cancels applicable billing subscriptions and removes FitTrack data; does not delete the authentication provider identity.
+ */
+export const deleteAccountMutation = (
+  options?: Partial<Options<DeleteAccountData>>,
+): UseMutationOptions<
+  unknown,
+  DeleteAccountError,
+  Options<DeleteAccountData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    unknown,
+    DeleteAccountError,
+    Options<DeleteAccountData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await deleteAccount({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
 
 /**
  * Record AI chat telemetry
@@ -151,6 +229,35 @@ export const postAiChatTelemetryMutation = (
   > = {
     mutationFn: async (fnOptions) => {
       const { data } = await postAiChatTelemetry({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+/**
+ * Record a pair of AI chat telemetry events
+ *
+ * Records two outcomes from one client operation under a fresh, server-resolved cohort. The body is limited to 1024 bytes.
+ */
+export const postAiChatTelemetryBatchMutation = (
+  options?: Partial<Options<PostAiChatTelemetryBatchData>>,
+): UseMutationOptions<
+  unknown,
+  PostAiChatTelemetryBatchError,
+  Options<PostAiChatTelemetryBatchData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    unknown,
+    PostAiChatTelemetryBatchError,
+    Options<PostAiChatTelemetryBatchData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await postAiChatTelemetryBatch({
         ...options,
         ...fnOptions,
         throwOnError: true,
@@ -349,9 +456,38 @@ export const getAiConversationsByIdQueryOptions = (
   });
 
 /**
+ * Log a workout from the form and link it back to the chat draft
+ *
+ * Saves the submitted workout for the matching latest chat draft. An already logged draft returns already_logged without applying the new submission. The workout ID is omitted if the workout was deleted.
+ */
+export const postAiConversationsByIdLatestWorkoutDraftLogMutation = (
+  options?: Partial<Options<PostAiConversationsByIdLatestWorkoutDraftLogData>>,
+): UseMutationOptions<
+  PostAiConversationsByIdLatestWorkoutDraftLogResponse,
+  PostAiConversationsByIdLatestWorkoutDraftLogError,
+  Options<PostAiConversationsByIdLatestWorkoutDraftLogData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    PostAiConversationsByIdLatestWorkoutDraftLogResponse,
+    PostAiConversationsByIdLatestWorkoutDraftLogError,
+    Options<PostAiConversationsByIdLatestWorkoutDraftLogData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await postAiConversationsByIdLatestWorkoutDraftLog({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+/**
  * Save the latest AI chat workout draft
  *
- * Creates a workout from the conversation's latest structured workout draft and marks that draft as saved.
+ * Creates a workout from the conversation's latest structured workout draft and marks that draft as saved. Pass sourceRunId to save only the displayed draft.
  */
 export const postAiConversationsByIdLatestWorkoutDraftSaveMutation = (
   options?: Partial<Options<PostAiConversationsByIdLatestWorkoutDraftSaveData>>,
@@ -435,6 +571,35 @@ export const postAiConversationsByIdRunsByRunIdStopMutation = (
   return mutationOptions;
 };
 
+/**
+ * Preview comparable logged weights in the workout form
+ *
+ * Returns facts about owned, classified exercises. Does not modify a workout or draft.
+ */
+export const postAiWorkoutDraftLoggedWeightsMutation = (
+  options?: Partial<Options<PostAiWorkoutDraftLoggedWeightsData>>,
+): UseMutationOptions<
+  PostAiWorkoutDraftLoggedWeightsResponse,
+  PostAiWorkoutDraftLoggedWeightsError,
+  Options<PostAiWorkoutDraftLoggedWeightsData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    PostAiWorkoutDraftLoggedWeightsResponse,
+    PostAiWorkoutDraftLoggedWeightsError,
+    Options<PostAiWorkoutDraftLoggedWeightsData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await postAiWorkoutDraftLoggedWeights({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
 export const getAnalyticsMuscleContributionsQueryKey = (
   options: Options<GetAnalyticsMuscleContributionsData>,
 ) =>
@@ -466,6 +631,196 @@ export const getAnalyticsMuscleContributionsQueryOptions = (
     queryKey: getAnalyticsMuscleContributionsQueryKey(options),
   });
 
+export const getAssistantsQueryKey = (options?: Options<GetAssistantsData>) =>
+  createQueryKey("getAssistants", options, false, ["assistants"]);
+
+/**
+ * List connected assistants and approved callbacks
+ */
+export const getAssistantsQueryOptions = (
+  options?: Options<GetAssistantsData>,
+) =>
+  queryOptions<
+    GetAssistantsResponse,
+    GetAssistantsError,
+    GetAssistantsResponse,
+    ReturnType<typeof getAssistantsQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await getAssistants({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: getAssistantsQueryKey(options),
+  });
+
+/**
+ * Confirm or deny a read-only assistant connection
+ */
+export const postAssistantsApproveMutation = (
+  options?: Partial<Options<PostAssistantsApproveData>>,
+): UseMutationOptions<
+  PostAssistantsApproveResponse,
+  PostAssistantsApproveError,
+  Options<PostAssistantsApproveData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    PostAssistantsApproveResponse,
+    PostAssistantsApproveError,
+    Options<PostAssistantsApproveData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await postAssistantsApprove({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+/**
+ * Revoke one assistant connection
+ */
+export const deleteAssistantsByIdMutation = (
+  options?: Partial<Options<DeleteAssistantsByIdData>>,
+): UseMutationOptions<
+  unknown,
+  DeleteAssistantsByIdError,
+  Options<DeleteAssistantsByIdData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    unknown,
+    DeleteAssistantsByIdError,
+    Options<DeleteAssistantsByIdData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await deleteAssistantsById({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+/**
+ * Create billing checkout session
+ */
+export const postBillingCheckoutSessionMutation = (
+  options?: Partial<Options<PostBillingCheckoutSessionData>>,
+): UseMutationOptions<
+  PostBillingCheckoutSessionResponse,
+  PostBillingCheckoutSessionError,
+  Options<PostBillingCheckoutSessionData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    PostBillingCheckoutSessionResponse,
+    PostBillingCheckoutSessionError,
+    Options<PostBillingCheckoutSessionData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await postBillingCheckoutSession({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+/**
+ * Create billing customer portal session
+ */
+export const postBillingCustomerPortalSessionMutation = (
+  options?: Partial<Options<PostBillingCustomerPortalSessionData>>,
+): UseMutationOptions<
+  PostBillingCustomerPortalSessionResponse,
+  PostBillingCustomerPortalSessionError,
+  Options<PostBillingCustomerPortalSessionData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    PostBillingCustomerPortalSessionResponse,
+    PostBillingCustomerPortalSessionError,
+    Options<PostBillingCustomerPortalSessionData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await postBillingCustomerPortalSession({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+export const getBillingStatusQueryKey = (
+  options?: Options<GetBillingStatusData>,
+) => createQueryKey("getBillingStatus", options, false, ["billing"]);
+
+/**
+ * Get current billing access and trial usage
+ */
+export const getBillingStatusQueryOptions = (
+  options?: Options<GetBillingStatusData>,
+) =>
+  queryOptions<
+    GetBillingStatusResponse,
+    GetBillingStatusError,
+    GetBillingStatusResponse,
+    ReturnType<typeof getBillingStatusQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await getBillingStatus({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: getBillingStatusQueryKey(options),
+  });
+
+/**
+ * Create subscription cancellation portal session
+ */
+export const postBillingSubscriptionCancelPortalSessionMutation = (
+  options?: Partial<Options<PostBillingSubscriptionCancelPortalSessionData>>,
+): UseMutationOptions<
+  PostBillingSubscriptionCancelPortalSessionResponse,
+  PostBillingSubscriptionCancelPortalSessionError,
+  Options<PostBillingSubscriptionCancelPortalSessionData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    PostBillingSubscriptionCancelPortalSessionResponse,
+    PostBillingSubscriptionCancelPortalSessionError,
+    Options<PostBillingSubscriptionCancelPortalSessionData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await postBillingSubscriptionCancelPortalSession({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
 export const getExerciseCatalogQueryKey = (
   options?: Options<GetExerciseCatalogData>,
 ) => createQueryKey("getExerciseCatalog", options, false, ["exercises"]);
@@ -493,6 +848,61 @@ export const getExerciseCatalogQueryOptions = (
     },
     queryKey: getExerciseCatalogQueryKey(options),
   });
+
+export const getExerciseTargetsQueryKey = (
+  options?: Options<GetExerciseTargetsData>,
+) => createQueryKey("getExerciseTargets", options, false, ["exercises"]);
+
+/**
+ * Read account exercise targets including cleared versions
+ */
+export const getExerciseTargetsQueryOptions = (
+  options?: Options<GetExerciseTargetsData>,
+) =>
+  queryOptions<
+    GetExerciseTargetsResponse,
+    GetExerciseTargetsError,
+    GetExerciseTargetsResponse,
+    ReturnType<typeof getExerciseTargetsQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await getExerciseTargets({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: getExerciseTargetsQueryKey(options),
+  });
+
+/**
+ * Save an exercise target if its version still matches
+ */
+export const putExerciseTargetsByIdMutation = (
+  options?: Partial<Options<PutExerciseTargetsByIdData>>,
+): UseMutationOptions<
+  PutExerciseTargetsByIdResponse,
+  PutExerciseTargetsByIdError,
+  Options<PutExerciseTargetsByIdData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    PutExerciseTargetsByIdResponse,
+    PutExerciseTargetsByIdError,
+    Options<PutExerciseTargetsByIdData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await putExerciseTargetsById({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
 
 export const getExercisesQueryKey = (options?: Options<GetExercisesData>) =>
   createQueryKey("getExercises", options, false, ["exercises"]);

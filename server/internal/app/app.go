@@ -12,6 +12,7 @@ import (
 
 	"github.com/Andrewy-gh/fittrack/server/internal/account"
 	"github.com/Andrewy-gh/fittrack/server/internal/aichat"
+	"github.com/Andrewy-gh/fittrack/server/internal/assistant"
 	"github.com/Andrewy-gh/fittrack/server/internal/auth"
 	"github.com/Andrewy-gh/fittrack/server/internal/billing"
 	"github.com/Andrewy-gh/fittrack/server/internal/config"
@@ -46,9 +47,12 @@ type api struct {
 	inngestHandler http.Handler
 }
 
-// New constructs the complete API application without starting its servers.
+// New configures process-wide logging and constructs the complete API application
+// without starting its servers.
 func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	logger := newLogger(cfg.LogLevel)
+	// AI runtime, trace and SDK logs share the application's level and JSON handler.
+	slog.SetDefault(logger)
 	logger.Info("starting application",
 		"environment", cfg.Environment,
 		"port", cfg.Port,
@@ -73,8 +77,8 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	return &App{
 		logger:        logger,
 		pool:          pool,
-		apiServer:     newHTTPServer(cfg, apiHandler),
-		metricsServer: newMetricsServer(cfg, metricsHandler),
+		apiServer:     newHTTPServer(cfg, apiHandler, logger),
+		metricsServer: newMetricsServer(cfg, metricsHandler, logger),
 	}, nil
 }
 
@@ -244,7 +248,7 @@ func buildHandlers(ctx context.Context, cfg *config.Config, logger *slog.Logger,
 	accountService := account.NewService(logger, accountRepo, billingService)
 	userService := user.NewService(logger, userRepo)
 	aiChatRepo := aichat.NewRepository(logger, queries, pool, cfg.AIChatTrialPromptCap)
-	aiChatRuntime := aichat.NewGenkitRuntime(ctx, aiChatRepo)
+	aiChatRuntime := aichat.NewGenkitRuntime(ctx, aiChatRepo, cfg.AIChat)
 	aiChatService := aichat.NewService(logger, featureAccessService, aiChatRuntime, aiChatRepo, workoutTxSaver)
 
 	var inngestRecovery *aichat.InngestRecovery
@@ -294,7 +298,7 @@ func buildHandlers(ctx context.Context, cfg *config.Config, logger *slog.Logger,
 		api.inngestHandler = inngestRecovery.Handler()
 	}
 
-	jwks, err := auth.NewJWKSCache(ctx, cfg.ProjectID)
+	jwks, err := auth.NewJWKSCache(ctx, cfg.ProjectID, cfg.LocalE2EJWKSURL)
 	if err != nil {
 		return nil, nil, fmt.Errorf("create JWKS cache: %w", err)
 	}
@@ -318,21 +322,44 @@ func buildHandlers(ctx context.Context, cfg *config.Config, logger *slog.Logger,
 		e2eAuthHandler,
 	)
 
+	if err := assistant.Register(router, pool, trainingProfileService, cfg.AppBaseURL, cfg.MCPClients, logger, cfg.RateLimitRPM); err != nil {
+		return nil, nil, err
+	}
+	return newAPIHandler(cfg, logger, router, authenticator), api.metricsHandler(), nil
+}
+
+// newAPIHandler composes the shared HTTP boundary without changing auth-before-routing ordering.
+func newAPIHandler(cfg *config.Config, logger *slog.Logger, router *http.ServeMux, authenticator *auth.Authenticator) http.Handler {
 	var handler http.Handler = router
 	handler = middleware.RateLimit(logger, int64(cfg.RateLimitRPM))(handler)
-	handler = authenticator.Middleware(handler)
+	authenticated := authenticator.Middleware(handler)
+	handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Resolve only the registered template, including requests rejected before
+		// dispatch. Authentication and rate limiting still run before the router.
+		_, r.Pattern = router.Handler(r)
+		authenticated.ServeHTTP(w, r)
+	})
 	handler = middleware.Metrics()(handler)
 	handler = middleware.RequestLog(logger)(handler)
 	handler = middleware.RequestID()(handler)
 	handler = middleware.CORS(cfg.GetAllowedOrigins(), logger)(handler)
-	handler = middleware.SecurityHeaders()(handler)
+	handler = middleware.SecurityHeaders(cfg.Environment)(handler)
 
-	return handler, api.metricsHandler(), nil
+	return handler
 }
 
-func newHTTPServer(cfg *config.Config, handler http.Handler) *http.Server {
+func listenAddress(cfg *config.Config, port int) string {
+	if cfg.Environment == "development" && os.Getenv("FITTRACK_WORKTREE_ID") != "" && os.Getenv("FITTRACK_WORKTREE_LOOPBACK_ONLY") == "true" {
+		return fmt.Sprintf("127.0.0.1:%d", port)
+	}
+	return fmt.Sprintf(":%d", port)
+}
+
+func newHTTPServer(cfg *config.Config, handler http.Handler, logger *slog.Logger) *http.Server {
 	return &http.Server{
-		Addr:         fmt.Sprintf(":%d", cfg.Port),
+		// net/http diagnostics must survive warn/error application log levels.
+		ErrorLog:     slog.NewLogLogger(logger.Handler(), slog.LevelError),
+		Addr:         listenAddress(cfg, cfg.Port),
 		Handler:      handler,
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 10 * time.Second,
@@ -340,12 +367,13 @@ func newHTTPServer(cfg *config.Config, handler http.Handler) *http.Server {
 	}
 }
 
-func newMetricsServer(cfg *config.Config, handler http.Handler) *http.Server {
+func newMetricsServer(cfg *config.Config, handler http.Handler, logger *slog.Logger) *http.Server {
 	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", handler)
 
 	return &http.Server{
-		Addr:         fmt.Sprintf(":%d", cfg.MetricsPort),
+		ErrorLog:     slog.NewLogLogger(logger.Handler(), slog.LevelError),
+		Addr:         listenAddress(cfg, cfg.MetricsPort),
 		Handler:      mux,
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 10 * time.Second,

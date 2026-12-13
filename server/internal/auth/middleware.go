@@ -19,7 +19,8 @@ import (
 )
 
 const (
-	jwksUrlTemplate           = "https://api.stack-auth.com/api/v1/projects/%s/.well-known/jwks.json"
+	stackIssuerTemplate       = "https://api.stack-auth.com/api/v1/projects/%s"
+	hexclaveIssuerTemplate    = "https://api.hexclave.com/api/v1/projects/%s"
 	stackAccessTokenClockSkew = time.Minute
 )
 
@@ -67,7 +68,7 @@ func (a *Authenticator) Middleware(next http.Handler) http.Handler {
 		}
 
 		if userID, ok, err := a.resolveLocalE2EUserID(r); err != nil {
-			a.logger.Warn("invalid local e2e auth header", "path", r.URL.Path, "request_id", request.GetRequestID(r.Context()))
+			a.logger.Warn("invalid local e2e auth header", "route", r.Pattern, "request_id", request.GetRequestID(r.Context()))
 			response.ErrorJSON(w, r, a.logger, http.StatusUnauthorized, "invalid local e2e auth header", err)
 			return
 		} else if ok {
@@ -79,7 +80,7 @@ func (a *Authenticator) Middleware(next http.Handler) http.Handler {
 
 		accessToken := r.Header.Get("x-stack-access-token")
 		if accessToken == "" {
-			a.logger.Warn("missing access token", "path", r.URL.Path, "method", r.Method, "request_id", request.GetRequestID(r.Context()))
+			a.logger.Warn("missing access token", "route", r.Pattern, "method", r.Method, "request_id", request.GetRequestID(r.Context()))
 			response.ErrorJSON(w, r, a.logger, http.StatusUnauthorized, "missing access token", nil)
 			return
 		}
@@ -87,14 +88,14 @@ func (a *Authenticator) Middleware(next http.Handler) http.Handler {
 		userID, err := a.jwkCache.GetUserIDFromToken(accessToken)
 		if err != nil {
 			a.logger.Error("invalid access token",
-				"path", r.URL.Path,
+				"route", r.Pattern,
 				"method", r.Method,
 				"status", http.StatusUnauthorized,
 				"request_id", request.GetRequestID(r.Context()),
 				"error_category", "jwt",
 				"error_present", true,
 				"error_type", fmt.Sprintf("%T", err))
-			response.ErrorJSON(w, r, a.logger, http.StatusUnauthorized, "invalid access token", err)
+			response.InvalidAccessTokenJSON(w, r, a.logger, err)
 			return
 		}
 
@@ -107,12 +108,15 @@ func (a *Authenticator) authenticateUser(w http.ResponseWriter, r *http.Request,
 	// The connection pool uses it to establish the RLS session for every acquired
 	// connection, including the EnsureUser query below.
 	authCtx := user.WithContext(r.Context(), userID)
+	// Keep the verified identity visible to request-local completion observers,
+	// including when provisioning fails. WithContext alone would leave observers
+	// holding an unauthenticated request copy. No downstream handler runs yet.
+	*r = *r.WithContext(authCtx)
 	dbUser, err := a.userService.EnsureUser(authCtx, userID)
 	if err != nil {
 		a.logger.Error("failed to ensure user",
-			"userID", userID,
 			"method", r.Method,
-			"path", r.URL.Path,
+			"route", r.Pattern,
 			"status", http.StatusInternalServerError,
 			"request_id", request.GetRequestID(r.Context()),
 			"error_category", "database",
@@ -123,7 +127,8 @@ func (a *Authenticator) authenticateUser(w http.ResponseWriter, r *http.Request,
 	}
 
 	ctx := user.WithContext(authCtx, dbUser.UserID)
-	next.ServeHTTP(w, r.WithContext(ctx))
+	*r = *r.WithContext(ctx)
+	next.ServeHTTP(w, r)
 	return true
 }
 
@@ -142,22 +147,30 @@ func (a *Authenticator) resolveLocalE2EUserID(r *http.Request) (string, bool, er
 }
 
 type JWKSCache struct {
-	keySet  jwk.Set
-	cache   *jwk.Cache
-	jwksURL string
+	keySet    jwk.Set
+	cache     *jwk.Cache
+	jwksURL   string
+	projectID string
 }
 
-func NewJWKSCache(ctx context.Context, projectID string) (*JWKSCache, error) {
+func NewJWKSCache(ctx context.Context, projectID, localE2EJWKSURL string) (*JWKSCache, error) {
+	jwksURL := fmt.Sprintf(stackIssuerTemplate, projectID) + "/.well-known/jwks.json"
+	options := []jwk.RegisterOption{jwk.WithMinInterval(15 * time.Minute), jwk.WithMaxInterval(24 * time.Hour)}
+	if localE2EJWKSURL != "" {
+		// Config restricts this endpoint to loopback. A redirect must not escape it,
+		// either at registration or during a later refresh.
+		jwksURL = localE2EJWKSURL
+		options = append(options, jwk.WithHTTPClient(&http.Client{
+			Timeout:       5 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}))
+	}
 	cache, err := jwk.NewCache(ctx, httprc.NewClient())
 	if err != nil {
 		return nil, fmt.Errorf("failed to create JWKS cache: %w", err)
 	}
 
-	jwksURL := fmt.Sprintf(jwksUrlTemplate, projectID)
-	if err := cache.Register(ctx, jwksURL,
-		jwk.WithMinInterval(15*time.Minute),
-		jwk.WithMaxInterval(24*time.Hour),
-	); err != nil {
+	if err := cache.Register(ctx, jwksURL, options...); err != nil {
 		return nil, fmt.Errorf("failed to register JWKS URL: %w", err)
 	}
 
@@ -166,7 +179,7 @@ func NewJWKSCache(ctx context.Context, projectID string) (*JWKSCache, error) {
 		return nil, fmt.Errorf("failed to get cached key set: %w", err)
 	}
 
-	return &JWKSCache{keySet: cachedSet, cache: cache, jwksURL: jwksURL}, nil
+	return &JWKSCache{keySet: cachedSet, cache: cache, jwksURL: jwksURL, projectID: projectID}, nil
 }
 
 func (j *JWKSCache) GetUserIDFromToken(tokenString string) (string, error) {
@@ -175,9 +188,18 @@ func (j *JWKSCache) GetUserIDFromToken(tokenString string) (string, error) {
 		jwt.WithKeySet(j.keySet),
 		jwt.WithValidate(true),
 		jwt.WithAcceptableSkew(stackAccessTokenClockSkew),
+		jwt.WithAudience(j.projectID),
 	)
 	if err != nil {
 		return "", fmt.Errorf("failed to parse/validate token: %w", err)
+	}
+
+	// The provider uses the canonical issuer for whichever brand the SDK targets.
+	issuer, _ := token.Issuer()
+	switch issuer {
+	case fmt.Sprintf(stackIssuerTemplate, j.projectID), fmt.Sprintf(hexclaveIssuerTemplate, j.projectID):
+	default:
+		return "", fmt.Errorf("token has missing or invalid 'iss' claim")
 	}
 
 	userID, ok := token.Subject()

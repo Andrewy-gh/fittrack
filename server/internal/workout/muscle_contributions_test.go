@@ -2,29 +2,42 @@ package workout
 
 import (
 	"context"
-	db "github.com/Andrewy-gh/fittrack/server/internal/database"
-	"github.com/Andrewy-gh/fittrack/server/internal/user"
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/stretchr/testify/require"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	db "github.com/Andrewy-gh/fittrack/server/internal/database"
+	"github.com/Andrewy-gh/fittrack/server/internal/exercisecatalog"
+	"github.com/Andrewy-gh/fittrack/server/internal/user"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/stretchr/testify/require"
 )
 
 type muscleStub struct {
 	rows   []db.ListMuscleContributionSetsRow
 	params db.ListMuscleContributionSetsParams
+	err    error
 }
 
 func (s *muscleStub) ListMuscleContributionSets(_ context.Context, p db.ListMuscleContributionSetsParams) ([]db.ListMuscleContributionSetsRow, error) {
 	s.params = p
-	return s.rows, nil
+	return s.rows, s.err
 }
 func muscleRow(id int32, catalog string) db.ListMuscleContributionSetsRow {
 	return db.ListMuscleContributionSetsRow{WorkoutID: 1, WorkoutDate: pgTimestamp(time.Date(2026, 9, 15, 12, 0, 0, 0, time.UTC)), ExerciseID: id, ExerciseName: catalog, CatalogID: pgtype.Text{String: catalog, Valid: catalog != ""}, SetType: "working", Reps: 8}
 }
+func TestReviewedMuscleRolesReferenceCatalog(t *testing.T) {
+	for id := range reviewedMuscleRoles {
+		if exercisecatalog.Find(id) == nil {
+			t.Errorf("reviewed muscle roles reference unknown catalog ID %q", id)
+		}
+	}
+}
+
 func TestMuscleContributionsWorkedExample(t *testing.T) {
 	stub := &muscleStub{}
 	for range 6 {
@@ -79,6 +92,27 @@ func TestMuscleContributionsHTTPAndDST(t *testing.T) {
 				require.Contains(t, rec.Body.String(), `"partial":true`)
 				require.Contains(t, rec.Body.String(), `"exercises":[]`)
 			}
+		})
+	}
+}
+func TestMuscleContributionsHTTPServiceFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		err     error
+		message string
+	}{
+		{"unexpected failure", errors.New("synthetic failure"), "could not load muscle contributions"},
+		{"sensitive database failure", &pgconn.PgError{Code: "42501", Message: "query rejected", Detail: "synthetic secret"}, "internal error"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stub := &muscleStub{err: tc.err}
+			handler := NewMuscleContributionHandler(NewMuscleContributionService(stub, func() time.Time { return time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC) }), slog.New(slog.NewTextHandler(io.Discard, nil)))
+			req := httptest.NewRequest("GET", "/api/analytics/muscle-contributions?startDate=2026-03-08&timezone=UTC", nil)
+			req = req.WithContext(user.WithContext(req.Context(), "owner"))
+			rec := httptest.NewRecorder()
+			handler.Get(rec, req)
+			require.Equal(t, 500, rec.Code)
+			require.JSONEq(t, `{"message":"`+tc.message+`"}`, rec.Body.String())
 		})
 	}
 }

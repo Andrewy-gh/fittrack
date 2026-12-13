@@ -60,6 +60,7 @@ See [API Type Workflow](docs/development.md#api-type-workflow) for the full type
 - [Stripe Billing](docs/stripe-billing.md) - checkout, webhook, subscription access, and trial prompt behavior
 - [Backend Setup](server/README.md) - detailed backend development guide
 - [Frontend Setup](client/README.md) - React/TanStack development guide
+- [Connected assistants](docs/connected-assistants.md) - read-only MCP access, exercise goal sync, and OAuth setup
 - [AI Chat Observability](docs/ai-chat-observability.md) - observability notes for the AI chat slice
 - [AI Chat Health Triage](docs/ai-chat-health-triage.md) - read-only health triage for the AI chat slice
 

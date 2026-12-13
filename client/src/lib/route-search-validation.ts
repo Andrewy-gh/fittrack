@@ -11,12 +11,22 @@ const optionalPositiveIntegerSearchParam = v.optional(
 
 const optionalSortOrderSearchParam = v.optional(v.picklist(["asc", "desc"]));
 
-/** Search validator for workout creation and editing routes. */
+const workoutEditorFields = {
+  addExercise: v.optional(v.boolean()),
+  exerciseIndex: optionalIntegerSearchParam,
+  newExercise: v.optional(v.boolean()),
+};
+
+/** Search validator for workout editing routes. */
 export const workoutEditorSearchValidator = valibotValidator(
+  v.object(workoutEditorFields),
+);
+
+/** The new workout route can also resume a specific Luna draft. */
+export const newWorkoutSearchValidator = valibotValidator(
   v.object({
-    addExercise: v.optional(v.boolean()),
-    exerciseIndex: optionalIntegerSearchParam,
-    newExercise: v.optional(v.boolean()),
+    ...workoutEditorFields,
+    lunaDraft: v.optional(v.string()),
   }),
 );
 

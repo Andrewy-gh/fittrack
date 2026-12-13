@@ -1,43 +1,27 @@
-import type {
-  WorkoutCreateWorkoutRequest,
-  WorkoutExerciseInput,
-} from "@/client";
+import type { WorkoutCreateWorkoutHttpBody } from "@/client";
 import type { AIWorkoutDraft } from "@/features/chat/api/ai-chat";
-import {
-  type WorkoutDraftStorage,
-  workoutDraftStorage,
-} from "@/lib/local-storage";
+import type { StoredWorkoutDraft } from "@/lib/local-storage";
 
-function cloneExercises(
-  exercises: AIWorkoutDraft["exercises"],
-): WorkoutExerciseInput[] {
-  return exercises.map((exercise) => ({
-    name: exercise.name,
-    sets: exercise.sets.map((set) => ({
-      reps: set.reps,
-      setType: set.setType,
-      weight: set.weight,
-    })),
-  }));
-}
-
+/** Convert a supported chat draft without losing its original recommendation context. */
 export function toWorkoutFormDraft(
   draft: AIWorkoutDraft,
-): WorkoutCreateWorkoutRequest {
-  return {
+): StoredWorkoutDraft | null {
+  if (draft.unsupportedRecommendations) return null;
+  const editable: WorkoutCreateWorkoutHttpBody = {
     date: draft.date,
+    dateIntent: { kind: "calendar", date: draft.date.slice(0, 10) },
     notes: draft.notes ?? "",
     workoutFocus: draft.workoutFocus ?? "",
-    exercises: cloneExercises(draft.exercises),
+    exercises: draft.exercises.map((exercise) => ({
+      ...exercise,
+      sets: exercise.sets.map((set) => ({ ...set })),
+    })),
   };
-}
-
-export function saveAIWorkoutDraftToWorkoutForm(
-  draft: AIWorkoutDraft,
-  userId?: string,
-  draftStorage: WorkoutDraftStorage = workoutDraftStorage,
-): WorkoutCreateWorkoutRequest {
-  const nextDraft = toWorkoutFormDraft(draft);
-  draftStorage.save(nextDraft, userId);
-  return nextDraft;
+  return {
+    ...editable,
+    importedRecommendationContext: {
+      baseline: structuredClone(editable),
+      recommendations: draft.recommendations,
+    },
+  };
 }

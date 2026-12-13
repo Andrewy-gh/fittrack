@@ -1,10 +1,10 @@
 package aichat
 
 import (
-	"encoding/json"
-	"fmt"
 	"net/http"
 	"time"
+
+	"github.com/Andrewy-gh/fittrack/server/internal/aichat/streamevent"
 )
 
 type sseWriter struct {
@@ -32,24 +32,10 @@ func (s *sseWriter) disableWriteTimeout() error {
 	return s.controller.SetWriteDeadline(time.Time{})
 }
 
-func (s *sseWriter) write(event string, payload any) error {
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return err
-	}
-
+func (s *sseWriter) write(event streamevent.Event) error {
 	s.nextEventID++
-	if _, err := fmt.Fprintf(s.w, "id: %d\n", s.nextEventID); err != nil {
+	if err := event.WriteFrame(s.w, s.nextEventID); err != nil {
 		return err
 	}
-	if event != "" {
-		if _, err := fmt.Fprintf(s.w, "event: %s\n", event); err != nil {
-			return err
-		}
-	}
-	if _, err := fmt.Fprintf(s.w, "data: %s\n\n", body); err != nil {
-		return err
-	}
-
 	return s.controller.Flush()
 }

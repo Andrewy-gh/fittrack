@@ -1,14 +1,17 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatDate } from "@/lib/utils";
+import type { WorkoutDateIntent } from "@/client";
+import { formatWorkoutDay } from "../utils/workout-day";
 
 export function WorkoutNotesCard({
   title,
   note,
   dateLabel,
+  dateIntent,
 }: {
   title: string;
   note?: string | null;
   dateLabel?: string;
+  dateIntent?: WorkoutDateIntent | null;
 }) {
   const trimmedNote = note?.trim();
 
@@ -17,12 +20,12 @@ export function WorkoutNotesCard({
   }
 
   return (
-    <Card className="border-0 shadow-sm backdrop-blur-sm">
+    <Card className="border-0 shadow-sm">
       <CardHeader className="pb-3">
         <CardTitle className="text-lg font-semibold">{title}</CardTitle>
         {dateLabel && (
           <p className="text-xs text-muted-foreground">
-            {formatDate(dateLabel)}
+            {formatWorkoutDay(dateLabel, dateIntent)}
           </p>
         )}
       </CardHeader>

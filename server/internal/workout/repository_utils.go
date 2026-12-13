@@ -2,8 +2,13 @@ package workout
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"math"
+	"strconv"
+	"strings"
+	"time"
 
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
 	"github.com/Andrewy-gh/fittrack/server/internal/exercise"
@@ -17,6 +22,8 @@ func insertWorkout(ctx context.Context, qtx *db.Queries, workout PGWorkoutData, 
 		Notes:        workout.Notes,
 		WorkoutFocus: workout.WorkoutFocus,
 		UserID:       userID,
+		DateIntent:   workout.DateIntent,
+		CalendarDate: workout.CalendarDate,
 	})
 	if err != nil {
 		return db.Workout{}, fmt.Errorf("failed to create workout: %w", err)
@@ -33,11 +40,11 @@ func insertWorkout(ctx context.Context, qtx *db.Queries, workout PGWorkoutData, 
 }
 
 // MARK: getOrCreateExercises
-func getOrCreateExercises(ctx context.Context, logger *slog.Logger, exerciseRepo exercise.ExerciseRepository, qtx *db.Queries, exercises []PGExerciseData, userID string) (map[string]int32, error) {
+func getOrCreateExercises(ctx context.Context, logger *slog.Logger, exerciseRepo exercise.ExerciseRepository, qtx *db.Queries, exercises []ExerciseData, userID string) (map[string]int32, error) {
 	exerciseMap := make(map[string]int32)
 
 	for _, exercise := range exercises {
-		logger.Info("attempting to get or create exercise", "exercise_name", exercise.Name, "user_id", userID)
+		logger.Debug("attempting to get or create exercise", "exercise_name", exercise.Name, "user_id", userID)
 		var dbExercise db.Exercise
 		var err error
 		if exercise.CatalogID != nil {
@@ -51,7 +58,7 @@ func getOrCreateExercises(ctx context.Context, logger *slog.Logger, exerciseRepo
 			logger.Error("failed to get/create exercise", "exercise_name", exercise.Name, "error", err)
 			return nil, fmt.Errorf("failed to get/create exercise %s: %w", exercise.Name, err)
 		}
-		logger.Info("successfully got/created exercise", "exercise_name", exercise.Name, "exercise_id", dbExercise.ID)
+		logger.Debug("successfully got/created exercise", "exercise_name", exercise.Name, "exercise_id", dbExercise.ID)
 		exerciseMap[exercise.Name] = dbExercise.ID
 	}
 
@@ -60,6 +67,12 @@ func getOrCreateExercises(ctx context.Context, logger *slog.Logger, exerciseRepo
 
 // MARK: insertSets
 func insertSets(ctx context.Context, logger *slog.Logger, qtx *db.Queries, sets []PGSetData, workoutID int32, exerciseMap map[string]int32, userID string) error {
+	if len(sets) == 0 {
+		return nil
+	}
+	var ids, reps, exerciseOrder, setOrder []int32
+	var weights []pgtype.Numeric
+	var types []string
 	for _, set := range sets {
 		exerciseID, exists := exerciseMap[set.ExerciseName]
 		if !exists {
@@ -67,37 +80,22 @@ func insertSets(ctx context.Context, logger *slog.Logger, qtx *db.Queries, sets 
 			logger.Error(errMsg, "exercise_name", set.ExerciseName, "available_exercises", exerciseMap)
 			return fmt.Errorf("exercise not found: %s", set.ExerciseName)
 		}
-
-		logger.Info("attempting to create set",
-			"exercise_name", set.ExerciseName,
-			"exercise_id", exerciseID,
-			"workout_id", workoutID,
-			"reps", set.Reps,
-			"weight", set.Weight,
-			"set_type", set.SetType,
-			"exercise_order", set.ExerciseOrder,
-			"set_order", set.SetOrder,
-			"user_id", userID)
-
-		_, err := qtx.CreateSet(ctx, db.CreateSetParams{
-			ExerciseID:    exerciseID,
-			WorkoutID:     workoutID,
-			Weight:        set.Weight,
-			Reps:          set.Reps,
-			SetType:       set.SetType,
-			UserID:        userID,
-			ExerciseOrder: set.ExerciseOrder,
-			SetOrder:      set.SetOrder,
-		})
-		if err != nil {
-			errMsg := fmt.Sprintf("failed to create set for exercise %s (ID: %d)", set.ExerciseName, exerciseID)
-			logger.Error(errMsg, "error", err, "set_details", set, "user_id", userID)
-			return fmt.Errorf("failed to create set for exercise %s: %w", set.ExerciseName, err)
-		}
+		ids = append(ids, exerciseID)
+		weights = append(weights, set.Weight)
+		reps = append(reps, set.Reps)
+		types = append(types, set.SetType)
+		exerciseOrder = append(exerciseOrder, set.ExerciseOrder)
+		setOrder = append(setOrder, set.SetOrder)
 	}
-
+	if err := qtx.BulkCreateSets(ctx, workoutID, userID, ids, weights, reps, types, exerciseOrder, setOrder); err != nil {
+		logger.Error("failed to create workout sets", "error", err, "workout_id", workoutID, "set_count", len(sets))
+		return fmt.Errorf("failed to create workout sets: %w", err)
+	}
 	return nil
 }
+
+// ErrInvalidSetNumeric indicates a set cannot be represented by the workout storage schema.
+var ErrInvalidSetNumeric = errors.New("set numeric value is outside storage limits")
 
 // MARK: convertToPGTypes
 func convertToPGTypes(reformatted *ReformattedRequest) (*PGReformattedRequest, error) {
@@ -117,6 +115,17 @@ func convertToPGTypes(reformatted *ReformattedRequest) (*PGReformattedRequest, e
 		},
 	}
 
+	if intent := reformatted.Workout.DateIntent; intent != nil {
+		pgWorkout.DateIntent = pgtype.Text{String: intent.Kind, Valid: true}
+		if intent.Date != nil {
+			date, err := time.Parse("2006-01-02", *intent.Date)
+			if err != nil {
+				return nil, ErrInvalidDateIntent
+			}
+			pgWorkout.CalendarDate = pgtype.Date{Time: date, Valid: true}
+		}
+	}
+
 	if reformatted.Workout.Notes != nil && *reformatted.Workout.Notes != "" {
 		pgWorkout.Notes = pgtype.Text{
 			String: *reformatted.Workout.Notes,
@@ -129,12 +138,6 @@ func convertToPGTypes(reformatted *ReformattedRequest) (*PGReformattedRequest, e
 			String: *reformatted.Workout.WorkoutFocus,
 			Valid:  true,
 		}
-	}
-
-	// Convert exercises
-	var pgExercises []PGExerciseData
-	for _, exercise := range reformatted.Exercises {
-		pgExercises = append(pgExercises, PGExerciseData(exercise))
 	}
 
 	// Convert sets with ordering information
@@ -150,6 +153,27 @@ func convertToPGTypes(reformatted *ReformattedRequest) (*PGReformattedRequest, e
 	setOrderCounters := make(map[string]int32)
 
 	for _, set := range reformatted.Sets {
+		if set.Reps < 0 || int64(set.Reps) > math.MaxInt32 {
+			return nil, ErrInvalidSetNumeric
+		}
+		var roundedWeight string
+		if set.Weight != nil {
+			if math.IsNaN(*set.Weight) || math.IsInf(*set.Weight, 0) || *set.Weight < 0 {
+				return nil, ErrInvalidSetNumeric
+			}
+			// Match the existing float-to-numeric conversion before applying SQL bounds.
+			roundedWeight = fmt.Sprintf("%.1f", *set.Weight)
+			tenths, err := strconv.ParseInt(strings.ReplaceAll(roundedWeight, ".", ""), 10, 64)
+			if err != nil || tenths > 9999999999 {
+				return nil, ErrInvalidSetNumeric
+			}
+			// NUMERIC(8,2) rounds to 1000000.00 at 999999.995. With a
+			// weight in tenths, Epley is tenths*(30+reps)/300. Compare
+			// using integer division to avoid overflow and floating-point ties.
+			if set.SetType == "working" && tenths > 299999998/(30+int64(set.Reps)) {
+				return nil, ErrInvalidSetNumeric
+			}
+		}
 		// Increment set counter for this exercise
 		setOrderCounters[set.ExerciseName]++
 
@@ -166,7 +190,7 @@ func convertToPGTypes(reformatted *ReformattedRequest) (*PGReformattedRequest, e
 
 		if set.Weight != nil {
 			// Convert float64 to pgtype.Numeric with proper precision
-			if err := pgSet.Weight.Scan(fmt.Sprintf("%.1f", *set.Weight)); err != nil {
+			if err := pgSet.Weight.Scan(roundedWeight); err != nil {
 				return nil, fmt.Errorf("failed to convert weight to numeric: %w", err)
 			}
 		}
@@ -176,7 +200,7 @@ func convertToPGTypes(reformatted *ReformattedRequest) (*PGReformattedRequest, e
 
 	return &PGReformattedRequest{
 		Workout:   pgWorkout,
-		Exercises: pgExercises,
+		Exercises: reformatted.Exercises,
 		Sets:      pgSets,
 	}, nil
 }

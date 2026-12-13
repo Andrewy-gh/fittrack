@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { WorkoutContributionDataResponse } from "@/client";
 import {
   buildWorkoutVolumeChartData,
-  getWorkoutVolumeBucketLabel,
-  getWorkoutVolumeTitle,
   getWorkoutSummary,
 } from "@/features/analytics/utils/analytics-workouts";
 
@@ -385,28 +383,6 @@ describe("analytics workout helpers", () => {
     expect(buildWorkoutVolumeChartData(days, "Y", "Push", today)[0]?.date).toBe(
       "2026-03-01",
     );
-  });
-
-  it("returns explicit bucket labels for each workout volume range", () => {
-    expect(getWorkoutVolumeBucketLabel("W")).toBe(
-      "Daily bars from your first workout, 7 visible at a time",
-    );
-    expect(getWorkoutVolumeBucketLabel("M")).toBe(
-      "Daily bars from your first workout, 26 visible at a time",
-    );
-    expect(getWorkoutVolumeBucketLabel("6M")).toBe(
-      "Weekly bars from your first workout, 26 visible at a time",
-    );
-    expect(getWorkoutVolumeBucketLabel("Y")).toBe(
-      "Monthly bars from your first workout",
-    );
-  });
-
-  it("returns range-aware workout volume titles", () => {
-    expect(getWorkoutVolumeTitle("W")).toBe("Daily Volume");
-    expect(getWorkoutVolumeTitle("M", "Push")).toBe("Daily Push Volume");
-    expect(getWorkoutVolumeTitle("6M")).toBe("Weekly Volume");
-    expect(getWorkoutVolumeTitle("Y", "Pull")).toBe("Monthly Pull Volume");
   });
 
   it("computes analytics workout summaries from workout counts when workout metadata is present", () => {

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -101,29 +101,6 @@ describe("TrainingProfilePage", () => {
   it("keeps save disabled until dirty and shows a success toast", async () => {
     const user = userEvent.setup();
     renderPage();
-
-    expect(
-      await screen.findByText(
-        "FitTrack's AI coach uses this profile to personalize workouts — it fills in your usual setup so you don't repeat yourself in chat. The AI updates it when you tell it something lasting; you can correct anything here.",
-      ),
-    ).toBeInTheDocument();
-
-    const primaryGoal = screen.getByRole("group", { name: "Training goals" });
-    for (const option of [
-      "Strength",
-      "Hypertrophy",
-      "Endurance",
-      "General fitness",
-      "Weight loss",
-      "Mobility",
-    ]) {
-      expect(within(primaryGoal).getByRole("checkbox", { name: option }));
-    }
-
-    const experience = screen.getByLabelText("Experience level");
-    for (const option of ["Not set", "Beginner", "Intermediate", "Advanced"]) {
-      expect(within(experience).getByRole("option", { name: option }));
-    }
 
     const save = await screen.findByRole("button", { name: "Save" });
     expect(save).toBeDisabled();

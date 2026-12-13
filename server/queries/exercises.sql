@@ -13,7 +13,7 @@ SELECT
     e.historical_1rm_updated_at,
     e.historical_1rm_source_workout_id,
     (
-        SELECT MAX((COALESCE(s.weight, 0)::numeric * (1 + s.reps::numeric / 30)))::numeric(8,2)
+        SELECT ROUND(MAX((COALESCE(s.weight, 0)::numeric * (1 + s.reps::numeric / 30))), 2)::numeric
         FROM "set" s
         WHERE s.exercise_id = e.id
           AND s.user_id = e.user_id
@@ -23,12 +23,13 @@ FROM exercise e
 WHERE e.id = $1 AND e.user_id = $2;
 
 -- name: ListExercises :many
-SELECT id, name, catalog_id FROM exercise WHERE user_id = $1 ORDER BY name;
+SELECT id, name, catalog_id, created_at, updated_at FROM exercise WHERE user_id = $1 ORDER BY name;
 
 -- name: GetExerciseWithSets :many
 SELECT 
     s.workout_id,
     w.date as workout_date,
+    w.date_intent, w.calendar_date,
     w.notes as workout_notes,
     w.workout_focus as workout_focus,
     s.id as set_id,
@@ -39,7 +40,7 @@ SELECT
     e.name as exercise_name,
     s.exercise_order,
     s.set_order,
-    (COALESCE(s.weight, 0) * s.reps)::NUMERIC(10,1) as volume
+    (COALESCE(s.weight, 0) * s.reps)::NUMERIC as volume
 FROM "set" s
 JOIN exercise e ON e.id = s.exercise_id
 JOIN workout w ON w.id = s.workout_id
@@ -156,7 +157,11 @@ ORDER BY workout_day ASC, workout_id ASC;
 WITH working_sets AS (
     SELECT
         w.id AS workout_id,
-        w.date::date AS workout_day,
+        CASE WHEN NOT sqlc.arg(use_date_intent)::boolean THEN w.date::date
+             WHEN w.date_intent = 'calendar' THEN w.calendar_date
+             -- A leading colon selects tzdata rules, bypassing PostgreSQL abbreviation lookup.
+            WHEN w.date_intent = 'instant' AND sqlc.narg(timezone)::text IS NOT NULL THEN (w.date AT TIME ZONE (':' || sqlc.narg(timezone)::text))::date
+             ELSE w.date::date END AS workout_day,
         COALESCE(s.weight, 0)::numeric AS weight,
         s.reps AS reps,
         (COALESCE(s.weight, 0)::numeric * s.reps::numeric) AS volume,
@@ -190,6 +195,7 @@ workout_metrics AS (
         ), 0)::float8 AS session_best_intensity,
         COALESCE(SUM(volume), 0)::float8 AS total_volume_working
     FROM working_sets
+    WHERE sqlc.narg(since_day)::date IS NULL OR workout_day >= sqlc.narg(since_day)::date
     GROUP BY workout_id
 )
 SELECT workout_id, workout_day, session_best_e1rm, session_avg_e1rm, session_avg_intensity, session_best_intensity, total_volume_working
@@ -200,7 +206,7 @@ ORDER BY workout_day ASC, workout_id ASC;
 INSERT INTO exercise (name, user_id)
 VALUES ($1, $2)
 ON CONFLICT (user_id, name) DO UPDATE SET name = EXCLUDED.name
-RETURNING id;
+RETURNING id, name, catalog_id, created_at, updated_at;
 
 -- name: DeleteExercise :exec
 DELETE FROM exercise WHERE id = $1 AND user_id = $2;
@@ -259,14 +265,15 @@ WITH working AS (
     SELECT
         s.workout_id,
         w.date AS workout_date,
-        (COALESCE(s.weight, 0)::numeric * (1 + s.reps::numeric / 30))::numeric(8,2) AS e1rm
+        ROUND(COALESCE(s.weight, 0)::numeric * (1 + s.reps::numeric / 30), 2) AS e1rm
     FROM "set" s
     JOIN workout w ON w.id = s.workout_id
     WHERE s.user_id = $1
       AND s.exercise_id = $2
       AND s.set_type = 'working'
 )
-SELECT workout_id, e1rm
+SELECT workout_id, e1rm,
+       (e1rm <> 'NaN'::numeric AND (e1rm < -999999.99 OR e1rm > 999999.99))::boolean AS e1rm_out_of_range
 FROM working
 ORDER BY e1rm DESC, workout_date DESC, workout_id DESC
 LIMIT 1;
@@ -276,7 +283,7 @@ WITH working AS (
     SELECT
         s.workout_id,
         w.date AS workout_date,
-        (COALESCE(s.weight, 0)::numeric * (1 + s.reps::numeric / 30))::numeric(8,2) AS e1rm
+        ROUND(COALESCE(s.weight, 0)::numeric * (1 + s.reps::numeric / 30), 2) AS e1rm
     FROM "set" s
     JOIN workout w ON w.id = s.workout_id
     WHERE s.user_id = $1
@@ -284,7 +291,8 @@ WITH working AS (
       AND s.workout_id <> $3
       AND s.set_type = 'working'
 )
-SELECT workout_id, e1rm
+SELECT workout_id, e1rm,
+       (e1rm <> 'NaN'::numeric AND (e1rm < -999999.99 OR e1rm > 999999.99))::boolean AS e1rm_out_of_range
 FROM working
 ORDER BY e1rm DESC, workout_date DESC, workout_id DESC
 LIMIT 1;
@@ -299,6 +307,7 @@ SELECT
     s.id AS set_id,
     w.id AS workout_id,
     w.date AS workout_date,
+    w.date_intent, w.calendar_date,
     w.workout_focus AS workout_focus,
     s.weight,
     s.reps,

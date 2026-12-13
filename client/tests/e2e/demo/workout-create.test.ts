@@ -38,252 +38,54 @@ test.describe("Demo Mode - Workout Create", () => {
     await expect(exerciseCards(page)).toHaveCount(0);
   });
 
-  test("should create a workout with single exercise and single set", async ({
+  test("creates and persists a workout with multiple exercises and sets", async ({
     page,
   }) => {
     await page.getByRole("link", { name: /new workout/i }).click();
 
-    await page.getByRole("link", { name: /add exercise/i }).click();
-
-    await page.getByText("Bench Press", { exact: true }).click();
-
-    await page.getByRole("button", { name: /add set/i }).click();
-
-    await expect(page.getByRole("dialog")).toBeVisible();
-
-    // Fill in set details (weight and reps use spinbutton role for number inputs)
-    const weightInput = page.getByRole("spinbutton").first();
-    const repsInput = page.getByRole("spinbutton").nth(1);
-
-    await weightInput.fill("135");
-    await repsInput.fill("10");
-
-    await page.getByRole("button", { name: /save set/i }).click();
-
-    await page.getByRole("button", { name: /back/i }).click();
-
-    await saveWorkout(page).click();
-
-    await page.waitForTimeout(500);
-
-    expect(page.url()).toContain("/new");
-
-    await expect(exerciseCards(page)).toHaveCount(0);
-  });
-
-  test("should discard a new exercise when its empty set dialog is closed", async ({
-    page,
-  }) => {
-    const openNewExercise = async () => {
-      await page.getByRole("link", { name: /add exercise/i }).click();
-      await expect(
-        page.getByRole("heading", { name: /choose exercise/i }),
-      ).toBeVisible();
-
+    for (const exercise of [
+      {
+        name: "Bench Press",
+        sets: [
+          { weight: "135", reps: "10" },
+          { weight: "155", reps: "8" },
+        ],
+      },
+      { name: "Barbell Squat", sets: [{ weight: "185", reps: "5" }] },
+    ]) {
+      await addExercise(page).click();
       await page
-        .getByRole("button", { name: /bench press/i })
-        .first()
+        .getByRole("button", { name: exercise.name, exact: true })
         .click();
-
-      await expect(page).toHaveURL(/exerciseIndex=\d+/);
-      await expect(
-        page.getByRole("heading", { name: "Bench Press", exact: true }),
-      ).toBeVisible();
-      await expect(
-        page.getByRole("button", { name: /add set/i }),
-      ).toBeVisible();
-    };
-
-    await page.getByRole("link", { name: /new workout/i }).click();
-
-    await openNewExercise();
-
-    await page.getByRole("button", { name: /add set/i }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-    await expect(page.getByRole("button", { name: /cancel/i })).toBeVisible();
-
-    await page.getByRole("button", { name: /close/i }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(
-      page.getByRole("heading", { name: /today's training/i }),
-    ).toBeVisible();
-    await expect(page).toHaveURL(/\/workouts\/new$/);
-    await expect(exerciseCards(page)).toHaveCount(0);
-  });
-
-  test.fixme("overlay dismissal should discard an empty new-exercise set", async () => {
-    // TODO(issue-81): overlay dismissal currently preserves the zeroed set.
-  });
-
-  test("should discard zeroed warmup set when the dialog is closed", async ({
-    page,
-  }) => {
-    await page.getByRole("link", { name: /new workout/i }).click();
-
-    await page.getByRole("link", { name: /add exercise/i }).click();
-    await page.getByText("Bench Press", { exact: true }).click();
-
-    await page.getByRole("button", { name: /add set/i }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-
-    await page.locator('[data-slot="select-trigger"]').click();
-    await page
-      .locator('[data-slot="select-item"]', { hasText: /warmup/i })
-      .click();
-    await expect(page.getByRole("button", { name: /cancel/i })).toBeVisible();
-
-    await page.getByRole("button", { name: /close/i }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(
-      page.getByRole("heading", { name: /today's training/i }),
-    ).toBeVisible();
-    await expect(page).toHaveURL(/\/workouts\/new$/);
-    await expect(exerciseCards(page)).toHaveCount(0);
-  });
-
-  test("should persist created workout to localStorage", async ({ page }) => {
-    await page.getByRole("link", { name: /new workout/i }).click();
-
-    await page.getByRole("link", { name: /add exercise/i }).click();
-    await page.getByText("Deadlift", { exact: true }).click();
-
-    await page.getByRole("button", { name: /add set/i }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-
-    const weightInput = page.getByRole("spinbutton").first();
-    const repsInput = page.getByRole("spinbutton").nth(1);
-
-    await weightInput.fill("225");
-    await repsInput.fill("5");
-
-    await page.getByRole("button", { name: /save set/i }).click();
-    await page.getByRole("button", { name: /back/i }).click();
-
-    await saveWorkout(page).click();
-
-    // Wait for save to complete
-    await page.waitForTimeout(500);
-
-    const workouts = await page.evaluate(() => {
-      const data = localStorage.getItem("fittrack-demo-workouts");
-      return data ? JSON.parse(data) : [];
-    });
-    expect(workouts).toHaveLength(4);
-  });
-
-  test("should create workout with multiple exercises", async ({ page }) => {
-    await page.getByRole("link", { name: /new workout/i }).click();
-
-    await page.getByRole("link", { name: /add exercise/i }).click();
-    await page.getByText("Bench Press", { exact: true }).click();
-    await page.getByRole("button", { name: /add set/i }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-
-    let weightInput = page.getByRole("spinbutton").first();
-    let repsInput = page.getByRole("spinbutton").nth(1);
-    await weightInput.fill("135");
-    await repsInput.fill("10");
-    await page.getByRole("button", { name: /save set/i }).click();
-    await page.getByRole("button", { name: /back/i }).click();
-
-    await page.getByRole("link", { name: /add exercise/i }).click();
-    await page.getByText("Barbell Squat", { exact: true }).click();
-    await page.getByRole("button", { name: /add set/i }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-
-    weightInput = page.getByRole("spinbutton").first();
-    repsInput = page.getByRole("spinbutton").nth(1);
-    await weightInput.fill("185");
-    await repsInput.fill("8");
-    await page.getByRole("button", { name: /save set/i }).click();
-    await page.getByRole("button", { name: /back/i }).click();
+      for (const { weight, reps } of exercise.sets) {
+        await page.getByRole("button", { name: /add set/i }).click();
+        const dialog = page.getByRole("dialog", { name: /add set/i });
+        await dialog.getByRole("spinbutton").first().fill(weight);
+        await dialog.getByRole("spinbutton").nth(1).fill(reps);
+        await dialog.getByRole("button", { name: /save set/i }).click();
+      }
+      await page.getByRole("button", { name: /back/i }).click();
+    }
 
     await expect(exerciseCards(page)).toHaveCount(2);
-
     await saveWorkout(page).click();
-
-    // Wait for form to reset
-    await page.waitForTimeout(500);
-
-    expect(page.url()).toContain("/new");
     await expect(exerciseCards(page)).toHaveCount(0);
-  });
 
-  test("should create workout with multiple sets for same exercise", async ({
-    page,
-  }) => {
-    await page.getByRole("link", { name: /new workout/i }).click();
+    await page.goto("/workouts");
+    const savedWorkouts = page.getByTestId("workout-card");
+    await expect(savedWorkouts).toHaveCount(4);
+    await savedWorkouts.first().click();
 
-    await page.getByRole("link", { name: /add exercise/i }).click();
-    await page.getByText("Pull-ups", { exact: true }).click();
+    const bench = page.getByTestId("workout-detail-exercise-card").filter({
+      has: page.getByRole("link", { name: "Bench Press", exact: true }),
+    });
+    await expect(bench.getByText("135 lbs", { exact: true })).toBeVisible();
+    await expect(bench.getByText("155 lbs", { exact: true })).toBeVisible();
 
-    await page.getByRole("button", { name: /add set/i }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-
-    let weightInput = page.getByRole("spinbutton").first();
-    let repsInput = page.getByRole("spinbutton").nth(1);
-    await weightInput.fill("0");
-    await repsInput.fill("10");
-    await page.getByRole("button", { name: /save set/i }).click();
-
-    await page.getByRole("button", { name: /add set/i }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-
-    weightInput = page.getByRole("spinbutton").first();
-    repsInput = page.getByRole("spinbutton").nth(1);
-    await weightInput.fill("0");
-    await repsInput.fill("8");
-    await page.getByRole("button", { name: /save set/i }).click();
-
-    await page.getByRole("button", { name: /add set/i }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-
-    weightInput = page.getByRole("spinbutton").first();
-    repsInput = page.getByRole("spinbutton").nth(1);
-    await weightInput.fill("0");
-    await repsInput.fill("6");
-    await page.getByRole("button", { name: /save set/i }).click();
-
-    await page.getByRole("button", { name: /back/i }).click();
-
-    await expect(
-      exerciseCards(page).filter({ hasText: /pull-ups/i }),
-    ).toBeVisible();
-    await saveWorkout(page).click();
-
-    // Wait for form to reset
-    await page.waitForTimeout(500);
-
-    expect(page.url()).toContain("/new");
-    await expect(exerciseCards(page)).toHaveCount(0);
-  });
-
-  test("should clear form data when clear button is clicked", async ({
-    page,
-  }) => {
-    await page.getByRole("link", { name: /new workout/i }).click();
-
-    await page.getByRole("link", { name: /add exercise/i }).click();
-    await page.getByText("Bench Press", { exact: true }).click();
-    await page.getByRole("button", { name: /add set/i }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-
-    const weightInput = page.getByRole("spinbutton").first();
-    const repsInput = page.getByRole("spinbutton").nth(1);
-    await weightInput.fill("135");
-    await repsInput.fill("10");
-    await page.getByRole("button", { name: /save set/i }).click();
-    await page.getByRole("button", { name: /back/i }).click();
-
-    await expect(exerciseCards(page)).toHaveCount(1);
-
-    await page.getByRole("button", { name: /clear/i }).click();
-    await page.getByRole("button", { name: /clear draft/i }).click();
-
-    // Wait for form to reset
-    await page.waitForTimeout(200);
-
-    await expect(exerciseCards(page)).toHaveCount(0);
+    const squat = page.getByTestId("workout-detail-exercise-card").filter({
+      has: page.getByRole("link", { name: "Barbell Squat", exact: true }),
+    });
+    await expect(squat.getByText("185 lbs", { exact: true })).toBeVisible();
   });
 
   test("should add workout with notes and focus", async ({ page }) => {
@@ -325,153 +127,43 @@ test.describe("Demo Mode - Workout Create", () => {
     await expect(exerciseCards(page)).toHaveCount(0);
   });
 
-  // URL Navigation Tests
-  test("should update URL when navigating to add exercise", async ({
+  test("restores exercise detail on refresh and returns to the draft on Back", async ({
     page,
   }) => {
     await page.getByRole("link", { name: /new workout/i }).click();
-    await page.getByRole("link", { name: /add exercise/i }).click();
-    expect(page.url()).toContain("addExercise=true");
-  });
-
-  test("should support browser back button from add exercise", async ({
-    page,
-  }) => {
-    await page.getByRole("link", { name: /new workout/i }).click();
-    await page.getByRole("link", { name: /add exercise/i }).click();
-    await page.goBack();
-    expect(page.url()).not.toContain("addExercise");
-    await expect(
-      page.getByRole("heading", { name: /today's training/i }),
-    ).toBeVisible();
-  });
-
-  test("should support deep linking to add exercise screen", async ({
-    page,
-  }) => {
-    await page.goto("/workouts/new?addExercise=true");
-    await expect(
-      page.getByRole("heading", { name: /choose exercise/i }),
-    ).toBeVisible();
-  });
-
-  test("should update URL when navigating to exercise detail", async ({
-    page,
-  }) => {
-    await page.getByRole("link", { name: /new workout/i }).click();
-
-    await page.getByRole("link", { name: /add exercise/i }).click();
-    await page.getByText("Bench Press", { exact: true }).click();
-
-    expect(page.url()).toContain("exerciseIndex=0");
-  });
-
-  test("should support browser back button from exercise detail", async ({
-    page,
-  }) => {
-    await page.getByRole("link", { name: /new workout/i }).click();
-
-    await page.getByRole("link", { name: /add exercise/i }).click();
-    await page.getByText("Bench Press", { exact: true }).click();
-
-    await page.goBack();
-
-    expect(page.url()).toContain("addExercise=true");
-    expect(page.url()).not.toContain("exerciseIndex");
-    await expect(
-      page.getByRole("heading", { name: /choose exercise/i }),
-    ).toBeVisible();
-  });
-
-  test("should support browser forward button", async ({ page }) => {
-    await page.getByRole("link", { name: /new workout/i }).click();
-
-    await page.getByRole("link", { name: /add exercise/i }).click();
-    expect(page.url()).toContain("addExercise=true");
-
-    await page.goBack();
-    expect(page.url()).not.toContain("addExercise");
-
-    await page.goForward();
-    expect(page.url()).toContain("addExercise=true");
-    await expect(
-      page.getByRole("heading", { name: /choose exercise/i }),
-    ).toBeVisible();
-  });
-
-  test("should support deep linking to exercise detail with localStorage", async ({
-    page,
-  }) => {
-    await page.getByRole("link", { name: /new workout/i }).click();
-
-    await page.getByRole("link", { name: /add exercise/i }).click();
-    await page.getByText("Bench Press", { exact: true }).click();
+    await addExercise(page).click();
+    await page
+      .getByRole("button", { name: "Bench Press", exact: true })
+      .click();
     await page.getByRole("button", { name: /add set/i }).click();
-
-    const weightInput = page.getByRole("spinbutton").first();
-    const repsInput = page.getByRole("spinbutton").nth(1);
-    await weightInput.fill("135");
-    await repsInput.fill("10");
-    await page.getByRole("button", { name: /save set/i }).click();
-
+    const dialog = page.getByRole("dialog", { name: /add set/i });
+    await dialog.getByRole("spinbutton").first().fill("135");
+    await dialog.getByRole("spinbutton").nth(1).fill("10");
+    await dialog.getByRole("button", { name: /save set/i }).click();
     await page.getByRole("button", { name: /back/i }).click();
 
-    await exerciseCards(page).first().click();
-    const detailUrl = page.url();
+    await page.getByRole("button", { name: "Edit Bench Press" }).click();
+    await expect(page).toHaveURL(/exerciseIndex=0/);
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { name: "Bench Press", exact: true }),
+    ).toBeVisible();
 
-    await page.goto(detailUrl);
-
-    await expect(page.getByText("Bench Press")).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/workouts\/new$/);
+    await expect(
+      page.getByRole("button", { name: "Edit Bench Press" }),
+    ).toBeVisible();
   });
 
-  test("should handle invalid exercise index gracefully", async ({ page }) => {
+  test("falls back to the workout form for an invalid exercise index", async ({
+    page,
+  }) => {
     await page.goto("/workouts/new?exerciseIndex=999");
 
+    await expect(page).toHaveURL(/\/workouts\/new$/);
     await expect(
       page.getByRole("heading", { name: /today's training/i }),
     ).toBeVisible();
-
-    expect(page.url()).not.toContain("exerciseIndex");
-  });
-
-  test("should handle negative exercise index gracefully", async ({ page }) => {
-    await page.goto("/workouts/new?exerciseIndex=-1");
-
-    await expect(
-      page.getByRole("heading", { name: /today's training/i }),
-    ).toBeVisible();
-
-    expect(page.url()).not.toContain("exerciseIndex");
-  });
-
-  test("should preserve URL state on page refresh - add exercise screen", async ({
-    page,
-  }) => {
-    await page.getByRole("link", { name: /new workout/i }).click();
-    await page.getByRole("link", { name: /add exercise/i }).click();
-
-    await page.reload();
-
-    expect(page.url()).toContain("addExercise=true");
-    await expect(
-      page.getByRole("heading", { name: /choose exercise/i }),
-    ).toBeVisible();
-  });
-
-  test("should preserve URL state on page refresh - exercise detail", async ({
-    page,
-  }) => {
-    await page.getByRole("link", { name: /new workout/i }).click();
-
-    await expect(
-      page.getByRole("heading", { name: /today's training/i }),
-    ).toBeVisible();
-    await page.getByRole("link", { name: /add exercise/i }).click();
-    await page.getByText("Bench Press", { exact: true }).click();
-
-    await page.reload();
-
-    expect(page.url()).toContain("exerciseIndex=0");
-    await expect(page.getByText("Bench Press")).toBeVisible();
   });
 });

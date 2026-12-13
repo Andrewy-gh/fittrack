@@ -1,92 +1,26 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CurrentUser } from "@stackframe/react";
+import { describe, expect, it } from "vitest";
+import type { ApplicationUser } from "@/lib/application-user";
 import {
   getNewWorkoutContextQueryOptions,
-  getWorkoutContributionQueryOptions,
   getWorkoutByIdQueryOptions,
+  getWorkoutContributionQueryOptions,
   getWorkoutListQueryOptions,
   getWorkoutsFocusQueryOptions,
-} from "@/features/workouts/api/workout-query-options";
-import * as apiWorkouts from "@/features/workouts/api/workouts";
-import * as demoQueryOptions from "@/lib/demo-data/query-options";
+} from "./workout-query-options";
 
-const workoutId = 42;
-
-// SAFETY: Query-option selectors only use the user value for its truthiness.
-const authenticatedUser = { id: "user-1" } as CurrentUser;
-
-const selectors = [
-  {
-    name: "workout list",
-    select: (user: CurrentUser | null) => getWorkoutListQueryOptions(user),
-    expectedArgs: [] as const,
-    spyOnApi: () => vi.spyOn(apiWorkouts, "workoutsQueryOptions"),
-    spyOnDemo: () => vi.spyOn(demoQueryOptions, "getDemoWorkoutsQueryOptions"),
-  },
-  {
-    name: "workout detail",
-    select: (user: CurrentUser | null) =>
-      getWorkoutByIdQueryOptions(user, workoutId),
-    expectedArgs: [workoutId] as const,
-    spyOnApi: () => vi.spyOn(apiWorkouts, "workoutQueryOptions"),
-    spyOnDemo: () =>
-      vi.spyOn(demoQueryOptions, "getDemoWorkoutsByIdQueryOptions"),
-  },
-  {
-    name: "new-workout context",
-    select: (user: CurrentUser | null) =>
-      getNewWorkoutContextQueryOptions(user),
-    expectedArgs: [] as const,
-    spyOnApi: () => vi.spyOn(apiWorkouts, "newWorkoutContextQueryOptions"),
-    spyOnDemo: () =>
-      vi.spyOn(demoQueryOptions, "getDemoNewWorkoutContextQueryOptions"),
-  },
-  {
-    name: "workout focus",
-    select: (user: CurrentUser | null) => getWorkoutsFocusQueryOptions(user),
-    expectedArgs: [] as const,
-    spyOnApi: () => vi.spyOn(apiWorkouts, "workoutsFocusValuesQueryOptions"),
-    spyOnDemo: () =>
-      vi.spyOn(demoQueryOptions, "getDemoWorkoutsFocusValuesQueryOptions"),
-  },
-  {
-    name: "workout contribution",
-    select: (user: CurrentUser | null) =>
-      getWorkoutContributionQueryOptions(user),
-    expectedArgs: [] as const,
-    spyOnApi: () => vi.spyOn(apiWorkouts, "contributionDataQueryOptions"),
-    spyOnDemo: () =>
-      vi.spyOn(demoQueryOptions, "getDemoContributionDataQueryOptions"),
-  },
-] as const;
-
-const querySources = [
-  { name: "authenticated users", user: authenticatedUser, expected: "api" },
-] as const;
-
-describe("workout query options", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
+describe("workout query ownership", () => {
+  it("keeps each account and demo data in separate caches", () => {
+    const alpha = { id: "synthetic-alpha" } as ApplicationUser;
+    const beta = { id: "synthetic-beta" } as ApplicationUser;
+    for (const select of [
+      getWorkoutListQueryOptions,
+      (user: ApplicationUser | null) => getWorkoutByIdQueryOptions(user, 1),
+      getNewWorkoutContextQueryOptions,
+      getWorkoutContributionQueryOptions,
+      getWorkoutsFocusQueryOptions,
+    ]) {
+      expect(select(alpha).queryKey).not.toEqual(select(beta).queryKey);
+      expect(select(alpha).queryKey).not.toEqual(select(null).queryKey);
+    }
   });
-
-  for (const selector of selectors) {
-    describe(selector.name, () => {
-      for (const source of querySources) {
-        it(`uses ${source.name} query options`, () => {
-          const apiSpy = selector.spyOnApi();
-          const demoSpy = selector.spyOnDemo();
-
-          const result = selector.select(source.user);
-          const expectedSpy = source.expected === "api" ? apiSpy : demoSpy;
-          const unusedSpy = source.expected === "api" ? demoSpy : apiSpy;
-
-          expect(expectedSpy).toHaveBeenCalledWith(...selector.expectedArgs);
-          expect(unusedSpy).not.toHaveBeenCalled();
-          expect(result.queryKey).toEqual(
-            expectedSpy.mock.results[0]?.value?.queryKey,
-          );
-        });
-      }
-    });
-  }
 });
