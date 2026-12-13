@@ -379,7 +379,7 @@ func TestRemoteAssistant(t *testing.T) {
 			_, err := pool.Exec(ctx, "DELETE FROM users WHERE user_id=$1", emptyOwner)
 			require.NoError(t, err)
 		}()
-		empty := connect("alpha", historyScope, profileScope)
+		empty := connect("alpha", historyScope, profileScope, draftScope)
 		var own Connections
 		require.NoError(t, json.Unmarshal(call("GET", "/api/assistants", "", "", 200).Body.Bytes(), &own))
 		require.Len(t, own.Connections, 1)
@@ -394,6 +394,16 @@ func TestRemoteAssistant(t *testing.T) {
 				call("DELETE", "/api/assistants/"+connection.ID, "", "", 204)
 			}
 		}
+		require.Contains(t, rpc(empty["access"], "create_workout_draft", `{"focus":"Push","exercises":[{"name":"Press","sets":[{"reps":5}]}]}`), "awaiting_review")
+		require.Contains(t, call("GET", "/api/assistant-drafts", "", "", 200).Body.String(), "Push")
+		_, err = pool.Exec(ctx, "DELETE FROM users WHERE user_id=$1", emptyOwner)
+		require.NoError(t, err)
+		call("POST", "/mcp", "{}", empty["access"], 401)
+		_, err = pool.Exec(ctx, "INSERT INTO users(user_id) VALUES($1)", emptyOwner)
+		require.NoError(t, err)
+		require.JSONEq(t, "[]", call("GET", "/api/assistant-drafts", "", "", 200).Body.String())
+		require.NoError(t, json.Unmarshal(call("GET", "/api/assistants", "", "", 200).Body.Bytes(), &own))
+		require.Empty(t, own.Connections)
 		require.Contains(t, rpc(alpha["access"], "get_workouts", lookup), `"workoutId":`)
 	})
 	require.Contains(t, rpc(alpha["access"], "", ""), "get_workouts")
