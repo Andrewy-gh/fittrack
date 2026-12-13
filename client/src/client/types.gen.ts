@@ -138,6 +138,7 @@ export type AssistantApproval = {
 };
 
 export type AssistantConnection = {
+  canManage?: boolean;
   client?: string;
   expires?: string;
   id?: string;
@@ -159,6 +160,12 @@ export type AssistantDraft = {
   createdAt: string;
   id: string;
   proposal: AssistantProposal;
+};
+
+export type AssistantPermissionChange = {
+  client: string;
+  expectedScope: string;
+  scope: string;
 };
 
 export type AssistantProposal = {
@@ -1522,6 +1529,58 @@ export type DeleteAssistantsByIdError =
   DeleteAssistantsByIdErrors[keyof DeleteAssistantsByIdErrors];
 
 export type DeleteAssistantsByIdResponses = {
+  /**
+   * No Content
+   */
+  204: unknown;
+};
+
+export type PutAssistantsByIdPermissionsData = {
+  /**
+   * Current and newly approved permissions
+   */
+  body: AssistantPermissionChange;
+  path: {
+    /**
+     * Connection ID
+     */
+    id: string;
+  };
+  query?: never;
+  url: "/assistants/{id}/permissions";
+};
+
+export type PutAssistantsByIdPermissionsErrors = {
+  /**
+   * Bad Request
+   */
+  400: {
+    [key: string]: string;
+  };
+  /**
+   * Unauthorized
+   */
+  401: {
+    [key: string]: string;
+  };
+  /**
+   * Conflict
+   */
+  409: {
+    [key: string]: string;
+  };
+  /**
+   * Internal Server Error
+   */
+  500: {
+    [key: string]: string;
+  };
+};
+
+export type PutAssistantsByIdPermissionsError =
+  PutAssistantsByIdPermissionsErrors[keyof PutAssistantsByIdPermissionsErrors];
+
+export type PutAssistantsByIdPermissionsResponses = {
   /**
    * No Content
    */

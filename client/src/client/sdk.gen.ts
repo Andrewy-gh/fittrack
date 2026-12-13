@@ -150,6 +150,9 @@ import type {
   PostWorkoutsData,
   PostWorkoutsErrors,
   PostWorkoutsResponses,
+  PutAssistantsByIdPermissionsData,
+  PutAssistantsByIdPermissionsErrors,
+  PutAssistantsByIdPermissionsResponses,
   PutExercisesByIdCatalogData,
   PutExercisesByIdCatalogErrors,
   PutExercisesByIdCatalogResponses,
@@ -672,6 +675,32 @@ export const deleteAssistantsById = <ThrowOnError extends boolean = false>(
     security: [{ name: "x-stack-access-token", type: "apiKey" }],
     url: "/assistants/{id}",
     ...options,
+  });
+
+/**
+ * Replace permissions for one active assistant connection
+ */
+export const putAssistantsByIdPermissions = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<PutAssistantsByIdPermissionsData, ThrowOnError>,
+): RequestResult<
+  PutAssistantsByIdPermissionsResponses,
+  PutAssistantsByIdPermissionsErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).put<
+    PutAssistantsByIdPermissionsResponses,
+    PutAssistantsByIdPermissionsErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/assistants/{id}/permissions",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
   });
 
 /**

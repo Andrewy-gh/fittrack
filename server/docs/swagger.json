@@ -1245,6 +1245,84 @@
                 }
             }
         },
+        "/assistants/{id}/permissions": {
+            "put": {
+                "security": [
+                    {
+                        "StackAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "assistants"
+                ],
+                "summary": "Replace permissions for one active assistant connection",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Connection ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Current and newly approved permissions",
+                        "name": "change",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/assistant.PermissionChange"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/billing/checkout-session": {
             "post": {
                 "security": [
@@ -3234,6 +3312,9 @@
         "assistant.Connection": {
             "type": "object",
             "properties": {
+                "canManage": {
+                    "type": "boolean"
+                },
                 "client": {
                     "type": "string"
                 },
@@ -3294,6 +3375,25 @@
                 },
                 "proposal": {
                     "$ref": "#/definitions/assistant.Proposal"
+                }
+            }
+        },
+        "assistant.PermissionChange": {
+            "type": "object",
+            "required": [
+                "client",
+                "expectedScope",
+                "scope"
+            ],
+            "properties": {
+                "client": {
+                    "type": "string"
+                },
+                "expectedScope": {
+                    "type": "string"
+                },
+                "scope": {
+                    "type": "string"
                 }
             }
         },

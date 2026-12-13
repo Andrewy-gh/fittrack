@@ -69,6 +69,7 @@ func Register(mux *http.ServeMux, pool *pgxpool.Pool, profile *trainingprofile.S
 	mux.HandleFunc("GET /api/assistant-drafts", s.drafts)
 	mux.HandleFunc("DELETE /api/assistant-drafts/{id}", s.removeDraft)
 	mux.HandleFunc("GET /api/assistants", s.connections)
+	mux.HandleFunc("PUT /api/assistants/{id}/permissions", s.updatePermissions)
 	mux.HandleFunc("DELETE /api/assistants/{id}", s.disconnect)
 	if len(s.clients) == 0 {
 		return nil
@@ -168,10 +169,16 @@ func (s *server) validate(q url.Values) bool {
 	if q.Get("scope") == "" {
 		q.Set("scope", historyScope+" "+profileScope+" "+draftScope)
 	}
-	for _, v := range strings.Split(q.Get("scope"), " ") {
-		if v != historyScope && v != profileScope && v != draftScope {
+	return validScope(q.Get("scope"))
+}
+
+func validScope(scope string) bool {
+	seen := make(map[string]bool)
+	for _, v := range strings.Split(scope, " ") {
+		if seen[v] || (v != historyScope && v != profileScope && v != draftScope) {
 			return false
 		}
+		seen[v] = true
 	}
 	return true
 }
@@ -284,8 +291,8 @@ func (s *server) credential(ctx context.Context, token string, exchange url.Valu
 		return g, err
 	}
 	var callback string
-	err = tx.QueryRow(ctx, `SELECT user_id,id::text,client_id,scope,timezone,redirect_uri FROM assistant_grant
- WHERE (access_hash=$1 OR code_hash=$1 OR refresh_hash=$1 OR ($2 AND $1=ANY(spent_refresh))) AND expires_at>now()`, hash, exchange.Get("grant_type") == "refresh_token").Scan(&g.owner, &g.id, &g.client, &g.scope, &g.timezone, &callback)
+	err = tx.QueryRow(ctx, `SELECT user_id,id::text,client_id,timezone,redirect_uri FROM assistant_grant
+ WHERE (access_hash=$1 OR code_hash=$1 OR refresh_hash=$1 OR ($2 AND $1=ANY(spent_refresh))) AND expires_at>now()`, hash, exchange.Get("grant_type") == "refresh_token").Scan(&g.owner, &g.id, &g.client, &g.timezone, &callback)
 	if err != nil {
 		return g, err
 	}
@@ -296,7 +303,8 @@ func (s *server) credential(ctx context.Context, token string, exchange url.Valu
 		return g, err
 	}
 	if exchange == nil {
-		err = tx.QueryRow(ctx, `UPDATE assistant_grant SET last_used=now() WHERE id=$1 AND access_hash=$2 AND access_until>now() RETURNING id::text`, g.id, hash).Scan(&g.id)
+		// Read consent at the row update, including edits committed during lookup.
+		err = tx.QueryRow(ctx, `UPDATE assistant_grant SET last_used=now() WHERE id=$1 AND access_hash=$2 AND access_until>now() RETURNING scope`, g.id, hash).Scan(&g.scope)
 	} else {
 		if g.client != exchange.Get("client_id") {
 			return g, pgx.ErrNoRows
@@ -310,8 +318,8 @@ func (s *server) credential(ctx context.Context, token string, exchange url.Valu
      access_until=CASE WHEN $5 THEN now()+interval '1 hour' ELSE least(expires_at,now()+interval '1 hour') END,
      expires_at=CASE WHEN $5 THEN now()+interval '30 days' ELSE expires_at END
      WHERE id=$1 AND (($5 AND code_hash=$2 AND challenge=$6) OR (NOT $5 AND refresh_hash=$2 AND expires_at>=now()+interval '1 second'))
-     RETURNING floor(extract(epoch FROM access_until-now()))::int`,
-			g.id, hash, s.credentialHash(access), s.credentialHash(refresh), code, digest(exchange.Get("code_verifier"))).Scan(&g.expiresIn)
+     RETURNING floor(extract(epoch FROM access_until-now()))::int,scope`,
+			g.id, hash, s.credentialHash(access), s.credentialHash(refresh), code, digest(exchange.Get("code_verifier"))).Scan(&g.expiresIn, &g.scope)
 		// A second presentation of a rotated refresh token revokes that grant.
 		// The conditional DELETE also catches concurrent exchanges after row locking.
 		if !code && errors.Is(err, pgx.ErrNoRows) {

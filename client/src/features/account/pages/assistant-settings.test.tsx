@@ -16,6 +16,7 @@ import {
 const api = vi.hoisted(() => ({
   getAssistants: vi.fn(),
   postAssistantsApprove: vi.fn(),
+  putAssistantsByIdPermissions: vi.fn(),
   deleteAssistantsById: vi.fn(),
   getExerciseTargets: vi.fn(),
   putExerciseTargetsById: vi.fn(),
@@ -110,6 +111,130 @@ it("requires an explicit choice to create drafts and allows draft-only consent",
     }),
   );
 });
+const active = {
+  id: "one",
+  client: "alpha",
+  canManage: true,
+  scope: "workouts:read profile:read",
+};
+const connections = (scope = active.scope) => ({
+  data: { clients: { alpha: callback }, connections: [{ ...active, scope }] },
+});
+
+it("edits only the selected connection after explicit consent, then shows how to refresh tools", async () => {
+  const user = userEvent.setup();
+  const expanded = active.scope + " drafts:create";
+  api.getAssistants
+    .mockResolvedValueOnce(connections())
+    .mockResolvedValue(connections(expanded));
+  api.putAssistantsByIdPermissions.mockResolvedValue({});
+  mount(<AssistantSettings userId="owner" />);
+  await user.click(
+    await screen.findByRole("button", { name: "Manage permissions" }),
+  );
+  const save = screen.getByRole("button", { name: "Save permissions" });
+  expect(save).toBeDisabled();
+  expect(
+    screen.getByRole("checkbox", { name: /Workout history/ }),
+  ).toBeChecked();
+  expect(
+    screen.getByRole("checkbox", { name: /Training profile/ }),
+  ).toBeChecked();
+  const drafts = screen.getByRole("checkbox", {
+    name: /Create workout drafts/,
+  });
+  expect(drafts).not.toBeChecked();
+  await user.click(drafts);
+  expect(api.putAssistantsByIdPermissions).not.toHaveBeenCalled();
+  await user.click(save);
+  expect(await screen.findByRole("status")).toHaveTextContent(/refresh/i);
+  expect(api.putAssistantsByIdPermissions).toHaveBeenCalledWith(
+    expect.objectContaining({
+      headers: { "x-fittrack-expected-user": "owner" },
+      path: { id: "one" },
+      body: { client: "alpha", expectedScope: active.scope, scope: expanded },
+    }),
+  );
+  expect(screen.getByText(/Workouts .*Create workout drafts/)).toBeVisible();
+  expect(api.deleteAssistantsById).not.toHaveBeenCalled();
+  expect(api.postAssistantsApprove).not.toHaveBeenCalled();
+});
+
+it("prevents empty consent, supports cancel, and blocks a stale edit after a failed save", async () => {
+  const user = userEvent.setup();
+  api.getAssistants
+    .mockResolvedValueOnce(connections())
+    .mockResolvedValue(connections("profile:read"));
+  api.putAssistantsByIdPermissions.mockRejectedValue(new Error("conflict"));
+  mount(<AssistantSettings userId="owner" />);
+  const edit = () =>
+    screen.findByRole("button", { name: "Manage permissions" });
+  await user.click(await edit());
+  for (const input of screen.getAllByRole("checkbox")) {
+    if ((input as HTMLInputElement).checked) await user.click(input);
+  }
+  expect(
+    screen.getByRole("button", { name: "Save permissions" }),
+  ).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(api.putAssistantsByIdPermissions).not.toHaveBeenCalled();
+  await user.click(await edit());
+  await user.click(screen.getByRole("checkbox", { name: /Training profile/ }));
+  await user.click(screen.getByRole("button", { name: "Save permissions" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/review/i);
+  expect(api.putAssistantsByIdPermissions).toHaveBeenCalledWith(
+    expect.objectContaining({
+      body: {
+        client: "alpha",
+        expectedScope: active.scope,
+        scope: "workouts:read",
+      },
+    }),
+  );
+  expect(screen.queryByRole("button", { name: "Save permissions" })).toBeNull();
+  await user.click(await edit());
+  expect(
+    screen.getByRole("checkbox", { name: /Workout history/ }),
+  ).not.toBeChecked();
+});
+
+it("blocks saving over changes picked up while the editor is open", async () => {
+  const user = userEvent.setup();
+  api.getAssistants
+    .mockResolvedValueOnce(connections())
+    .mockResolvedValue(connections("profile:read"));
+  mount(<AssistantSettings userId="owner" />);
+  await user.click(
+    await screen.findByRole("button", { name: "Manage permissions" }),
+  );
+  await user.click(
+    screen.getByRole("checkbox", { name: /Create workout drafts/ }),
+  );
+  try {
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /changed elsewhere/,
+    );
+    expect(
+      screen.getByRole("button", { name: "Save permissions" }),
+    ).toBeDisabled();
+    expect(api.putAssistantsByIdPermissions).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(
+      screen.getByRole("button", { name: "Manage permissions" }),
+    );
+    expect(
+      screen.getByRole("checkbox", { name: /Workout history/ }),
+    ).not.toBeChecked();
+    expect(
+      screen.getByRole("checkbox", { name: /Create workout drafts/ }),
+    ).not.toBeChecked();
+  } finally {
+    focusManager.setFocused(undefined);
+  }
+});
+
 it("shows and revokes a pending approval when the owner returns from another tab", async () => {
   const user = userEvent.setup();
   const empty = { data: { clients: { alpha: callback }, connections: [] } };
@@ -134,6 +259,9 @@ it("shows and revokes a pending approval when the owner returns from another tab
     });
     act(() => focusManager.setFocused(true));
     expect(await screen.findByText(/Waiting for the assistant/)).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Manage permissions" }),
+    ).toBeNull();
     await user.click(screen.getByRole("button", { name: "Disconnect alpha" }));
     expect(api.deleteAssistantsById).toHaveBeenCalledWith(
       expect.objectContaining({ path: { id: "new-grant" } }),

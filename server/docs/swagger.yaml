@@ -228,6 +228,8 @@ definitions:
     type: object
   assistant.Connection:
     properties:
+      canManage:
+        type: boolean
       client:
         type: string
       expires:
@@ -269,6 +271,19 @@ definitions:
     - createdAt
     - id
     - proposal
+    type: object
+  assistant.PermissionChange:
+    properties:
+      client:
+        type: string
+      expectedScope:
+        type: string
+      scope:
+        type: string
+    required:
+    - client
+    - expectedScope
+    - scope
     type: object
   assistant.Proposal:
     properties:
@@ -2215,6 +2230,56 @@ paths:
       security:
       - StackAuth: []
       summary: Revoke one assistant connection
+      tags:
+      - assistants
+  /assistants/{id}/permissions:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Connection ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Current and newly approved permissions
+        in: body
+        name: change
+        required: true
+        schema:
+          $ref: '#/definitions/assistant.PermissionChange'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - StackAuth: []
+      summary: Replace permissions for one active assistant connection
       tags:
       - assistants
   /assistants/approve:

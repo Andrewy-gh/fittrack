@@ -47,6 +47,7 @@ func TestAccessBoundary(t *testing.T) {
 		{"POST", "/oauth/register", `{"redirect_uris":["https://trusted.test/callback"]}`, 201},
 		{"GET", "/handler/fittrack/authorize?client_id=app", "", 400},
 		{"POST", "/api/assistants/approve", "{}", 401},
+		{"PUT", "/api/assistants/not-a-grant/permissions", "{}", 401},
 	} {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequest(test.method, test.path, strings.NewReader(test.body)))
@@ -180,6 +181,8 @@ func TestRemoteAssistant(t *testing.T) {
 		require.NoError(t, json.Unmarshal(call("GET", "/api/assistants", "", "", 200).Body.Bytes(), &list))
 		require.Len(t, list.Connections, 1)
 		require.True(t, list.Connections[0].Pending)
+		require.False(t, list.Connections[0].CanManage)
+		call("PUT", "/api/assistants/"+list.Connections[0].ID+"/permissions", `{"client":"alpha","expectedScope":"workouts:read profile:read","scope":"drafts:create"}`, "", 409)
 		call("DELETE", "/api/assistants/"+list.Connections[0].ID, "", "", 204)
 		call("POST", "/oauth/token", form.Encode(), "", 400)
 	})
@@ -259,14 +262,19 @@ func TestRemoteAssistant(t *testing.T) {
 	// from the raw JSON-RPC fixtures below.
 	host := httptest.NewServer(mux)
 	defer host.Close()
+	openSession := func(t *testing.T, token string) *mcp.ClientSession {
+		t.Helper()
+		client := mcp.NewClient(&mcp.Implementation{Name: "fittrack-smoke", Version: "1"}, nil)
+		transport := &mcp.StreamableClientTransport{Endpoint: host.URL + "/mcp", MaxRetries: -1, HTTPClient: oauth2.NewClient(t.Context(), oauth2.StaticTokenSource(&oauth2.Token{AccessToken: token}))}
+		session, err := client.Connect(t.Context(), transport, nil)
+		require.NoError(t, err)
+		return session
+	}
 	for _, scenario := range []struct {
 		token string
 		tools int
 	}{{alpha["access"], 4}, {beta["access"], 1}} {
-		client := mcp.NewClient(&mcp.Implementation{Name: "fittrack-smoke", Version: "1"}, nil)
-		transport := &mcp.StreamableClientTransport{Endpoint: host.URL + "/mcp", MaxRetries: -1, HTTPClient: oauth2.NewClient(t.Context(), oauth2.StaticTokenSource(&oauth2.Token{AccessToken: scenario.token}))}
-		session, err := client.Connect(t.Context(), transport, nil)
-		require.NoError(t, err)
+		session := openSession(t, scenario.token)
 		list, err := session.ListTools(t.Context(), nil)
 		require.NoError(t, err)
 		require.Len(t, list.Tools, scenario.tools)
@@ -291,6 +299,76 @@ func TestRemoteAssistant(t *testing.T) {
 		require.NotContains(t, result, `"isError":true`)
 		return result
 	}
+	t.Run("owner changes one active connection without reconnecting", func(t *testing.T) {
+		token := connect("beta", historyScope)
+		lookup := func() Connection {
+			var list Connections
+			require.NoError(t, json.Unmarshal(call("GET", "/api/assistants", "", "", 200).Body.Bytes(), &list))
+			for _, c := range list.Connections {
+				if c.Client == "beta" && c.Scope != profileScope {
+					return c
+				}
+			}
+			t.Fatal("missing connection")
+			return Connection{}
+		}
+		before := lookup()
+		require.True(t, before.CanManage)
+		path := "/api/assistants/" + before.ID + "/permissions"
+		const add = `{"client":"beta","expectedScope":"workouts:read","scope":"workouts:read drafts:create"}`
+		const tool = "create_workout_draft"
+		// Keep the same MCP client and access credential through both edits.
+		session := openSession(t, token["access"])
+		defer session.Close()
+		checkTools := func(drafts bool) {
+			t.Helper()
+			list, err := session.ListTools(t.Context(), nil)
+			require.NoError(t, err)
+			var names []string
+			for _, item := range list.Tools {
+				names = append(names, item.Name)
+			}
+			want := []string{"get_training_context", "get_training_summary", "get_workouts", "get_exercise_progress"}
+			if drafts {
+				want = append(want, tool)
+			}
+			require.ElementsMatch(t, want, names)
+		}
+		checkTools(false)
+		original := ctx
+		ctx = user.WithContext(t.Context(), other)
+		call("PUT", path, add, "", 409)
+		ctx = original
+		call("PUT", path, strings.Replace(add, "beta", "alpha", 1), "", 409)
+		for _, bad := range []string{"", "workouts:write", "drafts:create drafts:create"} {
+			call("PUT", path, strings.Replace(add, "workouts:read drafts:create", bad, 1), "", 400)
+		}
+		call("PUT", path, add, "", 204)
+		call("PUT", path, add, "", 409)
+		after := lookup()
+		require.Equal(t, before.ID, after.ID)
+		require.Equal(t, before.Expires, after.Expires)
+		require.Equal(t, "workouts:read drafts:create", after.Scope)
+		checkTools(true)
+		require.Contains(t, rpc(token["access"], "get_training_context", "{}"), after.Scope)
+		require.NotContains(t, rpc(beta["access"], "", ""), tool)
+		require.NotContains(t, rpc(alpha["access"], "", ""), tool)
+		call("PUT", path, `{"client":"beta","expectedScope":"workouts:read drafts:create","scope":"workouts:read"}`, "", 204)
+		checkTools(false)
+		denied := call("POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_workout_draft","arguments":{"focus":"Test","exercises":[{"name":"Press","sets":[{"reps":5}]}]}}}`, token["access"], 200)
+		require.Contains(t, denied.Body.String(), `"error"`)
+		require.JSONEq(t, "[]", call("GET", "/api/assistant-drafts", "", "", 200).Body.String())
+		form := url.Values{"grant_type": {"refresh_token"}, "client_id": {"beta"}, "resource": {"https://fit.test/mcp"}, "refresh_token": {token["refresh"]}, "scope": {draftScope}}
+		var fresh data
+		require.NoError(t, json.Unmarshal(call("POST", "/oauth/token", form.Encode(), "", 200).Body.Bytes(), &fresh))
+		require.Equal(t, historyScope, fresh["scope"])
+		require.NotContains(t, rpc(fresh["access_token"].(string), "", ""), tool)
+		_, err := pool.Exec(ctx, "UPDATE assistant_grant SET expires_at=now()-interval '1 day' WHERE id::text=$1", before.ID)
+		require.NoError(t, err)
+		call("PUT", path, add, "", 409)
+		call("DELETE", "/api/assistants/"+before.ID, "", "", 204)
+		call("PUT", path, add, "", 409)
+	})
 	t.Run("private proposals never log a workout", func(t *testing.T) {
 		const path = "/api/assistant-drafts"
 		const tool = "create_workout_draft"
