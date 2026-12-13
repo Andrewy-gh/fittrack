@@ -1,4 +1,11 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { ChevronDown, Minus, Pause, Play, Plus, RotateCcw } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
@@ -23,6 +30,7 @@ export function ExerciseDemonstration({
 }: {
   catalog: ExercisecatalogEntry;
 }) {
+  const trigger = useRef<HTMLButtonElement>(null);
   const clip = byCatalog.get(catalog.id);
   if (!clip) return null;
   const url = clips[`../clips/${clip}.eae`];
@@ -33,7 +41,10 @@ export function ExerciseDemonstration({
       key={catalog.id}
       className="overflow-hidden rounded-xl border bg-card text-card-foreground shadow-sm"
     >
-      <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 px-4 py-3 text-sm font-semibold hover:bg-muted/50 focus-visible:outline-offset-[-3px]">
+      <CollapsibleTrigger
+        ref={trigger}
+        className="group flex w-full items-center justify-between gap-2 px-4 py-3 text-sm font-semibold hover:bg-muted/50 focus-visible:outline-offset-[-3px]"
+      >
         Exercise demonstration
         <ChevronDown
           aria-hidden
@@ -42,6 +53,7 @@ export function ExerciseDemonstration({
       </CollapsibleTrigger>
       <CollapsibleContent>
         <Playback
+          trigger={trigger}
           url={url}
           name={catalog.name}
         />
@@ -50,8 +62,21 @@ export function ExerciseDemonstration({
   );
 }
 
-function Playback({ url, name }: { url: string; name: string }) {
+function Playback({
+  url,
+  name,
+  trigger,
+}: {
+  url: string;
+  name: string;
+  trigger: RefObject<HTMLButtonElement | null>;
+}) {
   const { theme } = useTheme();
+  const panel = useRef<HTMLDivElement>(null);
+  const preserveFocus = useCallback(() => {
+    if (panel.current?.contains(document.activeElement))
+      trigger.current?.focus({ preventScroll: true });
+  }, [trigger]);
   const host = useRef<HTMLDivElement>(null);
   const player = useRef<ExercisePlayer | null>(null);
   const [status, setStatus] = useState<
@@ -79,6 +104,7 @@ function Playback({ url, name }: { url: string; name: string }) {
         theme: currentTheme(),
         onError: () => {
           if (signal.aborted) return;
+          preserveFocus();
           player.current = null;
           controller.abort();
           setStatus("error");
@@ -87,12 +113,16 @@ function Playback({ url, name }: { url: string; name: string }) {
       player.current = instance;
       instance.canvas.addEventListener(
         "webglcontextlost",
-        () => setStatus("recovering"),
+        () => {
+          preserveFocus();
+          setStatus("recovering");
+        },
         { signal },
       );
       instance.canvas.addEventListener(
         "webglcontextrestored",
         () => {
+          preserveFocus();
           setPlaying(instance.playing);
           setStatus("ready");
         },
@@ -117,13 +147,14 @@ function Playback({ url, name }: { url: string; name: string }) {
       player.current?.dispose();
       player.current = null;
     };
-  }, [url, attempt]);
+  }, [url, attempt, preserveFocus]);
 
   useEffect(() => {
     player.current?.setTheme(theme);
   }, [theme]);
 
   function retry() {
+    preserveFocus();
     setSlow(false);
     setStatus("loading");
     setAttempt((n) => n + 1);
@@ -131,7 +162,10 @@ function Playback({ url, name }: { url: string; name: string }) {
 
   if (status === "error")
     return (
-      <div className="space-y-3 border-t p-4">
+      <div
+        ref={panel}
+        className="space-y-3 border-t p-4"
+      >
         <p
           role="status"
           className="text-sm"
@@ -149,7 +183,10 @@ function Playback({ url, name }: { url: string; name: string }) {
       </div>
     );
   return (
-    <div className="border-t pb-3 text-center">
+    <div
+      ref={panel}
+      className="border-t pb-3 text-center"
+    >
       <div className="relative mx-auto aspect-square w-full max-w-[320px]">
         <div
           ref={host}

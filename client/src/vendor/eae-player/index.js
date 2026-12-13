@@ -4,15 +4,15 @@ function qt(r) {
 function zt() {
   return [0, 0, 0, 1];
 }
-function Ut(r, t, s, n, e, i, o) {
-  const a = s[n] ?? NaN, c = s[n + 1] ?? NaN, l = s[n + 2] ?? NaN, m = s[n + 3] ?? NaN, h = e[i] ?? NaN, d = e[i + 1] ?? NaN, p = e[i + 2] ?? NaN, u = e[i + 3] ?? NaN, f = a * h + c * d + l * p + m * u, w = f < 0 ? -1 : 1, g = Math.min(1, Math.abs(f));
-  let M = 1 - o, b = o * w;
-  if (g < 0.9995) {
-    const S = Math.acos(g), k = 1 / Math.sin(S);
-    M = Math.sin((1 - o) * S) * k, b = Math.sin(o * S) * k * w;
+function Ut(r, t, s, n, e, i, a) {
+  const o = s[n] ?? NaN, c = s[n + 1] ?? NaN, l = s[n + 2] ?? NaN, f = s[n + 3] ?? NaN, u = e[i] ?? NaN, h = e[i + 1] ?? NaN, p = e[i + 2] ?? NaN, d = e[i + 3] ?? NaN, m = o * u + c * h + l * p + f * d, g = m < 0 ? -1 : 1, w = Math.min(1, Math.abs(m));
+  let v = 1 - a, M = a * g;
+  if (w < 0.9995) {
+    const S = Math.acos(w), F = 1 / Math.sin(S);
+    v = Math.sin((1 - a) * S) * F, M = Math.sin(a * S) * F * g;
   }
-  const y = a * M + h * b, A = c * M + d * b, z = l * M + p * b, U = m * M + u * b, F = Math.hypot(y, A, z, U);
-  r[t] = y / F, r[t + 1] = A / F, r[t + 2] = z / F, r[t + 3] = U / F;
+  const b = o * v + u * M, A = c * v + h * M, z = l * v + p * M, U = f * v + d * M, C = Math.hypot(b, A, z, U);
+  r[t] = b / C, r[t + 1] = A / C, r[t + 2] = z / C, r[t + 3] = U / C;
 }
 function ct(r, t) {
   const s = qt(r);
@@ -20,7 +20,7 @@ function ct(r, t) {
   const n = Math.sin(t * 0.5) / s;
   return [r[0] * n, r[1] * n, r[2] * n, Math.cos(t * 0.5)];
 }
-function H() {
+function G() {
   return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 }
 function jt(r, t, s, n) {
@@ -45,19 +45,19 @@ function jt(r, t, s, n) {
   ]);
 }
 function wt(r, t, s) {
-  const [n, e, i, o] = t, [a, c, l] = s, m = 2 * n * n, h = 2 * e * e, d = 2 * i * i, p = 2 * n * e, u = 2 * n * i, f = 2 * e * i, w = 2 * o * n, g = 2 * o * e, M = 2 * o * i;
+  const [n, e, i, a] = t, [o, c, l] = s, f = 2 * n * n, u = 2 * e * e, h = 2 * i * i, p = 2 * n * e, d = 2 * n * i, m = 2 * e * i, g = 2 * a * n, w = 2 * a * e, v = 2 * a * i;
   return new Float32Array([
-    (1 - h - d) * a,
-    (p + M) * a,
-    (u - g) * a,
+    (1 - u - h) * o,
+    (p + v) * o,
+    (d - w) * o,
     0,
-    (p - M) * c,
-    (1 - m - d) * c,
-    (f + w) * c,
+    (p - v) * c,
+    (1 - f - h) * c,
+    (m + g) * c,
     0,
-    (u + g) * l,
-    (f - w) * l,
-    (1 - m - h) * l,
+    (d + w) * l,
+    (m - g) * l,
+    (1 - f - u) * l,
     0,
     r[0],
     r[1],
@@ -68,12 +68,12 @@ function wt(r, t, s) {
 function J(r, t) {
   const [s, n, e] = r;
   if (n === 0) throw new RangeError("Planar shadow requires a non-horizontal light direction");
-  const i = s / n, o = e / n;
-  return new Float32Array([1, 0, 0, 0, -i, 0, -o, 0, 0, 0, 1, 0, t * i, t, t * o, 1]);
+  const i = s / n, a = e / n;
+  return new Float32Array([1, 0, 0, 0, -i, 0, -a, 0, 0, 0, 1, 0, t * i, t, t * a, 1]);
 }
-function Bt(r, t, s, n, e, i, o) {
-  const a = s - t, c = (s - r) * i, l = (n - t) * o;
-  return t + e * (c + e * (3 * a - 2 * c - l + e * (c + l - 2 * a)));
+function Bt(r, t, s, n, e, i, a) {
+  const o = s - t, c = (s - r) * i, l = (n - t) * a;
+  return t + e * (c + e * (3 * o - 2 * c - l + e * (c + l - 2 * o)));
 }
 function Ot(r) {
   const t = r % 1, s = t < 0 ? t + 1 : t;
@@ -119,32 +119,32 @@ const Dt = [
   kneeR: 16,
   ankleR: 17,
   toeR: 18
-}, Vt = 0.11, St = 0.155, gt = 0.12, Yt = 0.06, At = 0.043, Ht = {
+}, Vt = 0.11, St = 0.155, gt = 0.12, Yt = 0.06, At = 0.043, Gt = {
   neck: 0.045,
   upperArm: 0.048,
   forearm: 0.037,
   thigh: 0.069,
   shin: 0.047,
   foot: 0.03
-}, v = E, R = Ht, Xt = [
-  { parent: v.pelvis, child: v.spine, length: 0.16, radius: gt, side: "center" },
-  { parent: v.spine, child: v.chest, length: 0.2, radius: St, side: "center" },
-  { parent: v.chest, child: v.neck, length: 0.16, radius: R.neck, side: "center" },
-  { parent: v.neck, child: v.head, length: 0.17, radius: R.neck, side: "center" },
-  { parent: v.chest, child: v.shoulderL, length: Math.hypot(0.195, 0.08), radius: R.upperArm, side: "L" },
-  { parent: v.shoulderL, child: v.elbowL, length: Math.hypot(0.03, 0.285, 0.015), radius: R.upperArm, side: "L" },
-  { parent: v.elbowL, child: v.wristL, length: Math.hypot(0.013, 0.245, 0.017), radius: R.forearm, side: "L" },
-  { parent: v.chest, child: v.shoulderR, length: Math.hypot(0.195, 0.08), radius: R.upperArm, side: "R" },
-  { parent: v.shoulderR, child: v.elbowR, length: Math.hypot(0.03, 0.285, 0.015), radius: R.upperArm, side: "R" },
-  { parent: v.elbowR, child: v.wristR, length: Math.hypot(0.013, 0.245, 0.017), radius: R.forearm, side: "R" },
-  { parent: v.pelvis, child: v.hipL, length: Math.hypot(0.095, 0.02), radius: R.thigh, side: "L" },
-  { parent: v.hipL, child: v.kneeL, length: Math.hypot(0.44, 0.025), radius: R.thigh, side: "L" },
-  { parent: v.kneeL, child: v.ankleL, length: Math.hypot(0.43, 0.025), radius: R.shin, side: "L" },
-  { parent: v.ankleL, child: v.toeL, length: Math.hypot(0.03, 0.15), radius: R.foot, side: "L" },
-  { parent: v.pelvis, child: v.hipR, length: Math.hypot(0.095, 0.02), radius: R.thigh, side: "R" },
-  { parent: v.hipR, child: v.kneeR, length: Math.hypot(0.44, 0.025), radius: R.thigh, side: "R" },
-  { parent: v.kneeR, child: v.ankleR, length: Math.hypot(0.43, 0.025), radius: R.shin, side: "R" },
-  { parent: v.ankleR, child: v.toeR, length: Math.hypot(0.03, 0.15), radius: R.foot, side: "R" }
+}, y = E, R = Gt, Xt = [
+  { parent: y.pelvis, child: y.spine, length: 0.16, radius: gt, side: "center" },
+  { parent: y.spine, child: y.chest, length: 0.2, radius: St, side: "center" },
+  { parent: y.chest, child: y.neck, length: 0.16, radius: R.neck, side: "center" },
+  { parent: y.neck, child: y.head, length: 0.17, radius: R.neck, side: "center" },
+  { parent: y.chest, child: y.shoulderL, length: Math.hypot(0.195, 0.08), radius: R.upperArm, side: "L" },
+  { parent: y.shoulderL, child: y.elbowL, length: Math.hypot(0.03, 0.285, 0.015), radius: R.upperArm, side: "L" },
+  { parent: y.elbowL, child: y.wristL, length: Math.hypot(0.013, 0.245, 0.017), radius: R.forearm, side: "L" },
+  { parent: y.chest, child: y.shoulderR, length: Math.hypot(0.195, 0.08), radius: R.upperArm, side: "R" },
+  { parent: y.shoulderR, child: y.elbowR, length: Math.hypot(0.03, 0.285, 0.015), radius: R.upperArm, side: "R" },
+  { parent: y.elbowR, child: y.wristR, length: Math.hypot(0.013, 0.245, 0.017), radius: R.forearm, side: "R" },
+  { parent: y.pelvis, child: y.hipL, length: Math.hypot(0.095, 0.02), radius: R.thigh, side: "L" },
+  { parent: y.hipL, child: y.kneeL, length: Math.hypot(0.44, 0.025), radius: R.thigh, side: "L" },
+  { parent: y.kneeL, child: y.ankleL, length: Math.hypot(0.43, 0.025), radius: R.shin, side: "L" },
+  { parent: y.ankleL, child: y.toeL, length: Math.hypot(0.03, 0.15), radius: R.foot, side: "L" },
+  { parent: y.pelvis, child: y.hipR, length: Math.hypot(0.095, 0.02), radius: R.thigh, side: "R" },
+  { parent: y.hipR, child: y.kneeR, length: Math.hypot(0.44, 0.025), radius: R.thigh, side: "R" },
+  { parent: y.kneeR, child: y.ankleR, length: Math.hypot(0.43, 0.025), radius: R.shin, side: "R" },
+  { parent: y.ankleR, child: y.toeR, length: Math.hypot(0.03, 0.15), radius: R.foot, side: "R" }
 ], L = {
   none: 0,
   barbell: 1,
@@ -154,7 +154,7 @@ const Dt = [
   rings: 5,
   ring: 6
 };
-function Gt(r, t) {
+function Ht(r, t) {
   return r === L.ring ? t[5] * Math.PI / 180 : 0;
 }
 const j = { bothWrists: 2, wristL: 3, wristR: 4 };
@@ -163,7 +163,7 @@ class tt extends Error {
     super(t), this.name = "ClipFormatError";
   }
 }
-const Wt = [69, 65, 69], X = 16, nt = 16, Rt = 7, I = 7, Y = I * 2, P = it * 3, et = P * 2, Ft = 65535, x = !0;
+const Wt = [69, 65, 69], X = 16, nt = 16, Rt = 7, I = 7, Y = I * 2, k = it * 3, et = k * 2, Ct = 65535, x = !0;
 function T(r, t) {
   if (!r) throw new tt(t);
 }
@@ -176,44 +176,44 @@ function Kt(r, t) {
 function Zt(r, t, s) {
   return r === 0 || r === 1 ? !0 : s === 1 ? !1 : t === L.barbell ? r === j.bothWrists : t === L.dumbbell && (r === j.wristL || r === j.wristR);
 }
-function Pt(r, t) {
+function kt(r, t) {
   return r === 0 ? 1 : r === 1 ? t : 0;
 }
-function kt(r, t) {
+function Ft(r, t) {
   return X + r * nt + t * 2;
 }
 function $t(r, t, s) {
   if ((r.getUint8(5) & 1) === 0 || t === 1) return;
   const n = X + s * nt;
-  if (r.getUint16(n, x) !== 0 || r.getUint16(n + (t - 1) * 2, x) !== Ft) return;
-  const e = kt(s, t), i = e + (t - 1) * et;
-  for (let a = 0; a < et; a += 2)
+  if (r.getUint16(n, x) !== 0 || r.getUint16(n + (t - 1) * 2, x) !== Ct) return;
+  const e = Ft(s, t), i = e + (t - 1) * et;
+  for (let o = 0; o < et; o += 2)
     T(
-      r.getInt16(e + a, x) === r.getInt16(i + a, x),
+      r.getInt16(e + o, x) === r.getInt16(i + o, x),
       "Loop endpoint joint positions must repeat phase 0"
     );
-  let o = e + t * et;
-  for (let a = 0; a < s; a++) {
-    const c = r.getUint8(X + a * nt + 1);
+  let a = e + t * et;
+  for (let o = 0; o < s; o++) {
+    const c = r.getUint8(X + o * nt + 1);
     if (c === 1) {
-      const l = o + (t - 1) * Y;
-      for (let d = 0; d < 6; d += 2)
+      const l = a + (t - 1) * Y;
+      for (let h = 0; h < 6; h += 2)
         T(
-          r.getInt16(o + d, x) === r.getInt16(l + d, x),
+          r.getInt16(a + h, x) === r.getInt16(l + h, x),
           "Loop endpoint equipment positions must repeat phase 0"
         );
-      let m = !0, h = !0;
-      for (let d = 6; d < Y; d += 2) {
-        const p = r.getInt16(o + d, x), u = r.getInt16(l + d, x);
-        m = m && p === u, h = h && p === -u;
+      let f = !0, u = !0;
+      for (let h = 6; h < Y; h += 2) {
+        const p = r.getInt16(a + h, x), d = r.getInt16(l + h, x);
+        f = f && p === d, u = u && p === -d;
       }
-      T(m || h, "Loop endpoint equipment rotations must repeat phase 0 up to sign");
+      T(f || u, "Loop endpoint equipment rotations must repeat phase 0 up to sign");
     }
-    o += Pt(c, t) * Y;
+    a += kt(c, t) * Y;
   }
 }
 function Lt(r) {
-  T(r.byteLength >= X, "Truncated clip header"), T(Wt.every((u, f) => r[f] === u), "Bad clip magic; expected EAE");
+  T(r.byteLength >= X, "Truncated clip header"), T(Wt.every((d, m) => r[m] === d), "Bad clip magic; expected EAE");
   const t = new DataView(r.buffer, r.byteOffset, r.byteLength), s = t.getUint8(4);
   if (s !== 1 && s !== 2 || r[3] !== 48 + s)
     throw new tt("Unsupported clip version or mismatched magic");
@@ -223,46 +223,46 @@ function Lt(r) {
   T(e > 0, "Clip must have at least one keyframe");
   const i = t.getUint8(10);
   T(t.getUint8(11) === 0 && t.getUint16(14, x) === 0, "Reserved header fields must be zero");
-  const o = t.getUint16(12, x);
-  T(o !== 0, "Units per meter must be nonzero");
-  const a = kt(i, e);
-  let c = a + e * et;
+  const a = t.getUint16(12, x);
+  T(a !== 0, "Units per meter must be nonzero");
+  const o = Ft(i, e);
+  let c = o + e * et;
   T(r.byteLength >= c, "Truncated descriptors, times, or joint positions");
   const l = [];
-  let m = X;
-  for (let u = 0; u < i; u++) {
-    const f = t.getUint8(m), w = t.getUint8(m + 1);
-    if (!Kt(f, s)) throw new tt("Unknown equipment type");
-    if (!Zt(w, f, s)) throw new tt("Invalid equipment flags");
-    const g = Pt(w, e);
-    T(r.byteLength >= c + g * Y, "Truncated equipment transforms");
-    const M = new Int16Array(Rt);
-    for (let y = 0; y < Rt; y++) M[y] = t.getInt16(m + 2 + y * 2, x);
-    const b = new Float32Array(g * I);
-    for (let y = 0; y < b.length; y += I) {
-      for (let k = 0; k < 3; k++) b[y + k] = t.getInt16(c + k * 2, x) / o;
-      const A = t.getInt16(c + 6, x), z = t.getInt16(c + 8, x), U = t.getInt16(c + 10, x), F = t.getInt16(c + 12, x), S = Math.hypot(A, z, U, F);
-      T(S > 0 && Math.min(A, z, U, F) >= -32767, "Invalid equipment quaternion"), b[y + 3] = A / S, b[y + 4] = z / S, b[y + 5] = U / S, b[y + 6] = F / S, c += Y;
+  let f = X;
+  for (let d = 0; d < i; d++) {
+    const m = t.getUint8(f), g = t.getUint8(f + 1);
+    if (!Kt(m, s)) throw new tt("Unknown equipment type");
+    if (!Zt(g, m, s)) throw new tt("Invalid equipment flags");
+    const w = kt(g, e);
+    T(r.byteLength >= c + w * Y, "Truncated equipment transforms");
+    const v = new Int16Array(Rt);
+    for (let b = 0; b < Rt; b++) v[b] = t.getInt16(f + 2 + b * 2, x);
+    const M = new Float32Array(w * I);
+    for (let b = 0; b < M.length; b += I) {
+      for (let F = 0; F < 3; F++) M[b + F] = t.getInt16(c + F * 2, x) / a;
+      const A = t.getInt16(c + 6, x), z = t.getInt16(c + 8, x), U = t.getInt16(c + 10, x), C = t.getInt16(c + 12, x), S = Math.hypot(A, z, U, C);
+      T(S > 0 && Math.min(A, z, U, C) >= -32767, "Invalid equipment quaternion"), M[b + 3] = A / S, M[b + 4] = z / S, M[b + 5] = U / S, M[b + 6] = C / S, c += Y;
     }
-    l.push({ type: f, flags: w, params: M, transforms: b }), m += nt;
+    l.push({ type: m, flags: g, params: v, transforms: M }), f += nt;
   }
   T(r.byteLength === c, "Clip byte length does not match its header and descriptors");
-  const h = new Float64Array(e);
-  let d = -1;
-  for (let u = 0; u < e; u++) {
-    const f = t.getUint16(m + u * 2, x);
-    T(f > d, "Keyframe times must be strictly increasing"), d = f, h[u] = f / Ft;
+  const u = new Float64Array(e);
+  let h = -1;
+  for (let d = 0; d < e; d++) {
+    const m = t.getUint16(f + d * 2, x);
+    T(m > h, "Keyframe times must be strictly increasing"), h = m, u[d] = m / Ct;
   }
-  const p = new Float32Array(e * P);
-  for (let u = 0; u < p.length; u++) p[u] = t.getInt16(a + u * 2, x) / o;
+  const p = new Float32Array(e * k);
+  for (let d = 0; d < p.length; d++) p[d] = t.getInt16(o + d * 2, x) / a;
   return $t(t, e, i), {
     version: s,
     loop: (n & 1) !== 0,
     durationMs: t.getUint16(8, x),
-    unitsPerMeter: o,
+    unitsPerMeter: a,
     jointCount: it,
     keyframeCount: e,
-    keyframeTimes: h,
+    keyframeTimes: u,
     jointPositions: p,
     equipment: l
   };
@@ -272,33 +272,33 @@ function Nt(r = it, t = 0) {
     throw new RangeError("Sample buffer counts must be nonnegative integers");
   return { joints: new Float32Array(r * 3), equipment: new Float32Array(t * I) };
 }
-function Ct({ flags: r, params: t }, s, n) {
-  const e = s.equipment, i = s.joints, o = (r === j.wristL ? E.wristL : E.wristR) * 3, a = (r === j.wristR ? E.wristR : E.wristL) * 3;
-  for (let p = 0; p < 3; p++) e[n + p] = (i[o + p] + i[a + p]) * 0.5;
+function Pt({ flags: r, params: t }, s, n) {
+  const e = s.equipment, i = s.joints, a = (r === j.wristL ? E.wristL : E.wristR) * 3, o = (r === j.wristR ? E.wristR : E.wristL) * 3;
+  for (let p = 0; p < 3; p++) e[n + p] = (i[a + p] + i[o + p]) * 0.5;
   if (r !== j.bothWrists) {
     const p = t[4] * Math.PI / 360;
     if (t[5] === 1) {
-      const u = (r === j.wristL ? E.elbowL : E.elbowR) * 3, f = Math.atan2(i[u + 2] - i[o + 2], i[u + 1] - i[o + 1]) / 2, w = Math.sin(f), g = Math.cos(f);
-      e[n + 3] = w * Math.cos(p), e[n + 4] = g * Math.sin(p), e[n + 5] = w * Math.sin(p), e[n + 6] = g * Math.cos(p);
+      const d = (r === j.wristL ? E.elbowL : E.elbowR) * 3, m = Math.atan2(i[d + 2] - i[a + 2], i[d + 1] - i[a + 1]) / 2, g = Math.sin(m), w = Math.cos(m);
+      e[n + 3] = g * Math.cos(p), e[n + 4] = w * Math.sin(p), e[n + 5] = g * Math.sin(p), e[n + 6] = w * Math.cos(p);
       return;
     }
     e[n + 3] = e[n + 5] = 0, e[n + 4] = Math.sin(p), e[n + 6] = Math.cos(p);
     return;
   }
-  const c = i[a] - i[o], l = i[a + 1] - i[o + 1], m = i[a + 2] - i[o + 2], h = Math.hypot(c, l, m) + c, d = Math.hypot(h, l, m);
-  e[n + 3] = 0, e[n + 4] = d ? -m / d : c < 0 ? 1 : 0, e[n + 5] = d ? l / d : 0, e[n + 6] = d ? h / d : c < 0 ? 0 : 1;
+  const c = i[o] - i[a], l = i[o + 1] - i[a + 1], f = i[o + 2] - i[a + 2], u = Math.hypot(c, l, f) + c, h = Math.hypot(u, l, f);
+  e[n + 3] = 0, e[n + 4] = h ? -f / h : c < 0 ? 1 : 0, e[n + 5] = h ? l / h : 0, e[n + 6] = h ? u / h : c < 0 ? 0 : 1;
 }
 function lt(r, t, s) {
-  const n = t * P;
-  for (let i = 0; i < P; i++) s.joints[i] = r.jointPositions[n + i] ?? NaN;
+  const n = t * k;
+  for (let i = 0; i < k; i++) s.joints[i] = r.jointPositions[n + i] ?? NaN;
   let e = 0;
   for (let i = 0; i < r.equipment.length; i++) {
-    const o = r.equipment[i];
-    if (o === void 0) throw new TypeError("Missing decoded equipment descriptor");
-    if (o.flags >= 2) Ct(o, s, e);
+    const a = r.equipment[i];
+    if (a === void 0) throw new TypeError("Missing decoded equipment descriptor");
+    if (a.flags >= 2) Pt(a, s, e);
     else {
-      const a = o.flags === 1 ? t * I : 0;
-      for (let c = 0; c < I; c++) s.equipment[e + c] = o.transforms[a + c];
+      const o = a.flags === 1 ? t * I : 0;
+      for (let c = 0; c < I; c++) s.equipment[e + c] = a.transforms[o + c];
     }
     e += I;
   }
@@ -310,38 +310,38 @@ function K(r, t, s) {
 }
 function Qt(r, t, s) {
   if (!Number.isFinite(t)) throw new RangeError("Sample phase must be finite");
-  if (s.joints.length !== P || s.equipment.length !== r.equipment.length * I)
+  if (s.joints.length !== k || s.equipment.length !== r.equipment.length * I)
     throw new RangeError("Sample buffer dimensions do not match the clip");
-  const n = r.keyframeTimes, e = n[0] ?? NaN, i = n[r.keyframeCount - 1] ?? NaN, o = r.keyframeCount - (r.loop && e === 0 && i === 1 ? 1 : 0);
-  if (o === 1) return lt(r, 0, s);
-  const a = r.loop ? Ot(t) : t;
-  if (!r.loop && a <= e) return lt(r, 0, s);
-  if (!r.loop && a >= i) return lt(r, o - 1, s);
-  let c = 0, l = o;
+  const n = r.keyframeTimes, e = n[0] ?? NaN, i = n[r.keyframeCount - 1] ?? NaN, a = r.keyframeCount - (r.loop && e === 0 && i === 1 ? 1 : 0);
+  if (a === 1) return lt(r, 0, s);
+  const o = r.loop ? Ot(t) : t;
+  if (!r.loop && o <= e) return lt(r, 0, s);
+  if (!r.loop && o >= i) return lt(r, a - 1, s);
+  let c = 0, l = a;
   for (; c < l; ) {
     const N = c + l >>> 1;
-    (n[N] ?? NaN) <= a ? c = N + 1 : l = N;
+    (n[N] ?? NaN) <= o ? c = N + 1 : l = N;
   }
-  const m = c - 1, h = m < 0 ? o - 1 : m, d = c === o ? 0 : c, p = h > 0 ? h - 1 : r.loop ? o - 1 : h, u = d < o - 1 ? d + 1 : r.loop ? 0 : d, f = r.loop ? K(n, m, o) : n[h] ?? NaN, w = r.loop ? K(n, m + 1, o) : n[d] ?? NaN, g = w - f, M = r.loop ? K(n, m - 1, o) : p === h ? f - g : n[p] ?? NaN, b = r.loop ? K(n, m + 2, o) : u === d ? w + g : n[u] ?? NaN, y = (a - f) / g, A = g / (w - M), z = g / (b - f), U = p * P, F = h * P, S = d * P, k = u * P, W = r.jointPositions;
-  for (let N = 0; N < P; N++) {
-    const C = W[F + N], _ = W[S + N], q = Bt(W[U + N], C, _, W[k + N], y, A, z);
-    s.joints[N] = Math.min(Math.max(C, _), Math.max(Math.min(C, _), q));
+  const f = c - 1, u = f < 0 ? a - 1 : f, h = c === a ? 0 : c, p = u > 0 ? u - 1 : r.loop ? a - 1 : u, d = h < a - 1 ? h + 1 : r.loop ? 0 : h, m = r.loop ? K(n, f, a) : n[u] ?? NaN, g = r.loop ? K(n, f + 1, a) : n[h] ?? NaN, w = g - m, v = r.loop ? K(n, f - 1, a) : p === u ? m - w : n[p] ?? NaN, M = r.loop ? K(n, f + 2, a) : d === h ? g + w : n[d] ?? NaN, b = (o - m) / w, A = w / (g - v), z = w / (M - m), U = p * k, C = u * k, S = h * k, F = d * k, W = r.jointPositions;
+  for (let N = 0; N < k; N++) {
+    const P = W[C + N], _ = W[S + N], q = Bt(W[U + N], P, _, W[F + N], b, A, z);
+    s.joints[N] = Math.min(Math.max(P, _), Math.max(Math.min(P, _), q));
   }
   let D = 0;
   for (let N = 0; N < r.equipment.length; N++) {
-    const C = r.equipment[N];
-    if (C === void 0) throw new TypeError("Missing decoded equipment descriptor");
-    const _ = C.transforms;
-    if (C.flags >= 2) Ct(C, s, D);
-    else if (C.flags === 0)
+    const P = r.equipment[N];
+    if (P === void 0) throw new TypeError("Missing decoded equipment descriptor");
+    const _ = P.transforms;
+    if (P.flags >= 2) Pt(P, s, D);
+    else if (P.flags === 0)
       for (let q = 0; q < I; q++) s.equipment[D + q] = _[q] ?? NaN;
     else {
-      const q = h * I, Et = d * I;
+      const q = u * I, Et = h * I;
       for (let V = 0; V < 3; V++) {
         const xt = _[q + V] ?? NaN;
-        s.equipment[D + V] = xt + ((_[Et + V] ?? NaN) - xt) * y;
+        s.equipment[D + V] = xt + ((_[Et + V] ?? NaN) - xt) * b;
       }
-      Ut(s.equipment, D + 3, _, q + 3, _, Et + 3, y);
+      Ut(s.equipment, D + 3, _, q + 3, _, Et + 3, b);
     }
     D += I;
   }
@@ -354,17 +354,17 @@ class _t {
     if (!e) throw new Error("Cannot allocate vertex array");
     this.vao = e, this.count = s.indices.length, t.bindVertexArray(e);
     try {
-      for (const [o, a] of [s.positions, s.normals, s.indices].entries()) {
+      for (const [a, o] of [s.positions, s.normals, s.indices].entries()) {
         const c = t.createBuffer();
         if (!c) throw new Error("Cannot allocate vertex buffer");
         this.buffers.push(c);
-        const l = o === 2 ? t.ELEMENT_ARRAY_BUFFER : t.ARRAY_BUFFER;
-        t.bindBuffer(l, c), t.bufferData(l, a, t.STATIC_DRAW), o < 2 && (t.enableVertexAttribArray(o), t.vertexAttribPointer(o, 3, t.FLOAT, !1, 0, 0));
+        const l = a === 2 ? t.ELEMENT_ARRAY_BUFFER : t.ARRAY_BUFFER;
+        t.bindBuffer(l, c), t.bufferData(l, o, t.STATIC_DRAW), a < 2 && (t.enableVertexAttribArray(a), t.vertexAttribPointer(a, 3, t.FLOAT, !1, 0, 0));
       }
       if (n) {
-        const o = t.createBuffer();
-        if (!o) throw new Error("Cannot allocate part slots");
-        this.buffers.push(o), t.bindBuffer(t.ARRAY_BUFFER, o), t.bufferData(t.ARRAY_BUFFER, n, t.STATIC_DRAW), t.enableVertexAttribArray(2), t.vertexAttribIPointer(2, 1, t.UNSIGNED_BYTE, 0, 0);
+        const a = t.createBuffer();
+        if (!a) throw new Error("Cannot allocate part slots");
+        this.buffers.push(a), t.bindBuffer(t.ARRAY_BUFFER, a), t.bufferData(t.ARRAY_BUFFER, n, t.STATIC_DRAW), t.enableVertexAttribArray(2), t.vertexAttribIPointer(2, 1, t.UNSIGNED_BYTE, 0, 0);
       }
       const i = t.getError();
       if (i !== t.NO_ERROR && i !== t.CONTEXT_LOST_WEBGL)
@@ -395,11 +395,11 @@ class Z {
     this.id = e;
     const i = [];
     try {
-      for (const [a, c] of [
+      for (const [o, c] of [
         [t.VERTEX_SHADER, s],
         [t.FRAGMENT_SHADER, n]
       ]) {
-        const l = t.createShader(a);
+        const l = t.createShader(o);
         if (!l) throw new Error("Cannot allocate shader");
         if (i.push(l), t.shaderSource(l, c), t.compileShader(l), !t.getShaderParameter(l, t.COMPILE_STATUS))
           throw new Error(t.getShaderInfoLog(l) || "Shader compilation failed");
@@ -407,13 +407,13 @@ class Z {
       }
       if (t.linkProgram(e), !t.getProgramParameter(e, t.LINK_STATUS))
         throw new Error(t.getProgramInfoLog(e) || "Shader link failed");
-    } catch (a) {
-      throw t.deleteProgram(e), a;
+    } catch (o) {
+      throw t.deleteProgram(e), o;
     } finally {
-      for (const a of i) t.deleteShader(a);
+      for (const o of i) t.deleteShader(o);
     }
-    const o = (a) => t.getUniformLocation(e, a);
-    this.model = o("uModels[0]"), this.view = o("uView"), this.projection = o("uProjection"), this.color = o("uColor[0]"), this.tint = o("uTint"), this.stroke = o("uStroke"), this.shadow = o("uShadow");
+    const a = (o) => t.getUniformLocation(e, o);
+    this.model = a("uModels[0]"), this.view = a("uView"), this.projection = a("uProjection"), this.color = a("uColor[0]"), this.tint = a("uTint"), this.stroke = a("uStroke"), this.shadow = a("uShadow");
   }
   gl;
   id;
@@ -480,24 +480,24 @@ class dt {
   constructor(t, s) {
     this.parts = s;
     for (let n = 0; n < s.length; ) {
-      let e = n, i = 0, o = 0;
+      let e = n, i = 0, a = 0;
       for (; e < s.length && e - n < yt; ) {
-        const u = s[e].mesh, f = u.positions.length / 3;
-        if (i + f > 65536) break;
-        i += f, o += u.indices.length, e++;
+        const d = s[e].mesh, m = d.positions.length / 3;
+        if (i + m > 65536) break;
+        i += m, a += d.indices.length, e++;
       }
       if (e === n) throw new RangeError("Part exceeds index capacity");
-      const a = new Float32Array(i * 3), c = new Float32Array(i * 3), l = new Uint8Array(i), m = new Uint16Array(o), h = new Float32Array((e - n) * 3);
-      let d = 0, p = 0;
-      for (let u = n; u < e; u++) {
-        const { mesh: f, color: w } = s[u], g = f.positions.length / 3, M = u - n;
-        a.set(f.positions, d * 3), c.set(f.normals, d * 3), l.fill(M, d, d + g), h.set(w, M * 3);
-        for (let b = 0; b < f.indices.length; b++) m[p++] = d + f.indices[b];
-        d += g;
+      const o = new Float32Array(i * 3), c = new Float32Array(i * 3), l = new Uint8Array(i), f = new Uint16Array(a), u = new Float32Array((e - n) * 3);
+      let h = 0, p = 0;
+      for (let d = n; d < e; d++) {
+        const { mesh: m, color: g } = s[d], w = m.positions.length / 3, v = d - n;
+        o.set(m.positions, h * 3), c.set(m.normals, h * 3), l.fill(v, h, h + w), u.set(g, v * 3);
+        for (let M = 0; M < m.indices.length; M++) f[p++] = h + m.indices[M];
+        h += w;
       }
       this.chunks.push({
-        geometry: new _t(t, { positions: a, normals: c, indices: m }, l),
-        colors: h,
+        geometry: new _t(t, { positions: o, normals: c, indices: f }, l),
+        colors: u,
         models: new Float32Array((e - n) * 16),
         start: n,
         end: e
@@ -529,14 +529,14 @@ function B(r, t) {
 function ht(...r) {
   if (!r.every((t) => Number.isFinite(t) && t > 0)) throw new RangeError("Expected positive dimensions");
 }
-class G {
+class H {
   p = [];
   n = [];
   i = [];
-  vertex(t, s, n, e, i, o) {
-    const a = this.p.length / 3;
-    if (a > 65535) throw new RangeError("Mesh exceeds Uint16 index capacity");
-    return this.p.push(t, s, n), this.n.push(e, i, o), a;
+  vertex(t, s, n, e, i, a) {
+    const o = this.p.length / 3;
+    if (o > 65535) throw new RangeError("Mesh exceeds Uint16 index capacity");
+    return this.p.push(t, s, n), this.n.push(e, i, a), o;
   }
   mesh() {
     return {
@@ -547,20 +547,20 @@ class G {
   }
 }
 function bt(r, t) {
-  const s = new G();
+  const s = new H();
   let n = 0, e = 0;
-  for (const [i, o, a, c] of r) {
-    const l = i < 1e-12 ? 1 : t, m = s.p.length / 3;
-    for (let h = 0; h < l; h++) {
-      const d = rt * h / t, p = Math.cos(d), u = Math.sin(d);
-      s.vertex(i * p, o, i * u, a * p, c, a * u);
+  for (const [i, a, o, c] of r) {
+    const l = i < 1e-12 ? 1 : t, f = s.p.length / 3;
+    for (let u = 0; u < l; u++) {
+      const h = rt * u / t, p = Math.cos(h), d = Math.sin(h);
+      s.vertex(i * p, a, i * d, o * p, c, o * d);
     }
     if (e)
-      for (let h = 0; h < t; h++) {
-        const d = (h + 1) % t, p = n + h % e, u = m + h % l, f = n + d % e, w = m + d % l;
-        p !== f && s.i.push(p, u, f), u !== w && s.i.push(f, u, w);
+      for (let u = 0; u < t; u++) {
+        const h = (u + 1) % t, p = n + u % e, d = f + u % l, m = n + h % e, g = f + h % l;
+        p !== m && s.i.push(p, d, m), d !== g && s.i.push(m, d, g);
       }
-    n = m, e = l;
+    n = f, e = l;
   }
   return s.mesh();
 }
@@ -581,15 +581,15 @@ function oe(r, t) {
       [1, 0.5, 1, 0]
     ],
     r
-  ), n = new G();
+  ), n = new H();
   n.p = Array.from(s.positions), n.n = Array.from(s.normals), n.i = Array.from(s.indices);
   for (const e of [-1, 1]) {
-    const i = n.vertex(0, e * 0.5, 0, 0, e, 0), o = i + 1;
-    for (let a = 0; a < r; a++) {
-      const c = rt * a / r;
+    const i = n.vertex(0, e * 0.5, 0, 0, e, 0), a = i + 1;
+    for (let o = 0; o < r; o++) {
+      const c = rt * o / r;
       n.vertex(Math.cos(c), e * 0.5, Math.sin(c), 0, e, 0);
-      const l = o + a, m = o + (a + 1) % r;
-      n.i.push(i, e < 0 ? l : m, e < 0 ? m : l);
+      const l = a + o, f = a + (o + 1) % r;
+      n.i.push(i, e < 0 ? l : f, e < 0 ? f : l);
     }
   }
   return n.mesh();
@@ -597,54 +597,54 @@ function oe(r, t) {
 function ae(r, t, s, n, e) {
   if (B(r, 3), B(t, 1), ht(s, n, e), Math.abs(n - s) >= e)
     throw new RangeError("One capsule end would enclose the other");
-  const i = Math.asin((s - n) / e), o = [];
-  for (let a = 0; a <= t; a++)
-    o.push(vt(s, -e / 2, -Math.PI / 2 + (i + Math.PI / 2) * a / t));
-  for (let a = 0; a <= t; a++)
-    o.push(vt(n, e / 2, i + (Math.PI / 2 - i) * a / t));
-  return bt(o, r);
+  const i = Math.asin((s - n) / e), a = [];
+  for (let o = 0; o <= t; o++)
+    a.push(vt(s, -e / 2, -Math.PI / 2 + (i + Math.PI / 2) * o / t));
+  for (let o = 0; o <= t; o++)
+    a.push(vt(n, e / 2, i + (Math.PI / 2 - i) * o / t));
+  return bt(a, r);
 }
 function he(r, t, s, n) {
   ht(r, t), B(s, 3), B(n, 3);
-  const e = new G();
+  const e = new H();
   for (let i = 0; i < n; i++)
-    for (let o = 0; o < s; o++) {
-      const a = rt * i / n, c = rt * o / s, l = Math.cos(a), m = Math.sin(a), h = Math.cos(c), d = Math.sin(c);
+    for (let a = 0; a < s; a++) {
+      const o = rt * i / n, c = rt * a / s, l = Math.cos(o), f = Math.sin(o), u = Math.cos(c), h = Math.sin(c);
       e.vertex(
-        (r + t * h) * l,
-        (r + t * h) * m,
-        t * d,
-        h * l,
-        h * m,
-        d
+        (r + t * u) * l,
+        (r + t * u) * f,
+        t * h,
+        u * l,
+        u * f,
+        h
       );
-      const p = (i + 1) % n * s, u = (o + 1) % s, f = i * s + o, w = i * s + u;
-      e.i.push(f, p + o, w, w, p + o, p + u);
+      const p = (i + 1) % n * s, d = (a + 1) % s, m = i * s + a, g = i * s + d;
+      e.i.push(m, p + a, g, g, p + a, p + d);
     }
   return e.mesh();
 }
 function ce(r, t, s, n) {
   ht(r, t, s, n);
-  const e = [r / 2, t / 2, s / 2], i = Math.min(n, ...e) * 0.99999, o = new G(), a = (c, l) => l < 4 ? -e[c] + i * l / 3 : e[c] - i * (7 - l) / 3;
+  const e = [r / 2, t / 2, s / 2], i = Math.min(n, ...e) * 0.99999, a = new H(), o = (c, l) => l < 4 ? -e[c] + i * l / 3 : e[c] - i * (7 - l) / 3;
   for (let c = 0; c < 3; c++)
     for (const l of [-1, 1]) {
-      const m = o.p.length / 3;
-      for (let h = 0; h < 8; h++)
-        for (let d = 0; d < 8; d++) {
+      const f = a.p.length / 3;
+      for (let u = 0; u < 8; u++)
+        for (let h = 0; h < 8; h++) {
           const p = [0, 0, 0];
-          p[c] = l * e[c], p[(c + 1) % 3] = a((c + 1) % 3, d), p[(c + 2) % 3] = l * a((c + 2) % 3, h);
-          const u = p.map((y, A) => Math.max(-e[A] + i, Math.min(e[A] - i, y))), f = p.map((y, A) => y - u[A]), w = Math.hypot(...f), g = f[0] / w, M = f[1] / w, b = f[2] / w;
-          if (o.vertex(u[0] + i * g, u[1] + i * M, u[2] + i * b, g, M, b), d < 7 && h < 7) {
-            const y = m + h * 8 + d;
-            o.i.push(y, y + 1, y + 8, y + 8, y + 1, y + 9);
+          p[c] = l * e[c], p[(c + 1) % 3] = o((c + 1) % 3, h), p[(c + 2) % 3] = l * o((c + 2) % 3, u);
+          const d = p.map((b, A) => Math.max(-e[A] + i, Math.min(e[A] - i, b))), m = p.map((b, A) => b - d[A]), g = Math.hypot(...m), w = m[0] / g, v = m[1] / g, M = m[2] / g;
+          if (a.vertex(d[0] + i * w, d[1] + i * v, d[2] + i * M, w, v, M), h < 7 && u < 7) {
+            const b = f + u * 8 + h;
+            a.i.push(b, b + 1, b + 8, b + 8, b + 1, b + 9);
           }
         }
     }
-  return o.mesh();
+  return a.mesh();
 }
 function le(r) {
   ht(r);
-  const t = r, s = new G();
+  const t = r, s = new H();
   for (const [n, e] of [
     [-t, -t],
     [-t, t],
@@ -655,52 +655,52 @@ function le(r) {
   return s.i.push(0, 1, 2, 0, 2, 3), s.mesh();
 }
 function de(r) {
-  const [t, s, n, e] = [0, 1, 2, 3].map((c) => r[c] / 1e3), i = r[4] * Math.PI / 180, o = n - e / 2, a = [
-    { name: "pad", center: [0, o, 0], size: [s, e, t], angle: -i }
+  const [t, s, n, e] = [0, 1, 2, 3].map((c) => r[c] / 1e3), i = r[4] * Math.PI / 180, a = n - e / 2, o = [
+    { name: "pad", center: [0, a, 0], size: [s, e, t], angle: -i }
   ];
   for (const c of [-1, 1]) {
-    const l = c * 0.32 * t * Math.cos(i), m = o + c * 0.32 * t * Math.sin(i) - e * 0.35;
-    a.push(
-      { name: "post", center: [0, m / 2, l], size: [s * 0.26, m, 0.07], angle: 0 },
+    const l = c * 0.32 * t * Math.cos(i), f = a + c * 0.32 * t * Math.sin(i) - e * 0.35;
+    o.push(
+      { name: "post", center: [0, f / 2, l], size: [s * 0.26, f, 0.07], angle: 0 },
       { name: "base", center: [0, 0.0225, l], size: [s * 0.95, 0.045, 0.09], angle: 0 }
     );
   }
-  if (a.some((c) => c.size.some((l) => !(l > 0)))) throw new RangeError("Invalid bench dimensions");
-  return a;
+  if (o.some((c) => c.size.some((l) => !(l > 0)))) throw new RangeError("Invalid bench dimensions");
+  return o;
 }
 const $ = [0.74, 0.77, 0.79], pt = [0.84, 0.88, 0.91], ft = [0.48, 0.55, 0.62], Q = [46 / 255, 134 / 255, 1], O = [0.48, 0.53, 0.58], ue = [0.23, 0.27, 0.33], ot = [0, 0, 0, 1], pe = [1, 1, 1];
 class fe {
   parts = [];
   constructor(t = !1) {
-    const s = (e, i, o, a, c, l) => this.parts.push({
+    const s = (e, i, a, o, c, l) => this.parts.push({
       start: e * 3,
       end: i * 3,
       height: c,
       color: l,
-      model: H(),
-      mesh: ae(t ? 12 : 20, t ? 4 : 7, o, a, c)
+      model: G(),
+      mesh: ae(t ? 12 : 20, t ? 4 : 7, a, o, c)
     });
     s(E.pelvis, E.chest, gt, St, 0.36, $);
     for (const e of Xt) {
       if (e.child === E.spine || e.child === E.chest) continue;
-      const i = e.child === E.toeL || e.child === E.toeR, o = e.child === E.wristL || e.child === E.wristR ? 0.76 : e.child === E.kneeL || e.child === E.kneeR ? 0.81 : e.child === E.ankleL || e.child === E.ankleR ? 0.72 : 1;
+      const i = e.child === E.toeL || e.child === E.toeR, a = e.child === E.wristL || e.child === E.wristR ? 0.76 : e.child === E.kneeL || e.child === E.kneeR ? 0.81 : e.child === E.ankleL || e.child === E.ankleR ? 0.72 : 1;
       if (s(
         e.parent,
         e.child,
         i ? Yt : e.radius,
-        e.radius * o,
+        e.radius * a,
         e.length,
         e.side === "L" ? pt : e.side === "R" ? ft : $
       ), i) {
-        const { positions: a, normals: c } = this.parts.at(-1).mesh;
-        for (let l = 0; l < a.length; l += 3) {
-          const m = a[l + 1] > 0 ? 1.48 : 0.89;
-          a[l] = a[l] * m, c[l] = c[l] / m;
+        const { positions: o, normals: c } = this.parts.at(-1).mesh;
+        for (let l = 0; l < o.length; l += 3) {
+          const f = o[l + 1] > 0 ? 1.48 : 0.89;
+          o[l] = o[l] * f, c[l] = c[l] / f;
         }
       }
     }
     const n = t ? ut(10, 16) : ut(16, 24);
-    for (const [e, i, o] of [
+    for (const [e, i, a] of [
       [E.head, Vt, $],
       [E.spine, gt, $],
       [E.wristL, At, pt],
@@ -710,7 +710,7 @@ class fe {
         start: e * 3,
         end: e * 3,
         height: 0,
-        color: o,
+        color: a,
         mesh: n,
         model: wt(
           [0, 0, 0],
@@ -735,15 +735,15 @@ class fe {
   update(t) {
     const s = t.joints;
     for (let n = 0; n < this.parts.length; n++) {
-      const e = this.parts[n], i = e.start, o = e.end, a = e.model, c = s[i], l = s[i + 1], m = s[i + 2], h = s[o] - c, d = s[o + 1] - l, p = s[o + 2] - m;
-      if (a[12] = c + h * 0.5, a[13] = l + d * 0.5, a[14] = m + p * 0.5, e.height === 0) {
-        e.thumb && (a[12] = c + (i === E.wristL * 3 ? -0.029 : 0.029), a[14] = m + 0.018);
+      const e = this.parts[n], i = e.start, a = e.end, o = e.model, c = s[i], l = s[i + 1], f = s[i + 2], u = s[a] - c, h = s[a + 1] - l, p = s[a + 2] - f;
+      if (o[12] = c + u * 0.5, o[13] = l + h * 0.5, o[14] = f + p * 0.5, e.height === 0) {
+        e.thumb && (o[12] = c + (i === E.wristL * 3 ? -0.029 : 0.029), o[14] = f + 0.018);
         continue;
       }
-      const u = Math.hypot(h, d, p), f = u ? h / u : 0, w = u ? d / u : 1, g = u ? p / u : 0, M = Math.hypot(w, g), b = M ? -w / M : 1, y = M ? g / M : 0;
-      a[0] = w * b - g * y, a[1] = -f * b, a[2] = f * y;
-      const A = Math.max(1e-4, u / e.height);
-      a[4] = f * A, a[5] = w * A, a[6] = g * A, a[8] = 0, a[9] = y, a[10] = b;
+      const d = Math.hypot(u, h, p), m = d ? u / d : 0, g = d ? h / d : 1, w = d ? p / d : 0, v = Math.hypot(g, w), M = v ? -g / v : 1, b = v ? w / v : 0;
+      o[0] = g * M - w * b, o[1] = -m * M, o[2] = m * b;
+      const A = Math.max(1e-4, d / e.height);
+      o[4] = m * A, o[5] = g * A, o[6] = w * A, o[8] = 0, o[9] = b, o[10] = M;
     }
   }
 }
@@ -751,76 +751,76 @@ class mt {
   parts = [];
   parents;
   constructor(t, s = !1) {
-    this.parents = t.map(() => H());
+    this.parents = t.map(() => G());
     const n = oe(32), e = ct([0, 0, 1], -Math.PI / 2);
-    t.forEach(({ type: i, params: o }, a) => {
-      const c = (d, p, u, f = ot, w = pe) => {
+    t.forEach(({ type: i, params: a }, o) => {
+      const c = (h, p, d, m = ot, g = pe) => {
         this.parts.push({
-          mesh: d,
+          mesh: h,
           color: p,
-          equipment: a,
-          local: wt(u, f, w),
-          model: H()
+          equipment: o,
+          local: wt(d, m, g),
+          model: G()
         });
-      }, l = (d, p, u, f) => {
-        p > 0 && u > 0 && c(n, f, [d, 0, 0], e, [u, p, u]);
-      }, m = (d, p, u, f, w, g, M, b = ot) => {
-        d > 0 && p > 0 && u > 0 && c(
-          ce(d, p, u, Math.min(0.025, d / 5, p / 5, u / 5)),
-          f,
-          [w, g, M],
-          b
+      }, l = (h, p, d, m) => {
+        p > 0 && d > 0 && c(n, m, [h, 0, 0], e, [d, p, d]);
+      }, f = (h, p, d, m, g, w, v, M = ot) => {
+        h > 0 && p > 0 && d > 0 && c(
+          ce(h, p, d, Math.min(0.025, h / 5, p / 5, d / 5)),
+          m,
+          [g, w, v],
+          M
         );
-      }, h = (d) => o[d] / 1e3;
+      }, u = (h) => a[h] / 1e3;
       switch (i) {
         case L.none:
           break;
         case L.pullupBar:
-          l(0, h(0), h(1), O);
+          l(0, u(0), u(1), O);
           break;
         case L.dumbbell:
-          l(0, h(0), h(1), O);
-          for (const d of [-1, 1]) l(d * (h(0) + h(3)) / 2, h(3), h(2), Q);
+          l(0, u(0), u(1), O);
+          for (const h of [-1, 1]) l(h * (u(0) + u(3)) / 2, u(3), u(2), Q);
           break;
         case L.barbell: {
-          const d = h(0), p = h(1), u = h(5), f = h(3);
-          if (l(0, d, p, s ? Q : O), s) break;
-          for (const w of [-1, 1]) {
-            const g = d / 2 - u;
-            l(w * (u + g / 2), g, p * 1.65, O);
-            for (let M = 0; M < o[4]; M++)
-              l(w * (u + (M + 0.5) * f), f, h(2), Q);
+          const h = u(0), p = u(1), d = u(5), m = u(3);
+          if (l(0, h, p, s ? Q : O), s) break;
+          for (const g of [-1, 1]) {
+            const w = h / 2 - d;
+            l(g * (d + w / 2), w, p * 1.65, O);
+            for (let v = 0; v < a[4]; v++)
+              l(g * (d + (v + 0.5) * m), m, u(2), Q);
           }
           break;
         }
         case L.bench: {
-          for (const d of de(o))
-            m(
-              ...d.size,
-              d.name === "post" ? O : ue,
-              ...d.center,
-              ct([1, 0, 0], d.angle)
+          for (const h of de(a))
+            f(
+              ...h.size,
+              h.name === "post" ? O : ue,
+              ...h.center,
+              ct([1, 0, 0], h.angle)
             );
           break;
         }
         case L.ring:
         case L.rings: {
-          const d = h(1), p = h(0) + d;
-          if (d <= 0 || h(0) <= 0) break;
-          const u = he(p, d, 14, 40);
-          for (const f of i === L.ring ? [0] : [-1, 1]) {
-            const w = f * h(2) / 2;
-            c(u, Q, [w, 0, 0]);
-            const g = Gt(i, o);
-            m(
-              h(4),
-              h(3),
-              Math.min(9e-3, h(4)),
+          const h = u(1), p = u(0) + h;
+          if (h <= 0 || u(0) <= 0) break;
+          const d = he(p, h, 14, 40);
+          for (const m of i === L.ring ? [0] : [-1, 1]) {
+            const g = m * u(2) / 2;
+            c(d, Q, [g, 0, 0]);
+            const w = Ht(i, a);
+            f(
+              u(4),
+              u(3),
+              Math.min(9e-3, u(4)),
               O,
-              w,
-              p + d + Math.cos(g) * h(3) / 2,
-              Math.sin(g) * h(3) / 2,
-              ct([1, 0, 0], g)
+              g,
+              p + h + Math.cos(w) * u(3) / 2,
+              Math.sin(w) * u(3) / 2,
+              ct([1, 0, 0], w)
             );
           }
           break;
@@ -831,14 +831,14 @@ class mt {
   update(t) {
     const s = t.equipment;
     for (let n = 0; n < this.parents.length; n++) {
-      const e = n * 7, i = this.parents[n], o = s[e + 3], a = s[e + 4], c = s[e + 5], l = s[e + 6];
-      i[0] = 1 - 2 * (a * a + c * c), i[1] = 2 * (o * a + l * c), i[2] = 2 * (o * c - l * a), i[4] = 2 * (o * a - l * c), i[5] = 1 - 2 * (o * o + c * c), i[6] = 2 * (a * c + l * o), i[8] = 2 * (o * c + l * a), i[9] = 2 * (a * c - l * o), i[10] = 1 - 2 * (o * o + a * a), i[12] = s[e], i[13] = s[e + 1], i[14] = s[e + 2];
+      const e = n * 7, i = this.parents[n], a = s[e + 3], o = s[e + 4], c = s[e + 5], l = s[e + 6];
+      i[0] = 1 - 2 * (o * o + c * c), i[1] = 2 * (a * o + l * c), i[2] = 2 * (a * c - l * o), i[4] = 2 * (a * o - l * c), i[5] = 1 - 2 * (a * a + c * c), i[6] = 2 * (o * c + l * a), i[8] = 2 * (a * c + l * o), i[9] = 2 * (o * c - l * a), i[10] = 1 - 2 * (a * a + o * o), i[12] = s[e], i[13] = s[e + 1], i[14] = s[e + 2];
     }
     for (let n = 0; n < this.parts.length; n++) {
-      const e = this.parts[n], i = this.parents[e.equipment], o = e.local, a = e.model;
+      const e = this.parts[n], i = this.parents[e.equipment], a = e.local, o = e.model;
       for (let c = 0; c < 16; c += 4)
         for (let l = 0; l < 3; l++)
-          a[c + l] = i[l] * o[c] + i[4 + l] * o[c + 1] + i[8 + l] * o[c + 2] + (c === 12 ? i[12 + l] : 0);
+          o[c + l] = i[l] * a[c] + i[4 + l] * a[c + 1] + i[8 + l] * a[c + 2] + (c === 12 ? i[12 + l] : 0);
     }
   }
 }
@@ -896,8 +896,8 @@ class we {
     J([-0.43, 1, 0.66], 2e-3),
     J([-0.46, 1, 0.67], 2e-3)
   ];
-  view = H();
-  projection = H();
+  view = G();
+  projection = G();
   camera = { ...st };
   theme;
   dpr = 1;
@@ -910,6 +910,7 @@ class we {
   targetY = 0.87;
   barPath = !1;
   builtForBarPath = !1;
+  lastDrawCheck = -1 / 0;
   initialize() {
     const t = this.gl;
     try {
@@ -929,18 +930,18 @@ class we {
     ), n.addEventListener(
       "pointermove",
       (i) => {
-        const o = s.get(i.pointerId);
-        if (o) {
+        const a = s.get(i.pointerId);
+        if (a) {
           if (s.size === 2) {
-            const a = [...s.values()].find((m) => m !== o), c = Math.hypot(o.x - a.x, o.y - a.y), l = Math.hypot(i.clientX - a.x, i.clientY - a.y);
+            const o = [...s.values()].find((f) => f !== a), c = Math.hypot(a.x - o.x, a.y - o.y), l = Math.hypot(i.clientX - o.x, i.clientY - o.y);
             c > 4 && l > 4 && this.setCameraState({ ...this.camera, distance: this.camera.distance * c / l });
           } else
             this.setCameraState({
-              yaw: this.camera.yaw - (i.clientX - o.x) * 0.011,
-              pitch: this.camera.pitch + (i.clientY - o.y) * 9e-3,
+              yaw: this.camera.yaw - (i.clientX - a.x) * 0.011,
+              pitch: this.camera.pitch + (i.clientY - a.y) * 9e-3,
               distance: this.camera.distance
             });
-          o.x = i.clientX, o.y = i.clientY, t?.(this.getCameraState());
+          a.x = i.clientX, a.y = i.clientY, t?.(this.getCameraState());
         }
       },
       e
@@ -978,13 +979,13 @@ class we {
     this.theme = t;
   }
   resize(t, s, n = window.devicePixelRatio || 1) {
-    if (![t, s, n].every((a) => Number.isFinite(a) && a > 0))
+    if (![t, s, n].every((o) => Number.isFinite(o) && o > 0))
       throw new RangeError("Invalid viewport size");
     n = Math.min(n, 2, 2048 / Math.max(t, s));
     const e = Math.max(1, Math.round(t * n)), i = Math.max(1, Math.round(s * n));
     this.dpr = n, this.canvas.width !== e && (this.canvas.width = e), this.canvas.height !== i && (this.canvas.height = i), this.canvas.style.width = `${t}px`, this.canvas.style.height = `${s}px`, this.lost || this.gl.viewport(0, 0, e, i);
-    const o = 2 * Math.atan(Math.tan(0.33) * Math.max(1, i / e));
-    this.projection = jt(o, e / i, 0.05, 30);
+    const a = 2 * Math.atan(Math.tan(0.33) * Math.max(1, i / e));
+    this.projection = jt(a, e / i, 0.05, 30);
   }
   activate(t) {
     const s = this.gl;
@@ -993,45 +994,52 @@ class we {
   draw(t) {
     this.body.draw(this.gl, t), this.equipment.draw(this.gl, t);
   }
-  render(t, s) {
+  render(t, s, n = !1) {
     if (this.disposed) throw new Error("Renderer was disposed");
     if (this.lost) {
       this.clip = t, this.phase = s;
       return;
     }
     if (this.phase = s, this.clip !== t || this.barPath !== this.builtForBarPath) {
-      this.equipment.dispose(), this.pose = Nt(t.jointCount, t.equipment.length);
-      let f = 0;
-      for (let g = 1; g < t.jointPositions.length; g += 3) f = Math.max(f, t.jointPositions[g]);
-      const w = t.equipment.some((g) => g.type === L.ring || g.type === L.rings);
-      this.targetY = w ? 0.72 : Math.max(0.35, (f + 0.1) * 0.5), this.props = new mt(t.equipment, this.barPath), this.builtForBarPath = this.barPath, this.equipment = new dt(this.gl, this.props.parts), this.clip = t;
+      this.lastDrawCheck = -1 / 0, this.equipment.dispose(), this.pose = Nt(t.jointCount, t.equipment.length);
+      let w = 0;
+      for (let M = 1; M < t.jointPositions.length; M += 3) w = Math.max(w, t.jointPositions[M]);
+      const v = t.equipment.some((M) => M.type === L.ring || M.type === L.rings);
+      this.targetY = v ? 0.72 : Math.max(0.35, (w + 0.1) * 0.5), this.props = new mt(t.equipment, this.barPath), this.builtForBarPath = this.barPath, this.equipment = new dt(this.gl, this.props.parts), this.clip = t;
     }
     Qt(t, s, this.pose), this.figure.update(this.pose), this.props.update(this.pose), this.body.update(), this.equipment.update();
-    const { yaw: n, pitch: e, distance: i } = this.camera, o = this.view, a = Math.cos(n), c = Math.sin(n), l = Math.cos(e), m = Math.sin(e);
-    o[0] = a, o[1] = -c * m, o[2] = c * l, o[4] = 0, o[5] = l, o[6] = m, o[8] = -c, o[9] = -a * m, o[10] = a * l, o[13] = -this.targetY * l, o[14] = -i - this.targetY * m;
-    const h = this.gl, d = this.theme === "dark";
-    d ? h.clearColor(0.155, 0.185, 0.225, 1) : h.clearColor(0.951, 0.96, 0.968, 1), h.clear(h.COLOR_BUFFER_BIT | h.DEPTH_BUFFER_BIT | h.STENCIL_BUFFER_BIT), h.disable(h.CULL_FACE), h.disable(h.DEPTH_TEST), h.enable(h.BLEND), h.blendFuncSeparate(h.SRC_ALPHA, h.ONE_MINUS_SRC_ALPHA, h.ONE, h.ONE_MINUS_SRC_ALPHA), this.activate(this.grid), h.uniform4f(
+    const { yaw: e, pitch: i, distance: a } = this.camera, o = this.view, c = Math.cos(e), l = Math.sin(e), f = Math.cos(i), u = Math.sin(i);
+    o[0] = c, o[1] = -l * u, o[2] = l * f, o[4] = 0, o[5] = f, o[6] = u, o[8] = -l, o[9] = -c * u, o[10] = c * f, o[13] = -this.targetY * f, o[14] = -a - this.targetY * u;
+    const h = this.gl, p = this.theme === "dark";
+    p ? h.clearColor(0.155, 0.185, 0.225, 1) : h.clearColor(0.951, 0.96, 0.968, 1), h.clear(h.COLOR_BUFFER_BIT | h.DEPTH_BUFFER_BIT | h.STENCIL_BUFFER_BIT), h.disable(h.CULL_FACE), h.disable(h.DEPTH_TEST), h.enable(h.BLEND), h.blendFuncSeparate(h.SRC_ALPHA, h.ONE_MINUS_SRC_ALPHA, h.ONE, h.ONE_MINUS_SRC_ALPHA), this.activate(this.grid), h.uniform4f(
       this.grid.tint,
-      d ? 0.66 : 0.34,
-      d ? 0.74 : 0.42,
-      d ? 0.85 : 0.5,
-      d ? 0.19 : 0.22
+      p ? 0.66 : 0.34,
+      p ? 0.74 : 0.42,
+      p ? 0.85 : 0.5,
+      p ? 0.19 : 0.22
     ), this.floor.draw(), h.enable(h.STENCIL_TEST), h.stencilOp(h.KEEP, h.KEEP, h.REPLACE), this.activate(this.shadow);
-    const p = this.shadowSamples.length === 1;
-    d ? h.uniform4f(this.shadow.tint, 0.015, 0.025, 0.045, p ? 0.47 : 0.16) : h.uniform4f(this.shadow.tint, 0.05, 0.09, 0.15, p ? 0.12 : 0.035);
-    for (let f = 0; f < this.shadowSamples.length; f++) {
-      const w = 1 << f;
-      h.stencilMask(w), h.stencilFunc(h.NOTEQUAL, w, w), h.uniformMatrix4fv(this.shadow.shadow, !1, this.shadowSamples[f]), this.draw(this.shadow);
+    const d = this.shadowSamples.length === 1;
+    p ? h.uniform4f(this.shadow.tint, 0.015, 0.025, 0.045, d ? 0.47 : 0.16) : h.uniform4f(this.shadow.tint, 0.05, 0.09, 0.15, d ? 0.12 : 0.035);
+    for (let w = 0; w < this.shadowSamples.length; w++) {
+      const v = 1 << w;
+      h.stencilMask(v), h.stencilFunc(h.NOTEQUAL, v, v), h.uniformMatrix4fv(this.shadow.shadow, !1, this.shadowSamples[w]), this.draw(this.shadow);
     }
     h.stencilMask(16), h.stencilFunc(h.ALWAYS, 16, 16), h.disable(h.BLEND), h.enable(h.DEPTH_TEST), h.enable(h.CULL_FACE), h.cullFace(h.BACK), this.activate(this.cel), this.draw(this.cel), h.stencilMask(0), h.stencilFunc(h.EQUAL, 0, 16), h.cullFace(h.FRONT), this.activate(this.outline), h.uniform4f(
       this.outline.tint,
-      (d ? 11 : 20) / 255,
-      (d ? 13 : 22) / 255,
-      (d ? 16 : 26) / 255,
+      (p ? 11 : 20) / 255,
+      (p ? 13 : 22) / 255,
+      (p ? 16 : 26) / 255,
       1
     );
-    const u = this.dpr * Math.min(1.65, Math.max(0.75, this.canvas.height / this.dpr * 5e-3));
-    h.uniform2f(this.outline.stroke, 2 * u / this.canvas.width, 2 * u / this.canvas.height), this.draw(this.outline), h.stencilMask(255), h.disable(h.STENCIL_TEST), h.bindVertexArray(null);
+    const m = this.dpr * Math.min(1.65, Math.max(0.75, this.canvas.height / this.dpr * 5e-3));
+    h.uniform2f(this.outline.stroke, 2 * m / this.canvas.width, 2 * m / this.canvas.height), this.draw(this.outline), h.stencilMask(255), h.disable(h.STENCIL_TEST), h.bindVertexArray(null);
+    const g = performance.now();
+    if (!n || g - this.lastDrawCheck >= 1e3) {
+      this.lastDrawCheck = g;
+      const w = h.getError();
+      if (w !== h.NO_ERROR && w !== h.CONTEXT_LOST_WEBGL)
+        throw new Error("WebGL drawing failed (" + w + ")");
+    }
   }
   capturePngDataUrl() {
     if (!this.clip || this.lost || this.disposed) throw new Error("Preview unavailable");
@@ -1069,40 +1077,40 @@ class ge {
     try {
       this.renderer = new we(this.canvas, {
         ...n,
-        onError: (a) => this.fail(a),
+        onError: (o) => this.fail(o),
         quality: n.quality ?? "compact",
-        onCameraChange: (a) => {
-          this.request(), n.onCameraChange?.(a);
+        onCameraChange: (o) => {
+          this.request(), n.onCameraChange?.(o);
         }
       });
-      const i = (a, c) => {
-        this.disposed || a <= 0 || c <= 0 || (this.renderer.resize(a, c), this.request());
+      const i = (o, c) => {
+        this.disposed || o <= 0 || c <= 0 || (this.renderer.resize(o, c), this.request());
       };
-      this.resize = new ResizeObserver((a) => {
-        const c = a[0].contentRect;
+      this.resize = new ResizeObserver((o) => {
+        const c = o[0].contentRect;
         i(c.width, c.height);
-      }), this.visibility = new IntersectionObserver((a) => {
-        this.visible = a.at(-1).isIntersecting, this.reschedule();
+      }), this.visibility = new IntersectionObserver((o) => {
+        this.visible = o.at(-1).isIntersecting, this.reschedule();
       });
-      const o = { signal: this.events.signal };
-      document.addEventListener("visibilitychange", () => this.reschedule(), o), e.addEventListener(
+      const a = { signal: this.events.signal };
+      document.addEventListener("visibilitychange", () => this.reschedule(), a), e.addEventListener(
         "change",
         () => {
           e.matches && this.pause();
         },
-        o
+        a
       ), this.canvas.addEventListener(
         "webglcontextlost",
         () => {
           this.lost = !0, this.reschedule();
         },
-        o
+        a
       ), this.canvas.addEventListener(
         "webglcontextrestored",
         () => {
           this.lost = !1, this.reschedule();
         },
-        o
+        a
       ), t.append(this.canvas), this.resize.observe(t), this.visibility.observe(t), i(t.clientWidth, t.clientHeight);
     } catch (i) {
       throw this.dispose(), i;
@@ -1128,7 +1136,7 @@ class ge {
     }
     this.previous = this.running ? t : null;
     try {
-      this.renderer.render(this.clip, this.position);
+      this.renderer.render(this.clip, this.position, this.running);
     } catch (s) {
       this.fail(s);
       return;
@@ -1173,7 +1181,11 @@ class ge {
     if (this.disposed) return;
     this.disposed = !0, this.running = !1, cancelAnimationFrame(this.frame), this.events.abort(), this.visibility?.disconnect(), this.resize?.disconnect(), this.renderer?.dispose();
     const t = this.canvas.getContext("webgl2");
-    t && !t.isContextLost() && t.getExtension("WEBGL_lose_context")?.loseContext(), this.canvas.remove();
+    if (t) {
+      const s = () => t.getExtension("WEBGL_lose_context")?.loseContext();
+      t.isContextLost() ? this.canvas.addEventListener("webglcontextrestored", s, { once: !0 }) : s();
+    }
+    this.canvas.remove();
   }
 }
 export {

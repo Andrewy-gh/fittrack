@@ -11,8 +11,8 @@ const catalog = await readJson(
 const mappings = await readJson("src/features/exercises/demonstrations.json");
 const runtime = resolve(source, "player");
 const pkg = await readJson(resolve(runtime, "package.json"));
-if (pkg.name !== "@eae/player" || pkg.version !== "0.4.1")
-  throw new Error("Expected the reviewed player v0.4.1");
+if (pkg.name !== "@eae/player" || pkg.version !== "0.4.2")
+  throw new Error("Expected the reviewed player v0.4.2");
 const clips = "src/features/exercises/clips";
 for (const [id, clip] of Object.entries(mappings)) {
   if (!catalog.some((entry) => entry.id === id) || !/^[a-z0-9-]+$/.test(clip))

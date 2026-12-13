@@ -219,6 +219,28 @@ for (const failure of ["initialization", "frame", "upload"] as const) {
   });
 }
 
+test("non-throwing GL errors during playback offer a fresh player", async ({
+  page,
+}) => {
+  await page.goto("/exercises/3");
+  await page.getByRole("button", { name: "Exercise demonstration" }).click();
+  const pause = page.getByRole("button", { name: "Pause", exact: true });
+  await expect(pause).toBeVisible();
+  await page.locator("canvas").evaluate((canvas) => {
+    if (!(canvas instanceof HTMLCanvasElement)) throw new Error("No canvas");
+    const gl = canvas.getContext("webgl2");
+    if (!gl) throw new Error("No WebGL");
+    // A negative count sets GL INVALID_VALUE without throwing JavaScript.
+    const draw = gl.drawElements.bind(gl);
+    gl.drawElements = (mode, _count, type, offset) =>
+      draw(mode, -1, type, offset);
+  });
+  const retry = page.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  await retry.click();
+  await expect(pause).toBeVisible();
+});
+
 test("context loss offers recovery or a fresh player at normal speed", async ({
   page,
 }) => {
@@ -227,7 +249,8 @@ test("context loss offers recovery or a fresh player at normal speed", async ({
   const slow = page.getByRole("button", { name: "0.5× speed" });
   const pause = page.getByRole("button", { name: "Pause", exact: true });
   const retry = page.getByRole("button", { name: "Retry" });
-  await slow.click();
+  await slow.press("Enter");
+  const toggle = page.getByRole("button", { name: "Exercise demonstration" });
   const extension = await page.locator("canvas").evaluateHandle((canvas) => {
     if (!(canvas instanceof HTMLCanvasElement)) throw new Error("No canvas");
     const ext = canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context");
@@ -236,15 +259,40 @@ test("context loss offers recovery or a fresh player at normal speed", async ({
   });
   await extension.evaluate((ext) => ext.loseContext());
   await expect(retry).toBeVisible();
+  await expect.soft(toggle).toBeFocused();
   await expect(pause).toHaveCount(0);
+  await retry.focus();
   await extension.evaluate((ext) => ext.restoreContext());
   await expect(pause).toBeVisible();
+  await expect.soft(toggle).toBeFocused();
   await expect(slow).toHaveAttribute("aria-pressed", "true");
+  const retired = await page.locator("canvas").evaluateHandle((canvas) => {
+    if (!(canvas instanceof HTMLCanvasElement)) throw new Error("No canvas");
+    const gl = canvas.getContext("webgl2");
+    if (!gl) throw new Error("No WebGL");
+    return {
+      gl,
+      restored: new Promise<void>((resolve) =>
+        canvas.addEventListener("webglcontextrestored", () => resolve(), {
+          once: true,
+        }),
+      ),
+    };
+  });
   await extension.evaluate((ext) => ext.loseContext());
-  await retry.click();
+  await retry.press("Enter");
   await expect(pause).toBeVisible();
+  await expect.soft(toggle).toBeFocused();
   await expect(slow).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("canvas")).toHaveCount(1);
+  await extension.evaluate((ext) => ext.restoreContext());
+  expect(
+    await retired.evaluate(async (old) => {
+      await old.restored;
+      return old.gl.isContextLost();
+    }),
+  ).toBe(true);
+  await retired.dispose();
   await extension.dispose();
 });
 

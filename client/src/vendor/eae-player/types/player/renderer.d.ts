@@ -43,6 +43,7 @@ export declare class ExerciseRenderer {
     private targetY;
     private barPath;
     private builtForBarPath;
+    private lastDrawCheck;
     constructor(canvas: HTMLCanvasElement, options?: RenderOptions);
     private initialize;
     private attachOrbit;
@@ -55,7 +56,7 @@ export declare class ExerciseRenderer {
     resize(cssWidth: number, cssHeight: number, dpr?: number): void;
     private activate;
     private draw;
-    render(clip: DecodedClip, phase: number): void;
+    render(clip: DecodedClip, phase: number, continuous?: boolean): void;
     capturePngDataUrl(): string;
     dispose(): void;
 }
