@@ -42,6 +42,7 @@ func TestAssistantHTTPBoundary(t *testing.T) {
 	}{
 		{"GET", "/.well-known/oauth-protected-resource/mcp", 200},
 		{"GET", "/.well-known/oauth-authorization-server", 200},
+		{"GET", "/api/assistant-drafts", 401}, {"DELETE", "/api/assistant-drafts/example", 401},
 		{"POST", "/mcp", 401}, {"GET", "/api/workouts", 401}, {"GET", "/api/assistants", 401},
 		{"POST", "/api/assistants/approve", 401}, {"PUT", "/api/exercise-targets/1", 401},
 	} {

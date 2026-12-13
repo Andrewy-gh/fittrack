@@ -6,13 +6,17 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { createContext, useContext } from "react";
 import { clearCurrentDeviceAccountState } from "@/features/account/utils/current-device-state";
 import { afterEach, expect, it, vi } from "vitest";
 import { getWorkoutListQueryOptions } from "../api/workout-query-options";
 import { WorkoutsPage } from "./workouts-page";
-import { newWorkoutSearchValidator } from "@/lib/route-search-validation";
+import {
+  newWorkoutSearchValidator,
+  workoutsSearchValidator,
+} from "@/lib/route-search-validation";
 import {
   lunaWorkoutDraftStorage,
   workoutDraftStorage,
@@ -32,7 +36,34 @@ const AccountContext = createContext(user);
 const workout = { date: "2026-10-08T12:00:00Z", exercises: [] };
 const lunaDraft = { conversationId: 12, sourceRunId: 34, workout };
 
-async function mountList() {
+const proposals = vi.hoisted(() => ({
+  getAssistantDrafts: vi.fn(),
+  deleteAssistantDraftsById: vi.fn(),
+}));
+vi.mock("@/client/sdk.gen", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/client/sdk.gen")>()),
+  ...proposals,
+}));
+const proposed = {
+  id: "proposal-1",
+  client: "Claude",
+  createdAt: "2026-12-12T12:34:00Z",
+  proposal: {
+    focus: "Push session",
+    notes: "Pause on each rep",
+    exercises: [
+      {
+        name: "Bench",
+        sets: [
+          { setType: "warmup", weightLb: 65, reps: 10 },
+          { setType: "working", reps: 8 },
+        ],
+      },
+    ],
+  },
+};
+async function mountList(initial = "/workouts") {
+  proposals.getAssistantDrafts.mockResolvedValue({ data: [] });
   const queryClient = new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity } },
   });
@@ -43,9 +74,7 @@ async function mountList() {
   const list = createRoute({
     getParentRoute: () => root,
     path: "/workouts/",
-    validateSearch: (search: Record<string, unknown>) => ({
-      page: typeof search.page === "number" ? search.page : undefined,
-    }),
+    validateSearch: workoutsSearchValidator,
     component: function List() {
       return (
         <WorkoutsPage
@@ -62,7 +91,7 @@ async function mountList() {
   });
   const router = createRouter({
     routeTree: root.addChildren([list, editor]),
-    history: createMemoryHistory({ initialEntries: ["/workouts"] }),
+    history: createMemoryHistory({ initialEntries: [initial] }),
   });
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   const page = (account: typeof user) => (
@@ -85,6 +114,8 @@ afterEach(() => {
   workoutDraftStorage.clear(user.id);
   lunaWorkoutDraftStorage.clear(user.id);
   vi.restoreAllMocks();
+  proposals.getAssistantDrafts.mockReset();
+  proposals.deleteAssistantDraftsById.mockReset();
 });
 
 it("parses each stored draft only when its bytes change, including cross-tab changes", async () => {
@@ -267,4 +298,71 @@ it("retries an identical payload after a quota failure", async () => {
     expect(lunaWorkoutDraftStorage.save(user.id, lunaDraft)).toBe(true);
   });
   expectResumeLinks();
+});
+
+it("opens a linked proposal for review and starts an editable copy only on request", async () => {
+  const person = userEvent.setup();
+  lunaWorkoutDraftStorage.save(user.id, lunaDraft);
+  proposals.getAssistantDrafts.mockResolvedValueOnce({ data: [proposed] });
+  const { router } = await mountList("/workouts?draft=proposal-1");
+  expect(await screen.findByText("Push session")).toBeVisible();
+  expect(screen.getByText(/10 reps × 65 lb/)).toBeVisible();
+  expect(workoutDraftStorage.load(user.id)).toBeNull();
+  await person.click(screen.getByRole("button", { name: "Start workout" }));
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/workouts/new"),
+  );
+  expect(workoutDraftStorage.load(user.id)).toMatchObject({
+    dateIntent: { kind: "instant" },
+    workoutFocus: "Push session",
+    notes: "Pause on each rep",
+    exercises: [
+      {
+        name: "Bench",
+        sets: [
+          { setType: "warmup", reps: 10, weight: 65 },
+          { setType: "working", reps: 8 },
+        ],
+      },
+    ],
+  });
+  expect(lunaWorkoutDraftStorage.load(user.id)?.conversationId).toBe(12);
+  expect(workoutDraftStorage.load(otherUser.id)).toBeNull();
+  expect(proposals.deleteAssistantDraftsById).not.toHaveBeenCalled();
+});
+
+it("protects an in-progress workout and removes only the confirmed account proposal", async () => {
+  const person = userEvent.setup();
+  workoutDraftStorage.save(workout, user.id);
+  proposals.getAssistantDrafts.mockResolvedValueOnce({ data: [proposed] });
+  proposals.deleteAssistantDraftsById.mockResolvedValue({});
+  await mountList("/workouts?draft=proposal-1");
+  expect(
+    await screen.findByRole("button", { name: "Start workout" }),
+  ).toBeDisabled();
+  await person.click(screen.getByRole("button", { name: "Remove" }));
+  expect(proposals.deleteAssistantDraftsById).not.toHaveBeenCalled();
+  await person.click(screen.getByRole("button", { name: "Confirm removal" }));
+  await waitFor(() => expect(screen.queryByText("Push session")).toBeNull());
+  expect(proposals.deleteAssistantDraftsById).toHaveBeenCalledWith(
+    expect.objectContaining({
+      headers: { "x-fittrack-expected-user": user.id },
+      path: { id: proposed.id },
+    }),
+  );
+  expect(workoutDraftStorage.load(user.id)?.date).toBe(workout.date);
+});
+it("does not replace a draft written in another tab between rendering and starting", async () => {
+  const person = userEvent.setup();
+  proposals.getAssistantDrafts.mockResolvedValueOnce({ data: [proposed] });
+  const { router } = await mountList("/workouts?draft=proposal-1");
+  const button = await screen.findByRole("button", { name: "Start workout" });
+  localStorage.setItem(
+    "workout-entry-form-data-" + user.id,
+    JSON.stringify(workout),
+  );
+  await person.click(button);
+  expect(await screen.findByRole("alert")).toHaveTextContent("current workout");
+  expect(workoutDraftStorage.load(user.id)?.date).toBe(workout.date);
+  expect(router.state.location.pathname).toBe("/workouts");
 });

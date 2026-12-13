@@ -33,6 +33,7 @@ export const newWorkoutSearchValidator = valibotValidator(
 /** Search validator for the workouts list route. */
 export const workoutsSearchValidator = valibotValidator(
   v.object({
+    draft: v.optional(v.string()),
     focusArea: v.optional(v.string()),
     sortOrder: optionalSortOrderSearchParam,
     itemsPerPage: optionalPositiveIntegerSearchParam,

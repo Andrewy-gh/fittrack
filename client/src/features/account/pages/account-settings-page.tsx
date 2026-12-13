@@ -284,7 +284,7 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
             Connected assistants
           </h2>
           <p className="text-sm text-muted-foreground">
-            Manage read-only access to your workouts and goals.
+            Choose who can read your training data or propose workouts.
           </p>
         </div>
         <Button

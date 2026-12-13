@@ -34,13 +34,14 @@ export function AssistantSettings({
   const scopes = params.get("scope")?.split(" ") ?? [];
   const [history, setHistory] = useState(false);
   const [profile, setProfile] = useState(false);
+  const [drafts, setDrafts] = useState(false);
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const authorize = useMutation({
     mutationFn: async (deny: boolean) => {
       const { data } = await postAssistantsApprove({
         headers,
         throwOnError: true,
-        body: { request, history, profile, timezone, deny },
+        body: { request, history, profile, drafts, timezone, deny },
       });
       if (!data.url || !callback || !data.url.startsWith(callback + "?"))
         throw new Error("Unexpected callback");
@@ -132,9 +133,27 @@ export function AssistantSettings({
                       </span>
                     </label>
                   )}
+                  {scopes.includes("drafts:create") && (
+                    <label className="flex items-start gap-3">
+                      <input
+                        type="checkbox"
+                        className="mt-1"
+                        checked={drafts}
+                        onChange={(e) => setDrafts(e.target.checked)}
+                      />
+                      <span>
+                        Create workout drafts
+                        <span className="block text-sm text-muted-foreground">
+                          Send proposals to Workouts for your review. Only you
+                          can start, edit or log them. Drafts stay until you
+                          remove them, even after disconnecting.
+                        </span>
+                      </span>
+                    </label>
+                  )}
                 </fieldset>
                 <p className="text-sm">
-                  Read only. FitTrack excludes workout notes, the movement
+                  FitTrack excludes logged workout notes, the movement
                   limitations field and chat messages. Disconnecting stops
                   future requests. The assistant may keep data already received.
                 </p>
@@ -146,7 +165,9 @@ export function AssistantSettings({
                 )}
                 <div className="flex gap-3">
                   <Button
-                    disabled={authorize.isPending || (!profile && !history)}
+                    disabled={
+                      authorize.isPending || (!profile && !history && !drafts)
+                    }
                     onClick={() => authorize.mutate(false)}
                   >
                     Allow access
@@ -169,7 +190,8 @@ export function AssistantSettings({
             <section className="space-y-2">
               <p>
                 Add this remote MCP server in your assistant and sign in to
-                FitTrack.
+                FitTrack. To add draft permission, reconnect your assistant and
+                select Create workout drafts.
               </p>
               <code className="block break-all rounded-md bg-muted p-3">
                 {query.data.endpoint}
@@ -196,6 +218,8 @@ export function AssistantSettings({
                 <p>
                   {[
                     c.scope?.includes("workouts:read") && "Workouts",
+                    c.scope?.includes("drafts:create") &&
+                      "Create workout drafts",
                     c.scope?.includes("profile:read") &&
                       "Training profile and synced goals",
                   ]
@@ -224,7 +248,7 @@ export function AssistantSettings({
           )}
           {revoke.isError && <p role="alert">Disconnect failed. Try again.</p>}
           <p className="text-sm text-muted-foreground">
-            Disconnecting blocks new reads. It doesn't remove information
+            Disconnecting blocks new requests. It doesn't remove information
             already shared.
           </p>
         </>

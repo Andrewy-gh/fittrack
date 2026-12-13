@@ -13,7 +13,7 @@ A full-stack fitness tracking application with a Go backend and React frontend.
 
 ## Connect an assistant
 
-[Set up ChatGPT or Claude](docs/connected-assistants.md) to read your workout history and saved goals. Check the signed-in FitTrack account before approving each connection.
+[Set up ChatGPT or Claude](docs/connected-assistants.md) to review training trends, compare goals and propose workouts for you to edit. Check the signed-in FitTrack account before approving each connection.
 
 ## Development
 

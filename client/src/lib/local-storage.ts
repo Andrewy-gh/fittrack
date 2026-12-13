@@ -159,6 +159,25 @@ function getBrowserStorage(): StorageLike | undefined {
 export const workoutDraftStorage =
   createWorkoutDraftStorage(getBrowserStorage());
 
+// Check the actual slot at click time. Another tab may have started a workout.
+export function startWorkoutDraft(
+  userId: string,
+  workout: StoredWorkoutDraft,
+): "started" | "occupied" | "unavailable" {
+  const storage = getBrowserStorage();
+  if (!storage) return "unavailable";
+  const key = getStorageKey(userId);
+  try {
+    if (storage.getItem(key) !== null) return "occupied";
+    const raw = JSON.stringify(workout);
+    if (!deserializeDraft(raw)) return "unavailable";
+    writeDraft(storage, key, raw);
+    return storage.getItem(key) === raw ? "started" : "unavailable";
+  } catch {
+    return "unavailable";
+  }
+}
+
 /** A workout form tied to the exact Luna conversation draft it came from. */
 export type LunaWorkoutDraft = {
   conversationId: number;

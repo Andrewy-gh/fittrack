@@ -77,6 +77,15 @@ type AiChatTrialPromptUsage struct {
 	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
 }
 
+type AssistantDraft struct {
+	ID          pgtype.UUID        `json:"id"`
+	UserID      string             `json:"user_id"`
+	ClientID    string             `json:"client_id"`
+	Fingerprint string             `json:"fingerprint"`
+	Proposal    []byte             `json:"proposal"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
 type AssistantGrant struct {
 	ID           pgtype.UUID        `json:"id"`
 	UserID       string             `json:"user_id"`

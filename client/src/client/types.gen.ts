@@ -130,6 +130,7 @@ export type AichatStreamEvent = {
 
 export type AssistantApproval = {
   deny?: boolean;
+  drafts?: boolean;
   history?: boolean;
   profile?: boolean;
   request?: string;
@@ -151,6 +152,30 @@ export type AssistantConnections = {
   };
   connections?: Array<AssistantConnection>;
   endpoint?: string;
+};
+
+export type AssistantDraft = {
+  client: string;
+  createdAt: string;
+  id: string;
+  proposal: AssistantProposal;
+};
+
+export type AssistantProposal = {
+  exercises: Array<AssistantProposedExercise>;
+  focus: string;
+  notes?: string;
+};
+
+export type AssistantProposedExercise = {
+  name: string;
+  sets: Array<AssistantProposedSet>;
+};
+
+export type AssistantProposedSet = {
+  reps: number;
+  setType?: "warmup" | "working";
+  weightLb?: number;
 };
 
 export type AssistantRedirect = {
@@ -1295,6 +1320,78 @@ export type GetAnalyticsMuscleContributionsResponses = {
 
 export type GetAnalyticsMuscleContributionsResponse =
   GetAnalyticsMuscleContributionsResponses[keyof GetAnalyticsMuscleContributionsResponses];
+
+export type GetAssistantDraftsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/assistant-drafts";
+};
+
+export type GetAssistantDraftsErrors = {
+  /**
+   * Unauthorized
+   */
+  401: {
+    [key: string]: string;
+  };
+  /**
+   * Internal Server Error
+   */
+  500: {
+    [key: string]: string;
+  };
+};
+
+export type GetAssistantDraftsError =
+  GetAssistantDraftsErrors[keyof GetAssistantDraftsErrors];
+
+export type GetAssistantDraftsResponses = {
+  /**
+   * OK
+   */
+  200: Array<AssistantDraft>;
+};
+
+export type GetAssistantDraftsResponse =
+  GetAssistantDraftsResponses[keyof GetAssistantDraftsResponses];
+
+export type DeleteAssistantDraftsByIdData = {
+  body?: never;
+  path: {
+    /**
+     * Proposal ID
+     */
+    id: string;
+  };
+  query?: never;
+  url: "/assistant-drafts/{id}";
+};
+
+export type DeleteAssistantDraftsByIdErrors = {
+  /**
+   * Unauthorized
+   */
+  401: {
+    [key: string]: string;
+  };
+  /**
+   * Internal Server Error
+   */
+  500: {
+    [key: string]: string;
+  };
+};
+
+export type DeleteAssistantDraftsByIdError =
+  DeleteAssistantDraftsByIdErrors[keyof DeleteAssistantDraftsByIdErrors];
+
+export type DeleteAssistantDraftsByIdResponses = {
+  /**
+   * No Content
+   */
+  204: unknown;
+};
 
 export type GetAssistantsData = {
   body?: never;

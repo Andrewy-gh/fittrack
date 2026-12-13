@@ -17,6 +17,7 @@ import { PaginationControl } from "@/components/ui/pagination-control";
 import { ArrowDownAz, ArrowUpAz, Clock, Plus } from "lucide-react";
 import { getWorkoutListQueryOptions } from "@/features/workouts/api/workout-query-options";
 import { useWorkoutDraftStatus } from "@/lib/local-storage";
+import { AssistantDrafts } from "@/features/workouts/components/assistant-drafts";
 import { WorkoutSummaryCards } from "@/features/workouts/components/workout-summary-cards";
 import { RecentWorkoutsList } from "@/features/workouts/components/recent-workouts-list";
 import { WorkoutDistributionCard } from "@/features/workouts/components/workout-distribution-card";
@@ -28,6 +29,7 @@ import {
 } from "@/features/workouts/utils/workouts-filters";
 
 export type WorkoutsSearch = {
+  draft?: string;
   focusArea?: string;
   sortOrder?: "asc" | "desc";
   itemsPerPage?: number;
@@ -120,7 +122,18 @@ export function WorkoutsPage({
           </section>
         )}
 
-        {/* Summary Cards */}
+        {user ? (
+          <AssistantDrafts
+            key={user.id}
+            userId={user.id}
+            selected={search.draft}
+            inProgress={hasWorkoutInProgress}
+          />
+        ) : search.draft ? (
+          <p role="status">
+            Sign in to the FitTrack account you connected to view this draft.
+          </p>
+        ) : null}
         <WorkoutSummaryCards workouts={workouts} />
 
         <section

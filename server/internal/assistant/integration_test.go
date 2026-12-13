@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -144,7 +145,7 @@ func TestRemoteAssistant(t *testing.T) {
 	call("PUT", targetPath, target, "", 409)
 	require.JSONEq(t, "[]", call("GET", "/api/exercise-targets", "", "", 200).Body.String())
 	ctx = user.WithContext(t.Context(), owner)
-	approve := func(client string, history, shared bool) url.Values {
+	approve := func(client string, scopes ...string) url.Values {
 		verifier := secret()
 		callback := "https://" + client + ".test/cb"
 		q := url.Values{"response_type": {"code"}, "client_id": {client}, "redirect_uri": {callback}, "code_challenge_method": {"S256"}, "code_challenge": {digest(verifier)}, "resource": {"https://fit.test/mcp"}, "state": {"state"}}
@@ -156,7 +157,7 @@ func TestRemoteAssistant(t *testing.T) {
 		u, err := url.Parse(redirect)
 		require.NoError(t, err)
 		require.Equal(t, "/handler/fittrack/consent", u.Path)
-		a, _ := json.Marshal(Approval{Request: u.Query().Get("mcp"), Timezone: "America/New_York", Profile: shared, History: history})
+		a, _ := json.Marshal(Approval{Request: u.Query().Get("mcp"), Timezone: "America/New_York", Profile: slices.Contains(scopes, profileScope), History: slices.Contains(scopes, historyScope), Drafts: slices.Contains(scopes, draftScope)})
 		var reply Redirect
 		require.NoError(t, json.Unmarshal(call("POST", "/api/assistants/approve", string(a), "", 200).Body.Bytes(), &reply))
 		u, err = url.Parse(reply.URL)
@@ -171,7 +172,7 @@ func TestRemoteAssistant(t *testing.T) {
 		_, err := pool.Exec(ctx, `INSERT INTO assistant_grant(user_id,client_id,redirect_uri,scope,timezone,expires_at)
             VALUES($1,'alpha','https://alpha.test/cb','profile:read','UTC',now()-interval '1 day')`, owner)
 		require.NoError(t, err)
-		form := approve("alpha", true, true)
+		form := approve("alpha", historyScope, profileScope)
 		var expired int
 		require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM assistant_grant WHERE user_id=$1 AND expires_at<=now()", owner).Scan(&expired))
 		require.Zero(t, expired)
@@ -182,8 +183,8 @@ func TestRemoteAssistant(t *testing.T) {
 		call("DELETE", "/api/assistants/"+list.Connections[0].ID, "", "", 204)
 		call("POST", "/oauth/token", form.Encode(), "", 400)
 	})
-	connect := func(client string, history, shared bool) map[string]string {
-		form := approve(client, history, shared)
+	connect := func(client string, scopes ...string) map[string]string {
+		form := approve(client, scopes...)
 		var tok struct {
 			Access  string `json:"access_token"`
 			Refresh string `json:"refresh_token"`
@@ -252,8 +253,8 @@ func TestRemoteAssistant(t *testing.T) {
 			}
 		})
 	}
-	alpha := connect("alpha", true, true)
-	beta := connect("beta", false, true)
+	alpha := connect("alpha", historyScope, profileScope)
+	beta := connect("beta", profileScope)
 	// Exercise initialization, discovery and calls over real HTTP, independently
 	// from the raw JSON-RPC fixtures below.
 	host := httptest.NewServer(mux)
@@ -290,11 +291,72 @@ func TestRemoteAssistant(t *testing.T) {
 		require.NotContains(t, result, `"isError":true`)
 		return result
 	}
+	t.Run("private proposals never log a workout", func(t *testing.T) {
+		const path = "/api/assistant-drafts"
+		const tool = "create_workout_draft"
+		const input = `{"focus":"Push","notes":"Pause at the bottom","exercises":[{"name":"Bench","sets":[{"reps":5,"weightLb":135,"setType":"warmup"},{"reps":8}]}]}`
+		const submit = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_workout_draft","arguments":` + input + `}}`
+		list := func() []Draft {
+			var drafts []Draft
+			require.NoError(t, json.Unmarshal(call("GET", path, "", "", 200).Body.Bytes(), &drafts))
+			return drafts
+		}
+		require.NotContains(t, rpc(alpha["access"], "", ""), tool)
+		call("POST", "/mcp", submit, alpha["access"], 200)
+		require.Empty(t, list())
+		writer := connect("alpha", draftScope)
+		visible := rpc(writer["access"], "", "")
+		require.Contains(t, visible, tool)
+		require.NotContains(t, visible, "get_workouts")
+		require.NotContains(t, rpc(writer["access"], "get_training_context", "{}"), "strength")
+		rejected := call("POST", "/mcp", strings.Replace(submit, `"reps":5`, `"reps":0`, 1), writer["access"], 200)
+		require.Contains(t, rejected.Body.String(), `"isError":true`)
+		require.Empty(t, list())
+		result := rpc(writer["access"], tool, input)
+		require.Contains(t, result, "awaiting_review")
+		rpc(writer["access"], tool, input)
+		drafts := list()
+		require.Len(t, drafts, 1)
+		d := drafts[0]
+		require.Contains(t, result, "https://fit.test/workouts?draft="+d.ID)
+		require.Equal(t, "alpha", d.Client)
+		require.Equal(t, "working", d.Proposal.Exercises[0].Sets[1].SetType)
+		require.Nil(t, d.Proposal.Exercises[0].Sets[1].WeightLb)
+		require.Equal(t, 135., *d.Proposal.Exercises[0].Sets[0].WeightLb)
+		var workouts int
+		require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM workout WHERE user_id=$1", owner).Scan(&workouts))
+		require.Equal(t, 24, workouts)
+		original := ctx
+		defer func() { ctx = original }()
+		ctx = user.WithContext(t.Context(), other)
+		require.Empty(t, list())
+		call("DELETE", path+"/"+d.ID, "", "", 204)
+		ctx = original
+		require.Len(t, list(), 1)
+		for i := 1; i < 10; i++ {
+			rpc(writer["access"], tool, strings.Replace(input, "Push", fmt.Sprintf("Push %d", i), 1))
+		}
+		require.Contains(t, call("POST", "/mcp", strings.Replace(submit, "Push", "Full", 1), writer["access"], 200).Body.String(), "already has 10")
+		require.Contains(t, rpc(writer["access"], tool, input), d.ID)
+		var grants Connections
+		require.NoError(t, json.Unmarshal(call("GET", "/api/assistants", "", "", 200).Body.Bytes(), &grants))
+		for _, g := range grants.Connections {
+			if g.Scope == draftScope {
+				call("DELETE", "/api/assistants/"+g.ID, "", "", 204)
+			}
+		}
+		call("POST", "/mcp", submit, writer["access"], 401)
+		require.Len(t, list(), 10)
+		for _, item := range list() {
+			call("DELETE", path+"/"+item.ID, "", "", 204)
+		}
+		require.Empty(t, list())
+	})
 	t.Run("connections follow the approving account", func(t *testing.T) {
 		var workoutID int
 		require.NoError(t, pool.QueryRow(ctx, "SELECT id FROM workout WHERE user_id=$1 LIMIT 1", owner).Scan(&workoutID))
 		lookup := fmt.Sprintf(`{"workoutId":%d}`, workoutID)
-		second := connect("beta", true, true)
+		second := connect("beta", historyScope, profileScope)
 		for _, access := range []string{alpha["access"], second["access"]} {
 			require.Contains(t, rpc(access, "get_workouts", lookup), `"workoutId":`)
 		}
@@ -317,7 +379,7 @@ func TestRemoteAssistant(t *testing.T) {
 			_, err := pool.Exec(ctx, "DELETE FROM users WHERE user_id=$1", emptyOwner)
 			require.NoError(t, err)
 		}()
-		empty := connect("alpha", true, true)
+		empty := connect("alpha", historyScope, profileScope)
 		var own Connections
 		require.NoError(t, json.Unmarshal(call("GET", "/api/assistants", "", "", 200).Body.Bytes(), &own))
 		require.Len(t, own.Connections, 1)
@@ -367,10 +429,11 @@ func TestRemoteAssistant(t *testing.T) {
 		require.LessOrEqual(t, fresh["expires_in"].(float64), 300.)
 	})
 	call("POST", "/mcp", "{}", alpha["access"], 401)
+	require.NotContains(t, rpc(fresh["access_token"].(string), "", ""), "create_workout_draft")
 	require.Contains(t, rpc(fresh["access_token"].(string), "get_training_context", "{}"), "strength")
 	call("POST", "/oauth/token", form.Encode(), "", 400)
 	call("POST", "/mcp", "{}", fresh["access_token"].(string), 401)
-	historyOnly := connect("alpha", true, false)
+	historyOnly := connect("alpha", historyScope)
 	require.NotContains(t, rpc(historyOnly["access"], "get_training_context", "{}"), "strength")
 	var list Connections
 	require.NoError(t, json.Unmarshal(call("GET", "/api/assistants", "", "", 200).Body.Bytes(), &list))
