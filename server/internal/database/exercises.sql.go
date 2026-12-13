@@ -8,6 +8,7 @@ package db
 import (
 	"context"
 
+	"github.com/Andrewy-gh/fittrack/server/internal/settiming"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -509,6 +510,7 @@ SELECT
     s.id as set_id,
     s.weight,
     s.reps,
+    s.timing,
     s.set_type,
     e.id as exercise_id,
     e.name as exercise_name,
@@ -537,6 +539,7 @@ type GetExerciseWithSetsRow struct {
 	SetID         int32              `json:"set_id"`
 	Weight        pgtype.Numeric     `json:"weight"`
 	Reps          int32              `json:"reps"`
+	Timing        *settiming.Timing  `json:"timing"`
 	SetType       string             `json:"set_type"`
 	ExerciseID    int32              `json:"exercise_id"`
 	ExerciseName  string             `json:"exercise_name"`
@@ -564,6 +567,7 @@ func (q *Queries) GetExerciseWithSets(ctx context.Context, arg GetExerciseWithSe
 			&i.SetID,
 			&i.Weight,
 			&i.Reps,
+			&i.Timing,
 			&i.SetType,
 			&i.ExerciseID,
 			&i.ExerciseName,
@@ -644,6 +648,7 @@ SELECT
     w.workout_focus AS workout_focus,
     s.weight,
     s.reps,
+    s.timing,
     s.exercise_order,
     s.set_order,
     s.created_at
@@ -668,6 +673,7 @@ type GetRecentSetsForExerciseRow struct {
 	WorkoutFocus  pgtype.Text        `json:"workout_focus"`
 	Weight        pgtype.Numeric     `json:"weight"`
 	Reps          int32              `json:"reps"`
+	Timing        *settiming.Timing  `json:"timing"`
 	ExerciseOrder int32              `json:"exercise_order"`
 	SetOrder      int32              `json:"set_order"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
@@ -692,6 +698,7 @@ func (q *Queries) GetRecentSetsForExercise(ctx context.Context, arg GetRecentSet
 			&i.WorkoutFocus,
 			&i.Weight,
 			&i.Reps,
+			&i.Timing,
 			&i.ExerciseOrder,
 			&i.SetOrder,
 			&i.CreatedAt,

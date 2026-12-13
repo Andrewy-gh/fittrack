@@ -1,6 +1,7 @@
+import { SetHistoryRow } from "@/features/workouts/components/set-history-row";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatWorkoutDay } from "@/features/workouts/utils/workout-day";
-import { formatTime, formatWeight } from "@/lib/utils";
+import { formatTime } from "@/lib/utils";
 import type { ExerciseExerciseWithSetsResponse } from "@/client";
 
 export type ExerciseWorkoutEntry = {
@@ -59,10 +60,14 @@ export function ExerciseWorkoutCards({ workouts }: ExerciseWorkoutCardsProps) {
                   )}
                 </div>
                 <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                  <span>{exerciseReps} reps</span>
-                  <span className="text-primary">
-                    {exerciseVolume.toLocaleString()} vol
-                  </span>
+                  {exerciseReps > 0 && (
+                    <>
+                      <span>{exerciseReps} reps</span>
+                      <span className="text-primary">
+                        {exerciseVolume.toLocaleString()} vol
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
             </CardHeader>
@@ -73,26 +78,11 @@ export function ExerciseWorkoutCards({ workouts }: ExerciseWorkoutCardsProps) {
                 </div>
               )}
               {workout.sets.map((set, index) => (
-                <div
+                <SetHistoryRow
                   key={set.set_id}
-                  className="flex items-center justify-between py-2 px-3 rounded-lg bg-muted/50"
-                >
-                  <div className="flex items-center space-x-4">
-                    <span className="text-sm font-medium text-muted-foreground w-8">
-                      {set.set_order ?? index + 1}
-                    </span>
-                    <div className="flex items-center space-x-4 text-sm">
-                      <span className="font-medium">
-                        {formatWeight(set.weight)} lbs
-                      </span>
-                      <span>&times;</span>
-                      <span className="font-medium">{set.reps} reps</span>
-                    </div>
-                  </div>
-                  <div className="text-sm text-muted-foreground">
-                    {set.volume.toLocaleString()} vol
-                  </div>
-                </div>
+                  set={set}
+                  index={index}
+                />
               ))}
             </CardContent>
           </Card>

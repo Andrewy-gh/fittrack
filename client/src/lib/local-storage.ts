@@ -1,3 +1,8 @@
+import {
+  clockSchema,
+  timingSchema,
+  type WorkoutClock,
+} from "@/features/workouts/utils/timing";
 import { WorkoutDateIntentSchema } from "@/features/workouts/utils/workout-day";
 import type { WorkoutCreateWorkoutHttpBody } from "../client/types.gen";
 import * as v from "valibot";
@@ -18,6 +23,7 @@ export type ImportedRecommendationContext = {
 };
 
 export type StoredWorkoutDraft = WorkoutCreateWorkoutHttpBody & {
+  clock?: WorkoutClock;
   importedRecommendationContext?: ImportedRecommendationContext;
 };
 
@@ -28,9 +34,10 @@ export type WorkoutDraftStorage = {
 };
 
 const WorkoutSetSchema = v.object({
+  timing: v.optional(timingSchema),
   reps: v.number(),
   weight: v.optional(v.number()),
-  setType: v.picklist(["warmup", "working"]),
+  setType: v.picklist(["warmup", "working", "timed"]),
 });
 
 const WorkoutExerciseSchema = v.object({
@@ -48,6 +55,8 @@ const WorkoutValuesSchema = v.object({
 });
 
 const WorkoutDraftSchema = v.object({
+  clock: v.optional(v.fallback(v.optional(clockSchema), undefined)),
+  durationSeconds: v.optional(v.number()),
   importedRecommendationContext: v.optional(
     v.object({
       baseline: WorkoutValuesSchema,
@@ -77,6 +86,10 @@ function parseWorkoutDraft(input: unknown): StoredWorkoutDraft | null {
   }
 
   const draft: StoredWorkoutDraft = {
+    ...(result.output.clock && { clock: result.output.clock }),
+    ...(result.output.durationSeconds && {
+      durationSeconds: result.output.durationSeconds,
+    }),
     ...(result.output.importedRecommendationContext && {
       importedRecommendationContext:
         result.output.importedRecommendationContext,

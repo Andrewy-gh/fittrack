@@ -1,3 +1,4 @@
+import { SetHistoryRow } from "@/features/workouts/components/set-history-row";
 import { Link } from "@tanstack/react-router";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatWeight, sortByExerciseAndSetOrder } from "@/lib/utils";
@@ -64,37 +65,24 @@ export function WorkoutDetailExercises({
                     </Link>
                   </CardTitle>
                   <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                    <span>{exerciseReps} reps</span>
-                    <span className="text-primary">
-                      {formatWeight(exerciseVolume)} vol
-                    </span>
+                    {exerciseReps > 0 && (
+                      <>
+                        <span>{exerciseReps} reps</span>
+                        <span className="text-primary">
+                          {formatWeight(exerciseVolume)} vol
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
               </CardHeader>
               <CardContent className="space-y-2">
                 {exercise.sets.map((set, index) => (
-                  <div
+                  <SetHistoryRow
                     key={set.set_id}
-                    className="flex items-center justify-between py-2 px-3 rounded-lg bg-muted/50"
-                  >
-                    <div className="flex items-center space-x-4">
-                      <span className="text-sm font-medium text-muted-foreground w-8">
-                        {set.set_order ?? index + 1}
-                      </span>
-                      <div className="flex items-center space-x-4 text-sm">
-                        <span className="font-medium">
-                          {formatWeight(set.weight || 0)} lbs
-                        </span>
-                        <span>&times;</span>
-                        <span className="font-medium">
-                          {set.reps || 0} reps
-                        </span>
-                      </div>
-                    </div>
-                    <div className="text-sm text-muted-foreground">
-                      {formatWeight(set.volume || 0)} vol
-                    </div>
-                  </div>
+                    set={set}
+                    index={index}
+                  />
                 ))}
               </CardContent>
             </Card>

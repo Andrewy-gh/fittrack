@@ -849,6 +849,9 @@ export const exercise_ExerciseWithSetsResponseSchema = {
       type: "string",
       example: "working",
     },
+    timing: {
+      $ref: "#/definitions/settiming.Timing",
+    },
     volume: {
       type: "number",
       example: 2250.5,
@@ -914,6 +917,9 @@ export const exercise_RecentSetsResponseSchema = {
     set_order: {
       type: "integer",
       example: 2,
+    },
+    timing: {
+      $ref: "#/definitions/settiming.Timing",
     },
     weight: {
       type: "number",
@@ -1118,6 +1124,49 @@ export const response_SuccessResponseSchema = {
     success: {
       type: "boolean",
       example: true,
+    },
+  },
+} as const;
+
+export const settiming_TimingSchema = {
+  type: "object",
+  required: ["kind", "restTargetSeconds", "seconds"],
+  properties: {
+    distanceMeters: {
+      type: "number",
+      maximum: 1000000,
+    },
+    gradePercent: {
+      type: "number",
+      maximum: 100,
+      minimum: -30,
+    },
+    kind: {
+      type: "string",
+      enum: ["lift", "carry", "cardio"],
+    },
+    poundsPerHand: {
+      type: "number",
+      maximum: 10000,
+    },
+    restSeconds: {
+      type: "integer",
+      maximum: 604800,
+      minimum: 0,
+    },
+    restTargetSeconds: {
+      type: "integer",
+      maximum: 3600,
+      minimum: 1,
+    },
+    seconds: {
+      type: "integer",
+      maximum: 604800,
+      minimum: 1,
+    },
+    speedMph: {
+      type: "number",
+      maximum: 200,
     },
   },
 } as const;
@@ -1349,6 +1398,11 @@ export const workout_CreateWorkoutHTTPBodySchema = {
       ],
       "x-nullable": true,
     },
+    durationSeconds: {
+      type: "integer",
+      maximum: 604800,
+      minimum: 1,
+    },
     exercises: {
       type: "array",
       minItems: 1,
@@ -1382,6 +1436,11 @@ export const workout_CreateWorkoutRequestSchema = {
   properties: {
     date: {
       type: "string",
+    },
+    durationSeconds: {
+      type: "integer",
+      maximum: 604800,
+      minimum: 1,
     },
     exercises: {
       type: "array",
@@ -1633,11 +1692,14 @@ export const workout_SetInputSchema = {
   properties: {
     reps: {
       type: "integer",
-      minimum: 1,
+      minimum: 0,
     },
     setType: {
       type: "string",
-      enum: ["warmup", "working"],
+      enum: ["warmup", "working", "timed"],
+    },
+    timing: {
+      $ref: "#/definitions/settiming.Timing",
     },
     weight: {
       type: "number",
@@ -1721,6 +1783,11 @@ export const workout_UpdateWorkoutRequestSchema = {
       ],
       "x-nullable": true,
     },
+    durationSeconds: {
+      type: "integer",
+      maximum: 604800,
+      minimum: 1,
+    },
     exercises: {
       type: "array",
       minItems: 1,
@@ -1752,6 +1819,11 @@ export const workout_WorkoutDetailResponseSchema = {
         },
       ],
       "x-nullable": true,
+    },
+    durationSeconds: {
+      type: "integer",
+      maximum: 604800,
+      minimum: 1,
     },
     recommendations: {
       type: "array",
@@ -1810,6 +1882,11 @@ export const workout_WorkoutResponseSchema = {
         },
       ],
       "x-nullable": true,
+    },
+    durationSeconds: {
+      type: "integer",
+      maximum: 604800,
+      minimum: 1,
     },
     id: {
       type: "integer",
@@ -1892,6 +1969,9 @@ export const workout_WorkoutWithSetsResponseSchema = {
     set_type: {
       type: "string",
       example: "working",
+    },
+    timing: {
+      $ref: "#/definitions/settiming.Timing",
     },
     volume: {
       type: "number",

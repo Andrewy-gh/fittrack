@@ -292,6 +292,7 @@ export type ExerciseExerciseWithSetsResponse = {
   set_id: number;
   set_order?: number;
   set_type: string;
+  timing?: SettimingTiming;
   volume: number;
   weight?: number;
   workout_date: string;
@@ -316,6 +317,7 @@ export type ExerciseRecentSetsResponse = {
   reps: number;
   set_id: number;
   set_order: number;
+  timing?: SettimingTiming;
   weight: number | null;
   workout_date: string;
   workout_focus: string | null;
@@ -388,6 +390,17 @@ export type ResponseSuccessResponse = {
   success?: boolean;
 };
 
+export type SettimingTiming = {
+  distanceMeters?: number;
+  gradePercent?: number;
+  kind: "lift" | "carry" | "cardio";
+  poundsPerHand?: number;
+  restSeconds?: number;
+  restTargetSeconds: number;
+  seconds: number;
+  speedMph?: number;
+};
+
 export type TrainingprofileProfileResponse = {
   available_equipment: Array<string>;
   avoided_exercises: Array<string>;
@@ -446,6 +459,7 @@ export type WorkoutContributionExercise = {
 export type WorkoutCreateWorkoutHttpBody = {
   date: string;
   dateIntent?: WorkoutDateIntent | null;
+  durationSeconds?: number;
   exercises: Array<WorkoutExerciseInput>;
   notes?: string | null;
   recommendations?: Array<RecommendationSnapshot>;
@@ -454,6 +468,7 @@ export type WorkoutCreateWorkoutHttpBody = {
 
 export type WorkoutCreateWorkoutRequest = {
   date: string;
+  durationSeconds?: number;
   exercises: Array<WorkoutExerciseInput>;
   notes?: string | null;
   recommendations?: Array<RecommendationSnapshot>;
@@ -526,7 +541,8 @@ export type WorkoutNewWorkoutContextResponse = {
 
 export type WorkoutSetInput = {
   reps: number;
-  setType: "warmup" | "working";
+  setType: "warmup" | "working" | "timed";
+  timing?: SettimingTiming;
   weight?: number | null;
 };
 
@@ -547,6 +563,7 @@ export type WorkoutStrengthAssessment = {
 export type WorkoutUpdateWorkoutRequest = {
   date: string;
   dateIntent?: WorkoutDateIntent | null;
+  durationSeconds?: number;
   exercises: Array<WorkoutExerciseInput>;
   notes?: string | null;
   workoutFocus?: string | null;
@@ -554,6 +571,7 @@ export type WorkoutUpdateWorkoutRequest = {
 
 export type WorkoutWorkoutDetailResponse = {
   dateIntent?: WorkoutDateIntent | null;
+  durationSeconds?: number;
   recommendations: Array<RecommendationSnapshot>;
   sets: Array<WorkoutWorkoutWithSetsResponse>;
   summary?: WorkoutWorkoutHeader;
@@ -573,6 +591,7 @@ export type WorkoutWorkoutResponse = {
   created_at: string;
   date: string;
   dateIntent?: WorkoutDateIntent | null;
+  durationSeconds?: number;
   id: number;
   notes?: string;
   updated_at: string;
@@ -595,6 +614,7 @@ export type WorkoutWorkoutWithSetsResponse = {
   set_id: number;
   set_order?: number;
   set_type: string;
+  timing?: SettimingTiming;
   volume: number;
   weight?: number;
   workout_date: string;

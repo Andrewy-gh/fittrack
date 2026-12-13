@@ -1,0 +1,752 @@
+import { useEffect, useState } from "react";
+import { Clock3, Pause, Play, Pencil, Square, Timer, X } from "lucide-react";
+import type { WorkoutExerciseInput, WorkoutSetInput } from "@/client";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import {
+  elapsed,
+  effortFor,
+  formatTime,
+  maxSeconds,
+  measuredSet,
+  measurementLabel,
+  pauseOrResume,
+  recordRest,
+  type ClockControl,
+  type Effort,
+  type WorkoutClock,
+} from "../../utils/timing";
+
+function useSeconds(clock?: WorkoutClock) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    setNow(Date.now());
+    if (!clock || clock.pausedAt !== undefined) return;
+    // Ticks only repaint. The elapsed time survives tab suspension and reloads.
+    const tick = () => setNow(Date.now());
+    const id = window.setInterval(tick, 250);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [clock]);
+  return clock ? elapsed(clock, now) : 0;
+}
+function cancelSet(timer: ClockControl) {
+  const c = timer.clock;
+  if (c?.phase.type === "active")
+    timer.change({ ...c, phase: c.phase.previous ?? { type: "ready" } });
+}
+
+export function WorkoutTimer({
+  timer,
+  overview = false,
+}: {
+  timer: ClockControl;
+  overview?: boolean;
+}) {
+  const { clock, change } = timer;
+  const seconds = useSeconds(clock);
+  const [correcting, setCorrecting] = useState(false);
+  if (!clock)
+    return overview ? (
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => change({ origin: Date.now(), phase: { type: "ready" } })}
+      >
+        <Timer />
+        Start workout
+      </Button>
+    ) : null;
+  const paused = clock.pausedAt !== undefined;
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm tabular-nums">
+      <Clock3 size={16} />
+      <span aria-label="Workout time">{formatTime(seconds)}</span>
+      <Button
+        type="button"
+        variant="secondary"
+        size="icon"
+        aria-label={paused ? "Resume workout" : "Pause workout"}
+        onClick={() => change(pauseOrResume(clock, Date.now()))}
+      >
+        {paused ? <Play /> : <Pause />}
+      </Button>
+      {paused && <span>Paused</span>}
+      {overview && paused && clock.phase.type !== "active" && (
+        <>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setCorrecting(true)}
+          >
+            <Pencil /> Edit time
+          </Button>
+          <Dialog
+            open={correcting}
+            onOpenChange={setCorrecting}
+          >
+            <DialogContent className="max-w-sm">
+              <DialogTitle>Workout time</DialogTitle>
+              <DialogDescription>
+                Enter minutes and seconds, such as 28:45. Completed sets stay
+                the same.
+              </DialogDescription>
+              <form
+                className="space-y-3"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const input = event.currentTarget.querySelector("input");
+                  if (!input || clock.pausedAt === undefined) return;
+                  const [minutes, remainder] = input.value
+                    .split(":")
+                    .map(Number);
+                  const total = minutes * 60 + remainder;
+                  if (total < 1 || total > maxSeconds) {
+                    input.setCustomValidity(
+                      "Enter a time from 0:01 to 10080:00.",
+                    );
+                    input.reportValidity();
+                    return;
+                  }
+                  const phase = clock.phase;
+                  change({
+                    ...clock,
+                    origin: clock.pausedAt - total * 1000,
+                    phase:
+                      phase.type === "rest"
+                        ? {
+                            ...phase,
+                            end: Math.max(0, phase.end + total - seconds),
+                          }
+                        : phase,
+                  });
+                  setCorrecting(false);
+                }}
+              >
+                <Input
+                  aria-label="Minutes and seconds"
+                  pattern="[0-9]{1,5}:[0-5][0-9]"
+                  required
+                  defaultValue={formatTime(seconds)}
+                  onChange={(event) =>
+                    event.currentTarget.setCustomValidity("")
+                  }
+                />
+                <Button type="submit">Update time</Button>
+              </form>
+            </DialogContent>
+          </Dialog>
+        </>
+      )}
+      {overview && clock.phase.type === "active" && (
+        <div className="basis-full">
+          Finish your set in {clock.phase.name} before saving.{" "}
+          <button
+            className="underline"
+            type="button"
+            onClick={() => cancelSet(timer)}
+          >
+            Cancel set
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function describe(e: Effort) {
+  if (e.kind === "lift")
+    return (
+      (e.weight != null ? e.weight + " lb × " : "") +
+      (e.reps ? e.reps + " reps" : "Set reps")
+    );
+  if (e.kind === "carry" && !e.poundsPerHand) return "Set load per hand";
+  return measurementLabel(e);
+}
+function fromSet(s: WorkoutSetInput): Effort {
+  return { ...effortFor("", s), warmup: s.setType === "warmup" };
+}
+function valid(e: Effort) {
+  return e.kind === "lift"
+    ? e.reps > 0 && Number.isInteger(e.reps)
+    : e.kind === "carry"
+      ? !!e.poundsPerHand
+      : true;
+}
+
+export function EffortEditor({
+  initial,
+  seconds,
+  onSave,
+  onClose,
+  onRemove,
+  submit = "Update set",
+}: {
+  initial: Effort;
+  seconds?: number;
+  onSave: (value: Effort, seconds: number) => void;
+  onClose: () => void;
+  onRemove?: () => void;
+  submit?: string;
+}) {
+  const [kind, setKind] = useState(initial.kind);
+  const [error, setError] = useState("");
+  const field = (
+    label: string,
+    name: string,
+    value?: number,
+    min = 0,
+    max = 1000000,
+    required = false,
+    step = "any",
+  ) => (
+    <label className="block space-y-1 text-sm">
+      {label}
+      <Input
+        type="number"
+        inputMode={step === "1" ? "numeric" : "decimal"}
+        name={name}
+        min={min}
+        max={max}
+        step={step}
+        required={required}
+        defaultValue={value}
+      />
+    </label>
+  );
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent className="max-w-sm max-h-[90dvh] overflow-y-auto">
+        <DialogTitle>
+          {seconds == null ? "Next set" : "Edit timed set"}
+        </DialogTitle>
+        <DialogDescription>
+          {seconds == null
+            ? "Choose what to track. The timer records the work."
+            : "Adjust the result without restarting the timer."}
+        </DialogDescription>
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const values = new FormData(event.currentTarget);
+            const number = (name: string) => {
+              const v = values.get(name);
+              return v ? Number(v) : undefined;
+            };
+            const e: Effort = {
+              kind,
+              weight: number("weight"),
+              reps: number("reps") ?? 0,
+              warmup: values.has("warmup"),
+              poundsPerHand: number("load"),
+              distanceMeters: number("distance"),
+              speedMph: number("speed"),
+              gradePercent: number("grade"),
+            };
+            if (!valid(e)) {
+              setError("Enter the required measurements.");
+              return;
+            }
+            onSave(e, number("duration") ?? 0);
+          }}
+        >
+          <label className="block text-sm">
+            Tracking
+            <select
+              className="mt-1 block w-full rounded-md border bg-background p-2"
+              value={kind}
+              onChange={(e) => {
+                const k = e.target.value;
+                if (k === "lift" || k === "carry" || k === "cardio") setKind(k);
+              }}
+            >
+              <option value="lift">Strength · reps</option>
+              <option value="carry">Carry · per hand</option>
+              <option value="cardio">Cardio · interval</option>
+            </select>
+          </label>
+          <div
+            className="space-y-3"
+            key={kind}
+          >
+            {kind === "lift" ? (
+              <>
+                {field(
+                  "Weight (lb)",
+                  "weight",
+                  initial.weight,
+                  0,
+                  999999999.9,
+                  false,
+                  "0.1",
+                )}
+                {field(
+                  "Reps",
+                  "reps",
+                  initial.reps || undefined,
+                  1,
+                  1000,
+                  true,
+                  "1",
+                )}
+                <label className="flex gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    name="warmup"
+                    defaultChecked={initial.warmup}
+                  />
+                  Warmup
+                </label>
+              </>
+            ) : (
+              <>
+                {kind === "carry" ? (
+                  field(
+                    "Weight per hand (lb)",
+                    "load",
+                    initial.poundsPerHand,
+                    0.1,
+                    10000,
+                    true,
+                  )
+                ) : (
+                  <>
+                    {field(
+                      "Speed (mph, optional)",
+                      "speed",
+                      initial.speedMph,
+                      0.01,
+                      200,
+                    )}
+                    {field(
+                      "Grade (%, optional)",
+                      "grade",
+                      initial.gradePercent,
+                      -30,
+                      100,
+                    )}
+                  </>
+                )}
+                {field(
+                  "Distance (m, optional)",
+                  "distance",
+                  initial.distanceMeters,
+                  0.01,
+                )}
+              </>
+            )}
+          </div>
+          {seconds != null &&
+            field(
+              "Work time (seconds)",
+              "duration",
+              seconds,
+              1,
+              maxSeconds,
+              true,
+              "1",
+            )}
+          {error && <p role="alert">{error}</p>}
+          <Button
+            type="submit"
+            className="w-full"
+          >
+            {submit}
+          </Button>
+          {onRemove && (
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              onClick={onRemove}
+            >
+              Remove Set
+            </Button>
+          )}
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+type RailProps = {
+  timer: ClockControl;
+  exercises: WorkoutExerciseInput[];
+  index: number;
+  editSet: (i: number) => void;
+};
+export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
+  const { clock, change } = timer;
+  const { name, sets } = exercises[index];
+  const [next, setNext] = useState<Effort>();
+  const [editing, setEditing] = useState<"next" | "start" | null>(null);
+  const [lead, setLead] = useState(true);
+  const last = sets.at(-1);
+  const [rest, setRest] = useState(
+    last?.timing?.restTargetSeconds ??
+      (clock?.phase.type === "active" && clock.phase.exerciseIndex === index
+        ? clock.phase.target
+        : 90),
+  );
+  const time = useSeconds(clock);
+  const phase = clock?.phase;
+  const paused = clock?.pausedAt !== undefined;
+  const active =
+    phase?.type === "active" &&
+    phase.name === name &&
+    phase.exerciseIndex === index
+      ? phase
+      : undefined;
+  const other = phase?.type === "active" && !active;
+  const current = active?.effort ?? next ?? effortFor(name, last);
+  const previous = active?.previous;
+  const work = active ? time - active.start : 0;
+  const countdown = work < 0;
+  const waiting = phase?.type === "rest" ? phase : undefined;
+  const rested = waiting ? Math.max(0, time - waiting.end) : 0;
+  const remaining = waiting
+    ? Math.max(0, Math.ceil(waiting.target - rested))
+    : 0;
+  const word = current.kind === "cardio" ? "interval" : "set";
+
+  function start(e: Effort, position = sets.length) {
+    const now = Date.now();
+    const c = clock ?? { origin: now, phase: { type: "ready" } };
+    const start = elapsed(c, now) + (e.kind === "carry" && lead ? 5 : 0);
+    change({
+      ...c,
+      phase: {
+        type: "active",
+        name,
+        exerciseIndex: index,
+        index: position,
+        start,
+        effort: e,
+        target: rest,
+        previous: waiting,
+      },
+    });
+  }
+  function finish() {
+    if (!clock || !active || active.index > sets.length) return;
+    const end = elapsed(clock, Date.now());
+    const seconds = Math.max(1, Math.round(end - active.start));
+    if (end > maxSeconds) return;
+    const result = measuredSet(active.effort, seconds, active.target);
+    const updated = recordRest(exercises, clock, active.start);
+    const completed = [...updated[index].sets];
+    completed[active.index] = result;
+    change(
+      {
+        ...clock,
+        phase: {
+          type: "rest",
+          name,
+          exerciseIndex: index,
+          index: active.index,
+          end,
+          target: active.target,
+        },
+      },
+      updated.map((x, i) => (i === index ? { ...x, sets: completed } : x)),
+    );
+    setNext(
+      active.index === sets.length
+        ? undefined
+        : { ...active.effort, warmup: false },
+    );
+  }
+  function adjust(increment: number) {
+    if (clock && waiting)
+      change({
+        ...clock,
+        phase: {
+          ...waiting,
+          target: Math.min(
+            3600,
+            Math.max(
+              0,
+              (increment > 0
+                ? Math.max(waiting.target, Math.ceil(rested))
+                : waiting.target) + increment,
+            ),
+          ),
+        },
+      });
+  }
+  const restPanel = waiting && (
+    <div
+      className="border-l border-dashed pl-5 py-2 space-y-2"
+      aria-label="Rest timer"
+      role="group"
+    >
+      <div className="flex items-center justify-between gap-1">
+        <strong className="text-emerald-700 dark:text-emerald-400">
+          {remaining ? formatTime(remaining) + " left" : "Ready"}
+        </strong>
+        <div className="flex gap-1">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={paused}
+            onClick={() => adjust(-15)}
+          >
+            −15s
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={paused}
+            onClick={() => adjust(15)}
+          >
+            +15s
+          </Button>
+        </div>
+      </div>
+      <div className="h-1 bg-muted rounded-full overflow-hidden">
+        <div
+          className="h-full bg-emerald-500"
+          style={{
+            width: (100 * remaining) / Math.max(1, waiting.target) + "%",
+          }}
+        />
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {formatTime(rested)} rested · {formatTime(waiting.target)} target
+        {waiting.name !== name ? " · after " + waiting.name : ""}
+      </p>
+    </div>
+  );
+  return (
+    <section
+      aria-label="Set timer"
+      className="space-y-3 tabular-nums"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-semibold text-lg">Today's Sets</h2>
+        <WorkoutTimer timer={timer} />
+      </div>
+      <div className="ml-2">
+        {sets.map((set, i) =>
+          active?.index === i ? null : (
+            <div key={i}>
+              <div className="relative border-l flex items-center pl-5 gap-2">
+                <span className="absolute -left-1 size-2 rounded-full bg-muted-foreground ring-4 ring-background" />
+                <button
+                  type="button"
+                  className="flex flex-1 items-center gap-3 py-3 text-left"
+                  aria-label={"Edit set " + (i + 1)}
+                  disabled={phase?.type === "active" && !set.timing}
+                  onClick={() => editSet(i)}
+                >
+                  <span className="text-sm text-muted-foreground">{i + 1}</span>
+                  <span className="font-medium flex-1">
+                    {describe(fromSet(set))}
+                    {set.setType === "warmup" && (
+                      <small className="ml-2 text-muted-foreground">
+                        Warmup
+                      </small>
+                    )}
+                  </span>
+                  {set.timing && (
+                    <span className="text-sm text-muted-foreground">
+                      {formatTime(set.timing.seconds)}
+                    </span>
+                  )}
+                </button>
+                {!set.timing && !active && !other && valid(fromSet(set)) && (
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    aria-label={"Time set " + (i + 1)}
+                    disabled={paused}
+                    onClick={() => start(fromSet(set), i)}
+                  >
+                    <Timer />
+                  </Button>
+                )}
+              </div>
+              {set.timing?.restSeconds != null && (
+                <p className="py-1 pl-5 border-l border-dashed text-xs text-muted-foreground">
+                  {formatTime(set.timing.restSeconds)} rest
+                </p>
+              )}
+              {previous?.exerciseIndex === index &&
+                previous.index === i &&
+                !countdown &&
+                active && (
+                  <p className="py-1 pl-5 border-l border-dashed text-xs text-muted-foreground">
+                    {formatTime(Math.round(active.start - previous.end))} rest
+                  </p>
+                )}
+              {waiting?.exerciseIndex === index &&
+                waiting.index === i &&
+                restPanel}
+            </div>
+          ),
+        )}
+        {waiting &&
+          (waiting.exerciseIndex !== index || !sets[waiting.index]) &&
+          restPanel}
+        {other ? (
+          <p className="p-3 text-sm">
+            Finish or cancel your set in {phase.name} first.
+          </p>
+        ) : (
+          <div className="relative pl-5">
+            <span className="absolute -left-[5px] top-5 size-3 rounded-full bg-primary ring-4 ring-primary/15" />
+            <button
+              className="w-full flex items-center gap-3 py-3 text-left"
+              type="button"
+              aria-label="Edit current set"
+              onClick={() => setEditing("next")}
+            >
+              <span className="text-primary">
+                {(active?.index ?? sets.length) + 1}
+              </span>
+              <span className="font-semibold flex-1">
+                {describe(current)}{" "}
+                <Pencil className="inline size-3 text-muted-foreground" />
+              </span>
+              <span className="font-semibold text-xl text-primary">
+                {formatTime(countdown ? Math.ceil(-work) : work)}
+              </span>
+            </button>
+            {time > maxSeconds && (
+              <p role="alert">
+                This workout has been open for over seven days. Cancel any
+                active set, then pause and edit the time on the workout screen.
+              </p>
+            )}
+            <div className="flex items-center flex-wrap gap-3 pt-2">
+              <Button
+                type="button"
+                className="min-w-36 h-12 text-base"
+                disabled={paused || time > maxSeconds}
+                variant={active ? "secondary" : "default"}
+                onClick={() => {
+                  if (countdown) {
+                    cancelSet(timer);
+                    return;
+                  }
+                  if (active) {
+                    finish();
+                    return;
+                  }
+                  if (!valid(current)) {
+                    setEditing("start");
+                    return;
+                  }
+                  start(current);
+                }}
+              >
+                {countdown ? (
+                  <>
+                    <X />
+                    Cancel countdown
+                  </>
+                ) : active ? (
+                  <>
+                    <Square />
+                    Finish {word}
+                  </>
+                ) : (
+                  <>
+                    <Play />
+                    Start {word}
+                  </>
+                )}
+              </Button>
+              {active && !countdown && (
+                <button
+                  className="text-sm text-muted-foreground"
+                  type="button"
+                  onClick={() => cancelSet(timer)}
+                >
+                  Cancel set
+                </button>
+              )}
+              {current.kind === "carry" && !active && (
+                <button
+                  className="text-sm text-muted-foreground"
+                  type="button"
+                  aria-pressed={lead}
+                  onClick={() => setLead(!lead)}
+                >
+                  5s lead-in {lead ? "on" : "off"}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="flex items-center justify-between border-t pt-3 text-sm text-muted-foreground">
+        <span>
+          {sets.length} sets ·{" "}
+          {formatTime(
+            sets.reduce((sum, s) => sum + (s.timing?.seconds ?? 0), 0),
+          )}{" "}
+          work
+        </span>
+        <label className="flex items-center gap-1">
+          <Clock3 size={15} />
+          Rest
+          <select
+            className="bg-background p-1"
+            aria-label="Rest after set"
+            value={active?.target ?? rest}
+            onChange={(e) => {
+              const target = Number(e.target.value);
+              setRest(target);
+              if (clock && active)
+                change({ ...clock, phase: { ...active, target } });
+            }}
+          >
+            {[30, 45, 60, 90, 120, 150, 180, 240, 300].map((s) => (
+              <option
+                key={s}
+                value={s}
+              >
+                {formatTime(s)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {editing !== null && (
+        <EffortEditor
+          initial={current}
+          submit={editing === "start" ? "Start timer" : "Update set"}
+          onClose={() => setEditing(null)}
+          onSave={(e) => {
+            if (editing === "start") start(e);
+            else if (clock && active)
+              change({ ...clock, phase: { ...active, effort: e } });
+            else setNext(e);
+            setEditing(null);
+          }}
+        />
+      )}
+    </section>
+  );
+}

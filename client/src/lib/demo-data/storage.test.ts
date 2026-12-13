@@ -1,3 +1,5 @@
+import { transformToWorkoutFormValues } from "@/features/workouts/api/workouts";
+import { buildWorkoutDraftFromHistory } from "@/features/workouts/utils/workout-insights";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   updateExercise,
@@ -389,4 +391,66 @@ describe("updateExercise", () => {
 
     expect(recomputeDemoExerciseHistorical1Rm(1)).toBeNull();
   });
+});
+
+it("preserves carry and cardio measurements through demo history and edits", () => {
+  initializeDemoData();
+  const lift = {
+    kind: "lift",
+    seconds: 38,
+    restSeconds: 72,
+    restTargetSeconds: 90,
+  } as const;
+  const carry = {
+    kind: "carry",
+    seconds: 45,
+    poundsPerHand: 50,
+    distanceMeters: 40,
+    restTargetSeconds: 60,
+  } as const;
+  const cardio = {
+    kind: "cardio",
+    seconds: 300,
+    speedMph: 6,
+    gradePercent: 0,
+    restTargetSeconds: 45,
+  } as const;
+  const exercises = [
+    {
+      name: "Bench",
+      sets: [
+        { setType: "working" as const, reps: 8, weight: 135, timing: lift },
+      ],
+    },
+    {
+      name: "Farmer's Walk",
+      sets: [{ setType: "timed" as const, reps: 0, timing: carry }],
+    },
+    {
+      name: "Treadmill",
+      sets: [{ setType: "timed" as const, reps: 0, timing: cardio }],
+    },
+  ];
+  const date = "2026-11-19T09:00:00.000Z";
+  createWorkout({ date, exercises, durationSeconds: 620, notes: "timed demo" });
+  const id = getAllWorkouts().find((w) => w.notes === "timed demo")?.id;
+  if (!id) throw new Error("Timed workout was not saved");
+  const saved = getWorkoutById(id);
+  expect(saved.durationSeconds).toBe(620);
+  expect(saved.sets.map((s) => s.timing)).toEqual([lift, carry, cardio]);
+  expect(saved.sets.map((s) => s.volume)).toEqual([1080, 0, 0]);
+  const exerciseId = saved.sets[1].exercise_id;
+  expect(getExerciseRecentSets(exerciseId)[0].timing).toEqual(carry);
+  expect(getExerciseDetail(exerciseId).sets[0].timing).toEqual(carry);
+  const edit = transformToWorkoutFormValues(saved.sets);
+  updateWorkout(id, { ...edit, notes: "updated notes" });
+  expect(getWorkoutById(id).sets.map((s) => s.timing)).toEqual([
+    lift,
+    carry,
+    cardio,
+  ]);
+  expect(getWorkoutById(id).durationSeconds).toBe(620);
+  const repeated = buildWorkoutDraftFromHistory(saved.sets);
+  expect(repeated.exercises.map((e) => e.sets.length)).toEqual([1, 0, 0]);
+  expect(repeated.exercises[0].sets[0].timing).toBeUndefined();
 });

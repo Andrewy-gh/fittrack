@@ -1,3 +1,8 @@
+import {
+  maxSeconds,
+  withWorkoutTime,
+  type ClockControl,
+} from "../utils/timing";
 import type { AssistantTarget } from "@/client/types.gen";
 import { targetSummary } from "@/features/exercises/api/targets";
 import { workoutTextError } from "@/lib/workout-text";
@@ -83,39 +88,53 @@ export function useNewWorkoutFormWorkflow({
     () => lunaEditor?.draft.workout ?? getInitialValues(user?.id, draftStorage),
   );
   const {
+    clock: initialClock,
     importedRecommendationContext: importedContext,
     ...initialFormValues
   } = initialDraft;
   const [originalContext, setOriginalContext] = useState(importedContext);
   const [initialValues, setInitialValues] =
     useState<WorkoutCreateWorkoutHttpBody>(initialFormValues);
+  const [clock, setClock] = useState(initialClock);
+  const clockRef = useRef(initialClock);
+  function persistDraft(values: WorkoutCreateWorkoutHttpBody) {
+    const workout = {
+      ...values,
+      ...(clockRef.current && { clock: clockRef.current }),
+      ...(originalContext && {
+        importedRecommendationContext: originalContext,
+      }),
+    };
+    if (lunaEditor) {
+      if (lunaLogStateRef.current.status !== "editing") {
+        return;
+      }
+      if (
+        !lunaWorkoutDraftStorage.save(lunaEditor.userId, {
+          ...lunaEditor.draft,
+          workout,
+        })
+      ) {
+        toast.error("Could not store changes to this draft on this device.");
+      }
+    } else {
+      draftStorage.save(workout, user?.id);
+    }
+  }
+  const timer: ClockControl = {
+    clock,
+    change(next, exercises) {
+      clockRef.current = next;
+      setClock(next);
+      if (exercises) form.setFieldValue("exercises", exercises);
+      persistDraft(form.state.values);
+    },
+  };
   const form = useAppForm({
     defaultValues: initialValues,
     listeners: {
       onChange: ({ formApi }) => {
-        const workout = {
-          ...formApi.state.values,
-          ...(originalContext && {
-            importedRecommendationContext: originalContext,
-          }),
-        };
-        if (lunaEditor) {
-          if (lunaLogStateRef.current.status !== "editing") {
-            return;
-          }
-          if (
-            !lunaWorkoutDraftStorage.save(lunaEditor.userId, {
-              ...lunaEditor.draft,
-              workout,
-            })
-          ) {
-            toast.error(
-              "Could not store changes to this draft on this device.",
-            );
-          }
-        } else {
-          draftStorage.save(workout, user?.id);
-        }
+        persistDraft(formApi.state.values);
       },
     },
     onSubmit: async ({ value }) => {
@@ -125,7 +144,21 @@ export function useNewWorkoutFormWorkflow({
         );
         return;
       }
-      const body = buildNewWorkoutRequest(value, originalContext);
+      const current = clockRef.current;
+      if (current?.phase.type === "active") {
+        toast.error("Finish or cancel the active set before saving.");
+        return;
+      }
+      const body = buildNewWorkoutRequest(
+        withWorkoutTime(value, current),
+        originalContext,
+      );
+      if (body.durationSeconds && body.durationSeconds > maxSeconds) {
+        toast.error(
+          "Pause and correct the workout time before saving. The maximum is seven days.",
+        );
+        return;
+      }
       const textError = workoutTextError(body, { trim: false });
       if (textError) {
         toast.error(textError);
@@ -308,6 +341,8 @@ export function useNewWorkoutFormWorkflow({
   function resetDraft(values: WorkoutCreateWorkoutHttpBody) {
     // TanStack updates options on rerender; keep the React defaults aligned with
     // reset so an untouched replacement draft is not reverted to the old one.
+    clockRef.current = undefined;
+    setClock(undefined);
     setOriginalContext(undefined);
     setInitialValues(values);
     form.reset(values);
@@ -382,7 +417,13 @@ export function useNewWorkoutFormWorkflow({
 
   const closeExercise = (exerciseIndex: number, newExercise?: boolean) => {
     const currentExercise = form.state.values.exercises[exerciseIndex];
-    if (newExercise && currentExercise && currentExercise.sets.length === 0) {
+    if (
+      newExercise &&
+      currentExercise &&
+      currentExercise.sets.length === 0 &&
+      (clockRef.current?.phase.type !== "active" ||
+        clockRef.current.phase.exerciseIndex !== exerciseIndex)
+    ) {
       form.removeFieldValue("exercises", exerciseIndex);
     }
     clearSearch();
@@ -462,6 +503,7 @@ export function useNewWorkoutFormWorkflow({
       : null;
 
   return {
+    timer,
     savedLunaWorkout,
     recordRecommendation,
     originalContext,

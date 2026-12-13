@@ -18,7 +18,7 @@ const StoredSetSchema = v.object({
   workout_id: v.number(),
   weight: v.optional(v.number()),
   reps: v.number(),
-  set_type: v.picklist(["warmup", "working"]),
+  set_type: v.picklist(["warmup", "working", "timed"]),
   exercise_order: v.number(),
   set_order: v.number(),
   user_id: v.string(),

@@ -10,6 +10,7 @@ import type {
   WorkoutWorkoutWithSetsResponse,
   WorkoutWorkoutHeader,
 } from "@/client";
+import { formatTime } from "../utils/timing";
 import { WorkoutDetailExercises } from "@/features/workouts/components/workout-detail-exercises";
 import { WorkoutDetailHeader } from "@/features/workouts/components/workout-detail-header";
 import { WorkoutDetailSummaryCards } from "@/features/workouts/components/workout-detail-summary-cards";
@@ -24,6 +25,7 @@ import { SavedRecommendations } from "@/features/workouts/components/saved-recom
 import { featureFlags } from "@/lib/feature-flags";
 
 type WorkoutDetailProps = {
+  durationSeconds?: number;
   workout: WorkoutWorkoutWithSetsResponse[];
   recommendations: RecommendationSnapshot[];
   dateIntent?: WorkoutDateIntent | null;
@@ -40,6 +42,7 @@ function WorkoutDetailBase({
   recommendations,
   dateIntent,
   summary,
+  durationSeconds,
   headerActions,
   dialogSlot,
 }: WorkoutDetailBaseProps) {
@@ -61,6 +64,11 @@ function WorkoutDetailBase({
           workoutFocus={workoutFocus}
           actions={headerActions}
         />
+        {durationSeconds != null && (
+          <p className="text-sm font-medium">
+            Workout time · {formatTime(durationSeconds)}
+          </p>
+        )}
         <WorkoutNotesCard
           title="Workout Notes"
           note={workoutNotes}
@@ -72,6 +80,14 @@ function WorkoutDetailBase({
           totalSets={totalSets}
           totalReps={totalReps}
           totalVolume={totalVolume}
+          workSeconds={workout.reduce(
+            (total, set) => total + (set.timing?.seconds ?? 0),
+            0,
+          )}
+          restSeconds={workout.reduce(
+            (total, set) => total + (set.timing?.restSeconds ?? 0),
+            0,
+          )}
         />
         {workout.length > 0 ? (
           <WorkoutDetailExercises workout={workout} />
@@ -98,6 +114,7 @@ export function WorkoutDetailEditable({
   recommendations,
   dateIntent,
   summary,
+  durationSeconds,
   draftStorage = workoutDraftStorage,
 }: WorkoutDetailProps & {
   workoutId: number;
@@ -132,6 +149,7 @@ export function WorkoutDetailEditable({
       recommendations={recommendations}
       dateIntent={dateIntent}
       summary={summary}
+      durationSeconds={durationSeconds}
       headerActions={
         <>
           {workout.length > 0 && (

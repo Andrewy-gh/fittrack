@@ -1,3 +1,4 @@
+import { SetHistoryRow } from "@/features/workouts/components/set-history-row";
 import { Suspense } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -69,31 +70,13 @@ function RecentSetsDisplay({ exerciseId, user }: RecentSetsDisplayProps) {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-              {group.sets.map((set, index) => {
-                const volume = (set.weight || 0) * set.reps;
-                return (
-                  <div
-                    key={set.set_id}
-                    className="flex items-center justify-between py-2 px-3 rounded-lg bg-muted/50 hover:bg-muted/80 transition-colors"
-                  >
-                    <div className="flex items-center space-x-4">
-                      <span className="text-sm font-medium text-muted-foreground w-8">
-                        {set.set_order ?? index + 1}
-                      </span>
-                      <div className="flex items-center space-x-4 text-sm">
-                        <span className="font-medium">
-                          {set.weight || 0} lbs
-                        </span>
-                        <span>&times;</span>
-                        <span className="font-medium">{set.reps} reps</span>
-                      </div>
-                    </div>
-                    <div className="text-sm text-muted-foreground">
-                      {volume.toLocaleString()} vol
-                    </div>
-                  </div>
-                );
-              })}
+              {group.sets.map((set, index) => (
+                <SetHistoryRow
+                  key={set.set_id}
+                  set={set}
+                  index={index}
+                />
+              ))}
             </CardContent>
           </Card>
         );

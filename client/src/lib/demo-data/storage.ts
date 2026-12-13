@@ -11,6 +11,7 @@ import type {
   ExerciseRecentSetsResponse,
 } from "./types";
 import { STORAGE_KEYS, DEMO_USER_ID } from "./types";
+import { timingSchema } from "@/features/workouts/utils/timing";
 import { WorkoutDateIntentSchema } from "@/features/workouts/utils/workout-day";
 import { compareWorkoutDates } from "@/features/workouts/utils/workouts-filters";
 import * as v from "valibot";
@@ -57,6 +58,7 @@ const StoredExerciseSchema = v.object({
 });
 
 const StoredWorkoutSchema = v.object({
+  durationSeconds: v.optional(v.number()),
   id: v.number(),
   date: v.string(),
   dateIntent: v.nullish(WorkoutDateIntentSchema),
@@ -73,7 +75,8 @@ const StoredSetSchema = v.object({
   workout_id: v.number(),
   weight: v.optional(v.number()),
   reps: v.number(),
-  set_type: v.picklist(["warmup", "working"]),
+  set_type: v.picklist(["warmup", "working", "timed"]),
+  timing: v.optional(timingSchema),
   exercise_order: v.number(),
   set_order: v.number(),
   user_id: v.string(),
@@ -376,6 +379,7 @@ export function getExerciseWithSets(
       dateIntent: workout?.dateIntent ?? undefined,
       workout_notes: workout?.notes,
       reps: set.reps,
+      timing: set.timing,
       weight: set.weight,
       set_type: set.set_type,
       ...toApiSetOrder(set),
@@ -460,6 +464,7 @@ export function getExerciseRecentSets(
       dateIntent: workout.dateIntent ?? undefined,
       workout_focus: workout.workout_focus ?? null,
       reps: set.reps,
+      timing: set.timing,
       weight: set.weight ?? null,
       ...toApiSetOrder(set),
       created_at: set.created_at,
@@ -481,6 +486,7 @@ export function getAllWorkouts(): WorkoutWorkoutResponse[] {
     .map((workout) => ({
       id: workout.id,
       date: workout.date,
+      durationSeconds: workout.durationSeconds,
       dateIntent: workout.dateIntent,
       notes: workout.notes,
       workout_focus: workout.workout_focus,
@@ -502,6 +508,7 @@ export function getAllWorkoutsForContribution(): DemoContributionWorkout[] {
     return {
       id: workout.id,
       date: workout.date,
+      durationSeconds: workout.durationSeconds,
       dateIntent: workout.dateIntent,
       workout_focus: workout.workout_focus,
       volume: workingSets.reduce(
@@ -535,6 +542,7 @@ export function getWorkoutById(id: number): WorkoutWorkoutDetailResponse {
             workout_focus: workout.workout_focus,
           }
         : undefined,
+    durationSeconds: workout.durationSeconds,
     dateIntent: workout.dateIntent,
     recommendations: [],
     sets: workoutSets.map((set) => {
@@ -550,6 +558,7 @@ export function getWorkoutById(id: number): WorkoutWorkoutDetailResponse {
         exercise_name: exercise?.name || "Unknown",
         ...toApiSetOrder(set),
         reps: set.reps,
+        timing: set.timing,
         weight: set.weight,
         set_type: set.set_type,
         volume: (set.weight || 0) * set.reps,
@@ -559,6 +568,7 @@ export function getWorkoutById(id: number): WorkoutWorkoutDetailResponse {
 }
 
 interface CreateWorkoutInput {
+  durationSeconds?: number;
   date: string;
   dateIntent?: StoredWorkout["dateIntent"];
   notes?: string | null;
@@ -568,7 +578,8 @@ interface CreateWorkoutInput {
     sets: Array<{
       reps: number;
       weight?: number | null;
-      setType: "warmup" | "working";
+      setType: StoredSet["set_type"];
+      timing?: StoredSet["timing"];
     }>;
   }>;
 }
@@ -617,6 +628,7 @@ function appendWorkoutSets(
         reps: setInput.reps,
         weight: setInput.weight ?? undefined,
         set_type: setInput.setType,
+        timing: setInput.timing,
         exercise_order: position.exerciseOrder,
         set_order: position.nextSet++,
         user_id: DEMO_USER_ID,
@@ -635,6 +647,7 @@ export function createWorkout(input: CreateWorkoutInput): DemoMutationResult {
   const newWorkout: StoredWorkout = {
     id: getNextId(workouts),
     date: input.date,
+    durationSeconds: input.durationSeconds,
     dateIntent: input.dateIntent,
     notes: input.notes ?? undefined,
     workout_focus: input.workoutFocus ?? undefined,
@@ -669,6 +682,8 @@ export function updateWorkout(
   // Update workout metadata
   workouts[workoutIndex] = {
     ...workouts[workoutIndex],
+    durationSeconds:
+      input.durationSeconds ?? workouts[workoutIndex].durationSeconds,
     date: input.date,
     dateIntent:
       input.dateIntent !== undefined

@@ -47,6 +47,8 @@ export function buildWorkoutDraftFromHistory(
       });
     }
 
+    // Timed efforts are actual results, never carry them forward as completed sets.
+    if (set.set_type === "timed") continue;
     groupedExercises.get(exerciseId)?.sets.push({
       reps: set.reps,
       weight: set.weight,

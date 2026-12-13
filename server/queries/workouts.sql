@@ -1,8 +1,8 @@
 -- name: GetWorkout :one
-SELECT id, date, notes, workout_focus, created_at, updated_at, date_intent, calendar_date FROM workout WHERE id = $1 AND user_id = $2;
+SELECT id, date, notes, workout_focus, created_at, updated_at, date_intent, calendar_date, duration_seconds FROM workout WHERE id = $1 AND user_id = $2;
 
 -- name: ListWorkouts :many
-SELECT id, date, notes, workout_focus, created_at, updated_at, date_intent, calendar_date FROM workout WHERE user_id = $1 ORDER BY date DESC, id DESC;
+SELECT id, date, notes, workout_focus, created_at, updated_at, date_intent, calendar_date, duration_seconds FROM workout WHERE user_id = $1 ORDER BY date DESC, id DESC;
 
 -- name: ListWorkoutFocusTemplates :many
 WITH ranked_focus_workouts AS (
@@ -38,8 +38,8 @@ ORDER BY date DESC, id DESC
 LIMIT 1;
 
 -- name: CreateWorkout :one
-INSERT INTO workout (date, notes, workout_focus, user_id, date_intent, calendar_date)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO workout (date, notes, workout_focus, user_id, date_intent, calendar_date, duration_seconds)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING id;
 
 -- name: CreateSet :one
@@ -58,6 +58,8 @@ SELECT
     w.date_intent,
     w.calendar_date,
     w.recommendation_context,
+    w.duration_seconds,
+    s.timing,
     (s.id IS NOT NULL)::boolean as has_set,
     COALESCE(s.id, 0)::integer as set_id,
     s.weight,
@@ -77,6 +79,7 @@ ORDER BY s.exercise_order, s.set_order, s.id;
 -- name: UpdateWorkout :one
 UPDATE workout
 SET
+    duration_seconds = COALESCE(sqlc.narg(duration_seconds), duration_seconds),
     date = COALESCE(sqlc.narg(date)::timestamptz, date),
     notes = CASE WHEN sqlc.arg(update_notes)::boolean THEN sqlc.narg(notes)::text ELSE notes END,
     workout_focus = CASE WHEN sqlc.arg(update_workout_focus)::boolean THEN sqlc.narg(workout_focus)::text ELSE workout_focus END,

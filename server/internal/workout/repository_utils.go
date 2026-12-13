@@ -12,18 +12,20 @@ import (
 
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
 	"github.com/Andrewy-gh/fittrack/server/internal/exercise"
+	"github.com/Andrewy-gh/fittrack/server/internal/settiming"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // MARK: insertWorkout
 func insertWorkout(ctx context.Context, qtx *db.Queries, workout PGWorkoutData, userID string) (db.Workout, error) {
 	workoutID, err := qtx.CreateWorkout(ctx, db.CreateWorkoutParams{
-		Date:         workout.Date,
-		Notes:        workout.Notes,
-		WorkoutFocus: workout.WorkoutFocus,
-		UserID:       userID,
-		DateIntent:   workout.DateIntent,
-		CalendarDate: workout.CalendarDate,
+		DurationSeconds: workout.DurationSeconds,
+		Date:            workout.Date,
+		Notes:           workout.Notes,
+		WorkoutFocus:    workout.WorkoutFocus,
+		UserID:          userID,
+		DateIntent:      workout.DateIntent,
+		CalendarDate:    workout.CalendarDate,
 	})
 	if err != nil {
 		return db.Workout{}, fmt.Errorf("failed to create workout: %w", err)
@@ -31,11 +33,12 @@ func insertWorkout(ctx context.Context, qtx *db.Queries, workout PGWorkoutData, 
 
 	// Create Workout from returned ID
 	return db.Workout{
-		ID:           workoutID,
-		Date:         workout.Date,
-		Notes:        workout.Notes,
-		WorkoutFocus: workout.WorkoutFocus,
-		UserID:       userID,
+		ID:              workoutID,
+		DurationSeconds: workout.DurationSeconds,
+		Date:            workout.Date,
+		Notes:           workout.Notes,
+		WorkoutFocus:    workout.WorkoutFocus,
+		UserID:          userID,
 	}, nil
 }
 
@@ -73,6 +76,7 @@ func insertSets(ctx context.Context, logger *slog.Logger, qtx *db.Queries, sets 
 	var ids, reps, exerciseOrder, setOrder []int32
 	var weights []pgtype.Numeric
 	var types []string
+	var timings []*settiming.Timing
 	for _, set := range sets {
 		exerciseID, exists := exerciseMap[set.ExerciseName]
 		if !exists {
@@ -84,10 +88,11 @@ func insertSets(ctx context.Context, logger *slog.Logger, qtx *db.Queries, sets 
 		weights = append(weights, set.Weight)
 		reps = append(reps, set.Reps)
 		types = append(types, set.SetType)
+		timings = append(timings, set.Timing)
 		exerciseOrder = append(exerciseOrder, set.ExerciseOrder)
 		setOrder = append(setOrder, set.SetOrder)
 	}
-	if err := qtx.BulkCreateSets(ctx, workoutID, userID, ids, weights, reps, types, exerciseOrder, setOrder); err != nil {
+	if err := qtx.BulkCreateSets(ctx, workoutID, userID, ids, weights, reps, types, exerciseOrder, setOrder, timings); err != nil {
 		logger.Error("failed to create workout sets", "error", err, "workout_id", workoutID, "set_count", len(sets))
 		return fmt.Errorf("failed to create workout sets: %w", err)
 	}
@@ -101,6 +106,7 @@ var ErrInvalidSetNumeric = errors.New("set numeric value is outside storage limi
 func convertToPGTypes(reformatted *ReformattedRequest) (*PGReformattedRequest, error) {
 	// Convert workout
 	pgWorkout := PGWorkoutData{
+		DurationSeconds: reformatted.Workout.DurationSeconds,
 		Date: pgtype.Timestamptz{
 			Time:  reformatted.Workout.Date,
 			Valid: true,
@@ -178,6 +184,7 @@ func convertToPGTypes(reformatted *ReformattedRequest) (*PGReformattedRequest, e
 		setOrderCounters[set.ExerciseName]++
 
 		pgSet := PGSetData{
+			Timing:       set.Timing,
 			ExerciseName: set.ExerciseName,
 			Weight: pgtype.Numeric{
 				Valid: false,
