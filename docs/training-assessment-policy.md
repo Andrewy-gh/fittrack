@@ -44,3 +44,5 @@ Acceptance cases include 1+5 sessions, a single two-set session, 4+ sets, warmup
 The set reference follows [ACSM guidance](https://acsm.org/resistance-training-guidelines-update-2026/) and [Krieger](https://pubmed.ncbi.nlm.nih.gov/19661829/). [Frequency research](https://pubmed.ncbi.nlm.nih.gov/29470825/) and [variation in reps at a given load](https://pubmed.ncbi.nlm.nih.gov/37792272/) explain why the comparison makes no personal frequency or intensity judgment. These are group-level references. The original review used abstracts and selected excerpts.
 
 After saving a workout, Analytics resolves the first saved exercise by its exact name and opens its local week. A lookup failure must leave the successful save intact.
+
+[Archived research and decision record](https://github.com/Andrewy-gh/fittrack/blob/0b13d8187b6b267ed559e69bc3870408ea792d5e/docs/training-assessment-research.md)

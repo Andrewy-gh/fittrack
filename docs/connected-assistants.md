@@ -1,7 +1,7 @@
 # Connect ChatGPT or Claude
 
-1. Open [Manage access](https://fittrack.fly.dev/settings/assistants) in the browser that will handle approval. Verify that you can see your workouts in that browser. An installed FitTrack app and a browser can use different accounts.
-2. Add `https://fittrack.fly.dev/mcp` as a remote server in [ChatGPT](https://developers.openai.com/api/docs/guides/custom-mcp-server) or [Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp). Choose OAuth and automatic registration (DCR). Never paste a FitTrack token or password into an assistant.
+1. Open **Account settings → Connected assistants → Manage access** on your FitTrack deployment ([hosted FitTrack](https://fittrack.fly.dev/settings/assistants)) in the browser that will handle approval. Verify that you can see your workouts in that browser. An installed FitTrack app and a browser can use different accounts.
+2. Copy the server URL shown there (`https://fittrack.fly.dev/mcp` on hosted FitTrack). Add it as a remote server in [ChatGPT](https://developers.openai.com/api/docs/guides/custom-mcp-server) or [Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp). Choose OAuth with automatic registration (DCR). For manual registration, enter the public client ID your FitTrack operator configured for this assistant’s exact callback URL. Never paste a FitTrack token or password into an assistant.
 3. Check the account, assistant name and return address. Approve only a request you started. Select the permissions you want to share. The browser’s time zone at approval determines local workout dates.
 4. Ask “Use FitTrack to show my permissions, time zone and last workout date.” Check that date against FitTrack.
 
@@ -38,7 +38,7 @@ History and progress accept inclusive YYYY-MM-DD dates for up to ten years per q
 
 ## Configuration and checks
 
-Use one HTTPS `APP_BASE_URL` and migration [44](../server/migrations/00044_assistant_access.sql). [Fly](../fly.toml) defines the production callback allowlist. [MCP_CLIENTS](environment.md) overrides it. An empty override disables access but leaves grants in place. Restoring the same configuration can reactivate unexpired credentials.
+Use an HTTPS origin for `APP_BASE_URL` (HTTP is allowed on loopback for local testing) and apply migration [44](../server/migrations/00044_assistant_access.sql). [Fly](../fly.toml) defines the production callback allowlist. [MCP_CLIENTS](environment.md) overrides it. An empty override disables access but leaves grants in place. Restoring the same configuration can reactivate unexpired credentials.
 
 Each client must supply one exact registered callback. Authorization and exchange require `resource=<APP_BASE_URL>/mcp` and S256 PKCE for the code flow. FitTrack stores credential digests. Access lasts at most one hour. Refresh rotates the token and reuse revokes the connection.
 
