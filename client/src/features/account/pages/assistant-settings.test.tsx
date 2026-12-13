@@ -48,13 +48,24 @@ it("shows the registered callback and shares only selected scopes on approval", 
   mount(
     <AssistantSettings
       userId="a"
+      accountLabel="owner@example.test"
       request={request}
     />,
   );
   expect(await screen.findByText(/alpha.test/)).toBeVisible();
-  await user.click(screen.getByRole("checkbox", { name: /Training profile/ }));
+  expect(screen.getByText(/owner@example.test/)).toBeVisible();
+  expect(screen.getByText(/saved from FitTrack chat/)).toBeVisible();
+  expect(screen.getByText(/entire workout history/i)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Allow access" })).toBeDisabled();
+  expect(
+    screen.getByRole("checkbox", { name: /Training profile/ }),
+  ).not.toBeChecked();
+  await user.click(screen.getByRole("checkbox", { name: /Workout history/ }));
   await user.click(screen.getByRole("button", { name: "Allow access" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Restart");
+  expect(JSON.stringify(api.postAssistantsApprove.mock.calls)).not.toContain(
+    "owner@example.test",
+  );
   expect(api.postAssistantsApprove).toHaveBeenCalledWith(
     expect.objectContaining({
       body: expect.objectContaining({
@@ -100,6 +111,66 @@ it("shows and revokes a pending approval when the owner returns from another tab
   }
 });
 
+it("keeps disconnect available when a later refresh fails", async () => {
+  const user = userEvent.setup();
+  api.getAssistants
+    .mockResolvedValueOnce({
+      data: {
+        clients: { alpha: callback },
+        connections: [{ id: "grant", client: "alpha" }],
+      },
+    })
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValue({
+      data: { clients: { alpha: callback }, connections: [] },
+    });
+  api.deleteAssistantsById.mockResolvedValue({});
+  mount(
+    <AssistantSettings
+      userId="a"
+      accountLabel="owner@example.test"
+    />,
+  );
+  await screen.findByRole("button", { name: "Disconnect alpha" });
+  expect(screen.getByText(/owner@example.test/)).toBeVisible();
+  try {
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/out of date/);
+    await user.click(screen.getByRole("button", { name: "Disconnect alpha" }));
+    expect(await screen.findByText("No assistants connected.")).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+  } finally {
+    act(() => focusManager.setFocused(undefined));
+  }
+});
+
+it("withholds approval on a failed refresh even with cached callback data", async () => {
+  api.getAssistants
+    .mockResolvedValueOnce({
+      data: { clients: { alpha: callback }, connections: [] },
+    })
+    .mockRejectedValue(new Error("offline"));
+  mount(
+    <AssistantSettings
+      userId="a"
+      request={request}
+    />,
+  );
+  await screen.findByRole("button", { name: "Allow access" });
+  try {
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't check access",
+    );
+    expect(screen.queryByRole("button", { name: "Allow access" })).toBeNull();
+    expect(screen.queryByText("No assistants connected.")).toBeNull();
+  } finally {
+    act(() => focusManager.setFocused(undefined));
+  }
+});
+
 it.each([true, false])(
   "rejects a different callback and lets the owner revoke a grant (pending=%s)",
   async (pending) => {
@@ -127,7 +198,9 @@ it.each([true, false])(
     expect(screen.queryByRole("button", { name: "Allow access" })).toBeNull();
     expect(
       screen.getByText(
-        pending ? /Waiting for the assistant/ : /Last access never/,
+        pending
+          ? /Waiting for the assistant/
+          : /Last authenticated request: never/,
       ),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Disconnect alpha" }));

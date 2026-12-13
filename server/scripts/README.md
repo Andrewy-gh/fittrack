@@ -77,24 +77,3 @@ these separate checks against an owned disposable PostgreSQL cluster:
 
 `schema.sql` is the SQLC storage model, not a deployment bootstrap. These checks
 complement—not replace—the restricted-role verification above.
-
-## Retired historical tooling
-
-The following files originated in the 2025 RLS investigation (`f598297`, #36).
-Tracked-file searches found no executable callers outside that legacy group;
-the old README was the only documented entry point for the HTTP scripts.
-External/manual usage outside the repository cannot be established by that search. They were removed rather
-than reviving an unsafe second verification path:
-
-| Removed script | Historical purpose | Why retired / remaining coverage |
-| --- | --- | --- |
-| `quick-rls-test.sh` | Two-token HTTP workout creation/list isolation and anonymous rejection. | Defaulted to the live app, left writes behind and treated successful curl transport as successful HTTP creation. Error objects could satisfy its list-length checks. The restricted SQL/pool checks are the maintained isolation path, not a claim of deployed HTTP parity. |
-| `rls-smoke-test.sh` | Broader manual HTTP workout/exercise isolation check. | Also defaulted to the live app without cleanup. Expected 200/empty data for cross-user detail instead of the current 404 contract; one list check required User B's own notes count to be zero, contradicting its fixture. Not a trustworthy live acceptance test. |
-| `run-complete-rls-audit.sh` | Chained the catalog report, persistent fixtures and privilege probes. | Used PowerShell `Get-Content` inside Bash and the retired `db` container/credentials, lacked reliable SQL failure propagation, and printed hard-coded findings rather than generating a report. Dedicated CI/local restricted checks replace the runner; the catalog report remains independently usable. |
-| `setup-test-data.sql` | Persisted three users' workouts/exercises for the old probes. | Only called by the retired runner, accumulated workout fixtures and had no rollback/cleanup. Maintained tests own their fixtures. |
-| `test-privilege-escalation.sql` | Exploratory WHERE TRUE, OR/UNION, session and role probes. | No caller; unbounded UPDATE/DELETE without an outer rollback, an undeclared loop record and notice-only error handling. Restricted-role assertions and the existing database bypass tests retain meaningful isolation checks without treating notices as acceptance. |
-| `test-privilege-escalation-fixed.sql` | Alternate exploratory probe used by the runner. | Not a title-only copy of the other SQL file: scenarios differ. Still used persistent updates, invalid aggregate LIMIT syntax, notice-only failures and obsolete claims that the set table has no policies. Current migrations include set policies; maintained runtime/repository checks exercise actual access. |
-
-Removing the runner supersedes its repair finding (A029/F16); it does not assert
-that the historical complete audit now passes. No production verification or
-database modification is part of this cleanup.

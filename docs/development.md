@@ -70,56 +70,11 @@ bun run dev        # starts on http://localhost:5173 (proxies API to :8080)
 
 The client uses `client/bunfig.toml` to skip install scripts and delay newly published package versions by default. Husky is still installed as a dev dependency; `bun run prepare` enables the local git hooks when you want them.
 
-After signing in, the minimal phase-1 chat proof is available at `/chat`.
+After signing in, open `/chat` to test AI chat.
 
 ## API Type Workflow
 
-To maintain type safety between backend and frontend, follow this workflow when modifying API endpoints.
-
-### Generate and verify the API client
-
-After changing API structs, annotations, or generator configuration, run the combined command from the repository root:
-
-```bash
-bun install --cwd client --frozen-lockfile
-bun run --cwd client api:generate
-```
-
-The command runs the pinned `swag` CLI version `v1.16.6`, then the locked
-`@hey-api/openapi-ts` package and its formatter/linter post-processing. It writes
-Swagger JSON/YAML and the generated TypeScript client. `server/docs/docs.go` is
-a custom embedding wrapper and is intentionally not generated or replaced.
-
-Review and stage the output with the API change. The pre-commit hook runs this
-same generator when staged backend Go source, `server/go.mod`/`go.sum`,
-generation configuration/scripts, or generated contract files change. It stops
-before writing if relevant files have unstaged edits, including partial staging.
-If generated files change, it leaves them for review and fails the commit with
-the exact paths and `git add` guidance; it never stages files automatically.
-Stage reviewed outputs and retry. Ordinary frontend, Markdown, migration, and
-backend test-only changes do not run generation.
-
-CI runs the same generation chain into temporary output and compares every
-generated path with the checkout. It reports changed, missing, and unexpected
-files and does not write generated files or create bot commits. The job runs on
-every pull request so path filters cannot omit the freshness check.
-
-The generator version is pinned in `scripts/api-contract.mjs`; update it
-deliberately with regenerated Swagger files and a freshness-check run. Client
-generator dependencies remain pinned by `client/package.json` and `bun.lock`.
-The first run needs Go module download access and frozen Bun dependencies. A
-missing tool or failed generator exits nonzero before publishing any output.
-
-### Commit Generated Code
-
-Always commit the generated code to prevent drift:
-
-```bash
-git add server/docs/ client/src/client/
-git commit -m "feat: update API types for your-change"
-```
-
-This workflow keeps frontend and backend types in sync, makes API changes visible in code reviews, and catches type mismatches before runtime.
+Follow [API type generation](../client/docs/api-type-generation.md) after changing Go request types or route annotations. It lists the pinned generator, worktree commands, verification steps and exact files to commit. Keep handwritten files in `server/docs` separate from generated output.
 
 ## Local Structured Chat E2E
 
@@ -238,6 +193,6 @@ bun run tsc           # Type-check without emitting
 
 Run the full repo-defined gate when practical:
 
-- backend: `make test`
+- Backend in a linked worktree — [prepare TEST mode](worktrees.md), then run `make test-integration` in `server`. Use `make test` only in a standalone checkout with an isolated test database.
 - frontend: `bun run lint && bun run knip && bun run knip:production && bun run test && bun run tsc`
 - docs or build checks when the change touches deploy, docs generation, or production output

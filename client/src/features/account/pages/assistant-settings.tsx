@@ -10,9 +10,11 @@ import { Button } from "@/components/ui/button";
 
 export function AssistantSettings({
   userId,
+  accountLabel,
   request,
 }: {
   userId: string;
+  accountLabel?: string | null;
   request?: string;
 }) {
   const headers = { "x-fittrack-expected-user": userId };
@@ -30,8 +32,8 @@ export function AssistantSettings({
   const callback = params.get("redirect_uri");
   const valid = !!callback && query.data?.clients?.[client] === callback;
   const scopes = params.get("scope")?.split(" ") ?? [];
-  const [history, setHistory] = useState(scopes.includes("workouts:read"));
-  const [profile, setProfile] = useState(scopes.includes("profile:read"));
+  const [history, setHistory] = useState(false);
+  const [profile, setProfile] = useState(false);
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const authorize = useMutation({
     mutationFn: async (deny: boolean) => {
@@ -58,11 +60,21 @@ export function AssistantSettings({
       <h1 className="text-2xl font-semibold tracking-tight">
         Connected assistants
       </h1>
-      {query.isPending ? (
-        <p role="status">Checking your connections…</p>
-      ) : query.isError ? (
+      <p className="break-words text-sm">
+        {accountLabel ? (
+          <>
+            Signed in to FitTrack as <strong>{accountLabel}</strong>.{" "}
+          </>
+        ) : null}
+        Check that this account has your workouts before connecting an
+        assistant.
+      </p>
+      {query.isPending && <p role="status">Checking your connections…</p>}
+      {query.isError && (
         <p role="alert">
-          Couldn't check access.{" "}
+          {query.data?.connections?.length
+            ? "Couldn't refresh access. This list may be out of date."
+            : "Couldn't check access."}{" "}
           <Button
             variant="outline"
             onClick={() => query.refetch()}
@@ -70,9 +82,10 @@ export function AssistantSettings({
             Try again
           </Button>
         </p>
-      ) : (
+      )}
+      {query.data && (
         <>
-          {request ? (
+          {query.isError ? null : request ? (
             valid ? (
               <section className="space-y-4 rounded-lg border bg-card p-5">
                 <h2 className="text-lg font-semibold">Connect {client}?</h2>
@@ -81,7 +94,9 @@ export function AssistantSettings({
                   request in that assistant.
                 </p>
                 <fieldset className="space-y-3">
-                  <legend className="font-medium">Share for 30 days</legend>
+                  <legend className="font-medium">
+                    Choose what to share for 30 days
+                  </legend>
                   {scopes.includes("workouts:read") && (
                     <label className="flex items-start gap-3">
                       <input
@@ -93,8 +108,8 @@ export function AssistantSettings({
                       <span>
                         Workout history and progress{" "}
                         <span className="block text-sm text-muted-foreground">
-                          Dates in {timezone}, exercises, sets, reps and
-                          weights.
+                          Your entire workout history, including dates in{" "}
+                          {timezone}, exercises, sets, reps and weights.
                         </span>
                       </span>
                     </label>
@@ -110,17 +125,18 @@ export function AssistantSettings({
                       <span>
                         Training profile and synced goals{" "}
                         <span className="block text-sm text-muted-foreground">
-                          Experience, location, duration, equipment, avoided
-                          exercises and targets.
+                          Goals, experience, training location, duration,
+                          equipment, avoided exercises and targets, including
+                          details saved from FitTrack chat.
                         </span>
                       </span>
                     </label>
                   )}
                 </fieldset>
                 <p className="text-sm">
-                  Read only. Notes, movement limitations and chat history stay
-                  private. Disconnecting stops future access. Data already
-                  shared may remain with the assistant.
+                  Read only. FitTrack excludes workout notes, the movement
+                  limitations field and chat messages. Disconnecting stops
+                  future requests. The assistant may keep data already received.
                 </p>
                 {authorize.isError && (
                   <p role="alert">
@@ -159,7 +175,7 @@ export function AssistantSettings({
                 {query.data.endpoint}
               </code>
               <p className="text-sm text-muted-foreground">
-                Available clients:{" "}
+                Supported assistants:{" "}
                 {Object.keys(query.data.clients ?? {}).join(", ")}. Try asking
                 “What changed in my training over the last four weeks?”
               </p>
@@ -167,7 +183,9 @@ export function AssistantSettings({
           ) : (
             <p>Assistant connections are not enabled on this server.</p>
           )}
-          <h2 className="text-lg font-semibold">Access to your account</h2>
+          <h2 className="text-lg font-semibold">
+            Connections for this account
+          </h2>
           {query.data.connections?.length ? (
             query.data.connections.map((c) => (
               <section
@@ -187,7 +205,7 @@ export function AssistantSettings({
                 <p className="text-sm text-muted-foreground">
                   {c.pending
                     ? "Waiting for the assistant to connect"
-                    : `Last access ${c.lastUsed ? new Date(c.lastUsed).toLocaleString() : "never"}`}{" "}
+                    : `Last authenticated request: ${c.lastUsed ? new Date(c.lastUsed).toLocaleString() : "never"}`}{" "}
                   · Expires {c.expires && new Date(c.expires).toLocaleString()}
                 </p>
                 <Button
@@ -199,7 +217,7 @@ export function AssistantSettings({
                 </Button>
               </section>
             ))
-          ) : (
+          ) : query.isError ? null : (
             <p className="text-sm text-muted-foreground">
               No assistants connected.
             </p>

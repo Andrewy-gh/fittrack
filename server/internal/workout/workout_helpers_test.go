@@ -357,8 +357,6 @@ func backfillOrderColumnsForTests(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx := context.Background()
 
-	// Backfill order columns for all test users
-	// This ensures tests work whether or not the migration has been applied
 	testUsers := []string{"test-user-a", "test-user-b"}
 
 	for _, userID := range testUsers {

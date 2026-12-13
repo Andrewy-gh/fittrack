@@ -2,28 +2,26 @@ package middleware
 
 import (
 	"net/http"
+	"regexp"
 
 	"github.com/Andrewy-gh/fittrack/server/internal/request"
 	"github.com/google/uuid"
 )
 
-// RequestID creates a middleware that adds a unique request ID to each request.
-// It generates a UUID v4 for each request or uses a client-provided X-Request-ID header.
+var correlationID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
 func RequestID() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			// Check if client provided a request ID
+			// Keep caller-supplied log fields short and free of query strings or headers.
 			requestID := r.Header.Get("X-Request-ID")
 
-			// Generate a new UUID v4 if no request ID was provided
-			if requestID == "" {
+			if !correlationID.MatchString(requestID) {
 				requestID = uuid.New().String()
 			}
 
-			// Add request ID to response headers
 			w.Header().Set("X-Request-ID", requestID)
 
-			// Store request ID in context for access by handlers
 			ctx := request.WithRequestID(r.Context(), requestID)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})

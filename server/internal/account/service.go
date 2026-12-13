@@ -42,7 +42,7 @@ func (s *Service) DeleteCurrentUser(ctx context.Context) error {
 		return err
 	}
 
-	s.logger.Info("deleted fittrack user account data", "user_id", userID)
+	s.logger.Info("deleted fittrack user account data")
 	return nil
 }
 

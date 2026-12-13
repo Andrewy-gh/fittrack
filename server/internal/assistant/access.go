@@ -240,7 +240,10 @@ func (s *server) approve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		code := secret()
-		_, err = s.pool.Exec(r.Context(), `INSERT INTO assistant_grant(user_id,client_id,redirect_uri,scope,timezone,challenge,code_hash,expires_at)
+		_, err = s.pool.Exec(r.Context(), `WITH expired AS (
+      DELETE FROM assistant_grant WHERE user_id=$1 AND expires_at<=now()
+    )
+    INSERT INTO assistant_grant(user_id,client_id,redirect_uri,scope,timezone,challenge,code_hash,expires_at)
     VALUES($1,$2,$3,$4,$5,$6,$7,now()+interval '3 minutes')`, owner, q.Get("client_id"), q.Get("redirect_uri"), strings.Join(scopes, " "), a.Timezone, q.Get("code_challenge"), s.credentialHash(code))
 		if err != nil {
 			fail(w, 500, "server_error")

@@ -21,6 +21,7 @@ function AssistantsRoute() {
     <AssistantSettings
       key={JSON.stringify([user.id, mcp])}
       userId={user.id}
+      accountLabel={user.primaryEmail || user.displayName}
       request={mcp}
     />
   );
