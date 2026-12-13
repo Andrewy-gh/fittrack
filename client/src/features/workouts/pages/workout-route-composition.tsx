@@ -98,7 +98,7 @@ export function NewWorkoutRouteComposition({
 }: NewWorkoutRouteProps) {
   return (
     <NewWorkoutRouteSession
-      key={`${user?.id ?? "demo"}:${search.assistantCopy ? "assistant" : (search.lunaDraft ?? "manual")}`}
+      key={`${user?.id ?? "demo"}:${search.assistantCopy ?? search.lunaDraft ?? "manual"}`}
       user={user}
       search={search}
     />
@@ -108,11 +108,11 @@ export function NewWorkoutRouteComposition({
 function NewWorkoutRouteSession({ user, search }: NewWorkoutRouteProps) {
   // Storage admits a new editor session, but the mounted editor owns its draft
   // after that. A successful save retires storage before leaving the route.
-  const [canOpenCopy] = useState(
-    () =>
-      !search.assistantCopy ||
-      (user && !search.lunaDraft && assistantCopyStorage.load(user.id)),
-  );
+  const [copy] = useState(() => {
+    if (!user || !search.assistantCopy || search.lunaDraft) return;
+    const storage = assistantCopyStorage(user.id, search.assistantCopy);
+    return storage.load() ? storage : undefined;
+  });
   const [lunaDraft] = useState(() => {
     if (!user || !search.lunaDraft) return null;
     const draft = lunaWorkoutDraftStorage.load(user.id);
@@ -137,7 +137,7 @@ function NewWorkoutRouteSession({ user, search }: NewWorkoutRouteProps) {
         : undefined,
   }));
 
-  if (!canOpenCopy || (search.lunaDraft && !lunaDraft)) {
+  if ((search.assistantCopy && !copy) || (search.lunaDraft && !lunaDraft)) {
     return (
       <Navigate
         to="/workouts"
@@ -148,7 +148,7 @@ function NewWorkoutRouteSession({ user, search }: NewWorkoutRouteProps) {
 
   return (
     <NewWorkoutPage
-      draftStorage={search.assistantCopy ? assistantCopyStorage : undefined}
+      draftStorage={copy}
       lunaEditor={
         user && lunaDraft ? { userId: user.id, draft: lunaDraft } : undefined
       }

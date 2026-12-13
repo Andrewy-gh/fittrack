@@ -48,7 +48,7 @@ export function WorkoutsPage({
 
   const { data: workouts } = useSuspenseQuery(getWorkoutListQueryOptions(user));
 
-  const { hasWorkoutInProgress, hasAssistantCopy, lunaResumeId } =
+  const { hasWorkoutInProgress, assistantResumeId, lunaResumeId } =
     useWorkoutDraftStatus(user?.id);
 
   const newWorkoutLink = "/workouts/new";
@@ -95,14 +95,14 @@ export function WorkoutsPage({
           </Button>
         </div>
 
-        {hasAssistantCopy && (
+        {assistantResumeId && (
           <Button
             asChild
             variant="outline"
           >
             <Link
               to="/workouts/new"
-              search={{ assistantCopy: true }}
+              search={{ assistantCopy: assistantResumeId }}
             >
               <Clock className="w-4 h-4 mr-2" />
               Resume assistant workout
@@ -141,7 +141,7 @@ export function WorkoutsPage({
             key={user.id}
             userId={user.id}
             selected={search.draft}
-            inProgress={hasWorkoutInProgress || hasAssistantCopy}
+            inProgress={hasWorkoutInProgress || !!assistantResumeId}
           />
         ) : search.draft ? (
           <p role="status">

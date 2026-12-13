@@ -160,35 +160,57 @@ function getBrowserStorage(): StorageLike | undefined {
 export const workoutDraftStorage =
   createWorkoutDraftStorage(getBrowserStorage());
 
-// A manual editor in another tab can write at any time. Never write its key.
-const assistantCopyKey = (userId?: string) =>
-  `assistant-workout-copy-${userId}`;
-export const assistantCopyStorage = createWorkoutDraftStorage(
-  getBrowserStorage(),
-  assistantCopyKey,
-);
+// Editors own one copy for their lifetime. Only starting a workout changes the resume link.
+const assistantPointer = (userId: string) => `assistant-workout-copy-${userId}`;
+const assistantCopyKey = (userId: string, id: string) =>
+  `assistant-workout-data:${encodeURIComponent(userId)}:${id}`;
+
+export function assistantCopyStorage(
+  userId: string,
+  id: string,
+): WorkoutDraftStorage {
+  const storage = getBrowserStorage();
+  const key = assistantCopyKey(userId, id);
+  const copy = createWorkoutDraftStorage(storage, () => key);
+  const active = () =>
+    readRawDraft(storage, assistantPointer(userId)) === id &&
+    readRawDraft(storage, key) !== null;
+  return {
+    load: () => (active() ? copy.load() : null),
+    save(workout) {
+      if (active()) copy.save(workout);
+    },
+    clear() {
+      copy.clear();
+    },
+  };
+}
 
 export async function startWorkoutDraft(
   userId: string,
   workout: StoredWorkoutDraft,
-): Promise<"started" | "occupied" | "unavailable"> {
+): Promise<{ id: string } | "occupied" | "unavailable"> {
   const storage = getBrowserStorage();
   if (!storage) return "unavailable";
-  const key = assistantCopyKey(userId);
+  const pointer = assistantPointer(userId);
   try {
     const raw = JSON.stringify(workout);
     if (!deserializeDraft(raw)) return "unavailable";
-    const start = (): "occupied" | "started" | "unavailable" => {
+    const start = (): { id: string } | "occupied" | "unavailable" => {
+      const current = storage.getItem(pointer);
       if (
         storage.getItem(getStorageKey(userId)) !== null ||
-        storage.getItem(key) !== null
+        (current && storage.getItem(assistantCopyKey(userId, current)) !== null)
       )
         return "occupied";
+      const id = crypto.randomUUID();
+      const key = assistantCopyKey(userId, id);
+      writeDraft(storage, pointer, id);
       writeDraft(storage, key, raw);
-      return storage.getItem(key) === raw ? "started" : "unavailable";
+      return storage.getItem(key) === raw ? { id } : "unavailable";
     };
     return navigator.locks
-      ? await navigator.locks.request(key, start)
+      ? await navigator.locks.request(pointer, start)
       : start();
   } catch {
     return "unavailable";
@@ -323,7 +345,10 @@ function useRawDraft(key: string | null) {
 /** Subscribe to the workout resume links without re-parsing unchanged drafts. */
 export function useWorkoutDraftStatus(userId?: string) {
   const manualRaw = useRawDraft(getStorageKey(userId));
-  const copyRaw = useRawDraft(userId ? assistantCopyKey(userId) : null);
+  const copyId = useRawDraft(userId ? assistantPointer(userId) : null);
+  const copyRaw = useRawDraft(
+    userId && copyId ? assistantCopyKey(userId, copyId) : null,
+  );
   const hasAssistantCopy = useMemo(
     () => !!copyRaw && deserializeDraft(copyRaw) !== null,
     [copyRaw],
@@ -337,7 +362,11 @@ export function useWorkoutDraftStatus(userId?: string) {
     const draft = lunaRaw ? deserializeLunaDraft(lunaRaw) : null;
     return draft ? lunaDraftId(draft) : null;
   }, [lunaRaw]);
-  return { hasWorkoutInProgress, hasAssistantCopy, lunaResumeId };
+  return {
+    hasWorkoutInProgress,
+    assistantResumeId: hasAssistantCopy ? copyId : null,
+    lunaResumeId,
+  };
 }
 
 /** Clear this device's demo drafts and the requested account's drafts, notifying the workout list. */
@@ -349,5 +378,9 @@ export function clearWorkoutDraftsForDevice(userId?: string): void {
   if (!userId) return;
   removeDraft(storage, getStorageKey(userId));
   removeDraft(storage, getLunaStorageKey(userId));
-  removeDraft(storage, assistantCopyKey(userId));
+  const prefix = assistantCopyKey(userId, "");
+  for (const key of Object.keys(storage)) {
+    if (key.startsWith(prefix)) removeDraft(storage, key);
+  }
+  removeDraft(storage, assistantPointer(userId));
 }

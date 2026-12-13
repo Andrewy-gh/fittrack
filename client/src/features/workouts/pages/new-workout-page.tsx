@@ -117,7 +117,7 @@ export type WorkoutFormSearch = {
 
 export type NewWorkoutFormSearch = WorkoutFormSearch & {
   lunaDraft?: string;
-  assistantCopy?: boolean;
+  assistantCopy?: string;
 };
 
 export function NewWorkoutPage({

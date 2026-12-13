@@ -80,7 +80,10 @@ export function AssistantDrafts({
     }
     setIssue(undefined);
     try {
-      await navigate({ to: "/workouts/new", search: { assistantCopy: true } });
+      await navigate({
+        to: "/workouts/new",
+        search: { assistantCopy: result.id },
+      });
     } catch {
       setIssue("Draft copied. Choose Resume assistant workout to continue.");
     }
