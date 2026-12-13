@@ -1,4 +1,4 @@
-import type { BrowserContext, Request, Response } from "@playwright/test";
+import type { BrowserContext, Page, Request, Response } from "@playwright/test";
 
 /** Sanitized startup evidence, safe to retain before authentication begins. */
 export type BrowserStartupResult = {
@@ -18,12 +18,11 @@ export type BrowserStartupResult = {
  * or retries navigation. HTTP readiness remains Playwright webServer's job.
  */
 export async function browserStartupReadiness(
-  context: BrowserContext,
+  context: Pick<BrowserContext, "newPage">,
   deadlineMs: number,
 ): Promise<BrowserStartupResult> {
   const started = performance.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const page = await context.newPage();
   type Outcome =
     | { kind: "ready" }
     | {
@@ -38,6 +37,25 @@ export async function browserStartupReadiness(
       deadlineMs,
     );
   });
+  const finish = (outcome: Outcome): BrowserStartupResult => ({
+    ...outcome,
+    elapsedMs: Math.round(performance.now() - started),
+    deadlineMs,
+  });
+  let page: Page;
+  try {
+    const pending = context.newPage();
+    const created = await Promise.race([pending, failure.then(() => null)]);
+    if (!created) {
+      // A page created after the deadline must never navigate.
+      void pending.then((late) => late.close()).catch(() => {});
+      return finish({ kind: "failed", reason: "deadline" });
+    }
+    page = created;
+  } catch {
+    clearTimeout(timer);
+    return finish({ kind: "failed", reason: "bootstrap" });
+  }
   const onPageError = () => fail({ kind: "failed", reason: "bootstrap" });
   const onResponse = (response: Response) => {
     if (
@@ -94,12 +112,7 @@ export async function browserStartupReadiness(
         };
       }
     };
-    const outcome = await Promise.race([load(), failure]);
-    return {
-      ...outcome,
-      elapsedMs: Math.round(performance.now() - started),
-      deadlineMs,
-    };
+    return finish(await Promise.race([load(), failure]));
   } finally {
     clearTimeout(timer);
     page.off("pageerror", onPageError);

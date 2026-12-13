@@ -1,5 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { chromium, type Browser } from "@playwright/test";
+import {
+  after as afterAll,
+  before as beforeAll,
+  describe,
+  it,
+} from "node:test";
+import { chromium, expect, type Browser, type Page } from "@playwright/test";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { spawn } from "node:child_process";
@@ -7,7 +12,7 @@ import { mkdtemp, readFile, writeFile, access, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { browserStartupReadiness } from "./e2e/browser-startup";
+import { browserStartupReadiness } from "./e2e/browser-startup.ts";
 
 describe("browser startup boundary", () => {
   let browser: Browser;
@@ -94,15 +99,62 @@ describe("browser startup boundary", () => {
     }
   });
 
-  it.each([
+  it("reports a sanitized bootstrap failure when page creation fails", async () => {
+    const result = await browserStartupReadiness(
+      {
+        newPage: async () => {
+          throw new Error("private page error");
+        },
+      },
+      1000,
+    );
+    expect(result).toMatchObject({
+      kind: "failed",
+      reason: "bootstrap",
+      deadlineMs: 1000,
+    });
+    expect(JSON.stringify(result)).not.toContain("private");
+  });
+
+  it(
+    "bounds page creation and closes a late page",
+    { timeout: 5000 },
+    async () => {
+      const context = await browser.newContext({ baseURL });
+      try {
+        let resolve!: (page: Page) => void;
+        const promise = new Promise<Page>((done) => {
+          resolve = done;
+        });
+        const result = await browserStartupReadiness(
+          { newPage: () => promise },
+          100,
+        );
+        expect(result).toMatchObject({
+          kind: "failed",
+          reason: "deadline",
+          deadlineMs: 100,
+        });
+        expect(result.elapsedMs).toBeLessThan(2000);
+        const late = await context.newPage();
+        const closed = late.waitForEvent("close", { timeout: 2000 });
+        resolve(late);
+        await closed;
+        expect(context.pages()).toHaveLength(0);
+      } finally {
+        await context.close();
+      }
+    },
+  );
+
+  for (const [fixtureMode, reason] of [
     ["broken", "module"],
     ["exception", "bootstrap"],
     ["overlay", "module"],
     ["route-error", "bootstrap"],
     ["stalled", "deadline"],
-  ] as const)(
-    "rejects %s startup with a bounded, sanitized %s result",
-    async (fixtureMode, reason) => {
+  ] as const) {
+    it(`rejects ${fixtureMode} startup with a bounded, sanitized ${reason} result`, async () => {
       mode = fixtureMode;
       const context = await browser.newContext({ baseURL });
       try {
@@ -120,19 +172,12 @@ describe("browser startup boundary", () => {
       } finally {
         await context.close();
       }
-    },
-  );
+    });
+  }
 
   it("rejects an unreachable frontend and releases its page", async () => {
-    const probe = createServer();
-    probe.listen(0, "127.0.0.1");
-    await once(probe, "listening");
-    const address = probe.address();
-    if (!address || typeof address === "string")
-      throw new Error("Missing fixture port");
-    const baseURL = `http://127.0.0.1:${address.port}`;
-    await new Promise<void>((resolve) => probe.close(() => resolve()));
     const context = await browser.newContext({ baseURL });
+    await context.route("**/*", (route) => route.abort("connectionrefused"));
     try {
       const result = await browserStartupReadiness(context, 1200);
       expect(result).toMatchObject({ kind: "failed", reason: "navigation" });
@@ -144,32 +189,35 @@ describe("browser startup boundary", () => {
   });
 });
 
-it("global setup fails before auth mutation, retains evidence and stops its owned webServer", async () => {
-  const clientDir = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "..",
-  );
-  const scratch = await mkdtemp(path.join(tmpdir(), "fittrack-startup-"));
-  const portProbe = createServer();
-  portProbe.listen(0, "127.0.0.1");
-  await once(portProbe, "listening");
-  const address = portProbe.address();
-  if (!address || typeof address === "string")
-    throw new Error("Missing fixture port");
-  const port = address.port;
-  await new Promise<void>((resolve) => portProbe.close(() => resolve()));
-  const baseURL = `http://127.0.0.1:${port}`;
-  const outputDir = path.join(scratch, "results");
-  const fixturePath = path.join(scratch, "server.mjs");
-  const mutationPath = path.join(scratch, "bootstrap-called");
-  const scenarioPath = path.join(scratch, "scenario-called");
-  const importPath = path.join(
-    clientDir,
-    "node_modules/@playwright/test/index.mjs",
-  );
-  await writeFile(
-    fixturePath,
-    `
+it(
+  "global setup fails before auth mutation, retains evidence and stops its owned webServer",
+  { timeout: 45000 },
+  async () => {
+    const clientDir = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "..",
+    );
+    const scratch = await mkdtemp(path.join(tmpdir(), "fittrack-startup-"));
+    const portProbe = createServer();
+    portProbe.listen(0, "127.0.0.1");
+    await once(portProbe, "listening");
+    const address = portProbe.address();
+    if (!address || typeof address === "string")
+      throw new Error("Missing fixture port");
+    const port = address.port;
+    await new Promise<void>((resolve) => portProbe.close(() => resolve()));
+    const baseURL = `http://127.0.0.1:${port}`;
+    const outputDir = path.join(scratch, "results");
+    const fixturePath = path.join(scratch, "server.mjs");
+    const mutationPath = path.join(scratch, "bootstrap-called");
+    const scenarioPath = path.join(scratch, "scenario-called");
+    const importPath = path.join(
+      clientDir,
+      "node_modules/@playwright/test/index.mjs",
+    );
+    await writeFile(
+      fixturePath,
+      `
     import {createServer} from 'node:http';
     import {writeFileSync} from 'node:fs';
     createServer((req, res) => {
@@ -178,19 +226,19 @@ it("global setup fails before auth mutation, retains evidence and stops its owne
       res.end('<script type="module">throw new Error("private bootstrap detail")</script>');
     }).listen(${port}, '127.0.0.1');
   `,
-  );
-  await writeFile(
-    path.join(scratch, "scenario.test.ts"),
-    `
+    );
+    await writeFile(
+      path.join(scratch, "scenario.test.ts"),
+      `
     import {test} from ${JSON.stringify(importPath)};
     import {writeFileSync} from 'node:fs';
     test('scenario', () => writeFileSync(${JSON.stringify(scenarioPath)}, 'ran'));
   `,
-  );
-  const configPath = path.join(scratch, "playwright.config.mts");
-  await writeFile(
-    configPath,
-    `
+    );
+    const configPath = path.join(scratch, "playwright.config.mts");
+    await writeFile(
+      configPath,
+      `
     export default {
       testDir: ${JSON.stringify(scratch)}, testMatch: 'scenario.test.ts',
       globalSetup: ${JSON.stringify(path.join(clientDir, "tests/e2e/global-setup.ts"))},
@@ -200,69 +248,71 @@ it("global setup fails before auth mutation, retains evidence and stops its owne
         url: ${JSON.stringify(baseURL)}, reuseExistingServer: false, timeout: 10000}
     };
   `,
-  );
-  try {
-    const child = spawn(
-      process.execPath,
-      [
-        path.join(clientDir, "node_modules/@playwright/test/cli.js"),
-        "test",
-        "--config",
-        configPath,
-      ],
-      {
-        cwd: clientDir,
-        windowsHide: true,
-        env: {
-          ...process.env,
-          CI: "",
-          E2E_LOCAL_AUTH_ENABLED: "true",
-          VITE_E2E_LOCAL_AUTH_ENABLED: "true",
-          PROJECT_ID: "00000000-0000-4000-8000-000000000001",
-          VITE_PROJECT_ID: "00000000-0000-4000-8000-000000000001",
-          VITE_PUBLISHABLE_CLIENT_KEY: "fixture-public-key",
-          E2E_LOCAL_AUTH_API_BASE_URL: baseURL,
-        },
-      },
     );
-    let logs = "";
-    child.stdout.on("data", (chunk) => {
-      logs += String(chunk);
-    });
-    child.stderr.on("data", (chunk) => {
-      logs += String(chunk);
-    });
-    const [code] = await once(child, "exit");
-    expect(code, logs).toBe(1);
-    expect(
-      await access(mutationPath).then(
-        () => true,
-        () => false,
-      ),
-    ).toBe(false);
-    expect(logs).toContain("Browser startup failed (bootstrap)");
-    expect(logs).not.toContain("private bootstrap detail");
-    expect(
-      await access(scenarioPath).then(
-        () => true,
-        () => false,
-      ),
-    ).toBe(false);
-    expect(
-      JSON.parse(
-        await readFile(path.join(outputDir, "browser-startup.json"), "utf8"),
-      ),
-    ).toMatchObject({
-      kind: "failed",
-      reason: "bootstrap",
-      deadlineMs: 120000,
-    });
-    // Verify release by reacquiring the fixture port without contacting another process.
-    portProbe.listen(port, "127.0.0.1");
-    await once(portProbe, "listening");
-    await new Promise<void>((resolve) => portProbe.close(() => resolve()));
-  } finally {
-    // All paths came from this test's fresh OS-temporary directory.
-    await rm(scratch, { recursive: true, force: true });
-  }
-}, 45000);
+    try {
+      const child = spawn(
+        process.execPath,
+        [
+          path.join(clientDir, "node_modules/@playwright/test/cli.js"),
+          "test",
+          "--config",
+          configPath,
+        ],
+        {
+          cwd: clientDir,
+          windowsHide: true,
+          env: {
+            ...process.env,
+            CI: "",
+            E2E_FRONTEND_MODE: "development",
+            E2E_LOCAL_AUTH_ENABLED: "true",
+            VITE_E2E_LOCAL_AUTH_ENABLED: "true",
+            PROJECT_ID: "00000000-0000-4000-8000-000000000001",
+            VITE_PROJECT_ID: "00000000-0000-4000-8000-000000000001",
+            VITE_PUBLISHABLE_CLIENT_KEY: "fixture-public-key",
+            E2E_LOCAL_AUTH_API_BASE_URL: baseURL,
+          },
+        },
+      );
+      let logs = "";
+      child.stdout.on("data", (chunk) => {
+        logs += String(chunk);
+      });
+      child.stderr.on("data", (chunk) => {
+        logs += String(chunk);
+      });
+      const [code] = await once(child, "exit");
+      expect(code, logs).toBe(1);
+      expect(
+        await access(mutationPath).then(
+          () => true,
+          () => false,
+        ),
+      ).toBe(false);
+      expect(logs).toContain("Browser startup failed (bootstrap)");
+      expect(logs).not.toContain("private bootstrap detail");
+      expect(
+        await access(scenarioPath).then(
+          () => true,
+          () => false,
+        ),
+      ).toBe(false);
+      expect(
+        JSON.parse(
+          await readFile(path.join(outputDir, "browser-startup.json"), "utf8"),
+        ),
+      ).toMatchObject({
+        kind: "failed",
+        reason: "bootstrap",
+        deadlineMs: 120000,
+      });
+      // Verify release by reacquiring the fixture port without contacting another process.
+      portProbe.listen(port, "127.0.0.1");
+      await once(portProbe, "listening");
+      await new Promise<void>((resolve) => portProbe.close(() => resolve()));
+    } finally {
+      // All paths came from this test's fresh OS-temporary directory.
+      await rm(scratch, { recursive: true, force: true });
+    }
+  },
+);

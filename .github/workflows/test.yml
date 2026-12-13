@@ -279,6 +279,10 @@ jobs:
         working-directory: client
         run: bun run test
 
+      - name: Check browser startup and cleanup
+        working-directory: client
+        run: bun run test:browser-startup
+
       - name: Build client for E2E tests
         working-directory: client
         run: bun run build

@@ -538,6 +538,8 @@ page’s **Browse exercise history** link before starting guest tests or signing
 in. Check `browser-startup.json` in the first project’s output directory for
 the elapsed time and failure category. Module or page failures stop setup
 before authentication. Scenario and API timeouts are separate.
+With Playwright Chromium installed, run `bun run test:browser-startup` from
+`client/` for the isolated browser fixtures. Unit tests run separately.
 
 `rls` uses the runtime URL for `_rls`, retains the owning `ADMIN_DATABASE_URL`,
 and enables RLS enforcement. Use CI's dedicated restricted checks, not the full
