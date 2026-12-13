@@ -44,7 +44,8 @@ export type StoredSet = {
   workout_id: number;
   weight?: number;
   reps: number;
-  set_type: "warmup" | "working";
+  set_type: import("@/client").WorkoutSetInput["setType"];
+  timing?: import("@/client").SettimingTiming;
   exercise_order: number;
   set_order: number;
   user_id: string;
@@ -52,6 +53,7 @@ export type StoredSet = {
 };
 
 export type StoredWorkout = {
+  durationSeconds?: number;
   id: number;
   date: string;
   dateIntent?: import("@/client").WorkoutDateIntent | null;

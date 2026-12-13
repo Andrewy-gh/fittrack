@@ -13,6 +13,7 @@ const unhandledWorkoutFields: Record<
     keyof WorkoutCreateWorkoutHttpBody,
     | "date"
     | "dateIntent"
+    | "durationSeconds"
     | "notes"
     | "workoutFocus"
     | "exercises"
@@ -25,7 +26,7 @@ const unhandledExerciseFields: Record<
   never
 > = {};
 const unhandledSetFields: Record<
-  Exclude<keyof WorkoutSetInput, "reps" | "setType" | "weight">,
+  Exclude<keyof WorkoutSetInput, "reps" | "setType" | "weight" | "timing">,
   never
 > = {};
 
@@ -76,6 +77,7 @@ function sameWorkoutInputs(
   void unhandledSetFields;
   const inputs = (workout: WorkoutCreateWorkoutHttpBody) => ({
     date: workout.date,
+    durationSeconds: workout.durationSeconds,
     dateKind: workout.dateIntent?.kind ?? null,
     calendarDate: workout.dateIntent?.date ?? null,
     notes: workout.notes ?? "",
@@ -85,6 +87,7 @@ function sameWorkoutInputs(
       catalog_id: exercise.catalog_id ?? null,
       sets: exercise.sets.map((set) => ({
         reps: set.reps,
+        timing: set.timing,
         setType: set.setType,
         weight: set.weight ?? null,
       })),

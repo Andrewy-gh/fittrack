@@ -159,12 +159,13 @@ function groupSetsByExercise(
     }
 
     const setType = workout.set_type;
-    if (setType !== "warmup" && setType !== "working") {
+    if (setType !== "warmup" && setType !== "working" && setType !== "timed") {
       throw new Error(`Unexpected workout set type: ${setType}`);
     }
 
     exerciseEntry.exercise.sets.push({
       weight: workout.weight,
+      timing: workout.timing,
       reps: workout.reps || 0,
       setType,
     });

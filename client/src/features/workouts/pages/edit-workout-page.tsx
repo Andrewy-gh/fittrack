@@ -123,6 +123,7 @@ export function EditWorkoutPage({
       }
       const trimmedValue: WorkoutUpdateWorkoutRequest = {
         date: value.date,
+        durationSeconds: value.durationSeconds,
         exercises: value.exercises,
         notes: value.notes?.trim(),
         workoutFocus: value.workoutFocus?.trim(),

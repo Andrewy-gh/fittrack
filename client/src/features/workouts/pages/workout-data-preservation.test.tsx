@@ -26,6 +26,8 @@ import { client } from "@/client/client.gen";
 import { queryClient } from "@/lib/api/api";
 import { getExerciseCatalogQueryOptions } from "@/client/@tanstack/react-query.gen";
 import { AddExerciseScreen } from "../components/form/add-exercise-screen";
+import { WorkoutDetailSummaryCards } from "../components/workout-detail-summary-cards";
+import { SetHistoryRow } from "../components/set-history-row";
 import { EditWorkoutPage } from "./edit-workout-page";
 import { NewWorkoutPage } from "./new-workout-page";
 import { useNewWorkoutFormWorkflow } from "../hooks/use-new-workout-form-workflow";
@@ -1117,4 +1119,297 @@ it("keeps a selected date across rerenders and starts fresh drafts on clear and 
       "2026-10-10T00:01:00.000Z",
     ),
   );
+});
+
+it("resumes a timed lift, excludes pauses, and records actual rest across exercises", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const advance = (seconds: number) =>
+    vi.setSystemTime(Date.now() + seconds * 1000);
+  const draftStorage = createWorkoutDraftStorage(localStorage);
+  draftStorage.save(
+    {
+      date: new Date().toISOString(),
+      exercises: [
+        { name: "Bench", sets: [] },
+        { name: "Farmer's Walk", sets: [] },
+        { name: "Treadmill", sets: [] },
+      ],
+    },
+    user.id,
+  );
+  async function open(index: number) {
+    cleanup();
+    await mount("/workouts/new", () => (
+      <NewWorkoutPage
+        user={user}
+        exercises={[]}
+        newWorkoutContext={{ focusTemplates: [] }}
+        workoutsFocus={[]}
+        draftStorage={draftStorage}
+        search={{ exerciseIndex: index }}
+      />
+    ));
+    await screen.findByRole("region", { name: "Set timer" });
+  }
+  const click = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  const enter = (name: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(name), { target: { value } });
+  await open(0);
+  click("Start set");
+  enter("Weight (lb)", "135");
+  enter("Reps", "8");
+  click("Start timer");
+  advance(18);
+  click("Pause workout");
+  advance(60);
+  click("Resume workout");
+  await open(0);
+  advance(20);
+  click("Finish set");
+  expect(screen.getByRole("button", { name: "Edit set 1" })).toHaveTextContent(
+    "0:38",
+  );
+  advance(12);
+  click("+15s");
+  expect(screen.getByRole("group", { name: "Rest timer" })).toHaveTextContent(
+    "1:45 target",
+  );
+  click("Edit set 1");
+  enter("Reps", "7");
+  click("Update set");
+  await open(1);
+  advance(55);
+  click("Start set");
+  enter("Weight per hand (lb)", "50");
+  enter("Distance (m, optional)", "40");
+  click("Start timer");
+  expect(
+    screen.getByRole("button", { name: "Cancel countdown" }),
+  ).toBeEnabled();
+  advance(50);
+  await open(1);
+  click("Finish set");
+  await open(2);
+  advance(20);
+  click("Edit current set");
+  enter("Speed (mph, optional)", "6");
+  enter("Grade (%, optional)", "1");
+  click("Update set");
+  click("Start interval");
+  advance(300);
+  click("Finish interval");
+  const sets = draftStorage.load(user.id)?.exercises.map((e) => e.sets[0]);
+  expect(sets).toMatchObject([
+    {
+      weight: 135,
+      reps: 7,
+      timing: { kind: "lift", seconds: 38, restSeconds: 72 },
+    },
+    {
+      setType: "timed",
+      reps: 0,
+      timing: {
+        kind: "carry",
+        seconds: 45,
+        poundsPerHand: 50,
+        distanceMeters: 40,
+        restSeconds: 20,
+      },
+    },
+    {
+      setType: "timed",
+      reps: 0,
+      timing: { kind: "cardio", seconds: 300, speedMph: 6, gradePercent: 1 },
+    },
+  ]);
+  expect(sets?.[2].timing?.restSeconds).toBeUndefined();
+  const outbound: string[] = [];
+  const config = client.getConfig();
+  client.setConfig({
+    baseUrl: "http://localhost/api",
+    fetch: async (input) => {
+      if (!(input instanceof Request) || input.method !== "POST")
+        throw new Error("Expected workout POST");
+      outbound.push(await input.text());
+      return Response.json({ success: true });
+    },
+  });
+  try {
+    cleanup();
+    await mount("/workouts/new", () => (
+      <NewWorkoutPage
+        user={user}
+        exercises={[]}
+        newWorkoutContext={{ focusTemplates: [] }}
+        workoutsFocus={[]}
+        draftStorage={draftStorage}
+        search={{}}
+      />
+    ));
+    await screen.findByRole(
+      "button",
+      { name: "Pause workout" },
+      { timeout: 15000 },
+    );
+    expect(screen.getByLabelText("Workout time")).toHaveTextContent("7:55");
+    advance(600);
+    click("Pause workout");
+    click("Edit time");
+    enter("Minutes and seconds", "7:55");
+    click("Update time");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Save" }, { timeout: 15000 }),
+    );
+    await waitFor(() => expect(outbound).toHaveLength(1));
+    const payload = JSON.parse(outbound[0]);
+    expect(payload.durationSeconds).toBe(475);
+    expect(payload).not.toHaveProperty("clock");
+    expect(payload.exercises[1].sets[0].timing.kind).toBe("carry");
+  } finally {
+    client.setConfig(config);
+  }
+}, 40000);
+
+it("keeps rest attached to the right set after deleting an earlier row and cancelling a start", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const now = Date.now();
+  const storage = createWorkoutDraftStorage(localStorage);
+  storage.save(
+    {
+      date: new Date(now).toISOString(),
+      exercises: [
+        {
+          name: "Bench",
+          sets: [
+            { reps: 5, weight: 90, setType: "warmup" },
+            {
+              reps: 8,
+              weight: 135,
+              setType: "working",
+              timing: { kind: "lift", seconds: 30, restTargetSeconds: 90 },
+            },
+          ],
+        },
+      ],
+      clock: {
+        origin: now - 200000,
+        phase: {
+          type: "rest",
+          exerciseIndex: 0,
+          name: "Bench",
+          index: 1,
+          end: 100,
+          target: 90,
+        },
+      },
+    },
+    user.id,
+  );
+  await mount("/workouts/new", () => (
+    <NewWorkoutPage
+      user={user}
+      exercises={[]}
+      newWorkoutContext={{ focusTemplates: [] }}
+      workoutsFocus={[]}
+      draftStorage={storage}
+      search={{ exerciseIndex: 0 }}
+    />
+  ));
+  const click = async (name: string) =>
+    fireEvent.click(
+      await screen.findByRole("button", { name }, { timeout: 10000 }),
+    );
+  await click("Edit set 1");
+  await click("Remove Set");
+  expect(storage.load(user.id)?.clock?.phase).toMatchObject({
+    type: "rest",
+    index: 0,
+  });
+  expect(screen.getByRole("group", { name: "Rest timer" })).toHaveTextContent(
+    "Ready",
+  );
+  await click("Start set");
+  vi.setSystemTime(now + 5000);
+  await click("Cancel set");
+  await click("Start set");
+  vi.setSystemTime(now + 30000);
+  await click("Finish set");
+  expect(storage.load(user.id)?.exercises[0].sets).toMatchObject([
+    { timing: { seconds: 30, restSeconds: 105 } },
+    { timing: { seconds: 25 } },
+  ]);
+  await click("Edit set 2");
+  await click("Remove Set");
+  expect(storage.load(user.id)?.clock?.phase.type).toBe("ready");
+  expect(screen.queryByRole("group", { name: "Rest timer" })).toBeNull();
+}, 30000);
+
+it("blocks a new timer while saving a workout", async () => {
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const save = vi.spyOn(client, "post").mockImplementation(async ({ url }) => {
+    if (url === "/ai/workout-draft/logged-weights") return { data: [] };
+    await pending;
+    return { data: { message: "Saved" } };
+  });
+  await openParityWorkout(parityWorkout(0), "manual");
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Save" }, { timeout: 15000 }),
+  );
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ url: "/workouts" }),
+    ),
+  );
+  const button = screen.getByRole("button", { name: "Start workout" });
+  try {
+    fireEvent.click(button);
+    expect(
+      createWorkoutDraftStorage(localStorage).load(user.id)?.clock,
+    ).toBeUndefined();
+    expect(button).toBeDisabled();
+  } finally {
+    await act(async () => finish());
+  }
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Start workout" })).toBeEnabled(),
+  );
+}, 30000);
+
+it("shows work and logged rest for a cardio session without strength totals", () => {
+  render(
+    <>
+      <WorkoutDetailSummaryCards
+        uniqueExercises={1}
+        totalSets={2}
+        totalReps={0}
+        totalVolume={0}
+        workSeconds={600}
+        restSeconds={42}
+      />
+      <SetHistoryRow
+        index={0}
+        set={{
+          reps: 0,
+          timing: {
+            kind: "cardio",
+            seconds: 300,
+            restTargetSeconds: 60,
+            restSeconds: 42,
+            speedMph: 6,
+            gradePercent: 0,
+          },
+        }}
+      />
+    </>,
+  );
+  expect(screen.getByText("Work time")).toBeVisible();
+  expect(screen.getByText("10:00")).toBeVisible();
+  expect(screen.getByText("Logged rest")).toBeVisible();
+  expect(screen.getByText("0:42")).toBeVisible();
+  expect(screen.getByText("6 mph · 0% grade · 5:00 · 0:42 rest")).toBeVisible();
+  expect(screen.queryByText(/reps|volume|lbs/i)).toBeNull();
 });

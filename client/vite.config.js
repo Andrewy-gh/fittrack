@@ -37,7 +37,7 @@ export default function config({ mode }) {
           background_color: "#f9f9f9",
           icons: [
             {
-              src: "favicon.svg",
+              src: "favicon.svg?v=2",
               sizes: "any",
               type: "image/svg+xml",
             },
@@ -57,7 +57,7 @@ export default function config({ mode }) {
               type: "image/png",
             },
             {
-              src: "favicon.ico",
+              src: "favicon.ico?v=2",
               sizes: "64x64 32x32 24x24 16x16",
               type: "image/x-icon",
             },

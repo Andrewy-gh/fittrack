@@ -1,3 +1,4 @@
+import { formatTime } from "../../utils/timing";
 import { workoutTextError } from "@/lib/workout-text";
 import type {
   CSSProperties,
@@ -133,7 +134,7 @@ type WorkoutExerciseCardsProps = {
   isReorderMode: boolean;
   onCancelOrder: () => void;
   onEditOrder: () => void;
-  onRemoveExercise: (index: number) => void;
+  onRemoveExercise?: (index: number) => void;
   onReorderExercises: (activeId: string, overId: string) => void;
   onSaveOrder: () => void;
   formatVolume: (volume: number) => string;
@@ -144,6 +145,7 @@ type WorkoutFormActionsProps<
   TFormValues extends WorkoutFormValues = WorkoutFormValues,
 > = {
   form: WorkoutFormSectionApi<TFormValues>;
+  activeSet?: boolean;
   isReorderMode: boolean;
 };
 
@@ -361,6 +363,12 @@ function WorkoutExerciseCardContent({
   sortableHandleRef?: SortableHandleRef;
 }) {
   const volume = getExerciseVolume(exercise);
+  const workSeconds = exercise.sets.reduce(
+    (total, set) => total + (set.timing?.seconds ?? 0),
+    0,
+  );
+  const amount = workSeconds ? formatTime(workSeconds) : formatVolume(volume);
+  const unit = workSeconds ? "work" : "volume";
   const reorderModeStyle: WorkoutCardStyle | undefined = isReorderMode
     ? { "--wiggle-index": exerciseIndex }
     : undefined;
@@ -424,6 +432,7 @@ function WorkoutExerciseCardContent({
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8 text-primary hover:bg-primary/10 hover:text-primary/80"
+                disabled={!onRemoveExercise}
                 aria-label={`Delete ${exercise.name}`}
                 onClick={(event) => {
                   event.stopPropagation();
@@ -451,10 +460,10 @@ function WorkoutExerciseCardContent({
                 <div className="flex items-end gap-4">
                   <div className="text-right">
                     <div className="text-lg font-bold text-card-foreground">
-                      {formatVolume(volume)}
+                      {amount}
                     </div>
                     <div className="text-sm font-semibold uppercase tracking-tight text-muted-foreground">
-                      volume
+                      {unit}
                     </div>
                   </div>
                 </div>
@@ -462,7 +471,7 @@ function WorkoutExerciseCardContent({
             ) : (
               <button
                 type="button"
-                aria-label={`${exercise.name}: ${exercise.sets.length} sets, ${formatVolume(volume)} volume`}
+                aria-label={`${exercise.name}: ${exercise.sets.length} sets, ${amount} ${unit}`}
                 className="flex w-full items-end justify-between gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 onClick={onOpenExercise}
               >
@@ -478,10 +487,10 @@ function WorkoutExerciseCardContent({
                 <div className="flex items-end gap-4">
                   <div className="text-right">
                     <div className="text-lg font-bold text-card-foreground">
-                      {formatVolume(volume)}
+                      {amount}
                     </div>
                     <div className="text-sm font-semibold uppercase tracking-tight text-muted-foreground">
-                      volume
+                      {unit}
                     </div>
                   </div>
                 </div>
@@ -545,7 +554,7 @@ function SortableWorkoutExerciseCard({
 
 export function WorkoutFormActions<
   TFormValues extends WorkoutFormValues = WorkoutFormValues,
->({ form, isReorderMode }: WorkoutFormActionsProps<TFormValues>) {
+>({ form, isReorderMode, activeSet }: WorkoutFormActionsProps<TFormValues>) {
   return (
     <>
       <div className="py-6">
@@ -598,6 +607,7 @@ export function WorkoutFormActions<
                   disabled={
                     state.isSubmitting ||
                     !state.canSubmit ||
+                    activeSet ||
                     isReorderMode ||
                     Boolean(textError)
                   }

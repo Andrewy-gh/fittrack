@@ -579,6 +579,8 @@ definitions:
       set_type:
         example: working
         type: string
+      timing:
+        $ref: '#/definitions/settiming.Timing'
       volume:
         example: 2250.5
         type: number
@@ -629,6 +631,8 @@ definitions:
       set_order:
         example: 2
         type: integer
+      timing:
+        $ref: '#/definitions/settiming.Timing'
       weight:
         example: 225.5
         type: number
@@ -796,6 +800,44 @@ definitions:
         example: true
         type: boolean
     type: object
+  settiming.Timing:
+    properties:
+      distanceMeters:
+        maximum: 1000000
+        type: number
+      gradePercent:
+        maximum: 100
+        minimum: -30
+        type: number
+      kind:
+        enum:
+        - lift
+        - carry
+        - cardio
+        type: string
+      poundsPerHand:
+        maximum: 10000
+        type: number
+      restSeconds:
+        maximum: 604800
+        minimum: 0
+        type: integer
+      restTargetSeconds:
+        maximum: 3600
+        minimum: 1
+        type: integer
+      seconds:
+        maximum: 604800
+        minimum: 1
+        type: integer
+      speedMph:
+        maximum: 200
+        type: number
+    required:
+    - kind
+    - restTargetSeconds
+    - seconds
+    type: object
   trainingprofile.ProfileResponse:
     properties:
       available_equipment:
@@ -952,6 +994,10 @@ definitions:
         allOf:
         - $ref: '#/definitions/workout.DateIntent'
         x-nullable: true
+      durationSeconds:
+        maximum: 604800
+        minimum: 1
+        type: integer
       exercises:
         items:
           $ref: '#/definitions/workout.ExerciseInput'
@@ -978,6 +1024,10 @@ definitions:
     properties:
       date:
         type: string
+      durationSeconds:
+        maximum: 604800
+        minimum: 1
+        type: integer
       exercises:
         items:
           $ref: '#/definitions/workout.ExerciseInput'
@@ -1163,13 +1213,16 @@ definitions:
   workout.SetInput:
     properties:
       reps:
-        minimum: 1
+        minimum: 0
         type: integer
       setType:
         enum:
         - warmup
         - working
+        - timed
         type: string
+      timing:
+        $ref: '#/definitions/settiming.Timing'
       weight:
         maximum: 9.999999999e+08
         minimum: 0
@@ -1228,6 +1281,10 @@ definitions:
         allOf:
         - $ref: '#/definitions/workout.DateIntent'
         x-nullable: true
+      durationSeconds:
+        maximum: 604800
+        minimum: 1
+        type: integer
       exercises:
         items:
           $ref: '#/definitions/workout.ExerciseInput'
@@ -1251,6 +1308,10 @@ definitions:
         allOf:
         - $ref: '#/definitions/workout.DateIntent'
         x-nullable: true
+      durationSeconds:
+        maximum: 604800
+        minimum: 1
+        type: integer
       recommendations:
         items:
           $ref: '#/definitions/recommendation.Snapshot'
@@ -1292,6 +1353,10 @@ definitions:
         allOf:
         - $ref: '#/definitions/workout.DateIntent'
         x-nullable: true
+      durationSeconds:
+        maximum: 604800
+        minimum: 1
+        type: integer
       id:
         example: 1
         type: integer
@@ -1348,6 +1413,8 @@ definitions:
       set_type:
         example: working
         type: string
+      timing:
+        $ref: '#/definitions/settiming.Timing'
       volume:
         example: 2250.5
         type: number

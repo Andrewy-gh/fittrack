@@ -64,6 +64,7 @@ function VerifiedWorkoutDetail({ user, workoutId }: DetailIdentity) {
       workoutId={workoutId}
       workout={workout.sets}
       summary={workout.summary}
+      durationSeconds={workout.durationSeconds}
       dateIntent={workout.dateIntent}
       recommendations={workout.recommendations}
     />

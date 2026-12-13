@@ -1119,7 +1119,7 @@ func (q *Queries) ListTopExercisesByFrequency(ctx context.Context, arg ListTopEx
 }
 
 const listWorkoutsWithSetsForChat = `-- name: ListWorkoutsWithSetsForChat :many
-WITH dated AS (SELECT w.id, w.date, w.notes, w.workout_focus, w.recommendation_context, w.created_at, w.updated_at, w.user_id, w.date_intent, w.calendar_date, chat_workout_day(w.date, w.date_intent, w.calendar_date, $2::text)::date AS day FROM workout w WHERE w.user_id = $3),
+WITH dated AS (SELECT w.id, w.date, w.notes, w.workout_focus, w.duration_seconds, w.recommendation_context, w.created_at, w.updated_at, w.user_id, w.date_intent, w.calendar_date, chat_workout_day(w.date, w.date_intent, w.calendar_date, $2::text)::date AS day FROM workout w WHERE w.user_id = $3),
 matching_workouts AS (
     SELECT w.id, w.day
     FROM dated w

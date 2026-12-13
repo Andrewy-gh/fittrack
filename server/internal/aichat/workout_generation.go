@@ -136,8 +136,15 @@ type generatedWorkoutDraft struct {
 }
 
 type generatedWorkoutExercise struct {
-	Name string             `json:"name"`
-	Sets []workout.SetInput `json:"sets"`
+	Name string                `json:"name"`
+	Sets []generatedWorkoutSet `json:"sets"`
+}
+
+// Plans can prescribe work, but only a logged set can provide measurements.
+type generatedWorkoutSet struct {
+	Weight  *float64 `json:"weight,omitempty"`
+	Reps    int      `json:"reps"`
+	SetType string   `json:"setType"`
 }
 
 func generateWorkoutDraftData(
@@ -172,7 +179,14 @@ func generateWorkoutDraftData(
 		Exercises: make([]workout.ExerciseInput, len(output.Exercises)),
 	}
 	for i, exercise := range output.Exercises {
-		draft.Exercises[i] = workout.ExerciseInput{Name: exercise.Name, Sets: exercise.Sets}
+		sets := make([]workout.SetInput, len(exercise.Sets))
+		for j, set := range exercise.Sets {
+			if strings.EqualFold(strings.TrimSpace(set.SetType), "timed") {
+				return nil, status.Errorf(status.ErrInvalidOutput, "generated setType cannot be timed")
+			}
+			sets[j] = workout.SetInput{Weight: set.Weight, Reps: set.Reps, SetType: set.SetType}
+		}
+		draft.Exercises[i] = workout.ExerciseInput{Name: exercise.Name, Sets: sets}
 	}
 	return draft, nil
 }

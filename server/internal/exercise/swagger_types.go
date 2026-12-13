@@ -1,10 +1,11 @@
 package exercise
 
 import (
-	"github.com/Andrewy-gh/fittrack/server/internal/workoutday"
 	"time"
 
 	"github.com/Andrewy-gh/fittrack/server/internal/exercisecatalog"
+	"github.com/Andrewy-gh/fittrack/server/internal/settiming"
+	"github.com/Andrewy-gh/fittrack/server/internal/workoutday"
 )
 
 // ExerciseResponse represents an exercise response for swagger documentation
@@ -22,6 +23,7 @@ type ExerciseResponse struct {
 
 // ExerciseWithSetsResponse represents an exercise with sets response for swagger documentation
 type ExerciseWithSetsResponse struct {
+	Timing        *settiming.Timing  `json:"timing,omitempty"`
 	DateIntent    *workoutday.Intent `json:"dateIntent,omitempty"`
 	WorkoutID     int32              `json:"workout_id" validate:"required" example:"1"`
 	WorkoutDate   time.Time          `json:"workout_date" validate:"required" example:"2023-01-01T15:04:05Z"`
@@ -63,6 +65,7 @@ type CreateExerciseResponse = ExerciseResponse
 
 // RecentSetsResponse represents recent sets response for swagger documentation
 type RecentSetsResponse struct {
+	Timing        *settiming.Timing  `json:"timing,omitempty"`
 	DateIntent    *workoutday.Intent `json:"dateIntent,omitempty"`
 	WorkoutFocus  *string            `json:"workout_focus" validate:"required" extensions:"x-nullable"`
 	SetID         int32              `json:"set_id" validate:"required" example:"1"`

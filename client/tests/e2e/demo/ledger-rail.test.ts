@@ -1,0 +1,64 @@
+import { test, expect } from "@playwright/test";
+
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+test("times a lift, carry and cardio on a phone, then saves the session", async ({
+  page,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const add = page.getByRole("link", { name: "Add Exercise" });
+  async function addCustom(name: string) {
+    await add.click();
+    await page.getByLabel("Search exercises").fill(name);
+    await button("Add").click();
+  }
+
+  await page.goto("/workouts/new");
+  await button("Start workout").click();
+  await add.click();
+  await button("Bench Press").click();
+  await button("Start set").click();
+  await page.getByLabel("Weight (lb)").fill("135");
+  await page.getByLabel("Reps", { exact: true }).fill("8");
+  await button("Start timer").click();
+  await button("Pause workout").click();
+  await page.reload();
+  await expect(button("Finish set")).toBeDisabled();
+  await button("Resume workout").click();
+  await button("Finish set").click();
+  await button("+15s").click();
+  await expect(page.getByRole("group", { name: "Rest timer" })).toContainText(
+    "1:45 target",
+  );
+  await button("Back").click();
+
+  await addCustom("Loaded Carry Test");
+  await button("5s lead-in on").click();
+  await button("Start set").click();
+  await page.getByLabel("Weight per hand (lb)").fill("50");
+  await page.getByLabel("Distance (m, optional)").fill("40");
+  await button("Start timer").click();
+  await button("Finish set").click();
+  await button("Back").click();
+
+  await addCustom("Treadmill Test");
+  await button("Edit current set").click();
+  await page.getByLabel("Speed (mph, optional)").fill("6");
+  await button("Update set").click();
+  await button("Start interval").click();
+  await button("Finish interval").click();
+  await expect(button("Edit set 1")).toContainText("6 mph");
+  await button("Back").click();
+  await button("Save").click();
+  await expect(button("Start workout")).toBeVisible();
+  await page.goto("/workouts");
+  await page
+    .getByRole("link", { name: /\d{1,2}:\d{2}/ })
+    .first()
+    .click();
+  await expect(page.getByText(/Workout time ·/)).toBeVisible();
+  await expect(page.getByText(/50 lb\/hand · 40 m/)).toBeVisible();
+  await expect(page.getByText(/6 mph ·/)).toBeVisible();
+  await expect(page.getByText("135 lbs", { exact: true })).toBeVisible();
+});

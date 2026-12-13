@@ -55,14 +55,15 @@ func (wr *workoutRepository) ListWorkouts(ctx context.Context, userId string) ([
 	workouts := make([]db.Workout, len(workoutRows))
 	for i, row := range workoutRows {
 		workouts[i] = db.Workout{
-			ID:           row.ID,
-			Date:         row.Date,
-			Notes:        row.Notes,
-			WorkoutFocus: row.WorkoutFocus,
-			CreatedAt:    row.CreatedAt,
-			UpdatedAt:    row.UpdatedAt,
-			DateIntent:   row.DateIntent,
-			CalendarDate: row.CalendarDate,
+			DurationSeconds: row.DurationSeconds,
+			ID:              row.ID,
+			Date:            row.Date,
+			Notes:           row.Notes,
+			WorkoutFocus:    row.WorkoutFocus,
+			CreatedAt:       row.CreatedAt,
+			UpdatedAt:       row.UpdatedAt,
+			DateIntent:      row.DateIntent,
+			CalendarDate:    row.CalendarDate,
 			// UserID is not returned by optimized query but was used for filtering
 			UserID: userId,
 		}
@@ -149,14 +150,15 @@ func (wr *workoutRepository) GetWorkout(ctx context.Context, id int32, userID st
 
 	// Convert GetWorkoutRow to Workout
 	workout := db.Workout{
-		ID:           workoutRow.ID,
-		Date:         workoutRow.Date,
-		Notes:        workoutRow.Notes,
-		WorkoutFocus: workoutRow.WorkoutFocus,
-		CreatedAt:    workoutRow.CreatedAt,
-		UpdatedAt:    workoutRow.UpdatedAt,
-		DateIntent:   workoutRow.DateIntent,
-		CalendarDate: workoutRow.CalendarDate,
+		DurationSeconds: workoutRow.DurationSeconds,
+		ID:              workoutRow.ID,
+		Date:            workoutRow.Date,
+		Notes:           workoutRow.Notes,
+		WorkoutFocus:    workoutRow.WorkoutFocus,
+		CreatedAt:       workoutRow.CreatedAt,
+		UpdatedAt:       workoutRow.UpdatedAt,
+		DateIntent:      workoutRow.DateIntent,
+		CalendarDate:    workoutRow.CalendarDate,
 		// UserID is not returned by optimized query but was used for filtering
 		UserID: userID,
 	}
@@ -272,6 +274,7 @@ func (wr *workoutRepository) UpdateWorkout(ctx context.Context, id int32, reform
 	// Omitted and JSON null text fields retain their previous values. An explicit
 	// empty string is present, but converts to SQL NULL to clear the value.
 	_, err = qtx.UpdateWorkout(ctx, db.UpdateWorkoutParams{
+		DurationSeconds:    pgData.Workout.DurationSeconds,
 		ID:                 id,
 		Date:               pgData.Workout.Date,
 		Notes:              pgData.Workout.Notes,

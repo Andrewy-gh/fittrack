@@ -5,6 +5,7 @@
 package db
 
 import (
+	"github.com/Andrewy-gh/fittrack/server/internal/settiming"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -131,6 +132,7 @@ type Set struct {
 	ExerciseID    int32              `json:"exercise_id"`
 	WorkoutID     int32              `json:"workout_id"`
 	Weight        pgtype.Numeric     `json:"weight"`
+	Timing        *settiming.Timing  `json:"timing"`
 	Reps          int32              `json:"reps"`
 	SetType       string             `json:"set_type"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
@@ -211,6 +213,7 @@ type Workout struct {
 	Date                  pgtype.Timestamptz `json:"date"`
 	Notes                 pgtype.Text        `json:"notes"`
 	WorkoutFocus          pgtype.Text        `json:"workout_focus"`
+	DurationSeconds       *int32             `json:"duration_seconds"`
 	RecommendationContext []byte             `json:"recommendation_context"`
 	CreatedAt             pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`

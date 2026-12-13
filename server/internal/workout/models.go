@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/Andrewy-gh/fittrack/server/internal/recommendation"
+	"github.com/Andrewy-gh/fittrack/server/internal/settiming"
 	"github.com/Andrewy-gh/fittrack/server/internal/workoutday"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -12,6 +13,7 @@ import (
 type DateIntent = workoutday.Intent
 
 type CreateWorkoutRequest struct {
+	DurationSeconds *int32 `json:"durationSeconds,omitempty" validate:"omitempty,min=1,max=604800"`
 	// FormDateIntent is populated only when logging an edited Luna form, never from stored chat JSON.
 	FormDateIntent  *DateIntent               `json:"-"`
 	Recommendations []recommendation.Snapshot `json:"recommendations,omitempty" validate:"max=100"`
@@ -35,14 +37,16 @@ type ExerciseInput struct {
 }
 
 type SetInput struct {
-	Weight  *float64 `json:"weight,omitempty" validate:"omitempty,gte=0,lte=999999999.9" extensions:"x-nullable"`
-	Reps    int      `json:"reps" validate:"required,gte=1"`
-	SetType string   `json:"setType" validate:"required,oneof=warmup working"`
+	Timing  *settiming.Timing `json:"timing,omitempty"`
+	Weight  *float64          `json:"weight,omitempty" validate:"omitempty,gte=0,lte=999999999.9" extensions:"x-nullable"`
+	Reps    int               `json:"reps" binding:"required" validate:"required_unless=SetType timed,gte=0"`
+	SetType string            `json:"setType" validate:"required,oneof=warmup working timed"`
 }
 
 // POST and PUT have distinct top-level presence semantics but share the same
 // exercise and set contract.
 type workoutRequestDraft struct {
+	DurationSeconds   *int32
 	Date              string
 	DateIntent        *DateIntent
 	DateIntentPresent bool
@@ -54,14 +58,16 @@ type workoutRequestDraft struct {
 // PostgreSQL-specific types
 
 type PGWorkoutData struct {
-	Date         pgtype.Timestamptz
-	DateIntent   pgtype.Text
-	CalendarDate pgtype.Date
-	Notes        pgtype.Text
-	WorkoutFocus pgtype.Text
+	DurationSeconds *int32
+	Date            pgtype.Timestamptz
+	DateIntent      pgtype.Text
+	CalendarDate    pgtype.Date
+	Notes           pgtype.Text
+	WorkoutFocus    pgtype.Text
 }
 
 type PGSetData struct {
+	Timing        *settiming.Timing
 	ExerciseName  string
 	Weight        pgtype.Numeric
 	Reps          int32
@@ -79,6 +85,7 @@ type PGReformattedRequest struct {
 // Internal data structures
 
 type WorkoutData struct {
+	DurationSeconds   *int32
 	Date              time.Time
 	DateIntent        *DateIntent
 	DateIntentPresent bool
@@ -92,6 +99,7 @@ type ExerciseData struct {
 }
 
 type SetData struct {
+	Timing       *settiming.Timing
 	ExerciseName string
 	Weight       *float64
 	Reps         int
@@ -107,6 +115,7 @@ type ReformattedRequest struct {
 // UPDATE endpoint types for PUT /api/workouts/{id}
 // Returns 204 No Content on success
 type UpdateWorkoutRequest struct {
+	DurationSeconds   *int32          `json:"durationSeconds,omitempty" validate:"omitempty,min=1,max=604800"`
 	Date              string          `json:"date" validate:"required,datetime=2006-01-02T15:04:05Z07:00"`
 	DateIntent        *DateIntent     `json:"dateIntent,omitempty" extensions:"x-nullable"`
 	DateIntentPresent bool            `json:"-"`

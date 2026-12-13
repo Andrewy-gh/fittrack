@@ -35,6 +35,7 @@ SELECT
     s.id as set_id,
     s.weight,
     s.reps,
+    s.timing,
     s.set_type,
     e.id as exercise_id,
     e.name as exercise_name,
@@ -311,6 +312,7 @@ SELECT
     w.workout_focus AS workout_focus,
     s.weight,
     s.reps,
+    s.timing,
     s.exercise_order,
     s.set_order,
     s.created_at

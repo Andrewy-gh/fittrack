@@ -8,6 +8,7 @@ package db
 import (
 	"context"
 
+	"github.com/Andrewy-gh/fittrack/server/internal/settiming"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -45,18 +46,19 @@ func (q *Queries) CreateSet(ctx context.Context, arg CreateSetParams) (int32, er
 }
 
 const createWorkout = `-- name: CreateWorkout :one
-INSERT INTO workout (date, notes, workout_focus, user_id, date_intent, calendar_date)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO workout (date, notes, workout_focus, user_id, date_intent, calendar_date, duration_seconds)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING id
 `
 
 type CreateWorkoutParams struct {
-	Date         pgtype.Timestamptz `json:"date"`
-	Notes        pgtype.Text        `json:"notes"`
-	WorkoutFocus pgtype.Text        `json:"workout_focus"`
-	UserID       string             `json:"user_id"`
-	DateIntent   pgtype.Text        `json:"date_intent"`
-	CalendarDate pgtype.Date        `json:"calendar_date"`
+	Date            pgtype.Timestamptz `json:"date"`
+	Notes           pgtype.Text        `json:"notes"`
+	WorkoutFocus    pgtype.Text        `json:"workout_focus"`
+	UserID          string             `json:"user_id"`
+	DateIntent      pgtype.Text        `json:"date_intent"`
+	CalendarDate    pgtype.Date        `json:"calendar_date"`
+	DurationSeconds *int32             `json:"duration_seconds"`
 }
 
 func (q *Queries) CreateWorkout(ctx context.Context, arg CreateWorkoutParams) (int32, error) {
@@ -67,6 +69,7 @@ func (q *Queries) CreateWorkout(ctx context.Context, arg CreateWorkoutParams) (i
 		arg.UserID,
 		arg.DateIntent,
 		arg.CalendarDate,
+		arg.DurationSeconds,
 	)
 	var id int32
 	err := row.Scan(&id)
@@ -210,7 +213,7 @@ func (q *Queries) GetLatestWorkoutNote(ctx context.Context, userID string) (GetL
 }
 
 const getWorkout = `-- name: GetWorkout :one
-SELECT id, date, notes, workout_focus, created_at, updated_at, date_intent, calendar_date FROM workout WHERE id = $1 AND user_id = $2
+SELECT id, date, notes, workout_focus, created_at, updated_at, date_intent, calendar_date, duration_seconds FROM workout WHERE id = $1 AND user_id = $2
 `
 
 type GetWorkoutParams struct {
@@ -219,14 +222,15 @@ type GetWorkoutParams struct {
 }
 
 type GetWorkoutRow struct {
-	ID           int32              `json:"id"`
-	Date         pgtype.Timestamptz `json:"date"`
-	Notes        pgtype.Text        `json:"notes"`
-	WorkoutFocus pgtype.Text        `json:"workout_focus"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
-	DateIntent   pgtype.Text        `json:"date_intent"`
-	CalendarDate pgtype.Date        `json:"calendar_date"`
+	ID              int32              `json:"id"`
+	Date            pgtype.Timestamptz `json:"date"`
+	Notes           pgtype.Text        `json:"notes"`
+	WorkoutFocus    pgtype.Text        `json:"workout_focus"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	DateIntent      pgtype.Text        `json:"date_intent"`
+	CalendarDate    pgtype.Date        `json:"calendar_date"`
+	DurationSeconds *int32             `json:"duration_seconds"`
 }
 
 func (q *Queries) GetWorkout(ctx context.Context, arg GetWorkoutParams) (GetWorkoutRow, error) {
@@ -241,6 +245,7 @@ func (q *Queries) GetWorkout(ctx context.Context, arg GetWorkoutParams) (GetWork
 		&i.UpdatedAt,
 		&i.DateIntent,
 		&i.CalendarDate,
+		&i.DurationSeconds,
 	)
 	return i, err
 }
@@ -255,6 +260,8 @@ SELECT
     w.date_intent,
     w.calendar_date,
     w.recommendation_context,
+    w.duration_seconds,
+    s.timing,
     (s.id IS NOT NULL)::boolean as has_set,
     COALESCE(s.id, 0)::integer as set_id,
     s.weight,
@@ -285,6 +292,8 @@ type GetWorkoutWithSetsRow struct {
 	DateIntent            pgtype.Text        `json:"date_intent"`
 	CalendarDate          pgtype.Date        `json:"calendar_date"`
 	RecommendationContext []byte             `json:"recommendation_context"`
+	DurationSeconds       *int32             `json:"duration_seconds"`
+	Timing                *settiming.Timing  `json:"timing"`
 	HasSet                bool               `json:"has_set"`
 	SetID                 int32              `json:"set_id"`
 	Weight                pgtype.Numeric     `json:"weight"`
@@ -315,6 +324,8 @@ func (q *Queries) GetWorkoutWithSets(ctx context.Context, arg GetWorkoutWithSets
 			&i.DateIntent,
 			&i.CalendarDate,
 			&i.RecommendationContext,
+			&i.DurationSeconds,
+			&i.Timing,
 			&i.HasSet,
 			&i.SetID,
 			&i.Weight,
@@ -504,18 +515,19 @@ func (q *Queries) ListWorkoutFocusValues(ctx context.Context, userID string) ([]
 }
 
 const listWorkouts = `-- name: ListWorkouts :many
-SELECT id, date, notes, workout_focus, created_at, updated_at, date_intent, calendar_date FROM workout WHERE user_id = $1 ORDER BY date DESC, id DESC
+SELECT id, date, notes, workout_focus, created_at, updated_at, date_intent, calendar_date, duration_seconds FROM workout WHERE user_id = $1 ORDER BY date DESC, id DESC
 `
 
 type ListWorkoutsRow struct {
-	ID           int32              `json:"id"`
-	Date         pgtype.Timestamptz `json:"date"`
-	Notes        pgtype.Text        `json:"notes"`
-	WorkoutFocus pgtype.Text        `json:"workout_focus"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
-	DateIntent   pgtype.Text        `json:"date_intent"`
-	CalendarDate pgtype.Date        `json:"calendar_date"`
+	ID              int32              `json:"id"`
+	Date            pgtype.Timestamptz `json:"date"`
+	Notes           pgtype.Text        `json:"notes"`
+	WorkoutFocus    pgtype.Text        `json:"workout_focus"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	DateIntent      pgtype.Text        `json:"date_intent"`
+	CalendarDate    pgtype.Date        `json:"calendar_date"`
+	DurationSeconds *int32             `json:"duration_seconds"`
 }
 
 func (q *Queries) ListWorkouts(ctx context.Context, userID string) ([]ListWorkoutsRow, error) {
@@ -536,6 +548,7 @@ func (q *Queries) ListWorkouts(ctx context.Context, userID string) ([]ListWorkou
 			&i.UpdatedAt,
 			&i.DateIntent,
 			&i.CalendarDate,
+			&i.DurationSeconds,
 		); err != nil {
 			return nil, err
 		}
@@ -573,15 +586,17 @@ func (q *Queries) SetWorkoutDateIntent(ctx context.Context, arg SetWorkoutDateIn
 const updateWorkout = `-- name: UpdateWorkout :one
 UPDATE workout
 SET
-    date = COALESCE($1::timestamptz, date),
-    notes = CASE WHEN $2::boolean THEN $3::text ELSE notes END,
-    workout_focus = CASE WHEN $4::boolean THEN $5::text ELSE workout_focus END,
+    duration_seconds = COALESCE($1, duration_seconds),
+    date = COALESCE($2::timestamptz, date),
+    notes = CASE WHEN $3::boolean THEN $4::text ELSE notes END,
+    workout_focus = CASE WHEN $5::boolean THEN $6::text ELSE workout_focus END,
     updated_at = NOW()
-WHERE id = $6 AND user_id = $7
+WHERE id = $7 AND user_id = $8
 RETURNING id
 `
 
 type UpdateWorkoutParams struct {
+	DurationSeconds    *int32             `json:"duration_seconds"`
 	Date               pgtype.Timestamptz `json:"date"`
 	UpdateNotes        bool               `json:"update_notes"`
 	Notes              pgtype.Text        `json:"notes"`
@@ -593,6 +608,7 @@ type UpdateWorkoutParams struct {
 
 func (q *Queries) UpdateWorkout(ctx context.Context, arg UpdateWorkoutParams) (int32, error) {
 	row := q.db.QueryRow(ctx, updateWorkout,
+		arg.DurationSeconds,
 		arg.Date,
 		arg.UpdateNotes,
 		arg.Notes,

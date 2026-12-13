@@ -1,4 +1,11 @@
 import { withForm } from "@/hooks/form";
+import { EffortEditor, LedgerRail } from "./ledger-rail";
+import {
+  type ClockControl,
+  effortFor,
+  measuredSet,
+  timingLabel,
+} from "../../utils/timing";
 import { useState } from "react";
 import { AddSetDialog } from "@/features/workouts/components/form/add-set-dialog";
 import { ChevronLeft, Plus, Repeat } from "lucide-react";
@@ -62,6 +69,7 @@ export const ExerciseSets = withForm({
   // SAFETY: TanStack withForm spreads this empty defaults object before the props
   // supplied by every ExerciseSets caller, so it is only a type witness for the generic.
   props: {} as Pick<ExerciseScreenProps, "exerciseIndex"> & {
+    timer?: ClockControl;
     isNewExercise?: boolean;
     onDiscardNewExercise?: () => void;
   },
@@ -70,6 +78,7 @@ export const ExerciseSets = withForm({
     exerciseIndex,
     isNewExercise,
     onDiscardNewExercise,
+    timer,
   }) {
     const [dialogState, setDialogState] = useState<SetDialogState | null>(null);
 
@@ -90,6 +99,20 @@ export const ExerciseSets = withForm({
                 isNewExercise,
                 setsField.state.value?.length ?? 0,
               );
+            const c = timer?.clock;
+            if (
+              c?.phase.type === "rest" &&
+              c.phase.exerciseIndex === exerciseIndex &&
+              setIndex <= c.phase.index
+            ) {
+              timer?.change({
+                ...c,
+                phase:
+                  setIndex === c.phase.index
+                    ? { type: "ready" }
+                    : { ...c.phase, index: c.phase.index - 1 },
+              });
+            }
             setsField.removeValue(setIndex);
             setDialogState(null);
             if (shouldDiscardExercise) {
@@ -120,15 +143,68 @@ export const ExerciseSets = withForm({
           return (
             // MARK: Stats
             <>
-              <h2 className="font-semibold text-xl tracking-tight text-foreground mb-4">
-                Today's Sets
-              </h2>
+              {timer ? (
+                <form.Subscribe selector={(state) => state.values.exercises}>
+                  {(exercises) =>
+                    exercises[exerciseIndex] && (
+                      <LedgerRail
+                        key={exerciseIndex}
+                        timer={timer}
+                        exercises={exercises}
+                        index={exerciseIndex}
+                        editSet={(i) =>
+                          setDialogState({
+                            kind: "existing",
+                            setIndex: i,
+                            initialSet: { ...exercises[exerciseIndex].sets[i] },
+                          })
+                        }
+                      />
+                    )
+                  }
+                </form.Subscribe>
+              ) : (
+                <h2 className="font-semibold text-xl tracking-tight text-foreground mb-4">
+                  Today's Sets
+                </h2>
+              )}
               {/* Sets List */}
               <div>
                 <div className="space-y-3">
                   {sets.map((set, setIndex) => {
                     // MARK: Dialog
                     const isDialogOpen = dialogState?.setIndex === setIndex;
+                    if (isDialogOpen && set.timing) {
+                      const timing = set.timing;
+                      return (
+                        <EffortEditor
+                          key={setIndex}
+                          initial={{
+                            ...effortFor("", set),
+                            warmup: set.setType === "warmup",
+                          }}
+                          seconds={timing.seconds}
+                          onSave={(e, duration) => {
+                            setsField.replaceValue(
+                              setIndex,
+                              measuredSet(
+                                e,
+                                duration,
+                                timing.restTargetSeconds,
+                                timing.restSeconds,
+                              ),
+                            );
+                            setDialogState(null);
+                          }}
+                          onRemove={
+                            timer?.clock?.phase.type === "active"
+                              ? undefined
+                              : () => removeSet(setIndex)
+                          }
+                          onClose={() => setDialogState(null)}
+                        />
+                      );
+                    }
                     if (isDialogOpen) {
                       return (
                         <AddSetDialog
@@ -151,6 +227,7 @@ export const ExerciseSets = withForm({
                         />
                       );
                     }
+                    if (timer) return null;
                     return (
                       // MARK: Set Cards
                       <Card
@@ -190,13 +267,27 @@ export const ExerciseSets = withForm({
                             </div>
                             <div className="text-right">
                               <div className="text-card-foreground font-bold text-lg">
-                                {formatWeight(set.weight)}lb &#215; {set.reps}
+                                {set.setType !== "timed" && (
+                                  <>
+                                    {formatWeight(set.weight)}lb &#215;{" "}
+                                    {set.reps}
+                                  </>
+                                )}
+                                {set.timing && (
+                                  <div className="text-sm">
+                                    {timingLabel(set.timing)}
+                                  </div>
+                                )}
                               </div>
                               <div className="font-semibold text-sm tracking-tight uppercase text-muted-foreground">
-                                {set.weight &&
-                                  set.reps &&
-                                  formatWeight(set.weight * set.reps)}{" "}
-                                volume
+                                {set.setType !== "timed" && (
+                                  <>
+                                    {set.weight &&
+                                      set.reps &&
+                                      formatWeight(set.weight * set.reps)}{" "}
+                                    volume
+                                  </>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -209,7 +300,10 @@ export const ExerciseSets = withForm({
               {/* Add Set Button */}
               <div className="pt-4 flex items-stretch gap-2">
                 <Button
-                  className="hover:bg-primary/90 flex-1 py-4 text-base font-semibold"
+                  type="button"
+                  variant={timer ? "outline" : "default"}
+                  disabled={timer?.clock?.phase.type === "active"}
+                  className="flex-1 py-4 text-base font-semibold"
                   onClick={() => {
                     setsField.pushValue({
                       weight: 0,
@@ -230,12 +324,17 @@ export const ExerciseSets = withForm({
                   <Button
                     type="button"
                     variant="outline"
+                    disabled={timer?.clock?.phase.type === "active"}
                     aria-label="Repeat last set"
                     title="Repeat last set"
                     data-testid="repeat-set"
                     className="h-auto w-12 shrink-0 px-0"
                     onClick={() => {
-                      setsField.pushValue({ ...lastSet });
+                      setsField.pushValue({
+                        reps: lastSet.reps,
+                        weight: lastSet.weight,
+                        setType: lastSet.setType,
+                      });
                     }}
                   >
                     <Repeat className="w-5 h-5" />
@@ -267,9 +366,9 @@ export function ExerciseScreen({
       <div className="px-4 pb-8">
         <div className="max-w-md mx-auto space-y-6">
           {header}
+          {sets}
           {contextPanel}
           {recentSets}
-          {sets}
         </div>
       </div>
     </div>

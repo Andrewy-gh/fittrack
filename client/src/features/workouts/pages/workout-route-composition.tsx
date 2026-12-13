@@ -195,6 +195,7 @@ export function EditWorkoutRouteComposition({
 
   const workoutFormValues: WorkoutUpdateWorkoutRequest =
     transformToWorkoutFormValues(workout.sets, workout.dateIntent);
+  workoutFormValues.durationSeconds = workout.durationSeconds;
 
   return (
     <EditWorkoutPage

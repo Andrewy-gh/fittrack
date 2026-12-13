@@ -12,3 +12,13 @@ sql:
         emit_prepared_queries: false
         emit_interface: false
         emit_exact_table_names: true
+        overrides:
+          - column: "set.timing"
+            go_type:
+              import: "github.com/Andrewy-gh/fittrack/server/internal/settiming"
+              type: "Timing"
+              pointer: true
+          - column: "workout.duration_seconds"
+            go_type:
+              type: "int32"
+              pointer: true

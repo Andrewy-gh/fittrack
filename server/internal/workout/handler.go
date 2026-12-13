@@ -54,7 +54,8 @@ func (h *WorkoutHandler) ListWorkouts(w http.ResponseWriter, r *http.Request) {
 	items := make([]workoutListItem, 0, len(workouts))
 	for _, workout := range workouts {
 		items = append(items, workoutListItem{
-			ID: workout.ID, Date: workout.Date, Notes: workout.Notes, WorkoutFocus: workout.WorkoutFocus,
+			DurationSeconds: workout.DurationSeconds,
+			ID:              workout.ID, Date: workout.Date, Notes: workout.Notes, WorkoutFocus: workout.WorkoutFocus,
 			RecommendationContext: workout.RecommendationContext, CreatedAt: workout.CreatedAt,
 			UpdatedAt: workout.UpdatedAt, UserID: workout.UserID,
 			DateIntent: workoutday.FromStorage(workout.DateIntent, workout.CalendarDate),
@@ -236,7 +237,7 @@ func (h *WorkoutHandler) CreateWorkout(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if _, err := h.workoutService.createWorkout(r.Context(), req.CreateWorkoutRequest, req.DateIntent); err != nil {
-		if errors.Is(err, ErrInvalidCatalog) || errors.Is(err, ErrInvalidSetNumeric) || errors.Is(err, ErrInvalidDateIntent) {
+		if errors.Is(err, ErrInvalidCatalog) || errors.Is(err, ErrInvalidSetNumeric) || errors.Is(err, ErrInvalidTiming) || errors.Is(err, ErrInvalidDateIntent) {
 			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, err.Error(), nil)
 			return
 		}
@@ -296,7 +297,7 @@ func (h *WorkoutHandler) UpdateWorkout(w http.ResponseWriter, r *http.Request) {
 
 	// Delegate to service layer for business logic
 	if err := h.workoutService.UpdateWorkout(r.Context(), workoutID, req); err != nil {
-		if errors.Is(err, ErrInvalidCatalog) || errors.Is(err, ErrInvalidSetNumeric) || errors.Is(err, ErrInvalidDateIntent) {
+		if errors.Is(err, ErrInvalidCatalog) || errors.Is(err, ErrInvalidSetNumeric) || errors.Is(err, ErrInvalidTiming) || errors.Is(err, ErrInvalidDateIntent) {
 			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, err.Error(), nil)
 			return
 		}

@@ -342,6 +342,7 @@ export {
   type ResponseError,
   type ResponseErrorResponse,
   type ResponseSuccessResponse,
+  type SettimingTiming,
   type TrainingprofileProfileResponse,
   type TrainingprofileUpdateProfileRequest,
   type WorkoutAssessmentSession,

@@ -131,6 +131,7 @@ func (ws *WorkoutService) GetWorkoutWithSets(ctx context.Context, id int32) (*Wo
 	}
 	header := rows[0]
 	detail := &WorkoutDetailResponse{
+		DurationSeconds: header.DurationSeconds,
 		DateIntent:      workoutday.FromStorage(header.DateIntent, header.CalendarDate),
 		Sets:            []WorkoutWithSetsResponse{},
 		Recommendations: []recommendation.Snapshot{},
@@ -383,16 +384,18 @@ func (ws *WorkoutService) parseWorkouts(workoutsJSON []byte) []WorkoutSummary {
 
 func newCreateWorkoutDraft(request CreateWorkoutRequest) workoutRequestDraft {
 	return workoutRequestDraft{
-		DateIntent:   request.FormDateIntent,
-		Date:         request.Date,
-		Notes:        request.Notes,
-		WorkoutFocus: request.WorkoutFocus,
-		Exercises:    request.Exercises,
+		DurationSeconds: request.DurationSeconds,
+		DateIntent:      request.FormDateIntent,
+		Date:            request.Date,
+		Notes:           request.Notes,
+		WorkoutFocus:    request.WorkoutFocus,
+		Exercises:       request.Exercises,
 	}
 }
 
 func newUpdateWorkoutDraft(request UpdateWorkoutRequest) workoutRequestDraft {
 	return workoutRequestDraft{
+		DurationSeconds:   request.DurationSeconds,
 		Date:              request.Date,
 		DateIntent:        request.DateIntent,
 		DateIntentPresent: request.DateIntentPresent,
@@ -401,6 +404,8 @@ func newUpdateWorkoutDraft(request UpdateWorkoutRequest) workoutRequestDraft {
 		Exercises:         request.Exercises,
 	}
 }
+
+var ErrInvalidTiming = errors.New("invalid combination of set timing, reps and load")
 
 func transformWorkoutRequest(logger *slog.Logger, request workoutRequestDraft) (*ReformattedRequest, error) {
 	if request.DateIntent != nil {
@@ -430,6 +435,7 @@ func transformWorkoutRequest(logger *slog.Logger, request workoutRequestDraft) (
 
 	// Create workout data
 	workout := WorkoutData{
+		DurationSeconds:   request.DurationSeconds,
 		Date:              parsedDate,
 		DateIntent:        request.DateIntent,
 		DateIntentPresent: request.DateIntentPresent,
@@ -463,7 +469,11 @@ func transformWorkoutRequest(logger *slog.Logger, request workoutRequestDraft) (
 		}
 
 		for _, set := range exercise.Sets {
+			if !set.Timing.Matches(set.SetType, set.Reps, set.Weight) {
+				return nil, ErrInvalidTiming
+			}
 			sets = append(sets, SetData{
+				Timing:       set.Timing,
 				ExerciseName: exercise.Name,
 				Weight:       set.Weight,
 				Reps:         set.Reps,
@@ -552,6 +562,7 @@ func (ws *WorkoutService) convertWorkoutWithSetsRows(rows []db.GetWorkoutWithSet
 		}
 
 		response[i] = WorkoutWithSetsResponse{
+			Timing:        row.Timing,
 			WorkoutID:     row.WorkoutID,
 			WorkoutDate:   row.WorkoutDate.Time,
 			WorkoutNotes:  workoutNotes,

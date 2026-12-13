@@ -64,19 +64,42 @@ import {
 import { useExerciseReorder } from "@/features/workouts/components/form/use-exercise-reorder";
 import { useNewWorkoutFormWorkflow } from "@/features/workouts/hooks/use-new-workout-form-workflow";
 import { buildNewWorkoutRequest } from "@/features/workouts/utils/recommendation-context";
+import { withWorkoutTime, type ClockControl } from "../utils/timing";
+import { WorkoutTimer } from "../components/form/ledger-rail";
 import { LoggedWeights } from "@/features/workouts/components/form/logged-weights";
 
 function WorkoutExerciseSection({
+  timer,
   field,
   form,
   formatVolume,
   renderExerciseGoalSummary,
 }: {
+  timer: ClockControl;
   field: WorkoutExerciseArrayField;
   form: WorkoutFormSectionApi<WorkoutCreateWorkoutHttpBody>;
   formatVolume: (value: number) => string;
   renderExerciseGoalSummary: (exercise: { name: string }) => ReactNode;
 }) {
+  const active = timer.clock?.phase.type === "active";
+  function updateOrder(next: WorkoutExerciseCard[]) {
+    const c = timer.clock;
+    if (c?.phase.type !== "rest") {
+      field.handleChange(next);
+      return;
+    }
+    const position = next.indexOf(field.state.value[c.phase.exerciseIndex]);
+    timer.change(
+      {
+        ...c,
+        phase:
+          position < 0
+            ? { type: "ready" }
+            : { ...c.phase, exerciseIndex: position },
+      },
+      next,
+    );
+  }
   const exerciseReorder = useExerciseReorder<WorkoutExerciseCard>(
     field.state.value,
   );
@@ -86,15 +109,20 @@ function WorkoutExerciseSection({
       <WorkoutExerciseCards
         exercises={exerciseReorder.displayEntries}
         dataTestId="new-workout-exercise-card"
-        canEditOrder={exerciseReorder.canReorder}
+        canEditOrder={!active && exerciseReorder.canReorder}
         hasPendingOrderChanges={exerciseReorder.hasPendingOrderChanges}
         isReorderMode={exerciseReorder.isReorderMode}
         onCancelOrder={exerciseReorder.cancelReorder}
         onEditOrder={exerciseReorder.startReorder}
-        onRemoveExercise={field.removeValue}
+        onRemoveExercise={
+          active
+            ? undefined
+            : (index) =>
+                updateOrder(field.state.value.filter((_, i) => i !== index))
+        }
         onReorderExercises={exerciseReorder.moveExercise}
         onSaveOrder={() => {
-          field.handleChange(exerciseReorder.commitReorder());
+          updateOrder(exerciseReorder.commitReorder());
           toast.success("Exercise order saved");
         }}
         formatVolume={formatVolume}
@@ -102,6 +130,7 @@ function WorkoutExerciseSection({
       />
 
       <WorkoutFormActions
+        activeSet={active}
         form={form}
         isReorderMode={exerciseReorder.isReorderMode}
       />
@@ -305,6 +334,7 @@ export function NewWorkoutPage({
             }
             sets={
               <ExerciseSets
+                timer={workoutForm.timer}
                 form={form}
                 exerciseIndex={exerciseIndex}
                 isNewExercise={newExercise}
@@ -352,6 +382,10 @@ export function NewWorkoutPage({
               </Button>
             </div>
           </div>
+          <WorkoutTimer
+            timer={workoutForm.timer}
+            overview
+          />
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -366,8 +400,10 @@ export function NewWorkoutPage({
                     className="mb-4 text-sm text-muted-foreground"
                     role="status"
                   >
-                    {buildNewWorkoutRequest(values, originalContext)
-                      .recommendations !== undefined
+                    {buildNewWorkoutRequest(
+                      withWorkoutTime(values, workoutForm.timer.clock),
+                      originalContext,
+                    ).recommendations !== undefined
                       ? "Original recommendation context will be saved with this unchanged workout."
                       : "The workout has changed, so its original recommendation context will not be saved. Undo all changes to restore it. The chat draft remains unchanged."}
                   </p>
@@ -458,6 +494,7 @@ export function NewWorkoutPage({
               children={(field) => {
                 return (
                   <WorkoutExerciseSection
+                    timer={workoutForm.timer}
                     field={field}
                     form={form}
                     formatVolume={formatWeight}

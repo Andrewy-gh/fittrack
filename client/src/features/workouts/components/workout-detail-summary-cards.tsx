@@ -1,4 +1,12 @@
-import { Dumbbell, Hash, RotateCcw, Weight } from "lucide-react";
+import { formatTime } from "../utils/timing";
+import {
+  Dumbbell,
+  Hash,
+  RotateCcw,
+  Weight,
+  Timer,
+  Hourglass,
+} from "lucide-react";
 import { StatsGrid, weightFormatter } from "@/components/stats-grid";
 
 export interface WorkoutDetailSummaryCardsProps {
@@ -6,6 +14,8 @@ export interface WorkoutDetailSummaryCardsProps {
   totalSets: number;
   totalReps: number;
   totalVolume: number;
+  workSeconds?: number;
+  restSeconds?: number;
 }
 
 export function WorkoutDetailSummaryCards({
@@ -13,7 +23,10 @@ export function WorkoutDetailSummaryCards({
   totalSets,
   totalReps,
   totalVolume,
+  workSeconds = 0,
+  restSeconds = 0,
 }: WorkoutDetailSummaryCardsProps) {
+  const timedOnly = workSeconds > 0 && totalReps === 0;
   return (
     <StatsGrid
       items={[
@@ -27,17 +40,25 @@ export function WorkoutDetailSummaryCards({
           value: totalSets,
           icon: Hash,
         },
-        {
-          label: "Total Reps",
-          value: totalReps,
-          icon: RotateCcw,
-        },
-        {
-          label: "Volume",
-          value: totalVolume,
-          icon: Weight,
-          valueFormatter: weightFormatter,
-        },
+        timedOnly
+          ? { label: "Work time", value: formatTime(workSeconds), icon: Timer }
+          : {
+              label: "Total Reps",
+              value: totalReps,
+              icon: RotateCcw,
+            },
+        timedOnly
+          ? {
+              label: "Logged rest",
+              value: formatTime(restSeconds),
+              icon: Hourglass,
+            }
+          : {
+              label: "Volume",
+              value: totalVolume,
+              icon: Weight,
+              valueFormatter: weightFormatter,
+            },
       ]}
     />
   );
