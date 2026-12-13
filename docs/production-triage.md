@@ -77,7 +77,7 @@ The runtime URL must use Supabase's session pooler on port `5432`. Port `6543` i
 
 ### Recovery Precautions
 
-Coordinate any runtime credential or enforcement-setting change in both Doppler and Fly, then verify readiness and user isolation. Do not disable enforcement as a routine troubleshooting step. Use `server/scripts/verify-runtime-role.sql` to validate a candidate restricted connection before changing runtime secrets.
+Coordinate any runtime credential or enforcement-setting change in both Doppler and Fly, then verify readiness and user isolation. Keep row-level security enforced. Roll back only to a version that supports the restricted runtime role. The old admin password was rotated and cannot be used for recovery. Use `server/scripts/verify-runtime-role.sql` to validate a candidate restricted connection before changing runtime secrets.
 
 If a scheduled cancellation exists in Stripe but not in FitTrack, check whether the Stripe event was processed before the deploy that added the stored field. Processed Stripe event IDs are intentionally idempotent, so replaying the same event may not update the row.
 

@@ -1,7 +1,7 @@
 # Connect ChatGPT or Claude
 
 1. Open [Manage access](https://fittrack.fly.dev/settings/assistants) in the browser that will handle approval. Verify that you can see your workouts in that browser. An installed FitTrack app and a browser can use different accounts.
-2. Add `https://fittrack.fly.dev/mcp` as a remote server in [ChatGPT](https://developers.openai.com/api/docs/guides/custom-mcp-server) or [Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp). Choose OAuth and automatic registration (DCR). Never paste a FitTrack token or password into an assistant.
+2. Add `https://fittrack.fly.dev/mcp` as a remote server in [ChatGPT](https://developers.openai.com/api/docs/guides/custom-mcp-server) or [Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp). Choose OAuth with automatic registration (DCR). For manual registration, enter the public client ID your FitTrack operator configured for this assistant’s exact callback URL. Never paste a FitTrack token or password into an assistant.
 3. Check the account, assistant name and return address. Approve only a request you started. Select the permissions you want to share. The browser’s time zone at approval determines local workout dates.
 4. Ask “Use FitTrack to show my permissions, time zone and last workout date.” Check that date against FitTrack.
 
