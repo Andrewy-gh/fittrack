@@ -1,4 +1,4 @@
-import type { BrowserContext, Page, Request, Response } from "@playwright/test";
+import type { Page, Request, Response } from "@playwright/test";
 
 /** Sanitized startup evidence, safe to retain before authentication begins. */
 export type BrowserStartupResult = {
@@ -18,7 +18,7 @@ export type BrowserStartupResult = {
  * or retries navigation. HTTP readiness remains Playwright webServer's job.
  */
 export async function browserStartupReadiness(
-  context: Pick<BrowserContext, "newPage">,
+  openPage: () => Promise<Page>,
   deadlineMs: number,
 ): Promise<BrowserStartupResult> {
   const started = performance.now();
@@ -32,6 +32,8 @@ export async function browserStartupReadiness(
   let fail: (outcome: Outcome) => void = () => {};
   const failure = new Promise<Outcome>((resolve) => {
     fail = resolve;
+  });
+  const deadline = new Promise<Outcome>((resolve) => {
     timer = setTimeout(
       () => resolve({ kind: "failed", reason: "deadline" }),
       deadlineMs,
@@ -44,8 +46,8 @@ export async function browserStartupReadiness(
   });
   let page: Page;
   try {
-    const pending = context.newPage();
-    const created = await Promise.race([pending, failure.then(() => null)]);
+    const pending = openPage();
+    const created = await Promise.race([pending, deadline.then(() => null)]);
     if (!created) {
       // A page created after the deadline must never navigate.
       void pending.then((late) => late.close()).catch(() => {});
@@ -74,6 +76,7 @@ export async function browserStartupReadiness(
   page.on("crash", onPageError);
   page.on("response", onResponse);
   page.on("requestfailed", onRequestFailed);
+  let outcome: Outcome;
   try {
     const load = async (): Promise<Outcome> => {
       try {
@@ -112,14 +115,25 @@ export async function browserStartupReadiness(
         };
       }
     };
-    return finish(await Promise.race([load(), failure]));
+    outcome = await Promise.race([load(), failure, deadline]);
   } finally {
-    clearTimeout(timer);
     page.off("pageerror", onPageError);
     page.off("crash", onPageError);
     page.off("response", onResponse);
     page.off("requestfailed", onRequestFailed);
-    // Closing cancels pending locator/navigation work after an early failure.
-    await page.close();
+  }
+  try {
+    // Cleanup shares the original deadline, even if Chromium has stopped responding.
+    const closed = page.close().then(() => outcome);
+    const result = await Promise.race([closed, deadline]);
+    return finish(outcome.kind === "failed" ? outcome : result);
+  } catch {
+    return finish(
+      outcome.kind === "failed"
+        ? outcome
+        : { kind: "failed", reason: "bootstrap" },
+    );
+  } finally {
+    clearTimeout(timer);
   }
 }

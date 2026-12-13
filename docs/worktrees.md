@@ -533,9 +533,9 @@ with existing-server reuse disabled. Build preview/CI assets under the same
 `E2E_BASE_URL`, and `E2E_LOCAL_AUTH_API_BASE_URL`, and forces browser requests to
 same-origin `/api`.
 
-After HTTP readiness, Playwright waits up to 120 seconds for the landing
-page’s **Browse exercise history** link before starting guest tests or signing
-in. Check `browser-startup.json` in the first project’s output directory for
+After HTTP readiness, Playwright allows 120 seconds to launch Chromium, open
+the landing page, see **Browse exercise history** and close the probe page
+before guest tests or sign-in. Check `browser-startup.json` in the first project’s output directory for
 the elapsed time and failure category. Module or page failures stop setup
 before authentication. Scenario and API timeouts are separate.
 With Playwright Chromium installed, run `bun run test:browser-startup` from
