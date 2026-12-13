@@ -1,4 +1,3 @@
-// service.go
 package user
 
 import (
@@ -31,28 +30,28 @@ func NewService(logger *slog.Logger, repo UserRepository) *Service {
 func (s *Service) EnsureUser(ctx context.Context, userID string) (db.Users, error) {
 	user, err := s.repo.GetUser(ctx, userID)
 	if err == nil {
-		s.logger.Debug("user found", "user_id", userID)
+		s.logger.Debug("user found")
 		return user, nil
 	}
 
 	if !errors.Is(err, sql.ErrNoRows) {
-		s.logger.Error("failed to get user", "error", err, "user_id", userID)
-		s.logger.Debug("raw database error details", "error", err.Error(), "error_type", fmt.Sprintf("%T", err), "user_id", userID)
+		s.logger.Error("failed to get user", "error_type", fmt.Sprintf("%T", err))
+
 		return db.Users{}, err
 	}
 
-	s.logger.Debug("user not found, creating", "user_id", userID)
+	s.logger.Debug("user not found, creating")
 	user, err = s.repo.CreateUser(ctx, userID)
 	if err != nil {
 		if db.IsUniqueConstraintError(err) {
-			s.logger.Debug("user created by another process, fetching", "user_id", userID)
+			s.logger.Debug("user created by another process, fetching")
 			return s.repo.GetUser(ctx, userID)
 		}
-		s.logger.Error("failed to create user", "error", err, "user_id", userID)
-		s.logger.Debug("raw database error details", "error", err.Error(), "error_type", fmt.Sprintf("%T", err), "user_id", userID)
+		s.logger.Error("failed to create user", "error_type", fmt.Sprintf("%T", err))
+
 		return db.Users{}, err
 	}
 
-	s.logger.Info("created new user", "user_id", userID)
+	s.logger.Info("created new user")
 	return user, nil
 }

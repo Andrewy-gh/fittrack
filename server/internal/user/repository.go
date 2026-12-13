@@ -38,8 +38,8 @@ func (r *userRepository) GetUser(ctx context.Context, id string) (db.Users, erro
 		if errors.Is(err, pgx.ErrNoRows) {
 			return db.Users{}, sql.ErrNoRows
 		}
-		r.logger.Error("database error getting user", "error", err, "user_id", id)
-		return db.Users{}, fmt.Errorf("failed to get user %s: %w", id, err)
+		r.logger.Error("database error getting user", "error_type", fmt.Sprintf("%T", err))
+		return db.Users{}, fmt.Errorf("failed to get user: %w", err)
 	}
 	return user, nil
 }
@@ -52,11 +52,11 @@ func (r *userRepository) CreateUser(ctx context.Context, userID string) (db.User
 	id, err := r.queries.CreateUser(ctx, userID)
 	if err != nil {
 		if db.IsUniqueConstraintError(err) {
-			r.logger.Debug("user creation failed due to unique constraint", "user_id", userID)
+			r.logger.Debug("user creation failed due to unique constraint")
 		} else {
-			r.logger.Error("database error creating user", "error", err, "user_id", userID)
+			r.logger.Error("database error creating user", "error_type", fmt.Sprintf("%T", err))
 		}
-		return db.Users{}, fmt.Errorf("failed to create user %s: %w", userID, err)
+		return db.Users{}, fmt.Errorf("failed to create user: %w", err)
 	}
 
 	// Since CreateUser now only returns the ID, we need to fetch the full user

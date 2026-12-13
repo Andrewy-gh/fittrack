@@ -21,7 +21,18 @@ export function ChatEmptyState({
       <h1 className="text-center text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
         {heading}
       </h1>
-      <div className="w-full">{composer}</div>
+      <div className="w-full space-y-2">
+        {composer}
+        <p className="text-center text-xs text-muted-foreground">
+          OpenAI or Google Gemini may process your messages and training data.{" "}
+          <a
+            href="/privacy#ai-chat-and-fitness-information"
+            className="underline"
+          >
+            Privacy details
+          </a>
+        </p>
+      </div>
       {examples.length > 0 ? (
         <div className="flex flex-wrap items-center justify-center gap-2">
           {examples.map((example, index) => (

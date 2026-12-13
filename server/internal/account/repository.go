@@ -34,11 +34,11 @@ func (r *repository) DeleteUser(ctx context.Context, userID string) error {
 
 	rowsAffected, err := r.queries.DeleteUser(ctx, userID)
 	if err != nil {
-		r.logger.Error("database error deleting user", "error", err, "user_id", userID)
+		r.logger.Error("database error deleting user", "error_type", fmt.Sprintf("%T", err))
 		return fmt.Errorf("delete user: %w", err)
 	}
 	if rowsAffected == 0 {
-		r.logger.Error("database delete affected zero users", "user_id", userID)
+		r.logger.Error("database delete affected zero users")
 		return ErrUserNotDeleted
 	}
 	return nil

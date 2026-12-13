@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockNavigate = vi.fn();
 const { mockCreateBillingCustomerPortalSession, mockRedirectToBillingPortal } =
@@ -70,6 +70,10 @@ const testUser = {
 };
 
 describe("AccountSettingsPage", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockClearCurrentDeviceAccountState.mockReset();
@@ -82,30 +86,52 @@ describe("AccountSettingsPage", () => {
     mockDeleteAllAIChatHistory.mockResolvedValue(undefined);
   });
 
-  it("offers a separate local cleanup retry after deletion", async () => {
-    const user = userEvent.setup();
-    mockClearCurrentDeviceAccountState.mockImplementationOnce(() => {
-      throw new Error("storage blocked");
-    });
-    render(<AccountSettingsPage user={testUser} />);
-    await user.click(
-      screen.getByRole("checkbox", {
-        name: /I understand this deletes my FitTrack app data/i,
-      }),
-    );
-    await user.click(
-      screen.getByRole("button", { name: "Delete training data" }),
-    );
-    expect(
-      await screen.findByText(/local data could not be removed/i),
-    ).toBeInTheDocument();
-    expect(testUserSignOut).not.toHaveBeenCalled();
-    await user.click(
-      screen.getByRole("button", { name: "Retry local cleanup" }),
-    );
-    expect(testUserSignOut).toHaveBeenCalled();
-    expect(mockDeleteAccount).toHaveBeenCalledTimes(1);
-  });
+  it.each(["workout-entry-form-data", "luna-workout-form-data"])(
+    "offers a separate local cleanup retry after deletion when %s cannot be removed",
+    async (prefix) => {
+      const user = userEvent.setup();
+      const { clearCurrentDeviceAccountState } = await vi.importActual<
+        typeof import("@/features/account/utils/current-device-state")
+      >("@/features/account/utils/current-device-state");
+      mockClearCurrentDeviceAccountState.mockImplementation(
+        clearCurrentDeviceAccountState,
+      );
+      const key = prefix + "-" + testUser.id;
+      const otherKey = prefix + "-other";
+      localStorage.setItem(key, "draft");
+      localStorage.setItem(otherKey, "other draft");
+      const remove = Storage.prototype.removeItem;
+      const blocked = vi
+        .spyOn(Storage.prototype, "removeItem")
+        .mockImplementation(function (this: Storage, k: string) {
+          if (k === key) throw new Error("storage blocked");
+          remove.call(this, k);
+        });
+      render(<AccountSettingsPage user={testUser} />);
+      await user.click(
+        screen.getByRole("checkbox", {
+          name: /I understand this deletes my FitTrack app data/i,
+        }),
+      );
+      await user.click(
+        screen.getByRole("button", { name: "Delete training data" }),
+      );
+      expect(
+        await screen.findByText(/local data could not be removed/i),
+      ).toBeInTheDocument();
+      expect(testUserSignOut).not.toHaveBeenCalled();
+      expect(localStorage.getItem(key)).toBe("draft");
+      blocked.mockRestore();
+      await user.click(
+        screen.getByRole("button", { name: "Retry local cleanup" }),
+      );
+      expect(localStorage.getItem(key)).toBeNull();
+      expect(localStorage.getItem(otherKey)).toBe("other draft");
+      localStorage.removeItem(otherKey);
+      expect(testUserSignOut).toHaveBeenCalled();
+      expect(mockDeleteAccount).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("separates billing management from checkbox-confirmed account deletion", async () => {
     const user = userEvent.setup();

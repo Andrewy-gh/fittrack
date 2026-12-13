@@ -301,8 +301,11 @@ export function useWorkoutDraftStatus(userId?: string) {
 
 /** Clear this device's demo drafts and the requested account's drafts, notifying the workout list. */
 export function clearWorkoutDraftsForDevice(userId?: string): void {
-  workoutDraftStorage.clear();
+  if (typeof window === "undefined") return;
+  // Account deletion must surface blocked storage so the owner can retry cleanup.
+  const storage = window.localStorage;
+  removeDraft(storage, getStorageKey());
   if (!userId) return;
-  workoutDraftStorage.clear(userId);
-  lunaWorkoutDraftStorage.clear(userId);
+  removeDraft(storage, getStorageKey(userId));
+  removeDraft(storage, getLunaStorageKey(userId));
 }

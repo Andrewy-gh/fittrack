@@ -19,7 +19,7 @@ export const dataCategories = [
   },
   {
     title: "Connected assistants",
-    body: "If you approve a connection, FitTrack stores the assistant name, callback address, permissions, time zone, expiration, last authenticated request and hashed credentials. Expiration stops access. Expired records are cleared when you next approve a connection or delete your account.",
+    body: "If you approve a connection, FitTrack stores the assistant name, callback address, permissions, time zone, expiration, last authenticated request and hashed credentials. Expiration stops access. Expired records are cleared when you next approve a connection or delete your training data.",
   },
   {
     title: "Billing information",
@@ -51,7 +51,7 @@ export const processors = [
       "subscription checkout, billing portal, payment processing, billing records, and subscription webhooks",
   },
   {
-    name: "Google Gemini API",
+    name: "OpenAI and Google Gemini",
     purpose: "AI chat responses and workout draft generation",
   },
   {
@@ -196,10 +196,11 @@ export function getPolicySections(): {
       content: (
         <>
           <p>
-            FitTrack AI chat can use details you provide, such as goals,
-            available equipment, workout focus, training level, session length,
-            and limitations, to generate a workout draft. You should avoid
-            entering information you do not want processed by the AI feature.
+            FitTrack’s built-in chat can send your messages, conversation
+            history, saved training preferences and relevant workout details,
+            including notes, to OpenAI or Google Gemini. Depending on the
+            configuration, Gemini may handle a request if OpenAI is unavailable.
+            Only include information you want these services to process.
           </p>
           <p>
             FitTrack is for workout tracking and fitness planning. It is not a
@@ -260,16 +261,18 @@ export function getPolicySections(): {
           <p>
             You can update or delete workouts, exercises, and other app data
             through FitTrack features where those controls are available. You
-            can delete your FitTrack account in Account settings.
+            can choose <strong>Delete training data</strong> in Account
+            settings. This leaves your sign-in account active. Signing in again
+            starts a fresh FitTrack profile.
           </p>
           <p>
             If you want a copy of your data, request a copy at{" "}
             <PolicyLink href={`mailto:${privacyEmail}`}>
               {privacyEmail}
             </PolicyLink>{" "}
-            before deleting your account. After deletion, FitTrack may no longer
-            have the workout, AI chat, or account data needed to fulfill an
-            access or export request.
+            before deleting your training data. After deletion, FitTrack may no
+            longer have the workout, AI chat, or account data needed to fulfill
+            an access or export request.
           </p>
           <p>
             Depending on where you live, you may have rights to request access,
@@ -344,9 +347,9 @@ export function getPolicySections(): {
         <>
           <p>
             FitTrack keeps account, workout, AI chat, and billing information
-            while needed to provide the service. When you delete your account,
-            FitTrack deletes or de-identifies FitTrack app data unless limited
-            information must be kept for billing, security, legal, fraud
+            while needed to provide the service. When you delete your training
+            data, FitTrack deletes or de-identifies FitTrack app data unless
+            limited information must be kept for billing, security, legal, fraud
             prevention, or dispute purposes.
           </p>
           <p>
