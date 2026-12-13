@@ -6,6 +6,7 @@ import (
 )
 
 func TestMCPProductionClients(t *testing.T) {
+	t.Setenv("RLS_ENFORCEMENT_REQUIRED", "")
 	t.Setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/testdb")
 	t.Setenv("PROJECT_ID", "test-project")
 	t.Setenv("PRODUCTION_MCP_CLIENTS", "fly-callbacks")
