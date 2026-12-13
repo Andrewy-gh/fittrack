@@ -13,6 +13,8 @@ import (
 	"github.com/Andrewy-gh/fittrack/server/internal/exercise"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
 	"github.com/go-playground/validator/v10"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 )
 
@@ -39,8 +41,21 @@ func TestWorkoutTimingRoundTrip(t *testing.T) {
 	if testing.Short() {
 		t.Skip("database integration")
 	}
-	pool, cleanup := setupTestDatabase(t)
+	for _, mode := range []pgx.QueryExecMode{pgx.QueryExecModeCacheStatement, pgx.QueryExecModeSimpleProtocol} {
+		t.Run(mode.String(), func(t *testing.T) {
+			testWorkoutTimingRoundTrip(t, mode)
+		})
+	}
+}
+
+func testWorkoutTimingRoundTrip(t *testing.T, mode pgx.QueryExecMode) {
+	fixtures, cleanup := setupTestDatabase(t)
 	defer cleanup()
+	cfg := fixtures.Config()
+	cfg.ConnConfig.DefaultQueryExecMode = mode
+	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	require.NoError(t, err)
+	defer pool.Close()
 	ctx := user.WithContext(context.Background(), "test-user-a")
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	q := db.New(pool)

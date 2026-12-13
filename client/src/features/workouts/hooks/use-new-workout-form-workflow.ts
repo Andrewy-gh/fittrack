@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import {
   maxSeconds,
   withWorkoutTime,
@@ -121,15 +122,6 @@ export function useNewWorkoutFormWorkflow({
       draftStorage.save(workout, user?.id);
     }
   }
-  const timer: ClockControl = {
-    clock,
-    change(next, exercises) {
-      clockRef.current = next;
-      setClock(next);
-      if (exercises) form.setFieldValue("exercises", exercises);
-      persistDraft(form.state.values);
-    },
-  };
   const form = useAppForm({
     defaultValues: initialValues,
     listeners: {
@@ -246,6 +238,18 @@ export function useNewWorkoutFormWorkflow({
       );
     },
   });
+
+  const timer: ClockControl = {
+    clock,
+    saving: useStore(form.store, (state) => state.isSubmitting),
+    change(next, exercises) {
+      if (form.state.isSubmitting) return;
+      clockRef.current = next;
+      setClock(next);
+      if (exercises) form.setFieldValue("exercises", exercises);
+      persistDraft(form.state.values);
+    },
+  };
 
   function clearLunaDraft({ userId, draft }: NonNullable<typeof lunaEditor>) {
     const stored = lunaWorkoutDraftStorage.load(userId);

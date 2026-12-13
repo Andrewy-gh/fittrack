@@ -47,6 +47,8 @@ func TestGeneratedDraftModelBoundary(t *testing.T) {
 		name, payload, forbidden string
 	}{
 		{"ordinary", ordinaryDraftJSON, ""},
+		{"unmeasured interval", `{"date":"2026-01-01T12:00:00Z","exercises":[{"name":"Running","sets":[{"reps":0,"setType":"timed"}]}]}`, "setType"},
+		{"fabricated measurement", `{"date":"2026-01-01T12:00:00Z","exercises":[{"name":"Pushups","sets":[{"reps":8,"setType":"working","timing":{"kind":"lift","seconds":31,"restTargetSeconds":90}}]}]}`, "timing"},
 		{"fabricated recommendation", `{"date":"2026-01-01T12:00:00Z","exercises":[{"name":"Pushups","sets":[{"reps":8,"setType":"working"}]}],"recommendations":[{"exerciseName":"Pushups","recommendation":{"exerciseId":2147483647,"readiness":"normal","explanation":"synthetic","policyVersion":"exercise-plan-v2"}}]}`, "recommendations"},
 		{"fabricated catalog ID", `{"date":"2026-01-01T12:00:00Z","exercises":[{"name":"Pushups","catalog_id":"invented-id","sets":[{"reps":8,"setType":"working"}]}]}`, "catalog_id"},
 	} {
@@ -68,6 +70,7 @@ func TestGeneratedDraftModelBoundary(t *testing.T) {
 			}
 			require.NotContains(t, string(schema), `"recommendations"`)
 			require.NotContains(t, string(schema), `"catalog_id"`)
+			require.NotContains(t, string(schema), `"timing"`)
 			if tc.forbidden != "" {
 				require.ErrorContains(t, err, tc.forbidden)
 				require.Nil(t, draft)

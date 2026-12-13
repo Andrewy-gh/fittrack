@@ -1345,6 +1345,40 @@ it("keeps rest attached to the right set after deleting an earlier row and cance
   expect(screen.queryByRole("group", { name: "Rest timer" })).toBeNull();
 }, 30000);
 
+it("blocks a new timer while saving a workout", async () => {
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const save = vi.spyOn(client, "post").mockImplementation(async ({ url }) => {
+    if (url === "/ai/workout-draft/logged-weights") return { data: [] };
+    await pending;
+    return { data: { message: "Saved" } };
+  });
+  await openParityWorkout(parityWorkout(0), "manual");
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Save" }, { timeout: 15000 }),
+  );
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ url: "/workouts" }),
+    ),
+  );
+  const button = screen.getByRole("button", { name: "Start workout" });
+  try {
+    fireEvent.click(button);
+    expect(
+      createWorkoutDraftStorage(localStorage).load(user.id)?.clock,
+    ).toBeUndefined();
+    expect(button).toBeDisabled();
+  } finally {
+    await act(async () => finish());
+  }
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Start workout" })).toBeEnabled(),
+  );
+}, 30000);
+
 it("shows work and logged rest for a cardio session without strength totals", () => {
   render(
     <>

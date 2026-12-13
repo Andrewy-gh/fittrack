@@ -60,6 +60,7 @@ export function WorkoutTimer({
       <Button
         type="button"
         variant="outline"
+        disabled={timer.saving}
         onClick={() => change({ origin: Date.now(), phase: { type: "ready" } })}
       >
         <Timer />
@@ -76,6 +77,7 @@ export function WorkoutTimer({
         variant="secondary"
         size="icon"
         aria-label={paused ? "Resume workout" : "Pause workout"}
+        disabled={timer.saving}
         onClick={() => change(pauseOrResume(clock, Date.now()))}
       >
         {paused ? <Play /> : <Pause />}
@@ -87,6 +89,7 @@ export function WorkoutTimer({
             type="button"
             variant="ghost"
             size="sm"
+            disabled={timer.saving}
             onClick={() => setCorrecting(true)}
           >
             <Pencil /> Edit time
@@ -506,7 +509,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
             type="button"
             size="sm"
             variant="secondary"
-            disabled={paused}
+            disabled={timer.saving || paused}
             onClick={() => adjust(-15)}
           >
             −15s
@@ -515,7 +518,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
             type="button"
             size="sm"
             variant="secondary"
-            disabled={paused}
+            disabled={timer.saving || paused}
             onClick={() => adjust(15)}
           >
             +15s
@@ -579,7 +582,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
                     size="icon"
                     variant="ghost"
                     aria-label={"Time set " + (i + 1)}
-                    disabled={paused}
+                    disabled={timer.saving || paused}
                     onClick={() => start(fromSet(set), i)}
                   >
                     <Timer />
@@ -642,7 +645,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
               <Button
                 type="button"
                 className="min-w-36 h-12 text-base"
-                disabled={paused || time > maxSeconds}
+                disabled={timer.saving || paused || time > maxSeconds}
                 variant={active ? "secondary" : "default"}
                 onClick={() => {
                   if (countdown) {
