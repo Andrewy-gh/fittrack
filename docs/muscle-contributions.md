@@ -4,7 +4,7 @@ This informative Analytics view is enabled by the hypertrophy profile goal. It c
 
 ## Reviewed mapping v1
 
-The assessment mapping is separate from catalog primary/secondary metadata. Each row below is a deliberate movement-family match to Pelland et al. Table 1 ([published paper](https://doi.org/10.1007/s40279-025-02344-w)); these matches are product interpretations, not evidence that every variant has identical stimulus. The investigation documents source limitations. Direct means main muscle worked; indirect means assisting muscle in the reviewed role.
+The assessment mapping is separate from catalog primary/secondary metadata. Each row below is a deliberate movement-family match to Pelland et al. Table 1 ([published paper](https://doi.org/10.1007/s40279-025-02344-w)); these matches are product interpretations, not evidence that every variant has identical stimulus. The [archived investigation](https://github.com/Andrewy-gh/fittrack/blob/0b13d8187b6b267ed559e69bc3870408ea792d5e/docs/hypertrophy-assessment-investigation.md) explains source limitations and design decisions. Direct means main muscle worked; indirect means assisting muscle in the reviewed role.
 
 | Catalog ID | Reviewed roles | Variant rationale |
 | --- | --- | --- |
