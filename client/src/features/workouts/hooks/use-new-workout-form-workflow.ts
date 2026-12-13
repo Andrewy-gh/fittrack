@@ -52,6 +52,7 @@ export function useNewWorkoutFormWorkflow({
   exercises,
   newWorkoutContext,
   draftStorage = workoutDraftStorage,
+  assistantCopy,
   lunaEditor,
 }: {
   targets?: AssistantTarget[];
@@ -59,6 +60,7 @@ export function useNewWorkoutFormWorkflow({
   exercises: DbExercise[];
   newWorkoutContext: WorkoutNewWorkoutContextResponse;
   draftStorage?: WorkoutDraftStorage;
+  assistantCopy?: string;
   lunaEditor?: { userId: string; draft: LunaWorkoutDraft };
 }) {
   const navigate = useNavigate({ from: "/workouts/new" });
@@ -117,6 +119,12 @@ export function useNewWorkoutFormWorkflow({
       },
     },
     onSubmit: async ({ value }) => {
+      if (assistantCopy && !draftStorage.load(user?.id)) {
+        toast.error(
+          "This copy is no longer active. Open Workouts to see your current draft.",
+        );
+        return;
+      }
       const body = buildNewWorkoutRequest(value, originalContext);
       const textError = workoutTextError(body, { trim: false });
       if (textError) {
@@ -194,6 +202,10 @@ export function useNewWorkoutFormWorkflow({
               toast.success("Workout saved successfully");
             }
             draftStorage.clear(user?.id);
+            if (assistantCopy) {
+              void navigate({ to: "/workouts", replace: true });
+              return;
+            }
             resetDraft(createNewWorkoutValues());
             clearSearch();
           },
@@ -352,7 +364,7 @@ export function useNewWorkoutFormWorkflow({
 
   const draftSearch = lunaEditor
     ? { lunaDraft: lunaDraftId(lunaEditor.draft) }
-    : {};
+    : { assistantCopy };
 
   function clearSearch() {
     navigate({ search: draftSearch });
@@ -431,6 +443,10 @@ export function useNewWorkoutFormWorkflow({
       return;
     }
     draftStorage.clear(user?.id);
+    if (assistantCopy) {
+      void navigate({ to: "/workouts", replace: true });
+      return;
+    }
     resetDraft(createNewWorkoutValues());
     clearSearch();
     setIsClearDialogOpen(false);

@@ -241,9 +241,12 @@ export function getPolicySections(): {
             preferences, even when saved from FitTrack chat. The assistant
             cannot read chat messages, workout notes or the movement limitations
             field. Exercise names and equipment descriptions may contain
-            personal details. Disconnect in Account settings to stop new
-            requests. Information already received is subject to the assistant
-            provider’s own policies.
+            personal details. If you allow draft creation, FitTrack stores
+            proposals from that assistant, including notes, exercises, sets and
+            suggested weights. They remain until you remove the drafts or delete
+            your training data. Only you decide what to log. Disconnect in
+            Account settings to stop new requests. Information already received
+            is subject to the assistant provider’s own policies.
           </p>
           <p>
             FitTrack may also disclose information when required for legal,

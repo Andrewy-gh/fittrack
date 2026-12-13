@@ -103,6 +103,7 @@ function deserializeDraft(rawValue: string): StoredWorkoutDraft | null {
 
 export function createWorkoutDraftStorage(
   storage?: StorageLike,
+  keyFor = getStorageKey,
 ): WorkoutDraftStorage {
   return {
     save(data, userId) {
@@ -111,7 +112,7 @@ export function createWorkoutDraftStorage(
       }
 
       try {
-        writeDraft(storage, getStorageKey(userId), JSON.stringify(data));
+        writeDraft(storage, keyFor(userId), JSON.stringify(data));
       } catch (error) {
         console.warn("Failed to save to localStorage:", error);
       }
@@ -122,7 +123,7 @@ export function createWorkoutDraftStorage(
       }
 
       try {
-        const saved = storage.getItem(getStorageKey(userId));
+        const saved = storage.getItem(keyFor(userId));
         return saved ? deserializeDraft(saved) : null;
       } catch (error) {
         console.warn("Failed to load from localStorage:", error);
@@ -135,7 +136,7 @@ export function createWorkoutDraftStorage(
       }
 
       try {
-        removeDraft(storage, getStorageKey(userId));
+        removeDraft(storage, keyFor(userId));
       } catch (error) {
         console.warn("Failed to clear localStorage:", error);
       }
@@ -158,6 +159,63 @@ function getBrowserStorage(): StorageLike | undefined {
 
 export const workoutDraftStorage =
   createWorkoutDraftStorage(getBrowserStorage());
+
+// Editors own one copy for their lifetime. Only starting a workout changes the resume link.
+const assistantPointer = (userId: string) => `assistant-workout-copy-${userId}`;
+const assistantCopyKey = (userId: string, id: string) =>
+  `assistant-workout-data:${encodeURIComponent(userId)}:${id}`;
+
+export function assistantCopyStorage(
+  userId: string,
+  id: string,
+): WorkoutDraftStorage {
+  const storage = getBrowserStorage();
+  const key = assistantCopyKey(userId, id);
+  const copy = createWorkoutDraftStorage(storage, () => key);
+  const active = () =>
+    readRawDraft(storage, assistantPointer(userId)) === id &&
+    readRawDraft(storage, key) !== null;
+  return {
+    load: () => (active() ? copy.load() : null),
+    save(workout) {
+      if (active()) copy.save(workout);
+    },
+    clear() {
+      copy.clear();
+    },
+  };
+}
+
+export async function startWorkoutDraft(
+  userId: string,
+  workout: StoredWorkoutDraft,
+): Promise<{ id: string } | "occupied" | "unavailable"> {
+  const storage = getBrowserStorage();
+  if (!storage) return "unavailable";
+  const pointer = assistantPointer(userId);
+  try {
+    const raw = JSON.stringify(workout);
+    if (!deserializeDraft(raw)) return "unavailable";
+    const start = (): { id: string } | "occupied" | "unavailable" => {
+      const current = storage.getItem(pointer);
+      if (
+        storage.getItem(getStorageKey(userId)) !== null ||
+        (current && storage.getItem(assistantCopyKey(userId, current)) !== null)
+      )
+        return "occupied";
+      const id = crypto.randomUUID();
+      const key = assistantCopyKey(userId, id);
+      writeDraft(storage, pointer, id);
+      writeDraft(storage, key, raw);
+      return storage.getItem(key) === raw ? { id } : "unavailable";
+    };
+    return navigator.locks
+      ? await navigator.locks.request(pointer, start)
+      : start();
+  } catch {
+    return "unavailable";
+  }
+}
 
 /** A workout form tied to the exact Luna conversation draft it came from. */
 export type LunaWorkoutDraft = {
@@ -284,9 +342,17 @@ function useRawDraft(key: string | null) {
   return useSyncExternalStore(subscribe, snapshot, emptyDraftSnapshot);
 }
 
-/** Subscribe to the manual/demo and Luna resume links without re-parsing unchanged drafts. */
+/** Subscribe to the workout resume links without re-parsing unchanged drafts. */
 export function useWorkoutDraftStatus(userId?: string) {
   const manualRaw = useRawDraft(getStorageKey(userId));
+  const copyId = useRawDraft(userId ? assistantPointer(userId) : null);
+  const copyRaw = useRawDraft(
+    userId && copyId ? assistantCopyKey(userId, copyId) : null,
+  );
+  const hasAssistantCopy = useMemo(
+    () => !!copyRaw && deserializeDraft(copyRaw) !== null,
+    [copyRaw],
+  );
   const lunaRaw = useRawDraft(userId ? getLunaStorageKey(userId) : null);
   const hasWorkoutInProgress = useMemo(
     () => !!manualRaw && deserializeDraft(manualRaw) !== null,
@@ -296,7 +362,11 @@ export function useWorkoutDraftStatus(userId?: string) {
     const draft = lunaRaw ? deserializeLunaDraft(lunaRaw) : null;
     return draft ? lunaDraftId(draft) : null;
   }, [lunaRaw]);
-  return { hasWorkoutInProgress, lunaResumeId };
+  return {
+    hasWorkoutInProgress,
+    assistantResumeId: hasAssistantCopy ? copyId : null,
+    lunaResumeId,
+  };
 }
 
 /** Clear this device's demo drafts and the requested account's drafts, notifying the workout list. */
@@ -308,4 +378,9 @@ export function clearWorkoutDraftsForDevice(userId?: string): void {
   if (!userId) return;
   removeDraft(storage, getStorageKey(userId));
   removeDraft(storage, getLunaStorageKey(userId));
+  const prefix = assistantCopyKey(userId, "");
+  for (const key of Object.keys(storage)) {
+    if (key.startsWith(prefix)) removeDraft(storage, key);
+  }
+  removeDraft(storage, assistantPointer(userId));
 }

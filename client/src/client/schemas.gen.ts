@@ -335,6 +335,9 @@ export const assistant_ApprovalSchema = {
     deny: {
       type: "boolean",
     },
+    drafts: {
+      type: "boolean",
+    },
     history: {
       type: "boolean",
     },
@@ -391,6 +394,77 @@ export const assistant_ConnectionsSchema = {
     },
     endpoint: {
       type: "string",
+    },
+  },
+} as const;
+
+export const assistant_DraftSchema = {
+  type: "object",
+  required: ["client", "createdAt", "id", "proposal"],
+  properties: {
+    client: {
+      type: "string",
+    },
+    createdAt: {
+      type: "string",
+    },
+    id: {
+      type: "string",
+    },
+    proposal: {
+      $ref: "#/definitions/assistant.Proposal",
+    },
+  },
+} as const;
+
+export const assistant_ProposalSchema = {
+  type: "object",
+  required: ["exercises", "focus"],
+  properties: {
+    exercises: {
+      type: "array",
+      items: {
+        $ref: "#/definitions/assistant.ProposedExercise",
+      },
+    },
+    focus: {
+      type: "string",
+    },
+    notes: {
+      type: "string",
+    },
+  },
+} as const;
+
+export const assistant_ProposedExerciseSchema = {
+  type: "object",
+  required: ["name", "sets"],
+  properties: {
+    name: {
+      type: "string",
+    },
+    sets: {
+      type: "array",
+      items: {
+        $ref: "#/definitions/assistant.ProposedSet",
+      },
+    },
+  },
+} as const;
+
+export const assistant_ProposedSetSchema = {
+  type: "object",
+  required: ["reps"],
+  properties: {
+    reps: {
+      type: "integer",
+    },
+    setType: {
+      type: "string",
+      enum: ["warmup", "working"],
+    },
+    weightLb: {
+      type: "number",
     },
   },
 } as const;

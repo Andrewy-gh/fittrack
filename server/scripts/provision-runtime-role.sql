@@ -89,7 +89,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
     ai_chat_conversation, ai_chat_message, ai_chat_run,
     user_training_profile, assistant_grant
 TO fittrack_app;
-GRANT SELECT, INSERT, DELETE ON ai_chat_stream_chunk TO fittrack_app;
+GRANT SELECT, INSERT, DELETE ON ai_chat_stream_chunk, assistant_draft TO fittrack_app;
 GRANT SELECT, INSERT, UPDATE ON TABLE
     stripe_customers, stripe_subscriptions, ai_chat_trial_prompt_usage, exercise_target
 TO fittrack_app;

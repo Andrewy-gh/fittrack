@@ -28,6 +28,7 @@ import (
 
 const historyScope = "workouts:read"
 const profileScope = "profile:read"
+const draftScope = "drafts:create"
 
 type server struct {
 	pool    *pgxpool.Pool
@@ -65,6 +66,8 @@ func Register(mux *http.ServeMux, pool *pgxpool.Pool, profile *trainingprofile.S
 			seen[uri] = true
 		}
 	}
+	mux.HandleFunc("GET /api/assistant-drafts", s.drafts)
+	mux.HandleFunc("DELETE /api/assistant-drafts/{id}", s.removeDraft)
 	mux.HandleFunc("GET /api/assistants", s.connections)
 	mux.HandleFunc("DELETE /api/assistants/{id}", s.disconnect)
 	if len(s.clients) == 0 {
@@ -110,10 +113,10 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 func (s *server) resource(w http.ResponseWriter, _ *http.Request) {
-	send(w, 200, map[string]any{"resource": s.origin + "/mcp", "authorization_servers": []string{s.origin}, "scopes_supported": []string{historyScope, profileScope}})
+	send(w, 200, map[string]any{"resource": s.origin + "/mcp", "authorization_servers": []string{s.origin}, "scopes_supported": []string{historyScope, profileScope, draftScope}})
 }
 func (s *server) metadata(w http.ResponseWriter, _ *http.Request) {
-	send(w, 200, map[string]any{"authorization_response_iss_parameter_supported": true, "issuer": s.origin, "authorization_endpoint": s.origin + "/handler/fittrack/authorize", "token_endpoint": s.origin + "/oauth/token", "registration_endpoint": s.origin + "/oauth/register", "response_types_supported": []string{"code"}, "grant_types_supported": []string{"authorization_code", "refresh_token"}, "code_challenge_methods_supported": []string{"S256"}, "token_endpoint_auth_methods_supported": []string{"none"}, "scopes_supported": []string{historyScope, profileScope}})
+	send(w, 200, map[string]any{"authorization_response_iss_parameter_supported": true, "issuer": s.origin, "authorization_endpoint": s.origin + "/handler/fittrack/authorize", "token_endpoint": s.origin + "/oauth/token", "registration_endpoint": s.origin + "/oauth/register", "response_types_supported": []string{"code"}, "grant_types_supported": []string{"authorization_code", "refresh_token"}, "code_challenge_methods_supported": []string{"S256"}, "token_endpoint_auth_methods_supported": []string{"none"}, "scopes_supported": []string{historyScope, profileScope, draftScope}})
 }
 
 // Dynamic discovery only returns a pre-approved public client for its exact callback.
@@ -163,10 +166,10 @@ func (s *server) validate(q url.Values) bool {
 		return false
 	}
 	if q.Get("scope") == "" {
-		q.Set("scope", historyScope+" "+profileScope)
+		q.Set("scope", historyScope+" "+profileScope+" "+draftScope)
 	}
 	for _, v := range strings.Split(q.Get("scope"), " ") {
-		if v != historyScope && v != profileScope {
+		if v != historyScope && v != profileScope && v != draftScope {
 			return false
 		}
 	}
@@ -193,6 +196,7 @@ type Approval struct {
 	Request  string `json:"request"`
 	History  bool   `json:"history"`
 	Profile  bool   `json:"profile"`
+	Drafts   bool   `json:"drafts"`
 	Timezone string `json:"timezone"`
 	Deny     bool   `json:"deny"`
 }
@@ -200,7 +204,7 @@ type Redirect struct {
 	URL string `json:"url"`
 }
 
-// @Summary Confirm or deny a read-only assistant connection
+// @Summary Confirm or deny assistant permissions
 // @Tags assistants
 // @Security StackAuth
 // @Accept json
@@ -234,6 +238,9 @@ func (s *server) approve(w http.ResponseWriter, r *http.Request) {
 		}
 		if a.Profile && has(q.Get("scope"), profileScope) {
 			scopes = append(scopes, profileScope)
+		}
+		if a.Drafts && has(q.Get("scope"), draftScope) {
+			scopes = append(scopes, draftScope)
 		}
 		if _, err = time.LoadLocation(a.Timezone); err != nil || a.Timezone == "" || a.Timezone == "Local" || len(scopes) == 0 {
 			fail(w, 400, "invalid_request")

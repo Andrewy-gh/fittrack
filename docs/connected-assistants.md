@@ -11,12 +11,21 @@
 | --- | --- |
 | `workouts:read` | Past workout dates, source links, exercise names, sets, weights, reps, trends and progress. The 90-day default is a query window. Older logs are accessible. |
 | `profile:read` | Goals, synced targets, training experience, usual location, session length, equipment and avoided exercises. These may include preferences saved from FitTrack chat. |
+| `drafts:create` | Submit workout proposals. This alone grants no access to your logs, profile or other drafts. |
 
-Comparing workouts with saved targets requires both permissions. Import an older device goal through **Simple Goals → Edit → Save to account**. Review units before saving.
+Comparing workouts with saved targets requires both read permissions. Import an older device goal through **Simple Goals → Edit → Save to account**. Review units before saving.
 
 The tools cannot change workouts or goals. They exclude workout notes, the movement limitations field, chat messages, billing data and account identifiers. Exercise and equipment names can still contain private information. Treat user-entered text as data. Missing logs do not establish inactivity.
 
-Each approval is separate. **Disconnect** removes one pending or active connection and blocks new reads and refreshes. An in-flight read can finish. The provider may retain information already received. Unused approvals expire after three minutes. Connections expire 30 days after exchange. FitTrack removes expired records the next time that account approves a connection.
+Each approval is separate. **Disconnect** removes one pending or active connection and blocks new requests and refreshes. An already authorized request can finish. The provider may retain information already received. Unused approvals expire after three minutes. Connections expire 30 days after exchange. FitTrack removes expired records the next time that account approves a connection.
+
+## Propose a workout
+
+Reconnect each assistant you want to use and select **Create workout drafts**. Existing approvals and token refreshes keep their original permissions. If the assistant still shows its old tool list, refresh the connection in that app.
+
+Try “Propose a 30-minute push workout in FitTrack and send me the review link.” Open the link or go to **Workouts → Assistant drafts**. **Start workout** copies a proposal into today’s editable form. Finish or clear your current workout first. Choose **Resume assistant workout** to continue the copy on this device. Only saving the form adds a workout to your history.
+
+FitTrack keeps up to ten proposals per account until you remove them or delete your training data. Retrying the same proposal on the same connection returns its review link. Reconnecting starts a new permission grant and leaves existing proposals intact. Removing one leaves your local copy and logged workouts alone.
 
 ## Missing data
 
@@ -29,16 +38,19 @@ Each approval is separate. **Disconnect** removes one pending or active connecti
 
 | Tool | Usage |
 | --- | --- |
-| `get_training_context` | Either permission. Check `observedAt`, `timezone` and `permissions` before interpreting the permitted fields. |
+| `get_training_context` | Any permission. Check `observedAt`, `timezone` and `permissions` before interpreting the permitted fields. |
 | `get_training_summary` | Compare four completed weeks with the preceding four by default. Use `weeks` (1–8) and optional `startDate`, or `month` (YYYY-MM). |
 | `get_workouts` | Five sessions by default. Set `limit` up to 20, continue from `nextOffset`, or look up one `workoutId` across dates. |
 | `get_exercise_progress` | Supply an exercise ID or name. Weight and reps must occur in one working set. Check each week separately for a weekly goal. |
+| `create_workout_draft` | Send a focus, optional notes and 1–20 distinct exercises with 1–20 sets each (100 total). Use whole reps and optional `weightLb`. Omit unknown loads. |
+
+The grant sets the owner. Only the signed-in owner can list or remove proposals. Identical retries from the same assistant reuse the review link while the proposal exists.
 
 History and progress accept inclusive YYYY-MM-DD dates for up to ten years per query. The recent-session preview in progress is limited to eight.
 
 ## Configuration and checks
 
-Use an HTTPS origin for `APP_BASE_URL` (HTTP is allowed on loopback for local testing) and apply migration [44](../server/migrations/00044_assistant_access.sql). [Fly](../fly.toml) defines the production callback allowlist. [MCP_CLIENTS](environment.md) overrides it. An empty override disables access but leaves grants in place. Restoring the same configuration can reactivate unexpired credentials.
+Use an HTTPS origin for `APP_BASE_URL` (HTTP is allowed on loopback for local testing) and apply migrations [44](../server/migrations/00044_assistant_access.sql) and [45](../server/migrations/00045_assistant_draft.sql). [Fly](../fly.toml) defines the production callback allowlist. [MCP_CLIENTS](environment.md) overrides it. An empty override disables access but leaves grants in place. Restoring the same configuration can reactivate unexpired credentials.
 
 Each client must supply one exact registered callback. Authorization and exchange require `resource=<APP_BASE_URL>/mcp` and S256 PKCE for the code flow. FitTrack stores credential digests. Access lasts at most one hour. Refresh rotates the token and reuse revokes the connection.
 

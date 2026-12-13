@@ -19,6 +19,9 @@ import type {
   DeleteAiConversationsData,
   DeleteAiConversationsErrors,
   DeleteAiConversationsResponses,
+  DeleteAssistantDraftsByIdData,
+  DeleteAssistantDraftsByIdErrors,
+  DeleteAssistantDraftsByIdResponses,
   DeleteAssistantsByIdData,
   DeleteAssistantsByIdErrors,
   DeleteAssistantsByIdResponses,
@@ -41,6 +44,9 @@ import type {
   GetAnalyticsMuscleContributionsData,
   GetAnalyticsMuscleContributionsErrors,
   GetAnalyticsMuscleContributionsResponses,
+  GetAssistantDraftsData,
+  GetAssistantDraftsErrors,
+  GetAssistantDraftsResponses,
   GetAssistantsData,
   GetAssistantsErrors,
   GetAssistantsResponses,
@@ -569,6 +575,46 @@ export const getAnalyticsMuscleContributions = <
   });
 
 /**
+ * List workout proposals for the signed-in account
+ */
+export const getAssistantDrafts = <ThrowOnError extends boolean = false>(
+  options?: Options<GetAssistantDraftsData, ThrowOnError>,
+): RequestResult<
+  GetAssistantDraftsResponses,
+  GetAssistantDraftsErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    GetAssistantDraftsResponses,
+    GetAssistantDraftsErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/assistant-drafts",
+    ...options,
+  });
+
+/**
+ * Remove a workout proposal without changing workout history
+ */
+export const deleteAssistantDraftsById = <ThrowOnError extends boolean = false>(
+  options: Options<DeleteAssistantDraftsByIdData, ThrowOnError>,
+): RequestResult<
+  DeleteAssistantDraftsByIdResponses,
+  DeleteAssistantDraftsByIdErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    DeleteAssistantDraftsByIdResponses,
+    DeleteAssistantDraftsByIdErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/assistant-drafts/{id}",
+    ...options,
+  });
+
+/**
  * List connected assistants and approved callbacks
  */
 export const getAssistants = <ThrowOnError extends boolean = false>(
@@ -585,7 +631,7 @@ export const getAssistants = <ThrowOnError extends boolean = false>(
   });
 
 /**
- * Confirm or deny a read-only assistant connection
+ * Confirm or deny assistant permissions
  */
 export const postAssistantsApprove = <ThrowOnError extends boolean = false>(
   options: Options<PostAssistantsApproveData, ThrowOnError>,

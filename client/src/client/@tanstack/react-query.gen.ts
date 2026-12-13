@@ -7,12 +7,14 @@ import {
   deleteAccount,
   deleteAiConversations,
   deleteAiConversationsById,
+  deleteAssistantDraftsById,
   deleteAssistantsById,
   deleteExercisesById,
   deleteWorkoutsById,
   getAiConversations,
   getAiConversationsById,
   getAnalyticsMuscleContributions,
+  getAssistantDrafts,
   getAssistants,
   getBillingStatus,
   getExerciseCatalog,
@@ -59,6 +61,8 @@ import type {
   DeleteAiConversationsByIdError,
   DeleteAiConversationsData,
   DeleteAiConversationsError,
+  DeleteAssistantDraftsByIdData,
+  DeleteAssistantDraftsByIdError,
   DeleteAssistantsByIdData,
   DeleteAssistantsByIdError,
   DeleteExercisesByIdData,
@@ -74,6 +78,9 @@ import type {
   GetAnalyticsMuscleContributionsData,
   GetAnalyticsMuscleContributionsError,
   GetAnalyticsMuscleContributionsResponse,
+  GetAssistantDraftsData,
+  GetAssistantDraftsError,
+  GetAssistantDraftsResponse,
   GetAssistantsData,
   GetAssistantsError,
   GetAssistantsResponse,
@@ -631,6 +638,61 @@ export const getAnalyticsMuscleContributionsQueryOptions = (
     queryKey: getAnalyticsMuscleContributionsQueryKey(options),
   });
 
+export const getAssistantDraftsQueryKey = (
+  options?: Options<GetAssistantDraftsData>,
+) => createQueryKey("getAssistantDrafts", options, false, ["assistants"]);
+
+/**
+ * List workout proposals for the signed-in account
+ */
+export const getAssistantDraftsQueryOptions = (
+  options?: Options<GetAssistantDraftsData>,
+) =>
+  queryOptions<
+    GetAssistantDraftsResponse,
+    GetAssistantDraftsError,
+    GetAssistantDraftsResponse,
+    ReturnType<typeof getAssistantDraftsQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await getAssistantDrafts({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: getAssistantDraftsQueryKey(options),
+  });
+
+/**
+ * Remove a workout proposal without changing workout history
+ */
+export const deleteAssistantDraftsByIdMutation = (
+  options?: Partial<Options<DeleteAssistantDraftsByIdData>>,
+): UseMutationOptions<
+  unknown,
+  DeleteAssistantDraftsByIdError,
+  Options<DeleteAssistantDraftsByIdData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    unknown,
+    DeleteAssistantDraftsByIdError,
+    Options<DeleteAssistantDraftsByIdData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await deleteAssistantDraftsById({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
 export const getAssistantsQueryKey = (options?: Options<GetAssistantsData>) =>
   createQueryKey("getAssistants", options, false, ["assistants"]);
 
@@ -659,7 +721,7 @@ export const getAssistantsQueryOptions = (
   });
 
 /**
- * Confirm or deny a read-only assistant connection
+ * Confirm or deny assistant permissions
  */
 export const postAssistantsApproveMutation = (
   options?: Partial<Options<PostAssistantsApproveData>>,

@@ -401,6 +401,16 @@ CREATE TABLE assistant_grant (
 
 CREATE INDEX assistant_grant_owner ON assistant_grant(user_id);
 
+CREATE TABLE assistant_draft (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id varchar(256) NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    client_id text NOT NULL,
+    fingerprint text NOT NULL,
+    proposal jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (user_id, client_id, fingerprint)
+);
+
 -- Sets table
 CREATE TABLE "set" (
     id SERIAL PRIMARY KEY,

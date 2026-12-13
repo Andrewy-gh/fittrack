@@ -215,6 +215,8 @@ definitions:
     properties:
       deny:
         type: boolean
+      drafts:
+        type: boolean
       history:
         type: boolean
       profile:
@@ -251,6 +253,62 @@ definitions:
         type: array
       endpoint:
         type: string
+    type: object
+  assistant.Draft:
+    properties:
+      client:
+        type: string
+      createdAt:
+        type: string
+      id:
+        type: string
+      proposal:
+        $ref: '#/definitions/assistant.Proposal'
+    required:
+    - client
+    - createdAt
+    - id
+    - proposal
+    type: object
+  assistant.Proposal:
+    properties:
+      exercises:
+        items:
+          $ref: '#/definitions/assistant.ProposedExercise'
+        type: array
+      focus:
+        type: string
+      notes:
+        type: string
+    required:
+    - exercises
+    - focus
+    type: object
+  assistant.ProposedExercise:
+    properties:
+      name:
+        type: string
+      sets:
+        items:
+          $ref: '#/definitions/assistant.ProposedSet'
+        type: array
+    required:
+    - name
+    - sets
+    type: object
+  assistant.ProposedSet:
+    properties:
+      reps:
+        type: integer
+      setType:
+        enum:
+        - warmup
+        - working
+        type: string
+      weightLb:
+        type: number
+    required:
+    - reps
     type: object
   assistant.Redirect:
     properties:
@@ -1982,6 +2040,62 @@ paths:
         sets
       tags:
       - analytics
+  /assistant-drafts:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/assistant.Draft'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - StackAuth: []
+      summary: List workout proposals for the signed-in account
+      tags:
+      - assistants
+  /assistant-drafts/{id}:
+    delete:
+      parameters:
+      - description: Proposal ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - StackAuth: []
+      summary: Remove a workout proposal without changing workout history
+      tags:
+      - assistants
   /assistants:
     get:
       produces:
@@ -2074,7 +2188,7 @@ paths:
             type: object
       security:
       - StackAuth: []
-      summary: Confirm or deny a read-only assistant connection
+      summary: Confirm or deny assistant permissions
       tags:
       - assistants
   /billing/checkout-session:

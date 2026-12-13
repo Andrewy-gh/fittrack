@@ -29,7 +29,12 @@ BEGIN
     INSERT INTO assistant_grant (user_id, client_id, redirect_uri, scope, timezone, access_hash, expires_at)
         VALUES (user_a, 'fixture', 'https://example.test/cb', 'profile:read', 'UTC', 'fixture-digest', now() + interval '1 minute');
     UPDATE assistant_grant SET last_used = now() WHERE user_id = user_a;
+    INSERT INTO assistant_draft(user_id, client_id, fingerprint, proposal)
+        VALUES (user_a, 'fixture', 'fixture', '{}'::jsonb);
     PERFORM set_config('app.current_user_id', user_b, true);
+    IF EXISTS (SELECT 1 FROM assistant_draft) THEN
+        RAISE EXCEPTION 'user B can see user A proposals';
+    END IF;
     IF EXISTS (SELECT 1 FROM exercise_target) OR EXISTS (SELECT 1 FROM assistant_grant) THEN
         RAISE EXCEPTION 'user B can see user A targets or grants';
     END IF;

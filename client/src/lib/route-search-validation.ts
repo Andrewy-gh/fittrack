@@ -27,12 +27,14 @@ export const newWorkoutSearchValidator = valibotValidator(
   v.object({
     ...workoutEditorFields,
     lunaDraft: v.optional(v.string()),
+    assistantCopy: v.optional(v.pipe(v.string(), v.uuid())),
   }),
 );
 
 /** Search validator for the workouts list route. */
 export const workoutsSearchValidator = valibotValidator(
   v.object({
+    draft: v.optional(v.string()),
     focusArea: v.optional(v.string()),
     sortOrder: optionalSortOrderSearchParam,
     itemsPerPage: optionalPositiveIntegerSearchParam,

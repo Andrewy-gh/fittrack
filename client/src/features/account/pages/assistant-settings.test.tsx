@@ -54,6 +54,9 @@ it("shows the registered callback and shares only selected scopes on approval", 
   );
   expect(await screen.findByText(/alpha.test/)).toBeVisible();
   expect(screen.getByText(/owner@example.test/)).toBeVisible();
+  expect(
+    screen.queryByRole("checkbox", { name: /Create workout drafts/ }),
+  ).toBeNull();
   expect(screen.getByText(/saved from FitTrack chat/)).toBeVisible();
   expect(screen.getByText(/entire workout history/i)).toBeVisible();
   expect(screen.getByRole("button", { name: "Allow access" })).toBeDisabled();
@@ -73,6 +76,36 @@ it("shows the registered callback and shares only selected scopes on approval", 
         profile: false,
         deny: false,
         request,
+      }),
+    }),
+  );
+});
+it("requires an explicit choice to create drafts and allows draft-only consent", async () => {
+  const user = userEvent.setup();
+  api.getAssistants.mockResolvedValue({
+    data: { clients: { alpha: callback } },
+  });
+  api.postAssistantsApprove.mockRejectedValue(new Error("expired"));
+  mount(
+    <AssistantSettings
+      userId="a"
+      request={request + "+drafts%3Acreate"}
+    />,
+  );
+  const box = await screen.findByRole("checkbox", {
+    name: /Create workout drafts/,
+  });
+  expect(box).not.toBeChecked();
+  expect(screen.getByRole("button", { name: "Allow access" })).toBeDisabled();
+  await user.click(box);
+  await user.click(screen.getByRole("button", { name: "Allow access" }));
+  await screen.findByRole("alert");
+  expect(api.postAssistantsApprove).toHaveBeenCalledWith(
+    expect.objectContaining({
+      body: expect.objectContaining({
+        drafts: true,
+        history: false,
+        profile: false,
       }),
     }),
   );
