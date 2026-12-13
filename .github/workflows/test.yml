@@ -297,6 +297,16 @@ jobs:
           CI: "true"
         run: bun run test:e2e
 
+      - name: Verify opt-in exercise demonstrations and offline playback
+        working-directory: client
+        env:
+          CI: "true"
+          VITE_ENABLE_EXERCISE_ANIMATIONS: "true"
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-animations
+        run: |
+          bun run test:pwa
+          bunx playwright test tests/e2e/demo/exercise-animations --workers=1 --retries=0 --output=test-results-animations
+
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -305,4 +315,6 @@ jobs:
           path: |
             client/playwright-report
             client/test-results
+            client/playwright-report-animations
+            client/test-results-animations
           if-no-files-found: ignore

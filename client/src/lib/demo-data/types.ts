@@ -63,6 +63,7 @@ export type StoredWorkout = {
 };
 
 export type StoredExercise = {
+  catalog?: import("@/client").ExercisecatalogEntry;
   goal_id?: string;
   id: number;
   name: string;

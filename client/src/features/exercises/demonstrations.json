@@ -1,0 +1,15 @@
+{
+  "Barbell_Full_Squat": "full-squat",
+  "Barbell_Bench_Press_-_Medium_Grip": "bench-press",
+  "Barbell_Deadlift": "deadlift",
+  "Standing_Military_Press": "overhead-press",
+  "Pullups": "pull-up",
+  "Pushups": "push-up",
+  "Bent_Over_Barbell_Row": "bent-over-row",
+  "Plank": "plank",
+  "Romanian_Deadlift": "romanian-deadlift",
+  "Side_Lateral_Raise": "lateral-raise",
+  "Barbell_Curl": "barbell-curl",
+  "Hammer_Curls": "hammer-curl",
+  "Dumbbell_Bench_Press": "dumbbell-bench-press"
+}

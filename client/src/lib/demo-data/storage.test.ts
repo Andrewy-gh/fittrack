@@ -20,6 +20,15 @@ afterEach(() => {
   localStorage.clear();
 });
 
+it("keeps classifications on original demo exercises only", () => {
+  initializeDemoData();
+  expect(getExerciseDetail(3).exercise.catalog?.id).toBe("Barbell_Deadlift");
+  updateExercise(3, "My variation");
+  expect(getExerciseDetail(3).exercise.catalog).toBeUndefined();
+  updateExercise(3, "Deadlift");
+  expect(getExerciseDetail(3).exercise.catalog).toBeUndefined();
+});
+
 function getInitialExercise(name: string) {
   initializeDemoData();
   const exercise = getAllExercises().find(

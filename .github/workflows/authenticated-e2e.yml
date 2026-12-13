@@ -47,6 +47,7 @@ jobs:
       E2E_FRONTEND_MODE: development
       E2E_LOCAL_AUTH_ENABLED: "true"
       VITE_E2E_LOCAL_AUTH_ENABLED: "true"
+      VITE_ENABLE_EXERCISE_ANIMATIONS: "true"
       E2E_EXCLUSIVE_MUTATION: "true"
       E2E_LOCAL_AUTH_USER_ID: ci-synthetic-user
       E2E_LOCAL_AUTH_EMAIL: ci-synthetic-user@example.test

@@ -2,7 +2,10 @@ import { expect, test } from "@playwright/test";
 import { authStatePath } from "../helpers/local-e2e-auth";
 
 // Run with local E2E authentication against an isolated migrated database.
-test.use({ storageState: authStatePath });
+test.use({
+  storageState: authStatePath,
+  launchOptions: { args: ["--enable-unsafe-swiftshader"] },
+});
 test.describe.configure({ mode: "serial" });
 
 test.beforeEach(() => {
@@ -28,6 +31,22 @@ for (const viewport of [
         process.env.E2E_LOCAL_AUTH_USER_ID ?? "local-e2e-user",
     };
     const catalogName = viewport.width === 390 ? "Pushups" : "Plank";
+    const animations = process.env.VITE_ENABLE_EXERCISE_ANIMATIONS === "true";
+    const demonstration = page.getByRole("button", {
+      name: "Exercise demonstration",
+    });
+    async function openDemonstration(name: string) {
+      await expect(demonstration).toHaveAttribute("aria-expanded", "false");
+      await demonstration.click();
+      const image = page.getByRole("img", {
+        name: name + " movement demonstration",
+        exact: true,
+      });
+      await expect(image.locator("canvas")).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Reset view" }),
+      ).toBeEnabled();
+    }
     const list = await page.request.get("/api/exercises", { headers });
     expect(list.ok()).toBeTruthy();
     const existing = (await list.json()) as Array<{ id: number; name: string }>;
@@ -86,6 +105,8 @@ for (const viewport of [
       await expect(
         page.getByRole("heading", { name: customName, exact: true }),
       ).toBeVisible();
+      if (animations) await openDemonstration(catalogName);
+      else await expect(demonstration).toHaveCount(0);
       await page.getByRole("button", { name: "Change classification" }).click();
       await page.getByLabel("Search catalog").fill("dumbbell bench");
       await page
@@ -95,6 +116,14 @@ for (const viewport of [
         page.getByText("Equipment: dumbbell", { exact: true }),
       ).toBeVisible();
       await expect(page.getByRole("dialog")).not.toBeVisible();
+      if (animations) {
+        await expect(
+          page.getByRole("img", {
+            name: catalogName + " movement demonstration",
+          }),
+        ).toHaveCount(0);
+        await openDemonstration("Dumbbell Bench Press");
+      }
       await page.screenshot({
         path: testInfo.outputPath("classification.png"),
         fullPage: true,
@@ -108,6 +137,10 @@ for (const viewport of [
       await expect(
         page.getByText("Unclassified", { exact: true }),
       ).toBeVisible();
+      await expect(demonstration).toHaveCount(0);
+      await expect(
+        page.getByRole("img", { name: /movement demonstration/ }),
+      ).toHaveCount(0);
       await page.getByRole("button", { name: "Classify exercise" }).click();
       await page.getByLabel("Search catalog").fill("no such exercise");
       await expect(page.getByText(/No catalog matches/)).toBeVisible();
@@ -122,6 +155,7 @@ for (const viewport of [
       await expect(
         page.getByRole("heading", { name: customName, exact: true }),
       ).toBeVisible();
+      if (animations) await openDemonstration(catalogName);
       const after = await (
         await page.request.get(`/api/exercises/${exerciseId}`, { headers })
       ).json();

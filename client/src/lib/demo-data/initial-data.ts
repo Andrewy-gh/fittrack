@@ -19,6 +19,13 @@ const dateOnly = (days: number) => {
 export const INITIAL_EXERCISES: StoredExercise[] = [
   {
     id: 1,
+    catalog: {
+      id: "Barbell_Full_Squat",
+      name: "Barbell Full Squat",
+      equipment: "barbell",
+      primaryMuscles: ["quadriceps"],
+      secondaryMuscles: ["calves", "glutes", "hamstrings", "lower back"],
+    },
     name: "Barbell Squat",
     user_id: DEMO_USER_ID,
     created_at: daysAgo(30),
@@ -26,6 +33,13 @@ export const INITIAL_EXERCISES: StoredExercise[] = [
   },
   {
     id: 2,
+    catalog: {
+      id: "Barbell_Bench_Press_-_Medium_Grip",
+      name: "Barbell Bench Press - Medium Grip",
+      equipment: "barbell",
+      primaryMuscles: ["chest"],
+      secondaryMuscles: ["shoulders", "triceps"],
+    },
     name: "Bench Press",
     user_id: DEMO_USER_ID,
     created_at: daysAgo(30),
@@ -33,6 +47,22 @@ export const INITIAL_EXERCISES: StoredExercise[] = [
   },
   {
     id: 3,
+    catalog: {
+      id: "Barbell_Deadlift",
+      name: "Barbell Deadlift",
+      equipment: "barbell",
+      primaryMuscles: ["lower back"],
+      secondaryMuscles: [
+        "calves",
+        "forearms",
+        "glutes",
+        "hamstrings",
+        "lats",
+        "middle back",
+        "quadriceps",
+        "traps",
+      ],
+    },
     name: "Deadlift",
     user_id: DEMO_USER_ID,
     created_at: daysAgo(30),
@@ -40,6 +70,13 @@ export const INITIAL_EXERCISES: StoredExercise[] = [
   },
   {
     id: 4,
+    catalog: {
+      id: "Standing_Military_Press",
+      name: "Standing Military Press",
+      equipment: "barbell",
+      primaryMuscles: ["shoulders"],
+      secondaryMuscles: ["triceps"],
+    },
     name: "Overhead Press",
     user_id: DEMO_USER_ID,
     created_at: daysAgo(30),
@@ -47,6 +84,13 @@ export const INITIAL_EXERCISES: StoredExercise[] = [
   },
   {
     id: 5,
+    catalog: {
+      id: "Pullups",
+      name: "Pullups",
+      equipment: "body only",
+      primaryMuscles: ["lats"],
+      secondaryMuscles: ["biceps", "middle back"],
+    },
     name: "Pull-ups",
     user_id: DEMO_USER_ID,
     created_at: daysAgo(25),

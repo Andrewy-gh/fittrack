@@ -55,7 +55,7 @@ function Harness() {
       <h1>My custom exercise</h1>
       <ExerciseClassification
         exerciseId={42}
-        catalog={data?.catalog}
+        catalog={data?.exercise.catalog}
       />
     </>
   );
@@ -70,7 +70,10 @@ function mount(component = <Harness />) {
 }
 beforeEach(() => {
   saved = undefined;
-  mocks.detail.mockReset().mockImplementation(() => ({ catalog: saved }));
+  mocks.detail.mockReset().mockImplementation(() => ({
+    exercise: { catalog: saved, name: "My custom exercise" },
+    sets: [],
+  }));
   mocks.summary
     .mockReset()
     .mockImplementation(() => saved?.name ?? "Unclassified");
@@ -146,6 +149,23 @@ describe("exercise classification", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
     expect(await screen.findByText("Summary: Pushups")).toBeVisible();
+  });
+  it("replaces and clears the saved classification even if the detail refresh fails", async () => {
+    saved = pushups;
+    mount();
+    await screen.findByText("Equipment: body only");
+    mocks.detail.mockRejectedValue(new Error("refresh failed"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Change classification" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Barbell Curl" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("Equipment: barbell")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    await screen.findByText("Unclassified");
+    expect(mocks.detail).toHaveBeenCalledTimes(3);
   });
   it("shows failed saves and keeps the previous classification", async () => {
     saved = pushups;
