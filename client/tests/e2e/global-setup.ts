@@ -1,9 +1,16 @@
-import { chromium, type FullConfig } from "@playwright/test";
-import { mkdir, readFile, access } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
+import {
+  chromium,
+  type Browser,
+  type BrowserContext,
+  type FullConfig,
+} from "@playwright/test";
+import { mkdir, readFile, access, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { signInWithStack } from "./helpers/stack-auth";
+import { browserStartupReadiness } from "./browser-startup";
 import {
   e2eAuthReadiness,
   resolveStackAuthBootstrapConfig,
@@ -303,12 +310,36 @@ async function globalSetup(config: FullConfig) {
     console.log(
       "Playwright guest-only run: no authentication configured; authenticated coverage is not verified.",
     );
-    return;
   }
 
-  const browser = await chromium.launch();
+  let launch: Promise<Browser> | undefined;
+  let context: BrowserContext | undefined;
+  const deadlineMs = 120000;
   try {
-    const context = await browser.newContext({ baseURL });
+    const startup = await browserStartupReadiness(async () => {
+      launch = chromium.launch({ timeout: deadlineMs });
+      const browser = await launch;
+      context = await browser.newContext({ baseURL });
+      return context.newPage();
+    }, deadlineMs);
+    const outputDir = config.projects[0]?.outputDir ?? "test-results";
+    await mkdir(outputDir, { recursive: true });
+    await writeFile(
+      path.join(outputDir, "browser-startup.json"),
+      JSON.stringify(startup, null, 2) + "\n",
+    );
+    if (startup.kind === "failed" || !context) {
+      throw new Error(
+        `Browser startup failed (${startup.kind === "failed" ? startup.reason : "bootstrap"}) after ${startup.elapsedMs}ms ` +
+          `(deadline ${startup.deadlineMs}ms). Check the Chromium installation, frontend build logs ` +
+          "and landing route. HTTP readiness alone does not prove the app mounted. " +
+          "Sanitized stage evidence: browser-startup.json in the Playwright output directory.",
+      );
+    }
+    console.log(
+      `Playwright browser startup verified: landing navigation visible after ${startup.elapsedMs}ms (deadline ${startup.deadlineMs}ms).`,
+    );
+    if (readiness.kind === "guest") return;
     const timeoutMs = config.projects[0]?.timeout ?? 30000;
     context.setDefaultNavigationTimeout(timeoutMs);
     let mode: { kind: "local"; userId: string } | { kind: "stack" } = {
@@ -387,7 +418,12 @@ async function globalSetup(config: FullConfig) {
       `Playwright authenticated readiness verified (${mode.kind}): browser GET /api/workouts succeeded.`,
     );
   } finally {
-    await browser.close();
+    // Still close a late launch, without masking the recorded startup result.
+    if (launch)
+      await Promise.race([
+        launch.then((browser) => browser.close()).catch(() => {}),
+        delay(5000, undefined, { ref: false }),
+      ]);
   }
 }
 
