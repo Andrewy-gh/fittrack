@@ -1,7 +1,11 @@
 import { useSuspenseQuery, type QueryClient } from "@tanstack/react-query";
 import { Navigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { lunaDraftId, lunaWorkoutDraftStorage } from "@/lib/local-storage";
+import {
+  assistantCopyStorage,
+  lunaDraftId,
+  lunaWorkoutDraftStorage,
+} from "@/lib/local-storage";
 import type { ApplicationUser } from "@/lib/application-user";
 import type { WorkoutUpdateWorkoutRequest } from "@/client";
 import type { DbExercise } from "@/features/exercises/api/exercises";
@@ -94,7 +98,7 @@ export function NewWorkoutRouteComposition({
 }: NewWorkoutRouteProps) {
   return (
     <NewWorkoutRouteSession
-      key={`${user?.id ?? "demo"}:${search.lunaDraft ?? "manual"}`}
+      key={`${user?.id ?? "demo"}:${search.assistantCopy ? "assistant" : (search.lunaDraft ?? "manual")}`}
       user={user}
       search={search}
     />
@@ -104,6 +108,11 @@ export function NewWorkoutRouteComposition({
 function NewWorkoutRouteSession({ user, search }: NewWorkoutRouteProps) {
   // Storage admits a new editor session, but the mounted editor owns its draft
   // after that. A successful save retires storage before leaving the route.
+  const [canOpenCopy] = useState(
+    () =>
+      !search.assistantCopy ||
+      (user && !search.lunaDraft && assistantCopyStorage.load(user.id)),
+  );
   const [lunaDraft] = useState(() => {
     if (!user || !search.lunaDraft) return null;
     const draft = lunaWorkoutDraftStorage.load(user.id);
@@ -128,7 +137,7 @@ function NewWorkoutRouteSession({ user, search }: NewWorkoutRouteProps) {
         : undefined,
   }));
 
-  if (search.lunaDraft && !lunaDraft) {
+  if (!canOpenCopy || (search.lunaDraft && !lunaDraft)) {
     return (
       <Navigate
         to="/workouts"
@@ -139,6 +148,7 @@ function NewWorkoutRouteSession({ user, search }: NewWorkoutRouteProps) {
 
   return (
     <NewWorkoutPage
+      draftStorage={search.assistantCopy ? assistantCopyStorage : undefined}
       lunaEditor={
         user && lunaDraft ? { userId: user.id, draft: lunaDraft } : undefined
       }

@@ -103,6 +103,7 @@ function deserializeDraft(rawValue: string): StoredWorkoutDraft | null {
 
 export function createWorkoutDraftStorage(
   storage?: StorageLike,
+  keyFor = getStorageKey,
 ): WorkoutDraftStorage {
   return {
     save(data, userId) {
@@ -111,7 +112,7 @@ export function createWorkoutDraftStorage(
       }
 
       try {
-        writeDraft(storage, getStorageKey(userId), JSON.stringify(data));
+        writeDraft(storage, keyFor(userId), JSON.stringify(data));
       } catch (error) {
         console.warn("Failed to save to localStorage:", error);
       }
@@ -122,7 +123,7 @@ export function createWorkoutDraftStorage(
       }
 
       try {
-        const saved = storage.getItem(getStorageKey(userId));
+        const saved = storage.getItem(keyFor(userId));
         return saved ? deserializeDraft(saved) : null;
       } catch (error) {
         console.warn("Failed to load from localStorage:", error);
@@ -135,7 +136,7 @@ export function createWorkoutDraftStorage(
       }
 
       try {
-        removeDraft(storage, getStorageKey(userId));
+        removeDraft(storage, keyFor(userId));
       } catch (error) {
         console.warn("Failed to clear localStorage:", error);
       }
@@ -159,20 +160,36 @@ function getBrowserStorage(): StorageLike | undefined {
 export const workoutDraftStorage =
   createWorkoutDraftStorage(getBrowserStorage());
 
-// Check the actual slot at click time. Another tab may have started a workout.
-export function startWorkoutDraft(
+// A manual editor in another tab can write at any time. Never write its key.
+const assistantCopyKey = (userId?: string) =>
+  `assistant-workout-copy-${userId}`;
+export const assistantCopyStorage = createWorkoutDraftStorage(
+  getBrowserStorage(),
+  assistantCopyKey,
+);
+
+export async function startWorkoutDraft(
   userId: string,
   workout: StoredWorkoutDraft,
-): "started" | "occupied" | "unavailable" {
+): Promise<"started" | "occupied" | "unavailable"> {
   const storage = getBrowserStorage();
   if (!storage) return "unavailable";
-  const key = getStorageKey(userId);
+  const key = assistantCopyKey(userId);
   try {
-    if (storage.getItem(key) !== null) return "occupied";
     const raw = JSON.stringify(workout);
     if (!deserializeDraft(raw)) return "unavailable";
-    writeDraft(storage, key, raw);
-    return storage.getItem(key) === raw ? "started" : "unavailable";
+    const start = (): "occupied" | "started" | "unavailable" => {
+      if (
+        storage.getItem(getStorageKey(userId)) !== null ||
+        storage.getItem(key) !== null
+      )
+        return "occupied";
+      writeDraft(storage, key, raw);
+      return storage.getItem(key) === raw ? "started" : "unavailable";
+    };
+    return navigator.locks
+      ? await navigator.locks.request(key, start)
+      : start();
   } catch {
     return "unavailable";
   }
@@ -303,9 +320,14 @@ function useRawDraft(key: string | null) {
   return useSyncExternalStore(subscribe, snapshot, emptyDraftSnapshot);
 }
 
-/** Subscribe to the manual/demo and Luna resume links without re-parsing unchanged drafts. */
+/** Subscribe to the workout resume links without re-parsing unchanged drafts. */
 export function useWorkoutDraftStatus(userId?: string) {
   const manualRaw = useRawDraft(getStorageKey(userId));
+  const copyRaw = useRawDraft(userId ? assistantCopyKey(userId) : null);
+  const hasAssistantCopy = useMemo(
+    () => !!copyRaw && deserializeDraft(copyRaw) !== null,
+    [copyRaw],
+  );
   const lunaRaw = useRawDraft(userId ? getLunaStorageKey(userId) : null);
   const hasWorkoutInProgress = useMemo(
     () => !!manualRaw && deserializeDraft(manualRaw) !== null,
@@ -315,7 +337,7 @@ export function useWorkoutDraftStatus(userId?: string) {
     const draft = lunaRaw ? deserializeLunaDraft(lunaRaw) : null;
     return draft ? lunaDraftId(draft) : null;
   }, [lunaRaw]);
-  return { hasWorkoutInProgress, lunaResumeId };
+  return { hasWorkoutInProgress, hasAssistantCopy, lunaResumeId };
 }
 
 /** Clear this device's demo drafts and the requested account's drafts, notifying the workout list. */
@@ -327,4 +349,5 @@ export function clearWorkoutDraftsForDevice(userId?: string): void {
   if (!userId) return;
   removeDraft(storage, getStorageKey(userId));
   removeDraft(storage, getLunaStorageKey(userId));
+  removeDraft(storage, assistantCopyKey(userId));
 }

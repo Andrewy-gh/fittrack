@@ -23,9 +23,9 @@ Each approval is separate. **Disconnect** removes one pending or active connecti
 
 Reconnect each assistant you want to use and select **Create workout drafts**. Existing approvals and token refreshes keep their original permissions. If the assistant still shows its old tool list, refresh the connection in that app.
 
-Try “Propose a 30-minute push workout in FitTrack and send me the review link.” Open the link or go to **Workouts → Assistant drafts**. **Start workout** copies a proposal into today’s editable form. Finish or clear any in-progress workout first. Only saving that form adds a workout to your history.
+Try “Propose a 30-minute push workout in FitTrack and send me the review link.” Open the link or go to **Workouts → Assistant drafts**. **Start workout** copies a proposal into today’s editable form. Finish or clear your current workout first. Choose **Resume assistant workout** to continue the copy on this device. Only saving the form adds a workout to your history.
 
-FitTrack keeps up to ten proposals per account until you remove them or delete your training data. Disconnecting leaves existing proposals intact. Removing one leaves your local copy and logged workouts alone.
+FitTrack keeps up to ten proposals per account until you remove them or delete your training data. Retrying the same proposal on the same connection returns its review link. Reconnecting starts a new permission grant and leaves existing proposals intact. Removing one leaves your local copy and logged workouts alone.
 
 ## Missing data
 

@@ -48,9 +48,8 @@ export function WorkoutsPage({
 
   const { data: workouts } = useSuspenseQuery(getWorkoutListQueryOptions(user));
 
-  const { hasWorkoutInProgress, lunaResumeId } = useWorkoutDraftStatus(
-    user?.id,
-  );
+  const { hasWorkoutInProgress, hasAssistantCopy, lunaResumeId } =
+    useWorkoutDraftStatus(user?.id);
 
   const newWorkoutLink = "/workouts/new";
   const normalizedFocusArea = focusArea ?? "all";
@@ -96,6 +95,21 @@ export function WorkoutsPage({
           </Button>
         </div>
 
+        {hasAssistantCopy && (
+          <Button
+            asChild
+            variant="outline"
+          >
+            <Link
+              to="/workouts/new"
+              search={{ assistantCopy: true }}
+            >
+              <Clock className="w-4 h-4 mr-2" />
+              Resume assistant workout
+            </Link>
+          </Button>
+        )}
+
         {lunaResumeId && (
           <section
             aria-labelledby="luna-in-progress-heading"
@@ -127,7 +141,7 @@ export function WorkoutsPage({
             key={user.id}
             userId={user.id}
             selected={search.draft}
-            inProgress={hasWorkoutInProgress}
+            inProgress={hasWorkoutInProgress || hasAssistantCopy}
           />
         ) : search.draft ? (
           <p role="status">

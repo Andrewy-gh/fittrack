@@ -55,7 +55,7 @@ export function AssistantDrafts({
   });
 
   async function start(proposal: AssistantDraft["proposal"]) {
-    const result = startWorkoutDraft(userId, {
+    const result = await startWorkoutDraft(userId, {
       ...createNewWorkoutValues(),
       workoutFocus: proposal.focus,
       notes: proposal.notes ?? "",
@@ -80,9 +80,9 @@ export function AssistantDrafts({
     }
     setIssue(undefined);
     try {
-      await navigate({ to: "/workouts/new" });
+      await navigate({ to: "/workouts/new", search: { assistantCopy: true } });
     } catch {
-      setIssue("Draft copied. Choose In Progress to resume it.");
+      setIssue("Draft copied. Choose Resume assistant workout to continue.");
     }
   }
 

@@ -105,7 +105,8 @@ func (r reader) createProposal(ctx context.Context, p Proposal) (string, error) 
 	if err != nil {
 		return "", draftUnavailable
 	}
-	hash := digest(string(body))
+	// Retries share a grant even after token refresh. A new grant starts fresh.
+	hash := digest(r.grant.id + ":" + string(body))
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return "", draftUnavailable

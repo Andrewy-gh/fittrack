@@ -27,6 +27,7 @@ export const newWorkoutSearchValidator = valibotValidator(
   v.object({
     ...workoutEditorFields,
     lunaDraft: v.optional(v.string()),
+    assistantCopy: v.optional(v.boolean()),
   }),
 );
 

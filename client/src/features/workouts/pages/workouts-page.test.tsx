@@ -18,6 +18,7 @@ import {
   workoutsSearchValidator,
 } from "@/lib/route-search-validation";
 import {
+  assistantCopyStorage,
   lunaWorkoutDraftStorage,
   workoutDraftStorage,
 } from "@/lib/local-storage";
@@ -111,6 +112,7 @@ async function mountList(initial = "/workouts") {
 
 afterEach(() => {
   cleanup();
+  assistantCopyStorage.clear(user.id);
   workoutDraftStorage.clear(user.id);
   lunaWorkoutDraftStorage.clear(user.id);
   vi.restoreAllMocks();
@@ -312,7 +314,9 @@ it("opens a linked proposal for review and starts an editable copy only on reque
   await waitFor(() =>
     expect(router.state.location.pathname).toBe("/workouts/new"),
   );
-  expect(workoutDraftStorage.load(user.id)).toMatchObject({
+  expect(router.state.location.search).toMatchObject({ assistantCopy: true });
+  expect(workoutDraftStorage.load(user.id)).toBeNull();
+  expect(assistantCopyStorage.load(user.id)).toMatchObject({
     dateIntent: { kind: "instant" },
     workoutFocus: "Push session",
     notes: "Pause on each rep",
@@ -327,7 +331,9 @@ it("opens a linked proposal for review and starts an editable copy only on reque
     ],
   });
   expect(lunaWorkoutDraftStorage.load(user.id)?.conversationId).toBe(12);
-  expect(workoutDraftStorage.load(otherUser.id)).toBeNull();
+  expect(assistantCopyStorage.load(otherUser.id)).toBeNull();
+  clearCurrentDeviceAccountState(user.id);
+  expect(assistantCopyStorage.load(user.id)).toBeNull();
   expect(proposals.deleteAssistantDraftsById).not.toHaveBeenCalled();
 });
 
@@ -365,4 +371,46 @@ it("does not replace a draft written in another tab between rendering and starti
   expect(await screen.findByRole("alert")).toHaveTextContent("current workout");
   expect(workoutDraftStorage.load(user.id)?.date).toBe(workout.date);
   expect(router.state.location.pathname).toBe("/workouts");
+});
+
+it("keeps a manual workout saved by another tab during the proposal write", async () => {
+  const person = userEvent.setup();
+  proposals.getAssistantDrafts.mockResolvedValueOnce({ data: [proposed] });
+  const { router } = await mountList("/workouts?draft=proposal-1");
+  const button = await screen.findByRole("button", { name: "Start workout" });
+  const write = Storage.prototype.setItem;
+  let raced = false;
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+    this: Storage,
+    key,
+    value,
+  ) {
+    if (!raced && value.includes("Push session")) {
+      raced = true;
+      write.call(
+        this,
+        "workout-entry-form-data-" + user.id,
+        JSON.stringify(workout),
+      );
+    }
+    write.call(this, key, value);
+  });
+  await person.click(button);
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/workouts/new"),
+  );
+  expect(raced).toBe(true);
+  expect(assistantCopyStorage.load(user.id)?.workoutFocus).toBe("Push session");
+  await act(async () => {
+    await router.navigate({ to: "/workouts" });
+  });
+  expect(
+    await screen.findByRole("link", { name: "Resume assistant workout" }),
+  ).toHaveAttribute("href", "/workouts/new?assistantCopy=true");
+  expect(screen.getByRole("link", { name: "In Progress" })).toHaveAttribute(
+    "href",
+    "/workouts/new",
+  );
+  assistantCopyStorage.clear(user.id);
+  expect(workoutDraftStorage.load(user.id)?.date).toBe(workout.date);
 });

@@ -115,7 +115,10 @@ export type WorkoutFormSearch = {
   newExercise?: boolean;
 };
 
-export type NewWorkoutFormSearch = WorkoutFormSearch & { lunaDraft?: string };
+export type NewWorkoutFormSearch = WorkoutFormSearch & {
+  lunaDraft?: string;
+  assistantCopy?: boolean;
+};
 
 export function NewWorkoutPage({
   user,
@@ -137,6 +140,7 @@ export function NewWorkoutPage({
   const { addExercise, exerciseIndex, newExercise } = search;
   const targets = useExerciseTargets(user?.id);
   const workoutForm = useNewWorkoutFormWorkflow({
+    assistantCopy: search.assistantCopy,
     targets:
       targets.isSuccess && targets.fetchStatus === "idle"
         ? targets.data
@@ -221,7 +225,10 @@ export function NewWorkoutPage({
       return (
         <Navigate
           to="/workouts/new"
-          search={{ lunaDraft: search.lunaDraft }}
+          search={{
+            lunaDraft: search.lunaDraft,
+            assistantCopy: search.assistantCopy,
+          }}
         />
       );
     }

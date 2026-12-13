@@ -347,6 +347,24 @@ func TestRemoteAssistant(t *testing.T) {
 		}
 		call("POST", "/mcp", submit, writer["access"], 401)
 		require.Len(t, list(), 10)
+		reconnected := connect("alpha", draftScope)
+		require.Contains(t, call("POST", "/mcp", submit, reconnected["access"], 200).Body.String(), "already has 10")
+		for _, item := range list() {
+			if item.ID != d.ID {
+				call("DELETE", path+"/"+item.ID, "", "", 204)
+				break
+			}
+		}
+		retry := rpc(reconnected["access"], tool, input)
+		require.NotContains(t, retry, d.ID)
+		require.JSONEq(t, retry, rpc(reconnected["access"], tool, input))
+		require.NoError(t, json.Unmarshal(call("GET", "/api/assistants", "", "", 200).Body.Bytes(), &grants))
+		for _, g := range grants.Connections {
+			if g.Scope == draftScope {
+				call("DELETE", "/api/assistants/"+g.ID, "", "", 204)
+			}
+		}
+		require.Len(t, list(), 10)
 		for _, item := range list() {
 			call("DELETE", path+"/"+item.ID, "", "", 204)
 		}
