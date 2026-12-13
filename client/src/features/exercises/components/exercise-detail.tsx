@@ -1,4 +1,6 @@
 import { ExerciseClassification } from "./exercise-classification";
+import { ExerciseDemonstration } from "./exercise-demonstration";
+import { featureFlags } from "@/lib/feature-flags";
 import { useMemo, useState } from "react";
 import { ArrowDownAz, ArrowUpAz } from "lucide-react";
 import { Label } from "@/components/ui/label";
@@ -153,6 +155,13 @@ export function ExerciseDetail({
           onEdit={handleOpenEditDialog}
           onDelete={handleOpenDeleteDialog}
         />
+
+        {featureFlags.exerciseAnimations && exercise.catalog && (
+          <ExerciseDemonstration
+            key={exerciseId}
+            catalog={exercise.catalog}
+          />
+        )}
 
         {!isDemoMode && (
           <ExerciseClassification

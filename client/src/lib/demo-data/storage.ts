@@ -39,6 +39,15 @@ import { clearDemoExerciseGoal } from "@/features/exercises/utils/exercise-goals
 type StorageParser<T> = (input: unknown) => T | null;
 
 const StoredExerciseSchema = v.object({
+  catalog: v.optional(
+    v.object({
+      id: v.string(),
+      name: v.string(),
+      equipment: v.string(),
+      primaryMuscles: v.array(v.string()),
+      secondaryMuscles: v.array(v.string()),
+    }),
+  ),
   goal_id: v.optional(v.string()),
   id: v.number(),
   name: v.string(),
@@ -233,7 +242,7 @@ export function getAllExercises(): (ExerciseExerciseResponse & {
     user_id: ex.user_id,
     created_at: ex.created_at,
     updated_at: ex.updated_at,
-    catalog_id: null,
+    catalog_id: ex.catalog?.id ?? null,
     historical_1rm: null,
     historical_1rm_source_workout_id: null,
     historical_1rm_updated_at: null,
@@ -255,6 +264,7 @@ export function updateExercise(id: number, name: string): boolean {
     throw new Error(`Exercise name "${name}" already exists`);
   }
 
+  if (exercise.name !== name) delete exercise.catalog;
   exercise.name = name;
   exercise.updated_at = new Date().toISOString();
 
@@ -407,6 +417,7 @@ export function getExerciseDetail(
     id: exercise.id,
     goal_id: exercise.goal_id,
     name: exercise.name,
+    catalog: exercise.catalog,
     created_at: exercise.created_at,
     updated_at: exercise.updated_at,
     user_id: exercise.user_id,

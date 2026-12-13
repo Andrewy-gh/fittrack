@@ -15,6 +15,11 @@ test.describe("Demo Mode - Exercise Detail", () => {
     ).toBeVisible();
 
     await expect(page.getByRole("button", { name: /delete/i })).toBeVisible();
+    if (process.env.VITE_ENABLE_EXERCISE_ANIMATIONS !== "true") {
+      await expect(
+        page.getByRole("button", { name: "Exercise demonstration" }),
+      ).toHaveCount(0);
+    }
   });
 
   test("should delete exercise in demo mode", async ({ page }) => {

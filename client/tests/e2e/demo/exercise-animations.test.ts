@@ -1,0 +1,214 @@
+import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import type { ExercisecatalogEntry } from "../../../src/client";
+import mappings from "../../../src/features/exercises/demonstrations.json" with { type: "json" };
+
+test.skip(
+  process.env.VITE_ENABLE_EXERCISE_ANIMATIONS !== "true",
+  "Requires the opt-in animation build",
+);
+test.use({
+  viewport: { width: 390, height: 844 },
+  hasTouch: true,
+  launchOptions: { args: ["--enable-unsafe-swiftshader"] },
+});
+
+test("the demonstration is optional, interactive and released on navigation", async ({
+  page,
+}) => {
+  await page.goto("/exercises");
+  await page.getByText("Deadlift", { exact: true }).first().click();
+  const toggle = page.getByRole("button", { name: "Exercise demonstration" });
+  const view = page.getByRole("img", { name: /barbell deadlift movement/i });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(view).toHaveCount(0);
+  await toggle.click();
+  await expect(
+    page.getByRole("button", { name: "Pause", exact: true }),
+  ).toBeVisible();
+  const canvas = view.locator("canvas");
+  await expect(canvas).toBeVisible();
+  const first = await canvas.screenshot();
+  await expect
+    .poll(async () => first.equals(await canvas.screenshot()))
+    .toBe(false);
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await page.getByRole("button", { name: "0.5× speed" }).click();
+  await expect(
+    page.getByRole("button", { name: "0.5× speed" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  const still = await canvas.screenshot();
+  const controls = page.getByRole("group", { name: "Camera controls" });
+  for (const [name, original] of [
+    ["Zoom in", false],
+    ["Zoom out", true],
+    ["Side", false],
+    ["Reset view", true],
+  ] as const) {
+    await controls.getByRole("button", { name, exact: true }).press("Enter");
+    await expect
+      .poll(async () => still.equals(await canvas.screenshot()))
+      .toBe(original);
+  }
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await canvas.dragTo(canvas, {
+    sourcePosition: { x: 75, y: 95 },
+    targetPosition: { x: 230, y: 135 },
+  });
+  await expect
+    .poll(async () => still.equals(await canvas.screenshot()))
+    .toBe(false);
+  await page.getByRole("button", { name: "Reset view" }).click();
+  await expect
+    .poll(async () => still.equals(await canvas.screenshot()))
+    .toBe(true);
+  await page.getByRole("button", { name: "Guest user menu" }).click();
+  await page.getByRole("menuitem", { name: "Dark" }).click();
+  await expect
+    .poll(async () => still.equals(await canvas.screenshot()))
+    .toBe(false);
+  await expect(
+    page.getByRole("button", { name: "Play", exact: true }),
+  ).toBeVisible();
+  await page.mouse.move(6, 540);
+  await page.mouse.wheel(0, 650);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
+  const context = await canvas.evaluateHandle((node) =>
+    node instanceof HTMLCanvasElement ? node.getContext("webgl2") : null,
+  );
+  await toggle.click();
+  await expect(canvas).toHaveCount(0);
+  await expect
+    .poll(() => context.evaluate((gl) => gl?.isContextLost()))
+    .toBe(true);
+  await context.dispose();
+  await toggle.click();
+  await expect(canvas).toBeVisible();
+  await page.goBack();
+  await expect(
+    page.getByRole("heading", { name: "Exercises", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("canvas")).toHaveCount(0);
+});
+
+test("reduced motion starts paused and changing the preference pauses playback", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/exercises/1");
+  await page.getByRole("button", { name: "Exercise demonstration" }).click();
+  const play = page.getByRole("button", { name: "Play", exact: true });
+  await play.click();
+  await expect(
+    page.getByRole("button", { name: "Pause", exact: true }),
+  ).toBeVisible();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  // Let Chromium dispatch the first change before switching back. Two updates in
+  // the same rendering step can coalesce into no media query change at all.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(play).toBeVisible();
+});
+
+test("each mapped catalog ID opens its own clip and an unclassified name has no player", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  const catalog: ExercisecatalogEntry[] = JSON.parse(
+    await readFile("../server/internal/exercisecatalog/catalog.json", "utf8"),
+  );
+  const entries = catalog.filter((item) => Object.hasOwn(mappings, item.id));
+  await page.goto("/exercises/3");
+  const toggle = page.getByRole("button", { name: "Exercise demonstration" });
+  await expect(toggle).toBeVisible();
+  await page.evaluate((items) => {
+    const key = "fittrack-demo-exercises";
+    const seed = JSON.parse(localStorage.getItem(key) ?? "[]")[0];
+    const exercises = items.map((catalog, index) => ({
+      ...seed,
+      id: index + 10,
+      name: "Custom name",
+      catalog,
+    }));
+    localStorage.setItem(
+      key,
+      JSON.stringify([
+        ...exercises,
+        { ...seed, id: 9, name: "Deadlift", catalog: undefined },
+      ]),
+    );
+  }, entries);
+  await page.goto("/exercises/9");
+  await expect(page.getByRole("heading", { name: "Deadlift" })).toBeVisible();
+  await expect(toggle).toHaveCount(0);
+  const clips = new Map(Object.entries(mappings));
+  for (const [index, entry] of entries.entries()) {
+    await page.goto("/exercises/" + (index + 10));
+    const request = page.waitForRequest((req) =>
+      new URL(req.url()).pathname.endsWith(".eae"),
+    );
+    await toggle.click();
+    expect((await request).url()).toContain("/" + clips.get(entry.id) + "-");
+    await expect(
+      page
+        .getByRole("img", { name: entry.name + " movement demonstration" })
+        .locator("canvas"),
+    ).toBeVisible();
+  }
+});
+
+test("a failed clip can be retried without blocking workout details", async ({
+  browser,
+  baseURL,
+}) => {
+  const page = await browser.newPage({ baseURL, serviceWorkers: "block" });
+  try {
+    await page.route("**/*.eae", (route) => route.abort(), { times: 1 });
+    await page.goto("/exercises/2");
+    await page.getByRole("button", { name: "Exercise demonstration" }).click();
+    await expect(page.getByText(/demonstration couldn’t load/)).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Edit", exact: true }),
+    ).toBeEnabled();
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(
+      page.getByRole("button", { name: "Pause", exact: true }),
+    ).toBeVisible();
+  } finally {
+    await page.close();
+  }
+});
+
+test("an unvisited demo plays after the production worker installs and the network goes offline", async ({
+  page,
+  context,
+}) => {
+  test.skip(
+    !process.env.CI && process.env.E2E_FRONTEND_MODE !== "preview",
+    "Requires production Workbox",
+  );
+  await page.goto("/exercises");
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await page.reload();
+  await expect
+    .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller))
+    .toBe(true);
+  await context.setOffline(true);
+  await page.goto("/exercises/5");
+  await page.getByRole("button", { name: "Exercise demonstration" }).click();
+  const view = page.getByRole("img", { name: /pullups movement/i });
+  await expect(
+    page.getByRole("button", { name: "Pause", exact: true }),
+  ).toBeVisible();
+  const first = await view.screenshot();
+  await expect
+    .poll(async () => first.equals(await view.screenshot()))
+    .toBe(false);
+});

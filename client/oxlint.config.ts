@@ -16,6 +16,7 @@ const generatedClientRules = {
 
 export default defineConfig({
   ignorePatterns: [
+    "src/vendor/eae-player/**",
     ".agent/**",
     ".agents/**",
     ".claude/**",

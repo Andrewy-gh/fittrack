@@ -4,6 +4,7 @@
   "printWidth": 80,
   "singleAttributePerLine": true,
   "ignorePatterns": [
+    "src/vendor/eae-player/**",
     "dist/**",
     "dist-ssr/**",
     "node_modules/**",

@@ -20,6 +20,7 @@
   "ignoreExportsUsedInFile": true,
   "ignoreIssues": {
     "src/client/**": ["exports"],
+    "src/vendor/eae-player/index.js": ["exports"],
     "src/components/kibo-ui/**": ["exports"],
     "src/components/ui/**": ["exports"],
     "src/features/**/test/**": ["exports"],

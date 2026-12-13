@@ -106,8 +106,10 @@ jobs:
           # Set client env vars for Docker build
           echo "VITE_PROJECT_ID=${{ secrets.VITE_PROJECT_ID }}" > client/.env
           echo "VITE_PUBLISHABLE_CLIENT_KEY=${{ secrets.VITE_PUBLISHABLE_CLIENT_KEY }}" >> client/.env
+          echo "VITE_ENABLE_EXERCISE_ANIMATIONS=$EXERCISE_ANIMATIONS" >> client/.env
                      
           # Now deploy
           flyctl deploy --remote-only
         env:
+          EXERCISE_ANIMATIONS: ${{ vars.VITE_ENABLE_EXERCISE_ANIMATIONS != 'false' }}
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

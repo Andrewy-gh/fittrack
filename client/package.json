@@ -25,6 +25,7 @@
     "knip": "knip",
     "knip:production": "knip --production",
     "media:capture": "node scripts/capture-landing-media.mjs",
+    "animations:sync": "node scripts/sync-exercise-player.mjs",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "prepare": "node scripts/install-husky.mjs"

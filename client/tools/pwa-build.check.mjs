@@ -1,11 +1,50 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
+import { loadEnv } from "vite";
 
 const buildDirectory = resolve(process.env.FITTRACK_PWA_BUILD_DIR || "dist");
 const origin = "https://fittrack.example";
+
+test("the exercise catalog maps only to shipped clips and each built clip is precached", async () => {
+  const catalog = JSON.parse(
+    await readFile("../server/internal/exercisecatalog/catalog.json", "utf8"),
+  );
+  const directory = "src/features/exercises";
+  const mapping = JSON.parse(
+    await readFile(directory + "/demonstrations.json", "utf8"),
+  );
+  for (const id of Object.keys(mapping))
+    assert.ok(
+      catalog.some((entry) => entry.id === id),
+      "Unknown exercise " + id,
+    );
+  const expected = Object.values(mapping)
+    .map((id) => id + ".eae")
+    .sort();
+  assert.deepEqual((await readdir(directory + "/clips")).sort(), expected);
+  const assets = resolve(buildDirectory, "assets");
+  const built = (await readdir(assets)).filter((name) => name.endsWith(".eae"));
+  const enabled =
+    loadEnv("production", process.cwd(), "VITE_ENABLE_EXERCISE_ANIMATIONS")
+      .VITE_ENABLE_EXERCISE_ANIMATIONS === "true";
+  if (!enabled && !built.length) return;
+  assert.equal(built.length, expected.length);
+  const worker = await readFile(resolve(buildDirectory, "sw.js"), "utf8");
+  for (const name of expected) {
+    const source = await readFile(resolve(directory, "clips", name));
+    const file = built.find((file) => file.startsWith(name.slice(0, -4) + "-"));
+    assert.ok(file, "Missing clip " + name);
+    assert.deepEqual(await readFile(resolve(assets, file)), source);
+    assert.equal(
+      worker.includes("assets/" + file),
+      enabled,
+      "Unexpected precache policy for " + file,
+    );
+  }
+});
 
 test("production delivers one manifest at the installed app's existing URL", async () => {
   const html = await readFile(resolve(buildDirectory, "index.html"), "utf8");
