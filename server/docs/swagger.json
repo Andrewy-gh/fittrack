@@ -3311,6 +3311,9 @@
         },
         "assistant.Connection": {
             "type": "object",
+            "required": [
+                "permissionVersion"
+            ],
             "properties": {
                 "canManage": {
                     "type": "boolean"
@@ -3329,6 +3332,9 @@
                 },
                 "pending": {
                     "type": "boolean"
+                },
+                "permissionVersion": {
+                    "type": "integer"
                 },
                 "scope": {
                     "type": "string"
@@ -3382,15 +3388,16 @@
             "type": "object",
             "required": [
                 "client",
-                "expectedScope",
+                "expectedVersion",
                 "scope"
             ],
             "properties": {
                 "client": {
                     "type": "string"
                 },
-                "expectedScope": {
-                    "type": "string"
+                "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 1
                 },
                 "scope": {
                     "type": "string"

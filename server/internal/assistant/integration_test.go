@@ -46,6 +46,7 @@ func TestAccessBoundary(t *testing.T) {
 		{"POST", "/oauth/register", `{"redirect_uris":["https://other.test/"]}`, 400},
 		{"POST", "/oauth/register", `{"redirect_uris":["https://trusted.test/callback"]}`, 201},
 		{"GET", "/handler/fittrack/authorize?client_id=app", "", 400},
+		{"GET", "/handler/fittrack/authorize?client_id=app&redirect_uri=https://trusted.test/callback&response_type=code&code_challenge_method=S256&code_challenge=" + digest("test") + "&resource=https://fit.test/mcp&scope=workouts:read+workouts:read", "", 302},
 		{"POST", "/api/assistants/approve", "{}", 401},
 		{"PUT", "/api/assistants/not-a-grant/permissions", "{}", 401},
 	} {
@@ -182,7 +183,7 @@ func TestRemoteAssistant(t *testing.T) {
 		require.Len(t, list.Connections, 1)
 		require.True(t, list.Connections[0].Pending)
 		require.False(t, list.Connections[0].CanManage)
-		call("PUT", "/api/assistants/"+list.Connections[0].ID+"/permissions", `{"client":"alpha","expectedScope":"workouts:read profile:read","scope":"drafts:create"}`, "", 409)
+		call("PUT", "/api/assistants/"+list.Connections[0].ID+"/permissions", `{"client":"alpha","expectedVersion":1,"scope":"drafts:create"}`, "", 409)
 		call("DELETE", "/api/assistants/"+list.Connections[0].ID, "", "", 204)
 		call("POST", "/oauth/token", form.Encode(), "", 400)
 	})
@@ -314,8 +315,9 @@ func TestRemoteAssistant(t *testing.T) {
 		}
 		before := lookup()
 		require.True(t, before.CanManage)
+		require.Equal(t, 1, before.PermissionVersion)
 		path := "/api/assistants/" + before.ID + "/permissions"
-		const add = `{"client":"beta","expectedScope":"workouts:read","scope":"workouts:read drafts:create"}`
+		const add = `{"client":"beta","expectedVersion":1,"scope":"workouts:read drafts:create"}`
 		const tool = "create_workout_draft"
 		// Keep the same MCP client and access credential through both edits.
 		session := openSession(t, token["access"])
@@ -347,13 +349,18 @@ func TestRemoteAssistant(t *testing.T) {
 		call("PUT", path, add, "", 409)
 		after := lookup()
 		require.Equal(t, before.ID, after.ID)
+		require.Equal(t, 2, after.PermissionVersion)
 		require.Equal(t, before.Expires, after.Expires)
 		require.Equal(t, "workouts:read drafts:create", after.Scope)
 		checkTools(true)
 		require.Contains(t, rpc(token["access"], "get_training_context", "{}"), after.Scope)
 		require.NotContains(t, rpc(beta["access"], "", ""), tool)
 		require.NotContains(t, rpc(alpha["access"], "", ""), tool)
-		call("PUT", path, `{"client":"beta","expectedScope":"workouts:read drafts:create","scope":"workouts:read"}`, "", 204)
+		call("PUT", path, `{"client":"beta","expectedVersion":2,"scope":"workouts:read"}`, "", 204)
+		require.Equal(t, 3, lookup().PermissionVersion)
+		// Both edits happened before the original editor refreshed its list.
+		// Matching scope text must not allow that editor to restore draft access.
+		call("PUT", path, add, "", 409)
 		checkTools(false)
 		denied := call("POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_workout_draft","arguments":{"focus":"Test","exercises":[{"name":"Press","sets":[{"reps":5}]}]}}}`, token["access"], 200)
 		require.Contains(t, denied.Body.String(), `"error"`)
@@ -365,9 +372,10 @@ func TestRemoteAssistant(t *testing.T) {
 		require.NotContains(t, rpc(fresh["access_token"].(string), "", ""), tool)
 		_, err := pool.Exec(ctx, "UPDATE assistant_grant SET expires_at=now()-interval '1 day' WHERE id::text=$1", before.ID)
 		require.NoError(t, err)
-		call("PUT", path, add, "", 409)
+		current := strings.Replace(add, `"expectedVersion":1`, `"expectedVersion":3`, 1)
+		call("PUT", path, current, "", 409)
 		call("DELETE", "/api/assistants/"+before.ID, "", "", 204)
-		call("PUT", path, add, "", 409)
+		call("PUT", path, current, "", 409)
 	})
 	t.Run("private proposals never log a workout", func(t *testing.T) {
 		const path = "/api/assistant-drafts"

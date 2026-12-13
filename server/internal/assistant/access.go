@@ -169,13 +169,13 @@ func (s *server) validate(q url.Values) bool {
 	if q.Get("scope") == "" {
 		q.Set("scope", historyScope+" "+profileScope+" "+draftScope)
 	}
-	return validScope(q.Get("scope"))
+	return validScope(q.Get("scope"), false)
 }
 
-func validScope(scope string) bool {
+func validScope(scope string, rejectDuplicates bool) bool {
 	seen := make(map[string]bool)
 	for _, v := range strings.Split(scope, " ") {
-		if seen[v] || (v != historyScope && v != profileScope && v != draftScope) {
+		if (rejectDuplicates && seen[v]) || (v != historyScope && v != profileScope && v != draftScope) {
 			return false
 		}
 		seen[v] = true

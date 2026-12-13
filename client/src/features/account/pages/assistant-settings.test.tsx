@@ -115,10 +115,14 @@ const active = {
   id: "one",
   client: "alpha",
   canManage: true,
+  permissionVersion: 1,
   scope: "workouts:read profile:read",
 };
-const connections = (scope = active.scope) => ({
-  data: { clients: { alpha: callback }, connections: [{ ...active, scope }] },
+const connections = (scope = active.scope, permissionVersion = 1) => ({
+  data: {
+    clients: { alpha: callback },
+    connections: [{ ...active, scope, permissionVersion }],
+  },
 });
 
 it("edits only the selected connection after explicit consent, then shows how to refresh tools", async () => {
@@ -126,7 +130,7 @@ it("edits only the selected connection after explicit consent, then shows how to
   const expanded = active.scope + " drafts:create";
   api.getAssistants
     .mockResolvedValueOnce(connections())
-    .mockResolvedValue(connections(expanded));
+    .mockResolvedValue(connections(expanded, 2));
   api.putAssistantsByIdPermissions.mockResolvedValue({});
   mount(<AssistantSettings userId="owner" />);
   await user.click(
@@ -152,7 +156,7 @@ it("edits only the selected connection after explicit consent, then shows how to
     expect.objectContaining({
       headers: { "x-fittrack-expected-user": "owner" },
       path: { id: "one" },
-      body: { client: "alpha", expectedScope: active.scope, scope: expanded },
+      body: { client: "alpha", expectedVersion: 1, scope: expanded },
     }),
   );
   expect(screen.getByText(/Workouts .*Create workout drafts/)).toBeVisible();
@@ -164,7 +168,7 @@ it("prevents empty consent, supports cancel, and blocks a stale edit after a fai
   const user = userEvent.setup();
   api.getAssistants
     .mockResolvedValueOnce(connections())
-    .mockResolvedValue(connections("profile:read"));
+    .mockResolvedValue(connections("profile:read", 2));
   api.putAssistantsByIdPermissions.mockRejectedValue(new Error("conflict"));
   mount(<AssistantSettings userId="owner" />);
   const edit = () =>
@@ -186,7 +190,7 @@ it("prevents empty consent, supports cancel, and blocks a stale edit after a fai
     expect.objectContaining({
       body: {
         client: "alpha",
-        expectedScope: active.scope,
+        expectedVersion: 1,
         scope: "workouts:read",
       },
     }),
@@ -198,42 +202,45 @@ it("prevents empty consent, supports cancel, and blocks a stale edit after a fai
   ).not.toBeChecked();
 });
 
-it("blocks saving over changes picked up while the editor is open", async () => {
-  const user = userEvent.setup();
-  api.getAssistants
-    .mockResolvedValueOnce(connections())
-    .mockResolvedValue(connections("profile:read"));
-  mount(<AssistantSettings userId="owner" />);
-  await user.click(
-    await screen.findByRole("button", { name: "Manage permissions" }),
-  );
-  await user.click(
-    screen.getByRole("checkbox", { name: /Create workout drafts/ }),
-  );
-  try {
-    act(() => focusManager.setFocused(false));
-    act(() => focusManager.setFocused(true));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      /changed elsewhere/,
-    );
-    expect(
-      screen.getByRole("button", { name: "Save permissions" }),
-    ).toBeDisabled();
-    expect(api.putAssistantsByIdPermissions).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+it.each(["profile:read", active.scope])(
+  "blocks an older editor even when the scope returns to %s",
+  async (scope) => {
+    const user = userEvent.setup();
+    api.getAssistants
+      .mockResolvedValueOnce(connections())
+      .mockResolvedValue(connections(scope, 3));
+    mount(<AssistantSettings userId="owner" />);
     await user.click(
-      screen.getByRole("button", { name: "Manage permissions" }),
+      await screen.findByRole("button", { name: "Manage permissions" }),
     );
-    expect(
-      screen.getByRole("checkbox", { name: /Workout history/ }),
-    ).not.toBeChecked();
-    expect(
+    await user.click(
       screen.getByRole("checkbox", { name: /Create workout drafts/ }),
-    ).not.toBeChecked();
-  } finally {
-    focusManager.setFocused(undefined);
-  }
-});
+    );
+    try {
+      act(() => focusManager.setFocused(false));
+      act(() => focusManager.setFocused(true));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        /changed elsewhere/,
+      );
+      expect(
+        screen.getByRole("button", { name: "Save permissions" }),
+      ).toBeDisabled();
+      expect(api.putAssistantsByIdPermissions).not.toHaveBeenCalled();
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      await user.click(
+        screen.getByRole("button", { name: "Manage permissions" }),
+      );
+      expect(
+        screen.getByRole("checkbox", { name: /Workout history/ }),
+      ).toHaveProperty("checked", scope.includes("workouts:read"));
+      expect(
+        screen.getByRole("checkbox", { name: /Create workout drafts/ }),
+      ).not.toBeChecked();
+    } finally {
+      focusManager.setFocused(undefined);
+    }
+  },
+);
 
 it("shows and revokes a pending approval when the owner returns from another tab", async () => {
   const user = userEvent.setup();

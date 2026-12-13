@@ -60,7 +60,7 @@ History and progress accept inclusive YYYY-MM-DD dates for up to ten years per q
 
 ## Configuration and checks
 
-Use an HTTPS origin for `APP_BASE_URL` (HTTP is allowed on loopback for local testing) and apply migrations [44](../server/migrations/00044_assistant_access.sql) and [45](../server/migrations/00045_assistant_draft.sql). [Fly](../fly.toml) defines the production callback allowlist. [MCP_CLIENTS](environment.md) overrides it. An empty override disables access but leaves grants in place. Restoring the same configuration can reactivate unexpired credentials.
+Use an HTTPS origin for `APP_BASE_URL` (HTTP is allowed on loopback for local testing) and apply migrations through [47](../server/migrations/00047_assistant_permission_version.sql) before deploying. Existing connections start at revision 1 with their current permissions and expiration dates. [Fly](../fly.toml) defines the production callback allowlist. [MCP_CLIENTS](environment.md) overrides it. An empty override disables access but leaves grants in place. Restoring the same configuration can reactivate unexpired credentials.
 
 Each client must supply one exact registered callback. Authorization and exchange require `resource=<APP_BASE_URL>/mcp` and S256 PKCE for the code flow. FitTrack stores credential digests. Access lasts at most one hour. Refresh rotates the token and reuse revokes the connection.
 

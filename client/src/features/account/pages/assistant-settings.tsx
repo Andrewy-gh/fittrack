@@ -85,21 +85,23 @@ function ConnectionPermissions({
   id,
   client,
   scope,
+  version,
   userId,
   refresh,
 }: {
   id: string;
   client: string;
   scope: string;
+  version: number;
   userId: string;
   refresh: () => Promise<void>;
 }) {
   const [edit, setEdit] = useState<{
-    original: string;
+    version: number;
     selected: string[];
   } | null>(null);
   const save = useMutation({
-    mutationFn: async (change: { expectedScope: string; scope: string }) => {
+    mutationFn: async (change: { expectedVersion: number; scope: string }) => {
       await putAssistantsByIdPermissions({
         headers: { "x-fittrack-expected-user": userId },
         path: { id },
@@ -119,7 +121,7 @@ function ConnectionPermissions({
           variant="outline"
           onClick={() => {
             save.reset();
-            setEdit({ original: scope, selected: scope.split(" ") });
+            setEdit({ version, selected: scope.split(" ") });
           }}
         >
           Manage permissions
@@ -145,7 +147,7 @@ function ConnectionPermissions({
         )}
       </>
     );
-  const stale = edit.original !== scope;
+  const stale = edit.version !== version;
   const next = permissions
     .map((p) => p.scope)
     .filter((value) => edit.selected.includes(value))
@@ -171,9 +173,9 @@ function ConnectionPermissions({
       )}
       <div className="flex flex-wrap gap-2">
         <Button
-          disabled={save.isPending || stale || !next || next === edit.original}
+          disabled={save.isPending || stale || !next || next === scope}
           onClick={() =>
-            save.mutate({ expectedScope: edit.original, scope: next })
+            save.mutate({ expectedVersion: edit.version, scope: next })
           }
         >
           {save.isPending ? "Saving…" : "Save permissions"}
@@ -378,6 +380,7 @@ export function AssistantSettings({
                         id={c.id}
                         client={c.client}
                         scope={c.scope}
+                        version={c.permissionVersion}
                         userId={userId}
                         refresh={async () => {
                           await query.refetch();

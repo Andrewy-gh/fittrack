@@ -144,6 +144,7 @@ export type AssistantConnection = {
   id?: string;
   lastUsed?: string;
   pending?: boolean;
+  permissionVersion: number;
   scope?: string;
 };
 
@@ -164,7 +165,7 @@ export type AssistantDraft = {
 
 export type AssistantPermissionChange = {
   client: string;
-  expectedScope: string;
+  expectedVersion: number;
   scope: string;
 };
 

@@ -397,7 +397,8 @@ CREATE TABLE assistant_grant (
     spent_refresh text[] NOT NULL DEFAULT '{}',
     access_until timestamptz,
     expires_at timestamptz NOT NULL,
-    last_used timestamptz
+    last_used timestamptz,
+    permission_version integer NOT NULL DEFAULT 1
 );
 
 CREATE INDEX assistant_grant_owner ON assistant_grant(user_id);

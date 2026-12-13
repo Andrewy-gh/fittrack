@@ -240,8 +240,12 @@ definitions:
         type: string
       pending:
         type: boolean
+      permissionVersion:
+        type: integer
       scope:
         type: string
+    required:
+    - permissionVersion
     type: object
   assistant.Connections:
     properties:
@@ -276,13 +280,14 @@ definitions:
     properties:
       client:
         type: string
-      expectedScope:
-        type: string
+      expectedVersion:
+        minimum: 1
+        type: integer
       scope:
         type: string
     required:
     - client
-    - expectedScope
+    - expectedVersion
     - scope
     type: object
   assistant.Proposal:
