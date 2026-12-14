@@ -74,6 +74,7 @@ export default function config({ mode }) {
           ],
         },
         workbox: {
+          importScripts: ["/workout-alerts-v1.js"],
           navigateFallbackDenylist: [/^\/handler\//, /^\/api\//],
           globPatterns: [
             "**/*.{js,css,html,ico,png,svg}",

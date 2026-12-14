@@ -1463,6 +1463,43 @@ definitions:
     - workout_date
     - workout_id
     type: object
+  workouttimer.Command:
+    properties:
+      action:
+        enum:
+        - schedule
+        - cancel
+        - hold
+        type: string
+      auth:
+        type: string
+      deviceId:
+        type: string
+      dueAt:
+        type: integer
+      endpoint:
+        type: string
+      kind:
+        enum:
+        - carry
+        - rest
+        type: string
+      p256dh:
+        type: string
+      revision:
+        type: integer
+    required:
+    - action
+    - deviceId
+    - revision
+    type: object
+  workouttimer.Key:
+    properties:
+      publicKey:
+        type: string
+    required:
+    - publicKey
+    type: object
 info:
   contact:
     email: support@swagger.io
@@ -3118,6 +3155,80 @@ paths:
       summary: Update training profile
       tags:
       - training-profile
+  /workout-timer:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/workouttimer.Key'
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - StackAuth: []
+      summary: Get the public Web Push key for workout reminders
+      tags:
+      - workouts
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Timer change
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/workouttimer.Command'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - StackAuth: []
+      summary: Replace, cancel or briefly hold a device's workout reminder
+      tags:
+      - workouts
   /workouts:
     get:
       consumes:

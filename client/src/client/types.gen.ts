@@ -631,6 +631,21 @@ export type WorkoutWorkoutWithSetsResponse = {
   workout_notes?: string;
 };
 
+export type WorkouttimerCommand = {
+  action: "schedule" | "cancel" | "hold";
+  auth?: string;
+  deviceId: string;
+  dueAt?: number;
+  endpoint?: string;
+  kind?: "carry" | "rest";
+  p256dh?: string;
+  revision: number;
+};
+
+export type WorkouttimerKey = {
+  publicKey: string;
+};
+
 export type DeleteAccountData = {
   body?: never;
   path?: never;
@@ -2476,6 +2491,94 @@ export type PutTrainingProfileResponses = {
 
 export type PutTrainingProfileResponse =
   PutTrainingProfileResponses[keyof PutTrainingProfileResponses];
+
+export type GetWorkoutTimerData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: "/workout-timer";
+};
+
+export type GetWorkoutTimerErrors = {
+  /**
+   * Unauthorized
+   */
+  401: {
+    [key: string]: string;
+  };
+  /**
+   * Service Unavailable
+   */
+  503: {
+    [key: string]: string;
+  };
+};
+
+export type GetWorkoutTimerError =
+  GetWorkoutTimerErrors[keyof GetWorkoutTimerErrors];
+
+export type GetWorkoutTimerResponses = {
+  /**
+   * OK
+   */
+  200: WorkouttimerKey;
+};
+
+export type GetWorkoutTimerResponse =
+  GetWorkoutTimerResponses[keyof GetWorkoutTimerResponses];
+
+export type PutWorkoutTimerData = {
+  /**
+   * Timer change
+   */
+  body: WorkouttimerCommand;
+  path?: never;
+  query?: never;
+  url: "/workout-timer";
+};
+
+export type PutWorkoutTimerErrors = {
+  /**
+   * Bad Request
+   */
+  400: {
+    [key: string]: string;
+  };
+  /**
+   * Unauthorized
+   */
+  401: {
+    [key: string]: string;
+  };
+  /**
+   * Conflict
+   */
+  409: {
+    [key: string]: string;
+  };
+  /**
+   * Internal Server Error
+   */
+  500: {
+    [key: string]: string;
+  };
+  /**
+   * Service Unavailable
+   */
+  503: {
+    [key: string]: string;
+  };
+};
+
+export type PutWorkoutTimerError =
+  PutWorkoutTimerErrors[keyof PutWorkoutTimerErrors];
+
+export type PutWorkoutTimerResponses = {
+  /**
+   * No Content
+   */
+  204: unknown;
+};
 
 export type GetWorkoutsData = {
   body?: never;

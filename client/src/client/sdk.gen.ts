@@ -98,6 +98,9 @@ import type {
   GetWorkoutsNewWorkoutContextErrors,
   GetWorkoutsNewWorkoutContextResponses,
   GetWorkoutsResponses,
+  GetWorkoutTimerData,
+  GetWorkoutTimerErrors,
+  GetWorkoutTimerResponses,
   PatchExercisesByIdData,
   PatchExercisesByIdErrors,
   PatchExercisesByIdHistorical1RmData,
@@ -165,6 +168,9 @@ import type {
   PutWorkoutsByIdData,
   PutWorkoutsByIdErrors,
   PutWorkoutsByIdResponses,
+  PutWorkoutTimerData,
+  PutWorkoutTimerErrors,
+  PutWorkoutTimerResponses,
 } from "./types.gen";
 
 export type Options<
@@ -1175,6 +1181,50 @@ export const putTrainingProfile = <ThrowOnError extends boolean = false>(
   >({
     security: [{ name: "x-stack-access-token", type: "apiKey" }],
     url: "/training-profile",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Get the public Web Push key for workout reminders
+ */
+export const getWorkoutTimer = <ThrowOnError extends boolean = false>(
+  options?: Options<GetWorkoutTimerData, ThrowOnError>,
+): RequestResult<
+  GetWorkoutTimerResponses,
+  GetWorkoutTimerErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    GetWorkoutTimerResponses,
+    GetWorkoutTimerErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/workout-timer",
+    ...options,
+  });
+
+/**
+ * Replace, cancel or briefly hold a device's workout reminder
+ */
+export const putWorkoutTimer = <ThrowOnError extends boolean = false>(
+  options: Options<PutWorkoutTimerData, ThrowOnError>,
+): RequestResult<
+  PutWorkoutTimerResponses,
+  PutWorkoutTimerErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).put<
+    PutWorkoutTimerResponses,
+    PutWorkoutTimerErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/workout-timer",
     ...options,
     headers: {
       "Content-Type": "application/json",

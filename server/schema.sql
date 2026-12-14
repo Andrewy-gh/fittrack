@@ -9,6 +9,17 @@ CREATE TABLE users (
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE workout_timer (
+    user_id varchar(256) NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    device_id uuid NOT NULL,
+    revision bigint NOT NULL CHECK (revision > 0),
+    due_at timestamptz,
+    delivery jsonb,
+    PRIMARY KEY (user_id, device_id),
+    CHECK ((due_at IS NULL) = (delivery IS NULL))
+);
+CREATE INDEX workout_timer_pending ON workout_timer(due_at) WHERE due_at IS NOT NULL;
+
 -- User feature access table
 CREATE TABLE user_feature_access (
     id SERIAL PRIMARY KEY,

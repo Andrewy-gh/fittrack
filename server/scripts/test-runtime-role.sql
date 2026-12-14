@@ -29,8 +29,22 @@ BEGIN
     INSERT INTO assistant_grant (user_id, client_id, redirect_uri, scope, timezone, access_hash, expires_at)
         VALUES (user_a, 'fixture', 'https://example.test/cb', 'profile:read', 'UTC', 'fixture-digest', now() + interval '1 minute');
     UPDATE assistant_grant SET last_used = now() WHERE user_id = user_a;
+    INSERT INTO workout_timer(user_id,device_id,revision,due_at,delivery)
+      VALUES (user_a, gen_random_uuid(), 1, now(), '{"kind":"rest"}');
+    IF next_workout_timer() IS NOT NULL OR take_workout_timer() IS NOT NULL THEN
+        RAISE EXCEPTION 'timer dispatch available in user context';
+    END IF;
     INSERT INTO assistant_draft(user_id, client_id, fingerprint, proposal)
         VALUES (user_a, 'fixture', 'fixture', '{}'::jsonb);
+    PERFORM set_config('app.current_user_id', user_b, true);
+    IF EXISTS (SELECT 1 FROM workout_timer) THEN
+        RAISE EXCEPTION 'user B can see user A timers';
+    END IF;
+    PERFORM set_config('app.current_user_id', '', true);
+    IF next_workout_timer() IS NULL OR take_workout_timer() IS DISTINCT FROM '{"kind":"rest"}'::jsonb
+        OR take_workout_timer() IS NOT NULL THEN
+        RAISE EXCEPTION 'timer dispatch must claim a due timer exactly once';
+    END IF;
     PERFORM set_config('app.current_user_id', user_b, true);
     IF EXISTS (SELECT 1 FROM assistant_draft) THEN
         RAISE EXCEPTION 'user B can see user A proposals';

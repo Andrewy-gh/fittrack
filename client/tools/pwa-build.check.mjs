@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { runInNewContext } from "node:vm";
 import { readFile, readdir } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { test } from "node:test";
@@ -112,6 +113,34 @@ test("production delivers one manifest at the installed app's existing URL", asy
       assert.equal(bytes.subarray(0, 4).toString("hex"), "00000100");
     }
   }
+});
+
+test("production worker always displays a private timer notification", async () => {
+  const worker = await readFile(resolve(buildDirectory, "sw.js"), "utf8");
+  assert.ok(worker.includes("/workout-alerts-v1.js"));
+  const events = new Map();
+  const displayed = [];
+  const self = {
+    addEventListener: (name, callback) => events.set(name, callback),
+    registration: {
+      showNotification: async (title, options) =>
+        displayed.push([title, options.body, options.tag]),
+    },
+  };
+  runInNewContext(
+    await readFile(resolve(buildDirectory, "workout-alerts-v1.js"), "utf8"),
+    { self, URL },
+  );
+  for (const kind of ["rest", "carry"]) {
+    events.get("push")({
+      data: { json: () => ({ kind, exercise: "private" }) },
+      waitUntil: () => {},
+    });
+  }
+  assert.deepEqual(displayed, [
+    ["FitTrack", "Rest complete", "workout-timer"],
+    ["FitTrack", "Carry target reached", "workout-timer"],
+  ]);
 });
 
 test("production service worker omits the legacy provider GET cache route", async () => {

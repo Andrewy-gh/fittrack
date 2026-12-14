@@ -222,3 +222,11 @@ type Workout struct {
 	DateIntent            pgtype.Text        `json:"date_intent"`
 	CalendarDate          pgtype.Date        `json:"calendar_date"`
 }
+
+type WorkoutTimer struct {
+	UserID   string             `json:"user_id"`
+	DeviceID pgtype.UUID        `json:"device_id"`
+	Revision int64              `json:"revision"`
+	DueAt    pgtype.Timestamptz `json:"due_at"`
+	Delivery []byte             `json:"delivery"`
+}

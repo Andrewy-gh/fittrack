@@ -1,4 +1,5 @@
 import { useStore } from "@tanstack/react-form";
+import { useWorkoutAlerts } from "./use-workout-alerts";
 import {
   maxSeconds,
   withWorkoutTime,
@@ -98,6 +99,7 @@ export function useNewWorkoutFormWorkflow({
     useState<WorkoutCreateWorkoutHttpBody>(initialFormValues);
   const [clock, setClock] = useState(initialClock);
   const clockRef = useRef(initialClock);
+  const alerts = useWorkoutAlerts(clock, user?.id);
   function persistDraft(values: WorkoutCreateWorkoutHttpBody) {
     const workout = {
       ...values,
@@ -226,6 +228,7 @@ export function useNewWorkoutFormWorkflow({
             } else {
               toast.success("Workout saved successfully");
             }
+            alerts.cancel();
             draftStorage.clear(user?.id);
             if (assistantCopy) {
               void navigate({ to: "/workouts", replace: true });
@@ -240,10 +243,12 @@ export function useNewWorkoutFormWorkflow({
   });
 
   const timer: ClockControl = {
+    alerts,
     clock,
     saving: useStore(form.store, (state) => state.isSubmitting),
     change(next, exercises) {
       if (form.state.isSubmitting) return;
+      alerts.prepare();
       clockRef.current = next;
       setClock(next);
       if (exercises) form.setFieldValue("exercises", exercises);
@@ -252,6 +257,7 @@ export function useNewWorkoutFormWorkflow({
   };
 
   function clearLunaDraft({ userId, draft }: NonNullable<typeof lunaEditor>) {
+    alerts.cancel();
     const stored = lunaWorkoutDraftStorage.load(userId);
     if (stored && lunaDraftId(stored) === lunaDraftId(draft)) {
       lunaWorkoutDraftStorage.clear(userId);
@@ -345,6 +351,7 @@ export function useNewWorkoutFormWorkflow({
   function resetDraft(values: WorkoutCreateWorkoutHttpBody) {
     // TanStack updates options on rerender; keep the React defaults aligned with
     // reset so an untouched replacement draft is not reverted to the old one.
+    alerts.cancel();
     clockRef.current = undefined;
     setClock(undefined);
     setOriginalContext(undefined);
@@ -487,6 +494,7 @@ export function useNewWorkoutFormWorkflow({
       void navigate({ to: "/workouts", replace: true });
       return;
     }
+    alerts.cancel();
     draftStorage.clear(user?.id);
     if (assistantCopy) {
       void navigate({ to: "/workouts", replace: true });

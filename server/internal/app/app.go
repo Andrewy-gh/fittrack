@@ -25,6 +25,7 @@ import (
 	"github.com/Andrewy-gh/fittrack/server/internal/trainingprofile"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
 	"github.com/Andrewy-gh/fittrack/server/internal/workout"
+	"github.com/Andrewy-gh/fittrack/server/internal/workouttimer"
 	"github.com/go-playground/validator/v10"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -33,6 +34,7 @@ import (
 
 // App owns the API's constructed dependencies and process lifecycle.
 type App struct {
+	timers        *workouttimer.Service
 	logger        *slog.Logger
 	pool          *pgxpool.Pool
 	apiServer     *http.Server
@@ -68,13 +70,19 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		return nil, err
 	}
 
-	apiHandler, metricsHandler, err := buildHandlers(ctx, cfg, logger, pool)
+	timers, err := workouttimer.New(pool, logger, cfg.AppBaseURL, cfg.WebPushPrivateKey)
+	if err != nil {
+		pool.Close()
+		return nil, err
+	}
+	apiHandler, metricsHandler, err := buildHandlers(ctx, cfg, logger, pool, timers)
 	if err != nil {
 		pool.Close()
 		return nil, err
 	}
 
 	return &App{
+		timers:        timers,
 		logger:        logger,
 		pool:          pool,
 		apiServer:     newHTTPServer(cfg, apiHandler, logger),
@@ -219,7 +227,7 @@ func validateProductionDatabaseRole(ctx context.Context, pool *pgxpool.Pool) err
 	return nil
 }
 
-func buildHandlers(ctx context.Context, cfg *config.Config, logger *slog.Logger, pool *pgxpool.Pool) (http.Handler, http.Handler, error) {
+func buildHandlers(ctx context.Context, cfg *config.Config, logger *slog.Logger, pool *pgxpool.Pool, timers *workouttimer.Service) (http.Handler, http.Handler, error) {
 	queries := db.New(pool)
 	validate := validator.New()
 
@@ -325,6 +333,7 @@ func buildHandlers(ctx context.Context, cfg *config.Config, logger *slog.Logger,
 	if err := assistant.Register(router, pool, trainingProfileService, cfg.AppBaseURL, cfg.MCPClients, logger, cfg.RateLimitRPM); err != nil {
 		return nil, nil, err
 	}
+	timers.Register(router)
 	return newAPIHandler(cfg, logger, router, authenticator), api.metricsHandler(), nil
 }
 
@@ -383,6 +392,11 @@ func newMetricsServer(cfg *config.Config, handler http.Handler, logger *slog.Log
 
 // Run starts all application servers and blocks until cancellation or failure.
 func (a *App) Run(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	if a.timers != nil {
+		go a.timers.Run(ctx)
+	}
 	serverErrors := make(chan error, 2)
 
 	go func() {

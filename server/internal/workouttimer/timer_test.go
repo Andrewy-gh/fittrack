@@ -1,0 +1,147 @@
+package workouttimer
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/Andrewy-gh/fittrack/server/internal/user"
+	webpush "github.com/SherClockHolmes/webpush-go"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/require"
+)
+
+type capture struct{ requests chan *http.Request }
+
+func (c capture) Do(r *http.Request) (*http.Response, error) {
+	c.requests <- r
+	return &http.Response{StatusCode: 201, Body: http.NoBody}, nil
+}
+
+func TestSubscriptionBoundary(t *testing.T) {
+	private, public, err := webpush.GenerateVAPIDKeys()
+	require.NoError(t, err)
+	s, err := New(nil, slog.Default(), "https://example.org", private)
+	require.NoError(t, err)
+	require.Equal(t, public, s.push.VAPIDPublicKey)
+	_, err = New(nil, slog.Default(), "https://example.org", "invalid")
+	require.Error(t, err)
+	d := delivery{Kind: "carry", Subscription: webpush.Subscription{Keys: webpush.Keys{P256dh: public, Auth: "AAAAAAAAAAAAAAAAAAAAAA"}}}
+	for _, host := range []string{"https://127.0.0.1/test", "https://web.push.apple.com@example.org/test", "http://web.push.apple.com/longtestpath", "https://web.push.apple.com.example.org/longtestpath", "https://fcm.googleapis.com/other"} {
+		d.Subscription.Endpoint = host
+		require.False(t, d.valid())
+	}
+	d.Subscription.Endpoint = "https://web.push.apple.com/longtestpath"
+	require.True(t, d.valid())
+	d.Subscription.Keys.P256dh = "invalid"
+	require.False(t, d.valid())
+	mux := http.NewServeMux()
+	s.Register(mux)
+	for _, method := range []string{"GET", "PUT"} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(method, "/api/workout-timer", nil))
+		require.Equal(t, 401, w.Code)
+	}
+}
+
+func TestReminderLifecycle(t *testing.T) {
+	url := os.Getenv("DATABASE_URL")
+	if testing.Short() || url == "" {
+		t.Skip("requires a migrated local test database")
+	}
+	cfg, err := pgxpool.ParseConfig(url)
+	require.NoError(t, err)
+	if cfg.ConnConfig.Host != "127.0.0.1" && cfg.ConnConfig.Host != "localhost" {
+		t.Skip("local databases only")
+	}
+	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+	cfg.PrepareConn = func(ctx context.Context, c *pgx.Conn) (bool, error) {
+		owner, _ := user.Current(ctx)
+		_, err := c.Exec(ctx, "SELECT set_config('app.current_user_id',$1,false)", owner)
+		return true, err
+	}
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	require.NoError(t, err)
+	defer pool.Close()
+	id := uuid.NewString()
+	ctx := user.WithContext(t.Context(), id)
+	_, err = pool.Exec(ctx, "INSERT INTO users(user_id) VALUES ($1)", id)
+	require.NoError(t, err)
+	defer pool.Exec(ctx, "DELETE FROM users WHERE user_id=$1", id)
+	private, public, err := webpush.GenerateVAPIDKeys()
+	require.NoError(t, err)
+	service, err := New(pool, slog.Default(), "https://fit.test", private)
+	require.NoError(t, err)
+	mux := http.NewServeMux()
+	service.Register(mux)
+	cmd := Command{Action: "schedule", DeviceID: uuid.NewString(), Revision: 1, Kind: "rest", Endpoint: "https://web.push.apple.com/fixture-only", Auth: "AAAAAAAAAAAAAAAAAAAAAA", P256dh: public, DueAt: time.Now().Add(time.Minute).UnixMilli()}
+	send := func(status int) {
+		t.Helper()
+		raw, err := json.Marshal(cmd)
+		require.NoError(t, err)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequestWithContext(ctx, "PUT", "/api/workout-timer", bytes.NewReader(raw)))
+		require.Equal(t, status, w.Code)
+	}
+	send(204)
+	cmd.Revision = 3
+	cmd.Action = "cancel"
+	send(204)
+	cmd.Action = "schedule"
+	cmd.Revision = 2
+	send(409)
+	var due *time.Time
+	require.NoError(t, pool.QueryRow(ctx, "SELECT due_at FROM workout_timer WHERE user_id=$1", id).Scan(&due))
+	require.Nil(t, due)
+	cmd.Revision = 4
+	cmd.DueAt = time.Now().Add(3 * time.Second).UnixMilli()
+	send(204)
+	cmd.Action = "hold"
+	send(204)
+	send(409)
+	require.NoError(t, pool.QueryRow(ctx, "SELECT due_at FROM workout_timer WHERE user_id=$1", id).Scan(&due))
+	require.Equal(t, cmd.DueAt+1000, due.UnixMilli())
+	cmd.Action = "schedule"
+	cmd.Revision = 5
+	cmd.Kind = "carry"
+	cmd.DueAt = time.Now().Add(350 * time.Millisecond).UnixMilli()
+	send(204)
+	// A different process can recover the deadline. Both use a fake transport
+	// so this test cannot contact a device or an external push provider.
+	out := capture{make(chan *http.Request, 4)}
+	restarted, err := New(pool, slog.Default(), "https://fit.test", private)
+	require.NoError(t, err)
+	restarted.push.HTTPClient = out
+	service.push.HTTPClient = out
+	run, stop := context.WithCancel(t.Context())
+	defer stop()
+	go restarted.Run(run)
+	select {
+	case req := <-out.requests:
+		require.GreaterOrEqual(t, time.Now().UnixMilli(), cmd.DueAt)
+		require.Equal(t, "10", req.Header.Get("TTL"))
+		require.Equal(t, "high", req.Header.Get("Urgency"))
+		require.NotEmpty(t, req.Header.Get("Authorization"))
+		body, err := io.ReadAll(req.Body)
+		require.NoError(t, err)
+		require.NotContains(t, string(body), "carry")
+	case <-time.After(4 * time.Second):
+		t.Fatal("pending timer was not recovered")
+	}
+	stop()
+	_, err = service.next(t.Context())
+	require.NoError(t, err)
+	require.Empty(t, out.requests)
+	var cleared bool
+	require.NoError(t, pool.QueryRow(ctx, "SELECT due_at IS NULL AND delivery IS NULL FROM workout_timer WHERE user_id=$1", id).Scan(&cleared))
+	require.True(t, cleared)
+}
