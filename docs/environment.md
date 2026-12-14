@@ -82,7 +82,8 @@ Each process allows up to eight concurrent sends. A constrained database functio
 claims one due reminder at a time. Both the HTTP handlers and dispatcher use the
 trusted `fittrack_app` role. Request connections set the authenticated user for
 row-level security. With an empty user context the same role can claim due
-subscriptions across accounts. Claims older than ten seconds are discarded. Delivery is best effort, with a ten-second Web
+subscriptions across accounts. Claims older than ten seconds are discarded.
+Delivery is best effort, with a ten-second Web
 Push TTL and no retries after a claim to avoid double alerts. A process crash
 after claiming can lose that reminder. Roll back the application before rolling
 back the migration. Removing the table discards pending alerts.
@@ -91,7 +92,15 @@ A device remembers its latest requested change and retries unconfirmed changes
 when connectivity returns or the app becomes visible. If the phone remains
 disconnected, a previously scheduled reminder can still arrive. Changing accounts
 retires the previous browser subscription. A push already in transit can arrive
-after cancellation. The device needs to opt in again after signing out.
+after cancellation. The notification says only “Open FitTrack” in case a previous
+account signed out offline. The device needs to opt in again after signing out.
+
+A visible editor requests one additional second for a pending reminder. At
+expiry it chimes only after the server confirms the editor claimed that reminder
+before the dispatcher. If that confirmation is lost, or the screen locks during
+the handoff, the cue can be missed. With in-app sound alone the device plays
+locally without a request. Graceful shutdown drains claimed sends for up to
+five seconds.
 
 On iPhone, open the installed Home Screen app, start a new workout and expand
 **Timer alerts**. Use **Preview sound**, then opt into **Sound + notifications**.

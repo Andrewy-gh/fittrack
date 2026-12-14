@@ -28,7 +28,10 @@ test("workout alerts request permission only on opt-in and replace pending remin
       toJSON: () => ({ keys: { auth: "fixture", p256dh: "fixture" } }),
     };
     const registration = {
-      active: true,
+      active: {
+        postMessage: (_message: string, ports: MessagePort[]) =>
+          ports[0]?.postMessage("ready"),
+      },
       pushManager: {
         subscribe: async () => {
           attempts++;

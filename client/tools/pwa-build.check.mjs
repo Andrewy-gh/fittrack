@@ -138,8 +138,8 @@ test("production worker always displays a private timer notification", async () 
     });
   }
   assert.deepEqual(displayed, [
-    ["FitTrack", "Rest complete", "workout-timer"],
-    ["FitTrack", "Carry target reached", "workout-timer"],
+    ["FitTrack", "Open FitTrack", "workout-timer"],
+    ["FitTrack", "Open FitTrack", "workout-timer"],
   ]);
 });
 

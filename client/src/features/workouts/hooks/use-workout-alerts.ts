@@ -7,6 +7,8 @@ import {
   currentReminder,
   holdReminder,
   prepareSubscriber,
+  requireTimerWorker,
+  takeForeground,
   pushAttempted,
   read,
   reconciled,
@@ -69,8 +71,13 @@ const unsynced =
 export type WorkoutAlerts = ReturnType<typeof useWorkoutAlerts>;
 
 /** Follow the draft's deadline independently of the display repaint interval. */
-export function useWorkoutAlerts(clock?: WorkoutClock, owner?: string) {
+export function useWorkoutAlerts(
+  clock?: WorkoutClock,
+  owner?: string,
+  draft = "manual",
+) {
   const key = timerKey(owner);
+  const soundKey = key + ".playing." + draft;
   const [mode, setMode] = useState<Mode>(() => preference(key));
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
@@ -122,6 +129,7 @@ export function useWorkoutAlerts(clock?: WorkoutClock, owner?: string) {
       ]);
       if (!registration?.active || !data.publicKey)
         throw new Error("Unavailable");
+      await requireTimerWorker(registration);
       setSetup({ registration, publicKey: data.publicKey });
     } catch {
       setNotice(
@@ -160,12 +168,13 @@ export function useWorkoutAlerts(clock?: WorkoutClock, owner?: string) {
       setNotice("Couldn’t save alert preferences on this device.");
     setMode(next);
   }
-  function cancel() {
+  function cancel(clearSound = true) {
+    if (clearSound) save(soundKey, "");
     if (!owner) return;
     try {
       // Explicit changes cancel the latest device deadline even when another
       // tab has since reopened and registered the same draft.
-      replaceReminder(owner);
+      replaceReminder(owner, undefined, draft);
       void syncReminder(owner).catch(() => setNotice(unsynced));
     } catch {
       setNotice(unsynced);
@@ -179,18 +188,21 @@ export function useWorkoutAlerts(clock?: WorkoutClock, owner?: string) {
     if (mode === "off" || !kind || dueAt == null || dueAt <= now) {
       if (
         mode !== "off" &&
-        kind === "rest" &&
-        last?.kind === "rest" &&
+        kind != null &&
+        last?.kind === kind &&
         last.dueAt > now &&
         dueAt != null &&
         dueAt <= now &&
         document.visibilityState === "visible"
       )
         chime(audio.current);
-      cancel();
+      if (last || clock) cancel();
       return;
     }
 
+    // Only the most recently armed local cue for this draft can play.
+    const soundToken = crypto.randomUUID();
+    const shared = save(soundKey, soundToken);
     let disposed = false;
     let held = false;
     let requesting = false;
@@ -240,7 +252,7 @@ export function useWorkoutAlerts(clock?: WorkoutClock, owner?: string) {
     window.addEventListener(reconciled, synced);
     if (mode === "background" && supported && owner) {
       try {
-        intent = replaceReminder(owner, { kind, dueAt });
+        intent = replaceReminder(owner, { kind, dueAt }, draft);
         void syncReminder(owner)
           .then(hold)
           .catch(() => {
@@ -250,7 +262,7 @@ export function useWorkoutAlerts(clock?: WorkoutClock, owner?: string) {
       } catch {
         setNotice(unavailable);
       }
-    } else cancel();
+    } else cancel(false);
 
     const holdTimer = window.setTimeout(hold, Math.max(0, dueAt - now - 2000));
     function expire() {
@@ -266,7 +278,11 @@ export function useWorkoutAlerts(clock?: WorkoutClock, owner?: string) {
         return;
       }
       played = true;
-      if (Date.now() - dueAt > 1000) return;
+      if (
+        Date.now() - dueAt > 1000 ||
+        (shared && read(soundKey) !== soundToken)
+      )
+        return;
       if (
         owner &&
         intent &&
@@ -274,7 +290,21 @@ export function useWorkoutAlerts(clock?: WorkoutClock, owner?: string) {
           (pushAttempted(owner, intent) && !held))
       )
         return;
-      if (chime(audio.current)) {
+      if (owner && intent && held) {
+        // Only chime after winning the same row the dispatcher would claim.
+        // A lost response is ambiguous, so never send a second cue.
+        if (audio.current?.state !== "running") return;
+        void takeForeground(owner, intent).then((won) => {
+          if (
+            won &&
+            !disposed &&
+            document.visibilityState === "visible" &&
+            (!shared || read(soundKey) === soundToken) &&
+            Date.now() - dueAt <= 1500
+          )
+            chime(audio.current);
+        });
+      } else if (chime(audio.current)) {
         if (intent) cancel();
       } else setNotice(soundPrompt);
     }
@@ -292,7 +322,7 @@ export function useWorkoutAlerts(clock?: WorkoutClock, owner?: string) {
       document.removeEventListener("keydown", unlock);
     };
     // Closing a view or locking the phone must leave the server deadline armed.
-  }, [key, mode, kind, dueAt, supported]);
+  }, [key, draft, mode, kind, dueAt, supported]);
 
   return {
     mode,

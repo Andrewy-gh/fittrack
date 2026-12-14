@@ -395,7 +395,9 @@ func (a *App) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	if a.timers != nil {
-		go a.timers.Run(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); a.timers.Run(ctx) }()
+		defer func() { cancel(); <-done }()
 	}
 	serverErrors := make(chan error, 2)
 

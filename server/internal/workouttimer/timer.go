@@ -155,6 +155,23 @@ func (s *Service) update(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400)
 		return
 	}
+	// A foreground handoff must atomically beat the dispatcher's claim.
+	// Unlike an ordinary cancellation, a cleared row is never success.
+	if c.Action == "cancel" && c.DueAt > 0 {
+		tag, err := s.pool.Exec(ctx, `UPDATE workout_timer SET due_at=NULL, delivery=NULL
+		WHERE user_id=$1 AND device_id=$2 AND revision=$3 AND delivery ? 'held'
+		 AND due_at=$4 AND due_at>now()`, owner, c.DeviceID, c.Revision, time.UnixMilli(c.DueAt).Add(time.Second))
+		if err != nil {
+			fail(w, 500)
+			return
+		}
+		if tag.RowsAffected() != 1 {
+			fail(w, 409)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	var changed int64
 	var err error
 	switch c.Action {
@@ -237,7 +254,10 @@ func (s *Service) Run(ctx context.Context) {
 		if d != nil {
 			sending.Go(func() {
 				defer func() { <-slots }()
-				s.deliver(ctx, d)
+				// A graceful shutdown stops claims but drains sends already claimed.
+				drain, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+				defer cancel()
+				s.deliver(drain, d)
 			})
 			continue
 		}

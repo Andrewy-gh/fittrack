@@ -99,7 +99,16 @@ export function useNewWorkoutFormWorkflow({
     useState<WorkoutCreateWorkoutHttpBody>(initialFormValues);
   const [clock, setClock] = useState(initialClock);
   const clockRef = useRef(initialClock);
-  const alerts = useWorkoutAlerts(clock, user?.id);
+  const alerts = useWorkoutAlerts(
+    clock,
+    user?.id,
+    lunaEditor
+      ? "luna:" +
+          lunaEditor.draft.conversationId +
+          ":" +
+          (lunaEditor.draft.sourceRunId ?? 0)
+      : "manual",
+  );
   function persistDraft(values: WorkoutCreateWorkoutHttpBody) {
     const workout = {
       ...values,

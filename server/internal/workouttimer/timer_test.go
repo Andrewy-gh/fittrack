@@ -107,9 +107,11 @@ func TestReminderLifecycle(t *testing.T) {
 	cmd.DueAt++
 	send(409)
 	cmd.Revision = 3
+	cmd.DueAt = 0
 	cmd.Action = "cancel"
 	send(204)
 	cmd.Action = "schedule"
+	cmd.DueAt = time.Now().Add(time.Minute).UnixMilli()
 	cmd.Revision = 2
 	send(409)
 	var due *time.Time
@@ -123,6 +125,9 @@ func TestReminderLifecycle(t *testing.T) {
 	send(409)
 	require.NoError(t, pool.QueryRow(ctx, "SELECT due_at FROM workout_timer WHERE user_id=$1", id).Scan(&due))
 	require.Equal(t, cmd.DueAt+1000, due.UnixMilli())
+	cmd.Action = "cancel"
+	send(204)
+	send(409) // the same handoff cannot be claimed twice
 	cmd.Action = "schedule"
 	cmd.Revision = 5
 	cmd.Kind = "carry"
@@ -186,6 +191,12 @@ func TestReminderLifecycle(t *testing.T) {
 		case <-timeout:
 			t.Fatal("a slow delivery or missed wakeup blocked other reminders")
 		}
+	}
+	cancel()
+	select {
+	case <-finished:
+		t.Fatal("shutdown abandoned claimed sends")
+	case <-time.After(75 * time.Millisecond):
 	}
 	close(burst.release)
 }

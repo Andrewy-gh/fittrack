@@ -28,7 +28,10 @@ const commands: Record<string, unknown>[] = [];
 const unsubscribe = vi.fn(async () => true);
 let response: (() => Promise<Response>) | undefined;
 const registration = {
-  active: {},
+  active: {
+    postMessage: (_message: string, ports: MessagePort[]) =>
+      ports[0]?.postMessage("ready"),
+  },
   pushManager: {
     subscribe: async () => ({}),
     getSubscription: async () => ({
@@ -74,6 +77,13 @@ beforeEach(() => {
     hidden ? "hidden" : "visible",
   );
   vi.stubGlobal("AudioContext", TestAudio);
+  vi.stubGlobal(
+    "MessageChannel",
+    class {
+      port1 = { close() {}, onmessage: (_event: { data: string }) => {} };
+      port2 = { postMessage: (data: string) => this.port1.onmessage({ data }) };
+    },
+  );
   vi.stubGlobal("Notification", { permission: "granted" });
   vi.stubGlobal("PushManager", class {});
   vi.stubGlobal("navigator", {
@@ -129,7 +139,8 @@ it("keeps the backup until the local chime starts", async () => {
   await tick(2000);
   expect(played).toBe(2);
   expect(commands.map((c) => c.action)).toEqual(["schedule", "hold", "cancel"]);
-  expect(commands[2]?.revision).toBeGreaterThan(Number(commands[0]?.revision));
+  expect(commands[2]?.revision).toBe(commands[0]?.revision);
+  expect(commands[2]?.dueAt).toBe(200000);
 });
 it("leaves the backup armed when the phone locks at 89 seconds and never replays an old cue", async () => {
   const view = await enabled();
@@ -314,6 +325,112 @@ it("chimes once when subtracting 15s crosses zero, never on reopening overdue", 
   view.unmount();
   renderHook(() => useWorkoutAlerts(overdue, "fixture"));
   await tick(15000);
+  expect(played).toBe(2);
+});
+
+it("leaves the push as the only cue if the foreground claim fails", async () => {
+  await enabled();
+  await tick(88000);
+  response = async () => {
+    throw new TypeError("lost handoff");
+  };
+  await tick(2000);
+  expect(commands.map((c) => c.action)).toEqual(["schedule", "hold", "cancel"]);
+  expect(played).toBe(0);
+});
+
+it("retries when connectivity returns during an in-flight cancellation", async () => {
+  const release = bindReminderSession("fixture");
+  const view = await enabled();
+  let reject!: (err: Error) => void;
+  response = () =>
+    new Promise<Response>((_, fail) => {
+      reject = fail;
+    });
+  view.rerender(pauseOrResume(rest, Date.now()));
+  await tick(1);
+  window.dispatchEvent(new Event("online"));
+  response = undefined;
+  reject(new Error("disconnected"));
+  await tick(1);
+  expect(commands.map((c) => c.action)).toEqual([
+    "schedule",
+    "cancel",
+    "cancel",
+  ]);
+  release();
+});
+
+it("does not cancel the manual timer when a Luna draft opens", async () => {
+  const view = await enabled();
+  view.unmount();
+  const luna = renderHook(() =>
+    useWorkoutAlerts(undefined, "fixture", "luna:1:1"),
+  );
+  await act(() => luna.result.current.cancel());
+  await tick(1);
+  expect(commands.map((c) => c.action)).toEqual(["schedule"]);
+});
+
+it("silences sound-only playback in the other editor on pause", async () => {
+  localStorage.setItem("fittrack.timer.fixture", "sound");
+  const first = renderHook(
+    (clock: WorkoutClock) => useWorkoutAlerts(clock, "fixture"),
+    { initialProps: rest },
+  );
+  renderHook(() => useWorkoutAlerts(rest, "fixture"));
+  await act(() => {
+    document.dispatchEvent(new Event("pointerdown"));
+  });
+  first.rerender(pauseOrResume(rest, Date.now()));
+  await tick(90000);
+  expect(played).toBe(0);
+});
+
+it("keeps local sound when the server explicitly disables push", async () => {
+  response = async () => {
+    throw { status: 503 };
+  };
+  await enabled();
+  response = undefined;
+  await tick(90000);
+  expect(played).toBe(2);
+});
+
+it("does not enable push until the active worker acknowledges support", async () => {
+  vi.spyOn(registration.active, "postMessage").mockImplementation(() => {});
+  const view = renderHook(() => useWorkoutAlerts(rest, "fixture"));
+  await act(async () => {
+    const setup = view.result.current.loadSetup();
+    await vi.advanceTimersByTimeAsync(2000);
+    await setup;
+  });
+  expect(view.result.current.ready).toBe(false);
+});
+
+it("chimes when editing a live carry target through zero", async () => {
+  localStorage.setItem("fittrack.timer.fixture", "sound");
+  const clock = (target: number): WorkoutClock => ({
+    ...rest,
+    phase: {
+      type: "active",
+      start: 10,
+      effort: { kind: "carry", carryTarget: target, reps: 0, warmup: false },
+      index: 1,
+      exerciseIndex: 0,
+      name: "Example",
+      target: 90,
+    },
+  });
+  const view = renderHook(
+    (value: WorkoutClock) => useWorkoutAlerts(value, "fixture"),
+    { initialProps: clock(60) },
+  );
+  await act(() => {
+    document.dispatchEvent(new Event("pointerdown"));
+  });
+  await tick(30000);
+  view.rerender(clock(25));
   expect(played).toBe(2);
 });
 

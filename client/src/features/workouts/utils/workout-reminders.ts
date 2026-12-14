@@ -5,6 +5,7 @@ type Intent = {
   deviceId: string;
   revision: number;
   deadline?: Deadline;
+  draft?: string;
 };
 
 const ownerKey = "fittrack.timer.subscriber";
@@ -41,8 +42,13 @@ function latest(owner: string): Intent | undefined {
 
 // Save only the desired state. Never write a subscription endpoint or push
 // keys to app storage. A newer edit in any tab supersedes all older requests.
-export function replaceReminder(owner: string, deadline?: Deadline) {
+export function replaceReminder(
+  owner: string,
+  deadline?: Deadline,
+  draft?: string,
+) {
   const previous = latest(owner);
+  if (!deadline && draft && (previous?.draft ?? "manual") !== draft) return;
   // An installation may already have a pending reminder from the preview.
   const legacyDevice = read(timerKey(owner) + ".device");
   if (!deadline && !previous?.deadline && (previous || !legacyDevice)) return;
@@ -53,6 +59,7 @@ export function replaceReminder(owner: string, deadline?: Deadline) {
       (previous?.revision ?? Number(read(timerKey(owner) + ".revision"))) + 1,
     ),
     deadline,
+    draft,
   };
   if (!save(timerKey(owner) + ".intent", JSON.stringify(intent)))
     throw new Error("Storage unavailable");
@@ -73,6 +80,40 @@ async function send(owner: string, body: WorkouttimerCommand) {
     headers: { "x-fittrack-expected-user": owner },
     throwOnError: true,
   });
+}
+
+// Only the active worker can currently receive pushes. A waiting update
+// with the handler installed is insufficient.
+export function requireTimerWorker(registration: ServiceWorkerRegistration) {
+  const worker = registration.active;
+  if (!worker) return Promise.reject(new Error("Worker unavailable"));
+  return new Promise<void>((resolve, reject) => {
+    const channel = new MessageChannel();
+    const done = (ok: boolean) => {
+      window.clearTimeout(timeout);
+      channel.port1.close();
+      if (ok && registration.active === worker) resolve();
+      else reject(new Error("Reload FitTrack to update the service worker"));
+    };
+    const timeout = window.setTimeout(() => done(false), 1500);
+    channel.port1.onmessage = (event) => done(event.data === "ready");
+    worker.postMessage("fittrack:timer-ready", [channel.port2]);
+  });
+}
+
+export async function takeForeground(owner: string, intent: Intent) {
+  if (!currentReminder(owner, intent) || !intent.deadline) return false;
+  try {
+    await send(owner, {
+      action: "cancel",
+      deviceId: intent.deviceId,
+      revision: intent.revision,
+      dueAt: intent.deadline.dueAt,
+    });
+    return currentReminder(owner, intent);
+  } catch {
+    return false;
+  }
 }
 
 export async function holdReminder(owner: string, intent: Intent) {
@@ -99,7 +140,9 @@ async function transmit(owner: string, intent: Intent) {
   if (navigator.onLine === false) throw new Error("Offline");
   if (deadline) {
     const registration = await navigator.serviceWorker.getRegistration();
-    const sub = await registration?.pushManager.getSubscription();
+    if (!registration) throw new Error("Missing service worker");
+    await requireTimerWorker(registration);
+    const sub = await registration.pushManager.getSubscription();
     const keys = sub?.toJSON().keys;
     if (!currentReminder(owner, intent) || deadline.dueAt <= Date.now()) return;
     if (
@@ -114,15 +157,27 @@ async function transmit(owner: string, intent: Intent) {
     // schedule response is in flight.
     if (!save(timerKey(owner) + ".attempt", String(revision)))
       throw new Error("Storage unavailable");
-    await send(owner, {
-      deviceId,
-      revision,
-      action: "schedule",
-      ...deadline,
-      endpoint: sub.endpoint,
-      auth: keys.auth,
-      p256dh: keys.p256dh,
-    });
+    try {
+      await send(owner, {
+        deviceId,
+        revision,
+        action: "schedule",
+        ...deadline,
+        endpoint: sub.endpoint,
+        auth: keys.auth,
+        p256dh: keys.p256dh,
+      });
+    } catch (error) {
+      if (
+        error &&
+        typeof error === "object" &&
+        "status" in error &&
+        error.status === 503 &&
+        currentReminder(owner, intent)
+      )
+        save(timerKey(owner) + ".attempt", "");
+      throw error;
+    }
   } else {
     await send(owner, { deviceId, revision, action: "cancel" });
   }
@@ -136,7 +191,7 @@ export function confirmed(owner: string, intent: Intent) {
   return read(timerKey(owner) + ".synced") === String(intent.revision);
 }
 
-export function syncReminder(owner: string) {
+export function syncReminder(owner: string, reconnect = false): Promise<void> {
   let intent = latest(owner);
   if (!intent || confirmed(owner, intent)) return Promise.resolve();
   if (intent.deadline && intent.deadline.dueAt <= Date.now())
@@ -144,7 +199,8 @@ export function syncReminder(owner: string) {
   if (!intent) return Promise.resolve();
   const id = owner + "." + intent.revision;
   const pending = sending.get(id);
-  if (pending) return pending;
+  if (pending)
+    return reconnect ? pending.catch(() => syncReminder(owner)) : pending;
   const request = transmit(owner, intent).finally(() => sending.delete(id));
   sending.set(id, request);
   return request;
@@ -207,7 +263,7 @@ export function bindReminderSession(owner?: string) {
     if (previous && previous !== owner) {
       if (!retiring) void retireSubscriber(previous, false).catch(() => {});
     } else if (owner) {
-      void syncReminder(owner).catch(() => {});
+      void syncReminder(owner, true).catch(() => {});
     }
   }
   function visible() {
