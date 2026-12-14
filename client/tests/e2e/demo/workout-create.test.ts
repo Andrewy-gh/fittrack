@@ -1,3 +1,4 @@
+import { logLift } from "../helpers/log-lift";
 import { test, expect } from "@playwright/test";
 
 test.describe("Demo Mode - Workout Create", () => {
@@ -58,11 +59,7 @@ test.describe("Demo Mode - Workout Create", () => {
         .getByRole("button", { name: exercise.name, exact: true })
         .click();
       for (const { weight, reps } of exercise.sets) {
-        await page.getByRole("button", { name: /add set/i }).click();
-        const dialog = page.getByRole("dialog", { name: /add set/i });
-        await dialog.getByRole("spinbutton").first().fill(weight);
-        await dialog.getByRole("spinbutton").nth(1).fill(reps);
-        await dialog.getByRole("button", { name: /save set/i }).click();
+        await logLift(page, reps, weight);
       }
       await page.getByRole("button", { name: /back/i }).click();
     }
@@ -108,14 +105,7 @@ test.describe("Demo Mode - Workout Create", () => {
 
     await page.getByRole("link", { name: /add exercise/i }).click();
     await page.getByText("Bench Press", { exact: true }).click();
-    await page.getByRole("button", { name: /add set/i }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-
-    const weightInput = page.getByRole("spinbutton").first();
-    const repsInput = page.getByRole("spinbutton").nth(1);
-    await weightInput.fill("135");
-    await repsInput.fill("10");
-    await page.getByRole("button", { name: /save set/i }).click();
+    await logLift(page, "10", "135");
     await page.getByRole("button", { name: /back/i }).click();
 
     await saveWorkout(page).click();
@@ -135,11 +125,7 @@ test.describe("Demo Mode - Workout Create", () => {
     await page
       .getByRole("button", { name: "Bench Press", exact: true })
       .click();
-    await page.getByRole("button", { name: /add set/i }).click();
-    const dialog = page.getByRole("dialog", { name: /add set/i });
-    await dialog.getByRole("spinbutton").first().fill("135");
-    await dialog.getByRole("spinbutton").nth(1).fill("10");
-    await dialog.getByRole("button", { name: /save set/i }).click();
+    await logLift(page, "10", "135");
     await page.getByRole("button", { name: /back/i }).click();
 
     await page.getByRole("button", { name: "Edit Bench Press" }).click();

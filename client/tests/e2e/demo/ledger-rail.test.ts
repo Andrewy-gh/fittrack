@@ -62,3 +62,45 @@ test("times a lift, carry and cardio on a phone, then saves the session", async 
   await expect(page.getByText(/6 mph ·/)).toBeVisible();
   await expect(page.getByText("135 lbs", { exact: true })).toBeVisible();
 });
+
+test("advances through untimed rows on a phone and keeps the count on cancel", async ({
+  page,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.goto("/workouts");
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "workout-entry-form-data",
+      JSON.stringify({
+        date: new Date().toISOString(),
+        exercises: [
+          {
+            name: "Bench Press",
+            sets: [
+              { weight: 45, reps: 8, setType: "warmup" },
+              { weight: 90, reps: 5, setType: "working" },
+            ],
+          },
+        ],
+      }),
+    ),
+  );
+  await page.goto("/workouts/new?exerciseIndex=0");
+  await expect(button("Edit set 1")).toContainText("Warmup");
+  await expect(button("Add Set")).toHaveCount(0);
+  await expect(button("Repeat last set")).toHaveCount(0);
+  await button("Start set").click();
+  await expect(button("Edit current set")).toContainText("45 lb × 8 reps");
+  await button("Finish set").click();
+  await page.reload();
+  await button("Start set").click();
+  await expect(button("Edit current set")).toContainText("90 lb × 5 reps");
+  await button("Finish set").click();
+  await expect(button("Edit current set")).toContainText("Next set");
+  await button("Start set").click();
+  await expect(button("Edit current set")).toHaveText(/^3/);
+  await button("Cancel set").click();
+  await expect(button("Edit current set")).toContainText("Next set");
+  await expect(page.getByText(/2 sets ·/)).toBeVisible();
+});

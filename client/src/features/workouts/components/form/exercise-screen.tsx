@@ -297,50 +297,48 @@ export const ExerciseSets = withForm({
                   })}
                 </div>
               </div>
-              {/* Add Set Button */}
-              <div className="pt-4 flex items-stretch gap-2">
-                <Button
-                  type="button"
-                  variant={timer ? "outline" : "default"}
-                  disabled={timer?.clock?.phase.type === "active"}
-                  className="flex-1 py-4 text-base font-semibold"
-                  onClick={() => {
-                    setsField.pushValue({
-                      weight: 0,
-                      reps: 0,
-                      setType: "working",
-                    });
-                    const updatedSets = setsField.state.value || [];
-                    setDialogState({
-                      kind: "new",
-                      setIndex: updatedSets.length - 1,
-                    });
-                  }}
-                >
-                  <Plus className="w-5 h-5 mr-2" />
-                  Add Set
-                </Button>
-                {lastSet ? (
+              {!timer && (
+                <div className="pt-4 flex items-stretch gap-2">
                   <Button
                     type="button"
-                    variant="outline"
-                    disabled={timer?.clock?.phase.type === "active"}
-                    aria-label="Repeat last set"
-                    title="Repeat last set"
-                    data-testid="repeat-set"
-                    className="h-auto w-12 shrink-0 px-0"
+                    className="flex-1 py-4 text-base font-semibold"
                     onClick={() => {
                       setsField.pushValue({
-                        reps: lastSet.reps,
-                        weight: lastSet.weight,
-                        setType: lastSet.setType,
+                        weight: 0,
+                        reps: 0,
+                        setType: "working",
+                      });
+                      const updatedSets = setsField.state.value || [];
+                      setDialogState({
+                        kind: "new",
+                        setIndex: updatedSets.length - 1,
                       });
                     }}
                   >
-                    <Repeat className="w-5 h-5" />
+                    <Plus className="w-5 h-5 mr-2" />
+                    Add Set
                   </Button>
-                ) : null}
-              </div>
+                  {lastSet ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      aria-label="Repeat last set"
+                      title="Repeat last set"
+                      data-testid="repeat-set"
+                      className="h-auto w-12 shrink-0 px-0"
+                      onClick={() => {
+                        setsField.pushValue({
+                          reps: lastSet.reps,
+                          weight: lastSet.weight,
+                          setType: lastSet.setType,
+                        });
+                      }}
+                    >
+                      <Repeat className="w-5 h-5" />
+                    </Button>
+                  ) : null}
+                </div>
+              )}
             </>
           );
         }}

@@ -1,3 +1,4 @@
+import { logLift } from "../helpers/log-lift";
 import { test, expect } from "@playwright/test";
 import { authStatePath, hasAuthState } from "../helpers/local-e2e-auth";
 
@@ -43,12 +44,7 @@ test.describe("Authenticated - Workouts CRUD", () => {
     await page.getByLabel(/search exercises/i).fill(exerciseName);
     await page.getByRole("button", { name: /^add$/i }).click();
 
-    await page.getByRole("button", { name: /add set/i }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-
-    await page.getByLabel(/^weight$/i).fill("135");
-    await page.getByLabel(/^reps$/i).fill("8");
-    await page.getByRole("button", { name: /save set/i }).click();
+    await logLift(page, "8", "135");
     await page.getByRole("button", { name: /back/i }).click();
 
     const createResponsePromise = page.waitForResponse(

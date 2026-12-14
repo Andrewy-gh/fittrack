@@ -1271,6 +1271,130 @@ it("resumes a timed lift, excludes pauses, and records actual rest across exerci
   }
 }, 40000);
 
+it("offers an extra set after finishing a Luna chat plan and reopening it", async () => {
+  const workout = toWorkoutFormDraft({
+    date: new Date().toISOString(),
+    exercises: [
+      { name: "Bench", sets: [{ reps: 5, weight: 90, setType: "working" }] },
+    ],
+  });
+  if (!workout) throw new Error("Expected an editable workout");
+  lunaWorkoutDraftStorage.save(user.id, {
+    conversationId: 3,
+    sourceRunId: 4,
+    workout,
+  });
+  const open = async () => {
+    const draft = lunaWorkoutDraftStorage.load(user.id);
+    if (!draft) throw new Error("Missing Luna draft");
+    await mount("/workouts/new", () => (
+      <NewWorkoutPage
+        user={user}
+        exercises={[]}
+        newWorkoutContext={{ focusTemplates: [] }}
+        workoutsFocus={[]}
+        search={{ exerciseIndex: 0 }}
+        lunaEditor={{ userId: user.id, draft }}
+      />
+    ));
+    await screen.findByRole(
+      "button",
+      { name: "Start set" },
+      { timeout: 10000 },
+    );
+  };
+  await open();
+  fireEvent.click(screen.getByRole("button", { name: "Start set" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Finish set" }));
+  cleanup();
+  await open();
+  expect(
+    screen.getByRole("button", { name: "Edit current set" }),
+  ).toHaveTextContent("Extra set");
+}, 30000);
+
+it("times untimed MCP draft sets in order without appending an extra row", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const now = Date.now();
+  const storage = createWorkoutDraftStorage(localStorage);
+  storage.save(
+    {
+      date: new Date(now).toISOString(),
+      exercises: [
+        {
+          name: "Bench",
+          sets: [
+            {
+              reps: 8,
+              weight: 135,
+              setType: "working",
+              timing: { kind: "lift", seconds: 30, restTargetSeconds: 90 },
+            },
+            { reps: 5, weight: 90, setType: "warmup" },
+            { reps: 3, weight: 110, setType: "working" },
+          ],
+        },
+      ],
+      clock: {
+        origin: now - 200000,
+        phase: {
+          type: "rest",
+          exerciseIndex: 0,
+          name: "Bench",
+          index: 0,
+          end: 100,
+          target: 90,
+        },
+      },
+    },
+    user.id,
+  );
+  await mount("/workouts/new", () => (
+    <NewWorkoutPage
+      user={user}
+      exercises={[]}
+      newWorkoutContext={{ focusTemplates: [] }}
+      workoutsFocus={[]}
+      draftStorage={storage}
+      search={{
+        exerciseIndex: 0,
+        assistantCopy: "55cfdc82-3f73-418f-b4ce-7264391fa991",
+      }}
+    />
+  ));
+  const click = async (name: string) =>
+    fireEvent.click(
+      await screen.findByRole("button", { name }, { timeout: 10000 }),
+    );
+  await screen.findByRole("button", { name: "Start set" }, { timeout: 10000 });
+  const row = (n: number) =>
+    screen.getByRole("button", { name: "Edit set " + n });
+  expect(row(2)).toHaveTextContent("90 lb × 5 reps");
+  expect(row(2)).toHaveTextContent("Warmup");
+  expect(screen.queryByRole("button", { name: "Edit current set" })).toBeNull();
+  await click("Start set");
+  expect(storage.load(user.id)?.clock?.phase).toMatchObject({
+    type: "active",
+    index: 1,
+  });
+  await click("Cancel set");
+  await click("Start set");
+  vi.setSystemTime(now + 15000);
+  await click("Finish set");
+  expect(row(3)).toHaveTextContent("110 lb × 3 reps");
+  await click("Start set");
+  vi.setSystemTime(now + 35000);
+  await click("Finish set");
+  expect(storage.load(user.id)?.exercises[0].sets).toMatchObject([
+    { timing: { seconds: 30, restSeconds: 100 } },
+    { weight: 90, reps: 5, setType: "warmup", timing: { seconds: 15 } },
+    { weight: 110, reps: 3, setType: "working", timing: { seconds: 20 } },
+  ]);
+  expect(
+    screen.getByRole("button", { name: "Edit current set" }),
+  ).toHaveTextContent("Extra set");
+}, 30000);
+
 it("keeps rest attached to the right set after deleting an earlier row and cancelling a start", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   const now = Date.now();
@@ -1329,9 +1453,17 @@ it("keeps rest attached to the right set after deleting an earlier row and cance
   expect(screen.getByRole("group", { name: "Rest timer" })).toHaveTextContent(
     "Ready",
   );
+  const current = () =>
+    screen.getByRole("button", { name: "Edit current set" });
+  expect(screen.queryByRole("button", { name: "Add Set" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Repeat last set" })).toBeNull();
+  expect(current()).toHaveTextContent("Next set");
   await click("Start set");
+  expect(current()).toHaveTextContent(/^2/);
   vi.setSystemTime(now + 5000);
   await click("Cancel set");
+  expect(current()).toHaveTextContent("Next set");
+  expect(storage.load(user.id)?.exercises[0].sets).toHaveLength(1);
   await click("Start set");
   vi.setSystemTime(now + 30000);
   await click("Finish set");

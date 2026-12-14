@@ -164,14 +164,14 @@ test("catalog keeps full names and controls apart at 320px with enlarged text", 
   expect(layout.pageWidth).toBe(layout.viewport);
 });
 
-test("add-set dialog keeps its footer reachable in a short enlarged-text viewport", async ({
+test("next-set dialog keeps its submit button reachable in a short enlarged-text viewport", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 360 });
   await page.goto("/workouts/new?addExercise=true");
   await page.getByRole("button", { name: "Bench Press", exact: true }).click();
-  await page.getByRole("button", { name: "Add Set", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Add Set", exact: true });
+  await page.getByRole("button", { name: "Start set", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Next set", exact: true });
   await page.evaluate(() => (document.documentElement.style.fontSize = "32px"));
   await expect
     .poll(() =>
@@ -185,6 +185,9 @@ test("add-set dialog keeps its footer reachable in a short enlarged-text viewpor
       }),
     )
     .toBe(true);
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog.getByLabel("Reps", { exact: true }).fill("5");
+  await dialog
+    .getByRole("button", { name: "Start timer", exact: true })
+    .click();
   await expect(dialog).toHaveCount(0);
 });

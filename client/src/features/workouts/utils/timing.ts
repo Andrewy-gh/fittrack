@@ -66,6 +66,7 @@ export const clockSchema = v.object({
 });
 export type WorkoutClock = v.InferOutput<typeof clockSchema>;
 export type ClockControl = {
+  generatedWorkout: boolean;
   saving: boolean;
   clock: WorkoutClock | undefined;
   change: (value: WorkoutClock, exercises?: WorkoutExerciseInput[]) => void;

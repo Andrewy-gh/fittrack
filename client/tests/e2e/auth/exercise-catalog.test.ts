@@ -1,3 +1,4 @@
+import { logLift } from "../helpers/log-lift";
 import { expect, test } from "@playwright/test";
 import { authStatePath } from "../helpers/local-e2e-auth";
 
@@ -70,9 +71,7 @@ for (const viewport of [
       await page
         .getByRole("button", { name: catalogName, exact: true })
         .click();
-      await page.getByRole("button", { name: "Add Set", exact: true }).click();
-      await page.getByLabel("Reps", { exact: true }).fill("10");
-      await page.getByRole("button", { name: "Save Set", exact: true }).click();
+      await logLift(page, "10");
       await page.getByRole("button", { name: "Back", exact: true }).click();
       const saved = page.waitForResponse(
         (response) =>
