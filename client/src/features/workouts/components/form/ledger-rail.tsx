@@ -54,7 +54,15 @@ export function WorkoutTimer({
 }) {
   const { clock, change } = timer;
   const seconds = useSeconds(clock);
-  const [correcting, setCorrecting] = useState(false);
+  const [dialog, setDialog] = useState<"edit" | "reset" | null>(null);
+  function reset() {
+    setDialog(null);
+    timer.reset();
+  }
+  function requestReset() {
+    if (timer.hasTimedSets) setDialog("reset");
+    else reset();
+  }
   if (!clock)
     return overview ? (
       <Button
@@ -90,33 +98,77 @@ export function WorkoutTimer({
             variant="ghost"
             size="sm"
             disabled={timer.saving}
-            onClick={() => setCorrecting(true)}
+            onClick={() => setDialog("edit")}
           >
             <Pencil /> Edit time
           </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={timer.saving}
+            onClick={requestReset}
+          >
+            Reset timer
+          </Button>
           <Dialog
-            open={correcting}
-            onOpenChange={setCorrecting}
+            open={dialog === "reset"}
+            onOpenChange={(open) => {
+              if (!open) setDialog(null);
+            }}
+          >
+            <DialogContent className="max-w-sm">
+              <DialogTitle>Reset workout timer?</DialogTitle>
+              <DialogDescription>
+                Completed sets and recorded rest times will stay. Any current
+                rest timer will stop. Workout time will only count from your
+                next start.
+              </DialogDescription>
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setDialog(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  disabled={timer.saving}
+                  onClick={reset}
+                >
+                  Reset timer
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+          <Dialog
+            open={dialog === "edit"}
+            onOpenChange={(open) => {
+              if (!open) setDialog(null);
+            }}
           >
             <DialogContent className="max-w-sm">
               <DialogTitle>Workout time</DialogTitle>
               <DialogDescription>
-                Enter minutes and seconds, such as 28:45. Completed sets stay
-                the same.
+                Enter minutes and seconds, such as 28:45, or 0:00 to reset the
+                timer. Completed sets stay the same.
               </DialogDescription>
               <form
                 className="space-y-3"
                 onSubmit={(event) => {
                   event.preventDefault();
+                  event.stopPropagation();
                   const input = event.currentTarget.querySelector("input");
                   if (!input || clock.pausedAt === undefined) return;
                   const [minutes, remainder] = input.value
                     .split(":")
                     .map(Number);
                   const total = minutes * 60 + remainder;
-                  if (total < 1 || total > maxSeconds) {
+                  if (total === 0) return requestReset();
+                  if (total > maxSeconds) {
                     input.setCustomValidity(
-                      "Enter a time from 0:01 to 10080:00.",
+                      "Enter a time from 0:00 to 10080:00.",
                     );
                     input.reportValidity();
                     return;
@@ -133,7 +185,7 @@ export function WorkoutTimer({
                           }
                         : phase,
                   });
-                  setCorrecting(false);
+                  setDialog(null);
                 }}
               >
                 <Input
