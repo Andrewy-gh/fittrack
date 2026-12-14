@@ -434,7 +434,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
     : 0;
   const word = current.kind === "cardio" ? "interval" : "set";
   const appendLabel = (timer.generatedWorkout ? "Extra " : "Next ") + word;
-  const appending = !active && !planned && sets.length > 0;
+  const appending = !active && !planned;
 
   function start(e: Effort, targetIndex = position) {
     const now = Date.now();
@@ -553,7 +553,11 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
         className="w-full flex items-center gap-3 py-3 text-left"
         type="button"
         aria-label={
-          planned && !active ? "Edit set " + (position + 1) : "Edit current set"
+          active
+            ? "Edit current set"
+            : planned
+              ? "Edit set " + (position + 1)
+              : "Edit " + appendLabel.toLowerCase()
         }
         onClick={() =>
           planned && !active ? editSet(position) : setEditing("next")

@@ -18,10 +18,12 @@ test("times a lift, carry and cardio on a phone, then saves the session", async 
   await button("Start workout").click();
   await add.click();
   await button("Bench Press").click();
+  await expect(button("Edit next set")).toHaveText(/^Next set/);
   await button("Start set").click();
   await page.getByLabel("Weight (lb)").fill("135");
   await page.getByLabel("Reps", { exact: true }).fill("8");
   await button("Start timer").click();
+  await expect(button("Edit current set")).toHaveText(/^1/);
   await button("Pause workout").click();
   await page.reload();
   await expect(button("Finish set")).toBeDisabled();
@@ -43,7 +45,7 @@ test("times a lift, carry and cardio on a phone, then saves the session", async 
   await button("Back").click();
 
   await addCustom("Treadmill Test");
-  await button("Edit current set").click();
+  await button("Edit next interval").click();
   await page.getByLabel("Speed (mph, optional)").fill("6");
   await button("Update set").click();
   await button("Start interval").click();
@@ -97,10 +99,10 @@ test("advances through untimed rows on a phone and keeps the count on cancel", a
   await button("Start set").click();
   await expect(button("Edit current set")).toContainText("90 lb × 5 reps");
   await button("Finish set").click();
-  await expect(button("Edit current set")).toContainText("Next set");
+  await expect(button("Edit next set")).toContainText("Next set");
   await button("Start set").click();
   await expect(button("Edit current set")).toHaveText(/^3/);
   await button("Cancel set").click();
-  await expect(button("Edit current set")).toContainText("Next set");
+  await expect(button("Edit next set")).toContainText("Next set");
   await expect(page.getByText(/2 sets ·/)).toBeVisible();
 });

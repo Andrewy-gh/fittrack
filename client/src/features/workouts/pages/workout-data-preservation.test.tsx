@@ -1156,10 +1156,16 @@ it("resumes a timed lift, excludes pauses, and records actual rest across exerci
   const enter = (name: string, value: string) =>
     fireEvent.change(screen.getByLabelText(name), { target: { value } });
   await open(0);
+  expect(
+    screen.getByRole("button", { name: "Edit next set" }),
+  ).toHaveTextContent(/^Next set/);
   click("Start set");
   enter("Weight (lb)", "135");
   enter("Reps", "8");
   click("Start timer");
+  expect(
+    screen.getByRole("button", { name: "Edit current set" }),
+  ).toHaveTextContent(/^1/);
   advance(18);
   click("Pause workout");
   advance(60);
@@ -1192,7 +1198,7 @@ it("resumes a timed lift, excludes pauses, and records actual rest across exerci
   click("Finish set");
   await open(2);
   advance(20);
-  click("Edit current set");
+  click("Edit next interval");
   enter("Speed (mph, optional)", "6");
   enter("Grade (%, optional)", "1");
   click("Update set");
@@ -1309,7 +1315,7 @@ it("offers an extra set after finishing a Luna chat plan and reopening it", asyn
   cleanup();
   await open();
   expect(
-    screen.getByRole("button", { name: "Edit current set" }),
+    screen.getByRole("button", { name: "Edit extra set" }),
   ).toHaveTextContent("Extra set");
 }, 30000);
 
@@ -1371,7 +1377,7 @@ it("times untimed MCP draft sets in order without appending an extra row", async
     screen.getByRole("button", { name: "Edit set " + n });
   expect(row(2)).toHaveTextContent("90 lb × 5 reps");
   expect(row(2)).toHaveTextContent("Warmup");
-  expect(screen.queryByRole("button", { name: "Edit current set" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Edit extra set" })).toBeNull();
   await click("Start set");
   expect(storage.load(user.id)?.clock?.phase).toMatchObject({
     type: "active",
@@ -1391,7 +1397,7 @@ it("times untimed MCP draft sets in order without appending an extra row", async
     { weight: 110, reps: 3, setType: "working", timing: { seconds: 20 } },
   ]);
   expect(
-    screen.getByRole("button", { name: "Edit current set" }),
+    screen.getByRole("button", { name: "Edit extra set" }),
   ).toHaveTextContent("Extra set");
 }, 30000);
 
@@ -1453,16 +1459,20 @@ it("keeps rest attached to the right set after deleting an earlier row and cance
   expect(screen.getByRole("group", { name: "Rest timer" })).toHaveTextContent(
     "Ready",
   );
-  const current = () =>
-    screen.getByRole("button", { name: "Edit current set" });
   expect(screen.queryByRole("button", { name: "Add Set" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Repeat last set" })).toBeNull();
-  expect(current()).toHaveTextContent("Next set");
+  expect(
+    screen.getByRole("button", { name: "Edit next set" }),
+  ).toHaveTextContent("Next set");
   await click("Start set");
-  expect(current()).toHaveTextContent(/^2/);
+  expect(
+    screen.getByRole("button", { name: "Edit current set" }),
+  ).toHaveTextContent(/^2/);
   vi.setSystemTime(now + 5000);
   await click("Cancel set");
-  expect(current()).toHaveTextContent("Next set");
+  expect(
+    screen.getByRole("button", { name: "Edit next set" }),
+  ).toHaveTextContent("Next set");
   expect(storage.load(user.id)?.exercises[0].sets).toHaveLength(1);
   await click("Start set");
   vi.setSystemTime(now + 30000);
