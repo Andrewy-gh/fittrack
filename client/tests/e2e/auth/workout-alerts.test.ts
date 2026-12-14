@@ -7,13 +7,16 @@ test.use({
   hasTouch: true,
 });
 
-test("workout alerts request permission only on opt-in and replace pending reminders", async ({
-  page,
-}) => {
+test.beforeEach(() => {
   test.skip(
     !hasAuthState(),
     "Requires the local authenticated workout fixture",
   );
+});
+
+test("workout alerts request permission only on opt-in and replace pending reminders", async ({
+  page,
+}) => {
   // Never subscribe a real device or contact a push service during browser tests.
   await page.addInitScript(() => {
     let attempts = 0;
