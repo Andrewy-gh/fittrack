@@ -23,6 +23,7 @@ const rest: WorkoutClock = {
   },
 };
 let played = 0;
+let boundKey: ArrayBuffer | undefined;
 let hidden = false;
 const commands: Record<string, unknown>[] = [];
 const unsubscribe = vi.fn(async () => true);
@@ -36,6 +37,7 @@ const registration = {
     subscribe: async () => ({}),
     getSubscription: async () => ({
       unsubscribe,
+      options: { applicationServerKey: boundKey },
       endpoint: "https://web.push.apple.com/fixture",
       toJSON: () => ({ keys: { auth: "fake", p256dh: "fake" } }),
     }),
@@ -73,6 +75,7 @@ beforeEach(() => {
   commands.length = 0;
   response = undefined;
   unsubscribe.mockClear();
+  boundKey = undefined;
   vi.spyOn(document, "visibilityState", "get").mockImplementation(() =>
     hidden ? "hidden" : "visible",
   );
@@ -432,6 +435,66 @@ it("chimes when editing a live carry target through zero", async () => {
   await tick(30000);
   view.rerender(clock(25));
   expect(played).toBe(2);
+});
+
+it("lets the visible editor play the shared local cue once", async () => {
+  localStorage.setItem("fittrack.timer.fixture", "sound");
+  renderHook(() => useWorkoutAlerts(rest, "fixture"));
+  await act(() => {
+    document.dispatchEvent(new Event("pointerdown"));
+  });
+  const second = renderHook(() => useWorkoutAlerts(rest, "fixture"));
+  second.unmount();
+  await tick(90000);
+  expect(played).toBe(2);
+});
+
+it("turning alerts off in a different draft cancels the device alarm", async () => {
+  await enabled();
+  const copy = renderHook(() =>
+    useWorkoutAlerts(undefined, "fixture", "copy:test"),
+  );
+  await act(() => copy.result.current.choose("off"));
+  await tick(90000);
+  expect(commands.map((c) => c.action)).toEqual(["schedule", "cancel"]);
+  expect(played).toBe(0);
+});
+
+it("clearing a manual draft preserves a running assistant copy", async () => {
+  const copy = renderHook(() => useWorkoutAlerts(rest, "fixture", "copy:test"));
+  await act(() => copy.result.current.loadSetup());
+  await act(() => copy.result.current.choose("background"));
+  await tick(0);
+  const plain = renderHook(() => useWorkoutAlerts(undefined, "fixture"));
+  await act(() => plain.result.current.cancel());
+  expect(commands.map((c) => c.action)).toEqual(["schedule"]);
+});
+
+it("retains uncertainty if a lost response is followed by a 503", async () => {
+  const unbind = bindReminderSession("fixture");
+  response = async () => {
+    throw new Error("lost");
+  };
+  await enabled();
+  response = async () => {
+    throw { status: 503 };
+  };
+  window.dispatchEvent(new Event("online"));
+  await tick(90000);
+  expect(played).toBe(0);
+  expect(commands).toHaveLength(2);
+  unbind();
+});
+
+it("asks to renew a push subscription bound to an old key", async () => {
+  const view = await enabled();
+  boundKey = new Uint8Array([42]).buffer;
+  if (rest.phase.type !== "rest") throw new Error();
+  view.rerender({ ...rest, phase: { ...rest.phase, target: 105 } });
+  await tick(20);
+  expect(unsubscribe).toHaveBeenCalledOnce();
+  expect(view.result.current.mode).toBe("sound");
+  expect(view.result.current.notice).toContain("renewing");
 });
 
 it("prompts for sound before a reopened deadline and unlocks on the next gesture", async () => {

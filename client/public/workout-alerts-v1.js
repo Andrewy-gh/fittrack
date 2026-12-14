@@ -24,12 +24,10 @@ self.addEventListener("notificationclick", (event) => {
     self.clients
       .matchAll({ type: "window", includeUncontrolled: true })
       .then((windows) => {
-        const workout = windows.find(
-          (client) => new URL(client.url).pathname === "/workouts/new",
+        const home = windows.find(
+          (client) => new URL(client.url).pathname === "/",
         );
-        return workout
-          ? workout.focus()
-          : self.clients.openWindow("/workouts/new");
+        return home ? home.focus() : self.clients.openWindow("/");
       }),
   );
 });

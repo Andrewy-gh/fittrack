@@ -1,4 +1,8 @@
-import { putWorkoutTimer, type WorkouttimerCommand } from "@/client";
+import {
+  getWorkoutTimer,
+  putWorkoutTimer,
+  type WorkouttimerCommand,
+} from "@/client";
 
 export type Deadline = { kind: "carry" | "rest"; dueAt: number };
 type Intent = {
@@ -101,6 +105,39 @@ export function requireTimerWorker(registration: ServiceWorkerRegistration) {
   });
 }
 
+export function reminderForDraft(owner: string, draft: string) {
+  const current = latest(owner);
+  return current?.deadline && (current.draft ?? "manual") === draft
+    ? current
+    : undefined;
+}
+
+export class RenewSubscription extends Error {}
+
+export async function checkSubscription(
+  sub: PushSubscription,
+  owner: string,
+  publicKey?: string,
+) {
+  const bound = sub.options?.applicationServerKey;
+  if (!bound) return;
+  const expected =
+    publicKey ??
+    (
+      await getWorkoutTimer({
+        headers: { "x-fittrack-expected-user": owner },
+        throwOnError: true,
+      })
+    ).data.publicKey;
+  const actual = btoa(String.fromCharCode(...new Uint8Array(bound)))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+  if (actual === expected) return;
+  if (read(ownerKey) === owner) await sub.unsubscribe();
+  throw new RenewSubscription();
+}
+
 export async function takeForeground(owner: string, intent: Intent) {
   if (!currentReminder(owner, intent) || !intent.deadline) return false;
   try {
@@ -153,6 +190,10 @@ async function transmit(owner: string, intent: Intent) {
       rememberSubscriber(owner);
     if (read(ownerKey) !== owner || !sub || !keys?.auth || !keys.p256dh)
       throw new Error("Missing subscription");
+    if (read(timerKey(owner)) !== "background") return;
+    await checkSubscription(sub, owner);
+    if (!currentReminder(owner, intent) || deadline.dueAt <= Date.now()) return;
+    const uncertain = pushAttempted(owner, intent);
     // Until a hold succeeds the provider owns this cue, even while the
     // schedule response is in flight.
     if (!save(timerKey(owner) + ".attempt", String(revision)))
@@ -173,6 +214,7 @@ async function transmit(owner: string, intent: Intent) {
         typeof error === "object" &&
         "status" in error &&
         error.status === 503 &&
+        !uncertain &&
         currentReminder(owner, intent)
       )
         save(timerKey(owner) + ".attempt", "");

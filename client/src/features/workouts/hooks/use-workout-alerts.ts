@@ -4,6 +4,9 @@ import type { WorkoutClock } from "../utils/timing";
 import {
   type Deadline,
   confirmed,
+  checkSubscription,
+  RenewSubscription,
+  reminderForDraft,
   currentReminder,
   holdReminder,
   prepareSubscriber,
@@ -115,6 +118,20 @@ export function useWorkoutAlerts(
     },
     [],
   );
+  useEffect(() => {
+    function update(event: StorageEvent) {
+      if (event.key === key) setMode(preference(key));
+    }
+    window.addEventListener("storage", update);
+    return () => window.removeEventListener("storage", update);
+  }, [key]);
+  function renew() {
+    save(key, "sound");
+    setMode("sound");
+    setNotice(
+      "Notifications need renewing. Select Sound + notifications again.",
+    );
+  }
   async function loadSetup() {
     if (!owner || !supported || setup || pending) return;
     setPending(true);
@@ -130,6 +147,14 @@ export function useWorkoutAlerts(
       if (!registration?.active || !data.publicKey)
         throw new Error("Unavailable");
       await requireTimerWorker(registration);
+      const sub = await registration.pushManager.getSubscription();
+      if (sub)
+        try {
+          await checkSubscription(sub, owner, data.publicKey);
+        } catch (error) {
+          if (!(error instanceof RenewSubscription)) throw error;
+          renew();
+        }
       setSetup({ registration, publicKey: data.publicKey });
     } catch {
       setNotice(
@@ -166,6 +191,14 @@ export function useWorkoutAlerts(
     }
     if (!save(key, next))
       setNotice("Couldn’t save alert preferences on this device.");
+    if (next !== "background" && owner) {
+      try {
+        replaceReminder(owner);
+        void syncReminder(owner).catch(() => setNotice(unsynced));
+      } catch {
+        setNotice(unsynced);
+      }
+    }
     setMode(next);
   }
   function cancel(clearSound = true) {
@@ -182,6 +215,10 @@ export function useWorkoutAlerts(
   }
 
   useEffect(() => {
+    if (read(key) != null && preference(key) !== mode) {
+      setMode(preference(key));
+      return;
+    }
     const last = previous.current;
     previous.current = kind && dueAt != null ? { kind, dueAt } : undefined;
     const now = Date.now();
@@ -194,14 +231,30 @@ export function useWorkoutAlerts(
         dueAt != null &&
         dueAt <= now &&
         document.visibilityState === "visible"
-      )
+      ) {
+        const armed = owner && reminderForDraft(owner, draft);
+        if (owner && armed && pushAttempted(owner, armed)) {
+          save(soundKey, "");
+          void takeForeground(owner, armed).then((won) => {
+            if (!currentReminder(owner, armed)) return;
+            if (
+              won &&
+              preference(key) !== "off" &&
+              document.visibilityState === "visible"
+            )
+              chime(audio.current);
+            if (!won) cancel();
+          });
+          return;
+        }
         chime(audio.current);
+      }
       if (last || clock) cancel();
       return;
     }
 
-    // Only the most recently armed local cue for this draft can play.
-    const soundToken = crypto.randomUUID();
+    // Tabs showing the same deadline share a cue. The visible one consumes it.
+    const soundToken = kind + "." + dueAt;
     const shared = save(soundKey, soundToken);
     let disposed = false;
     let held = false;
@@ -255,9 +308,13 @@ export function useWorkoutAlerts(
         intent = replaceReminder(owner, { kind, dueAt }, draft);
         void syncReminder(owner)
           .then(hold)
-          .catch(() => {
-            if (!disposed && intent && currentReminder(owner, intent))
-              setNotice(unsynced);
+          .catch((error) => {
+            if (!disposed && intent && currentReminder(owner, intent)) {
+              if (error instanceof RenewSubscription) {
+                setSetup(undefined);
+                renew();
+              } else setNotice(unsynced);
+            }
           });
       } catch {
         setNotice(unavailable);
@@ -280,6 +337,7 @@ export function useWorkoutAlerts(
       played = true;
       if (
         Date.now() - dueAt > 1000 ||
+        (read(key) != null && preference(key) !== mode) ||
         (shared && read(soundKey) !== soundToken)
       )
         return;
@@ -305,6 +363,7 @@ export function useWorkoutAlerts(
             chime(audio.current);
         });
       } else if (chime(audio.current)) {
+        if (shared) save(soundKey, "");
         if (intent) cancel();
       } else setNotice(soundPrompt);
     }

@@ -1271,6 +1271,39 @@ it("resumes a timed lift, excludes pauses, and records actual rest across exerci
   }
 }, 40000);
 
+it("does not overwrite a pause from another tab during a form edit", async () => {
+  const storage = createWorkoutDraftStorage(localStorage);
+  const clock = {
+    origin: Date.now() - 10000,
+    phase: { type: "ready" as const },
+  };
+  const values = { date: new Date().toISOString(), exercises: [], clock };
+  storage.save(values, user.id);
+  function Form() {
+    const { form } = useNewWorkoutFormWorkflow({
+      user,
+      exercises: [],
+      newWorkoutContext: { focusTemplates: [] },
+      draftStorage: storage,
+    });
+    return (
+      <button
+        onClick={() =>
+          form.setFieldValue("date", new Date(Date.now() - 5000).toISOString())
+        }
+      >
+        Change date
+      </button>
+    );
+  }
+  await mount("/workouts/new", () => <Form />);
+  const button = await screen.findByRole("button", { name: "Change date" });
+  const pausedAt = Date.now();
+  storage.save({ ...values, clock: { ...clock, pausedAt } }, user.id);
+  fireEvent.click(button);
+  expect(storage.load(user.id)?.clock?.pausedAt).toBe(pausedAt);
+});
+
 it("keeps rest attached to the right set after deleting an earlier row and cancelling a start", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   const now = Date.now();

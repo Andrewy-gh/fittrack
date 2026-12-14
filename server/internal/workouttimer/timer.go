@@ -159,8 +159,8 @@ func (s *Service) update(w http.ResponseWriter, r *http.Request) {
 	// Unlike an ordinary cancellation, a cleared row is never success.
 	if c.Action == "cancel" && c.DueAt > 0 {
 		tag, err := s.pool.Exec(ctx, `UPDATE workout_timer SET due_at=NULL, delivery=NULL
-		WHERE user_id=$1 AND device_id=$2 AND revision=$3 AND delivery ? 'held'
-		 AND due_at=$4 AND due_at>now()`, owner, c.DeviceID, c.Revision, time.UnixMilli(c.DueAt).Add(time.Second))
+		WHERE user_id=$1 AND device_id=$2 AND revision=$3 AND due_at>now()
+         AND due_at=$4::timestamptz + CASE WHEN delivery ? 'held' THEN interval '1 second' ELSE interval '0 seconds' END`, owner, c.DeviceID, c.Revision, time.UnixMilli(c.DueAt))
 		if err != nil {
 			fail(w, 500)
 			return

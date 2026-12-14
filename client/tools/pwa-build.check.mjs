@@ -120,8 +120,14 @@ test("production worker always displays a private timer notification", async () 
   assert.ok(worker.includes("/workout-alerts-v1.js"));
   const events = new Map();
   const displayed = [];
+  const opened = [];
+
   const self = {
     addEventListener: (name, callback) => events.set(name, callback),
+    clients: {
+      matchAll: async () => [],
+      openWindow: async (target) => opened.push(target),
+    },
     registration: {
       showNotification: async (title, options) =>
         displayed.push([title, options.body, options.tag]),
@@ -137,6 +143,15 @@ test("production worker always displays a private timer notification", async () 
       waitUntil: () => {},
     });
   }
+  let clicked;
+  events.get("notificationclick")({
+    notification: { tag: "workout-timer", close() {} },
+    waitUntil: (value) => {
+      clicked = value;
+    },
+  });
+  await clicked;
+  assert.deepEqual(opened, ["/"]);
   assert.deepEqual(displayed, [
     ["FitTrack", "Open FitTrack", "workout-timer"],
     ["FitTrack", "Open FitTrack", "workout-timer"],

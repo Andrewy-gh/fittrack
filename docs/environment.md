@@ -71,7 +71,9 @@ private scalar without padding. Generate it once with a cryptographic key genera
 Store it as a runtime secret and keep it out of client builds and logs. The API
 derives the public key. Use an HTTPS `APP_BASE_URL` for the VAPID contact. Without
 the key, in-app sound still works and background delivery is disabled. Changing
-keys requires renewing existing browser subscriptions.
+keys requires renewing existing browser subscriptions. When the browser exposes
+the subscription's application server key, FitTrack checks it before scheduling
+and asks for a new opt-in after rotation.
 
 Migration 48 stores one revision per account and browser installation. Scheduling
 replaces the deadline and encrypted-transport subscription details. Canceling or
@@ -93,7 +95,8 @@ when connectivity returns or the app becomes visible. If the phone remains
 disconnected, a previously scheduled reminder can still arrive. Changing accounts
 retires the previous browser subscription. A push already in transit can arrive
 after cancellation. The notification says only “Open FitTrack” in case a previous
-account signed out offline. The device needs to opt in again after signing out.
+account signed out offline. Tapping opens the home page. Anyone holding the
+device may still see when the alert arrived. Signing out requires fresh opt-in.
 
 A visible editor requests one additional second for a pending reminder. At
 expiry it chimes only after the server confirms the editor claimed that reminder

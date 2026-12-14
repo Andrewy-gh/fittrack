@@ -103,13 +103,28 @@ export function useNewWorkoutFormWorkflow({
     clock,
     user?.id,
     lunaEditor
-      ? "luna:" +
-          lunaEditor.draft.conversationId +
-          ":" +
-          (lunaEditor.draft.sourceRunId ?? 0)
-      : "manual",
+      ? "luna:" + lunaDraftId(lunaEditor.draft)
+      : assistantCopy
+        ? "copy:" + assistantCopy
+        : "manual",
   );
+  // Form edits in another tab can lag an explicit pause or resume. Only
+  // timer actions get to replace a newer persisted clock.
+  const savedClock = useRef(initialClock);
   function persistDraft(values: WorkoutCreateWorkoutHttpBody) {
+    if (savedClock.current === clockRef.current && clockRef.current) {
+      const stored = lunaEditor
+        ? lunaWorkoutDraftStorage.load(lunaEditor.userId)?.workout
+        : draftStorage.load(user?.id);
+      if (
+        stored &&
+        JSON.stringify(stored.clock) !== JSON.stringify(savedClock.current)
+      ) {
+        clockRef.current = stored.clock;
+        setClock(stored.clock);
+      }
+    }
+    savedClock.current = clockRef.current;
     const workout = {
       ...values,
       ...(clockRef.current && { clock: clockRef.current }),
