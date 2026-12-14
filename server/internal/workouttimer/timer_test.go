@@ -20,10 +20,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type capture struct{ requests chan *http.Request }
+type capture struct {
+	requests chan *http.Request
+	release  chan struct{}
+}
 
 func (c capture) Do(r *http.Request) (*http.Response, error) {
 	c.requests <- r
+	if c.release != nil {
+		select {
+		case <-c.release:
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		}
+	}
 	return &http.Response{StatusCode: 201, Body: http.NoBody}, nil
 }
 
@@ -93,6 +103,9 @@ func TestReminderLifecycle(t *testing.T) {
 		require.Equal(t, status, w.Code)
 	}
 	send(204)
+	send(204) // identical retry after a lost acknowledgement
+	cmd.DueAt++
+	send(409)
 	cmd.Revision = 3
 	cmd.Action = "cancel"
 	send(204)
@@ -117,14 +130,15 @@ func TestReminderLifecycle(t *testing.T) {
 	send(204)
 	// A different process can recover the deadline. Both use a fake transport
 	// so this test cannot contact a device or an external push provider.
-	out := capture{make(chan *http.Request, 4)}
+	out := capture{requests: make(chan *http.Request, 4)}
 	restarted, err := New(pool, slog.Default(), "https://fit.test", private)
 	require.NoError(t, err)
 	restarted.push.HTTPClient = out
 	service.push.HTTPClient = out
 	run, stop := context.WithCancel(t.Context())
 	defer stop()
-	go restarted.Run(run)
+	done := make(chan struct{})
+	go func() { defer close(done); restarted.Run(run) }()
 	select {
 	case req := <-out.requests:
 		require.GreaterOrEqual(t, time.Now().UnixMilli(), cmd.DueAt)
@@ -138,10 +152,40 @@ func TestReminderLifecycle(t *testing.T) {
 		t.Fatal("pending timer was not recovered")
 	}
 	stop()
-	_, err = service.next(t.Context())
+	<-done
+	// A canceled scheduler query can close its connection mid-PrepareConn.
+	pool.Reset()
+	wait, extra, err := service.next(t.Context())
+	require.Nil(t, extra)
+	require.Less(t, wait, 10*time.Second)
 	require.NoError(t, err)
 	require.Empty(t, out.requests)
 	var cleared bool
 	require.NoError(t, pool.QueryRow(ctx, "SELECT due_at IS NULL AND delivery IS NULL FROM workout_timer WHERE user_id=$1", id).Scan(&cleared))
 	require.True(t, cleared)
+
+	// The surviving peer slept before the writer scheduled the timers. No
+	// wake signal reaches it. Block every provider response until all three
+	// requests have started to exercise independent delivery.
+	burst := capture{requests: make(chan *http.Request, 3), release: make(chan struct{})}
+	restarted.push.HTTPClient = burst
+	ctx2, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	finished := make(chan struct{})
+	go func() { defer close(finished); restarted.Run(ctx2) }()
+	defer func() { cancel(); <-finished }()
+	cmd.DueAt = time.Now().Add(400 * time.Millisecond).UnixMilli()
+	for range 3 {
+		cmd.DeviceID = uuid.NewString()
+		send(204)
+	}
+	timeout := time.After(8 * time.Second)
+	for range 3 {
+		select {
+		case <-burst.requests:
+		case <-timeout:
+			t.Fatal("a slow delivery or missed wakeup blocked other reminders")
+		}
+	}
+	close(burst.release)
 }

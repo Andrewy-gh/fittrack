@@ -1,0 +1,223 @@
+import { putWorkoutTimer, type WorkouttimerCommand } from "@/client";
+
+export type Deadline = { kind: "carry" | "rest"; dueAt: number };
+type Intent = {
+  deviceId: string;
+  revision: number;
+  deadline?: Deadline;
+};
+
+const ownerKey = "fittrack.timer.subscriber";
+export const timerKey = (owner?: string) =>
+  "fittrack.timer." + (owner ?? "demo");
+
+export function read(key: string) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+export function save(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function rememberSubscriber(owner: string) {
+  if (!save(ownerKey, owner)) throw new Error("Cannot remember subscriber");
+}
+
+function latest(owner: string): Intent | undefined {
+  try {
+    return JSON.parse(read(timerKey(owner) + ".intent") ?? "null") ?? undefined;
+  } catch {
+    return;
+  }
+}
+
+// Save only the desired state. Never write a subscription endpoint or push
+// keys to app storage. A newer edit in any tab supersedes all older requests.
+export function replaceReminder(owner: string, deadline?: Deadline) {
+  const previous = latest(owner);
+  // An installation may already have a pending reminder from the preview.
+  const legacyDevice = read(timerKey(owner) + ".device");
+  if (!deadline && !previous?.deadline && (previous || !legacyDevice)) return;
+  const intent: Intent = {
+    deviceId: previous?.deviceId ?? legacyDevice ?? crypto.randomUUID(),
+    revision: Math.max(
+      Date.now(),
+      (previous?.revision ?? Number(read(timerKey(owner) + ".revision"))) + 1,
+    ),
+    deadline,
+  };
+  if (!save(timerKey(owner) + ".intent", JSON.stringify(intent)))
+    throw new Error("Storage unavailable");
+  return intent;
+}
+
+export function currentReminder(owner: string, intent: Intent) {
+  const current = latest(owner);
+  return (
+    current?.deviceId === intent.deviceId &&
+    current.revision === intent.revision
+  );
+}
+
+async function send(owner: string, body: WorkouttimerCommand) {
+  await putWorkoutTimer({
+    body,
+    headers: { "x-fittrack-expected-user": owner },
+    throwOnError: true,
+  });
+}
+
+export async function holdReminder(owner: string, intent: Intent) {
+  if (!currentReminder(owner, intent)) return false;
+  await send(owner, {
+    deviceId: intent.deviceId,
+    revision: intent.revision,
+    action: "hold",
+  });
+  return true;
+}
+
+export const reconciled = "fittrack:reminder-synced";
+const sending = new Map<string, Promise<void>>();
+
+export function pushAttempted(owner: string, intent: Intent) {
+  return read(timerKey(owner) + ".attempt") === String(intent.revision);
+}
+
+// An ambiguous response is retried with the same revision. The server only
+// accepts an exact replay while the original reminder is still pending.
+async function transmit(owner: string, intent: Intent) {
+  const { deviceId, revision, deadline } = intent;
+  if (navigator.onLine === false) throw new Error("Offline");
+  if (deadline) {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const sub = await registration?.pushManager.getSubscription();
+    const keys = sub?.toJSON().keys;
+    if (!currentReminder(owner, intent) || deadline.dueAt <= Date.now()) return;
+    if (
+      read(ownerKey) === null &&
+      read(timerKey(owner)) === "background" &&
+      read(timerKey(owner) + ".device")
+    )
+      rememberSubscriber(owner);
+    if (read(ownerKey) !== owner || !sub || !keys?.auth || !keys.p256dh)
+      throw new Error("Missing subscription");
+    // Until a hold succeeds the provider owns this cue, even while the
+    // schedule response is in flight.
+    if (!save(timerKey(owner) + ".attempt", String(revision)))
+      throw new Error("Storage unavailable");
+    await send(owner, {
+      deviceId,
+      revision,
+      action: "schedule",
+      ...deadline,
+      endpoint: sub.endpoint,
+      auth: keys.auth,
+      p256dh: keys.p256dh,
+    });
+  } else {
+    await send(owner, { deviceId, revision, action: "cancel" });
+  }
+  if (currentReminder(owner, intent)) {
+    save(timerKey(owner) + ".synced", String(revision));
+    window.dispatchEvent(new CustomEvent(reconciled, { detail: owner }));
+  }
+}
+
+export function confirmed(owner: string, intent: Intent) {
+  return read(timerKey(owner) + ".synced") === String(intent.revision);
+}
+
+export function syncReminder(owner: string) {
+  let intent = latest(owner);
+  if (!intent || confirmed(owner, intent)) return Promise.resolve();
+  if (intent.deadline && intent.deadline.dueAt <= Date.now())
+    intent = replaceReminder(owner);
+  if (!intent) return Promise.resolve();
+  const id = owner + "." + intent.revision;
+  const pending = sending.get(id);
+  if (pending) return pending;
+  const request = transmit(owner, intent).finally(() => sending.delete(id));
+  sending.set(id, request);
+  return request;
+}
+
+let retiring: Promise<void> | undefined;
+function retireSubscriber(owner: string, signedIn = true) {
+  if (read(ownerKey) !== owner) return Promise.resolve();
+  save(timerKey(owner), "off");
+  try {
+    replaceReminder(owner);
+  } catch {
+    /* Still revoke the browser subscription. */
+  }
+  const cancel = signedIn
+    ? syncReminder(owner).catch(() => {})
+    : Promise.resolve();
+  const revoke = async () => {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    const sub = await registration?.pushManager.getSubscription();
+    if (sub && !(await sub.unsubscribe()))
+      throw new Error("Subscription still active");
+    if (read(ownerKey) === owner) save(ownerKey, "");
+  };
+  // An account change can happen after the old credentials have expired.
+  // Unsubscribing invalidates that endpoint even if the PUT cannot run.
+  retiring = Promise.all([revoke(), cancel])
+    .then(() => {})
+    .finally(() => {
+      retiring = undefined;
+    });
+  return retiring;
+}
+
+export async function prepareSubscriber(owner: string) {
+  await retiring;
+  const previous = read(ownerKey);
+  if (previous && previous !== owner) await retireSubscriber(previous, false);
+}
+
+export async function signOutWithReminders(user: {
+  id: string;
+  signOut(): Promise<void>;
+}) {
+  if (read(ownerKey) === user.id) {
+    // A network stall must not lock the user into the app.
+    await Promise.race([
+      retireSubscriber(user.id).catch(() => {}),
+      new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+    ]);
+  }
+  await user.signOut();
+}
+
+// Lives above the editor so a failed cancel still gets retried after the
+// workout is saved, discarded or closed and the user navigates elsewhere.
+export function bindReminderSession(owner?: string) {
+  function reconcile() {
+    const previous = read(ownerKey);
+    if (previous && previous !== owner) {
+      if (!retiring) void retireSubscriber(previous, false).catch(() => {});
+    } else if (owner) {
+      void syncReminder(owner).catch(() => {});
+    }
+  }
+  function visible() {
+    if (document.visibilityState === "visible") reconcile();
+  }
+  reconcile();
+  window.addEventListener("online", reconcile);
+  document.addEventListener("visibilitychange", visible);
+  return () => {
+    window.removeEventListener("online", reconcile);
+    document.removeEventListener("visibilitychange", visible);
+  };
+}

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
@@ -189,7 +190,10 @@ func (s *Service) update(w http.ResponseWriter, r *http.Request) {
     VALUES ($1,$2,$3,$4,$5::jsonb)
     ON CONFLICT (user_id,device_id) DO UPDATE SET revision=excluded.revision,
     due_at=excluded.due_at,delivery=excluded.delivery
-    WHERE workout_timer.revision < excluded.revision`, owner, c.DeviceID, c.Revision, when, payload)
+    WHERE workout_timer.revision < excluded.revision
+       OR (workout_timer.revision = excluded.revision
+           AND workout_timer.due_at IS NOT DISTINCT FROM excluded.due_at
+           AND workout_timer.delivery IS NOT DISTINCT FROM excluded.delivery)`, owner, c.DeviceID, c.Revision, when, payload)
 		changed, err = tag.RowsAffected(), e
 	default:
 		fail(w, 400)
@@ -211,14 +215,33 @@ func (s *Service) update(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
+const peerRescan = 4 * time.Second
+
 // Run restores the earliest pending deadline on startup. Updates wake the
 // scheduler immediately. An occasional rescan covers other processes exiting.
 func (s *Service) Run(ctx context.Context) {
 	if s.push.VAPIDPublicKey == "" {
 		return
 	}
+	// Reserve capacity before claiming so no claimed delivery waits in a queue.
+	slots := make(chan struct{}, 8)
+	var sending sync.WaitGroup
+	defer sending.Wait()
 	for ctx.Err() == nil {
-		wait, err := s.next(ctx)
+		select {
+		case slots <- struct{}{}:
+		case <-ctx.Done():
+			return
+		}
+		wait, d, err := s.next(ctx)
+		if d != nil {
+			sending.Go(func() {
+				defer func() { <-slots }()
+				s.deliver(ctx, d)
+			})
+			continue
+		}
+		<-slots
 		if err != nil {
 			if ctx.Err() != nil {
 				return
@@ -233,41 +256,44 @@ func (s *Service) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-s.wake:
-		case <-time.After(min(wait, 30*time.Second)):
+		case <-time.After(min(wait, peerRescan)):
 		}
 	}
 }
 
-func (s *Service) next(ctx context.Context) (time.Duration, error) {
+func (s *Service) next(ctx context.Context) (time.Duration, *delivery, error) {
 	var due *time.Time
 	if err := s.pool.QueryRow(ctx, "SELECT public.next_workout_timer()").Scan(&due); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	if due == nil {
-		return 30 * time.Second, nil
+		return peerRescan, nil, nil
 	}
 	if wait := time.Until(*due); wait > 0 {
-		return wait, nil
+		return wait, nil, nil
 	}
 	var raw []byte
 	if err := s.pool.QueryRow(ctx, "SELECT public.take_workout_timer()").Scan(&raw); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	var d delivery
 	if len(raw) == 0 || json.Unmarshal(raw, &d) != nil || !d.valid() {
-		return 0, nil
+		return 0, nil, nil
 	}
+	return 0, &d, nil
+}
+
+func (s *Service) deliver(ctx context.Context, d *delivery) {
 	// Claim before posting. Retrying an ambiguous provider response could
 	// ring twice. Never log the subscription URL, keys or provider body.
 	msg, _ := json.Marshal(map[string]string{"kind": d.Kind})
 	res, err := webpush.SendNotificationWithContext(ctx, msg, &d.Subscription, &s.push)
 	if err != nil {
 		s.logger.Warn("workout push failed")
-		return 0, nil
+		return
 	}
 	res.Body.Close()
 	if res.StatusCode/100 != 2 {
 		s.logger.Warn("workout push declined", "status", res.StatusCode)
 	}
-	return 0, nil
 }

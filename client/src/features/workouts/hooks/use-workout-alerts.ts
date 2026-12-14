@@ -1,14 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  getWorkoutTimer,
-  putWorkoutTimer,
-  type WorkouttimerCommand,
-} from "@/client";
+import { getWorkoutTimer } from "@/client";
 import type { WorkoutClock } from "../utils/timing";
+import {
+  type Deadline,
+  confirmed,
+  currentReminder,
+  holdReminder,
+  prepareSubscriber,
+  pushAttempted,
+  read,
+  reconciled,
+  rememberSubscriber,
+  replaceReminder,
+  save,
+  syncReminder,
+  timerKey,
+} from "../utils/workout-reminders";
 
 type Mode = "off" | "sound" | "background";
-type Deadline = { kind: "carry" | "rest"; dueAt: number };
-
 /** Derive a wall-clock deadline from the local draft, excluding pauses. */
 export function workoutDeadline(clock?: WorkoutClock): Deadline | undefined {
   if (!clock || clock.pausedAt != null) return;
@@ -23,22 +32,6 @@ export function workoutDeadline(clock?: WorkoutClock): Deadline | undefined {
       kind: "carry",
       dueAt: Math.round(clock.origin + (p.start + p.effort.carryTarget) * 1000),
     };
-}
-
-function read(key: string) {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-function save(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function preference(key: string): Mode {
@@ -67,18 +60,6 @@ function chime(audio: AudioContext | undefined) {
   }
 }
 
-type Device = { deviceId: string; revision: number };
-function nextDevice(key: string): Device {
-  const deviceId = read(key + ".device") ?? crypto.randomUUID();
-  const revision = Math.max(Date.now(), Number(read(key + ".revision")) + 1);
-  if (
-    !save(key + ".device", deviceId) ||
-    !save(key + ".revision", String(revision))
-  )
-    throw new Error("Storage unavailable");
-  return { deviceId, revision };
-}
-
 const unavailable =
   "Background alerts unavailable. Keep FitTrack open for sound.";
 const unsynced =
@@ -89,7 +70,7 @@ export type WorkoutAlerts = ReturnType<typeof useWorkoutAlerts>;
 
 /** Follow the draft's deadline independently of the display repaint interval. */
 export function useWorkoutAlerts(clock?: WorkoutClock, owner?: string) {
-  const key = "fittrack.timer." + (owner ?? "demo");
+  const key = timerKey(owner);
   const [mode, setMode] = useState<Mode>(() => preference(key));
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
@@ -98,7 +79,7 @@ export function useWorkoutAlerts(clock?: WorkoutClock, owner?: string) {
     publicKey: string;
   }>();
   const audio = useRef<AudioContext | undefined>(undefined);
-  const active = useRef<Device | undefined>(undefined);
+  const previous = useRef<Deadline | undefined>(undefined);
   const deadline = workoutDeadline(clock);
   const kind = deadline?.kind;
   const dueAt = deadline?.dueAt;
@@ -128,9 +109,10 @@ export function useWorkoutAlerts(clock?: WorkoutClock, owner?: string) {
     [],
   );
   async function loadSetup() {
-    if (!supported || setup || pending) return;
+    if (!owner || !supported || setup || pending) return;
     setPending(true);
     try {
+      await prepareSubscriber(owner);
       const [registration, { data }] = await Promise.all([
         navigator.serviceWorker.getRegistration(),
         getWorkoutTimer({
@@ -154,7 +136,7 @@ export function useWorkoutAlerts(clock?: WorkoutClock, owner?: string) {
     setNotice("");
     if (next !== "off") prepare(true);
     if (next === "background") {
-      if (!setup) return;
+      if (!setup || !owner) return;
       setPending(true);
       try {
         // Start subscription directly from the tap so iOS can show its consent UI.
@@ -162,6 +144,7 @@ export function useWorkoutAlerts(clock?: WorkoutClock, owner?: string) {
           userVisibleOnly: true,
           applicationServerKey: setup.publicKey,
         });
+        rememberSubscriber(owner);
       } catch {
         setNotice(
           Notification.permission === "denied"
@@ -177,125 +160,138 @@ export function useWorkoutAlerts(clock?: WorkoutClock, owner?: string) {
       setNotice("Couldn’t save alert preferences on this device.");
     setMode(next);
   }
-  async function send(body: WorkouttimerCommand) {
-    await putWorkoutTimer({
-      body,
-      headers: { "x-fittrack-expected-user": owner },
-      throwOnError: true,
-    });
-  }
-
   function cancel() {
-    const device = active.current;
-    active.current = undefined;
-    if (!device || read(key + ".revision") !== String(device.revision)) return;
+    if (!owner) return;
     try {
-      void send({ ...nextDevice(key), action: "cancel" }).catch(() =>
-        setNotice(unsynced),
-      );
+      // Explicit changes cancel the latest device deadline even when another
+      // tab has since reopened and registered the same draft.
+      replaceReminder(owner);
+      void syncReminder(owner).catch(() => setNotice(unsynced));
     } catch {
       setNotice(unsynced);
     }
   }
 
   useEffect(() => {
-    if (mode === "off" || !kind || dueAt == null || dueAt <= Date.now()) {
+    const last = previous.current;
+    previous.current = kind && dueAt != null ? { kind, dueAt } : undefined;
+    const now = Date.now();
+    if (mode === "off" || !kind || dueAt == null || dueAt <= now) {
+      if (
+        mode !== "off" &&
+        kind === "rest" &&
+        last?.kind === "rest" &&
+        last.dueAt > now &&
+        dueAt != null &&
+        dueAt <= now &&
+        document.visibilityState === "visible"
+      )
+        chime(audio.current);
       cancel();
       return;
     }
+
     let disposed = false;
-    let registered = false;
     let held = false;
+    let requesting = false;
     let played = false;
-    let device: Device | undefined;
-    let holdTimer: number | undefined;
-    if (mode === "background" && supported) {
+    let intent: ReturnType<typeof replaceReminder>;
+    const soundPrompt = "Tap Preview sound to enable audio.";
+    if (!audio.current || audio.current.state !== "running") {
+      setNotice(soundPrompt);
+    }
+    function unlock() {
+      prepare(true);
+      if (audio.current?.state === "running")
+        setNotice((value) => (value === soundPrompt ? "" : value));
+    }
+    function hold() {
+      if (
+        disposed ||
+        !owner ||
+        !intent ||
+        held ||
+        requesting ||
+        !dueAt ||
+        dueAt - Date.now() > 2000 ||
+        dueAt <= Date.now() ||
+        document.visibilityState !== "visible" ||
+        audio.current?.state !== "running" ||
+        !confirmed(owner, intent)
+      )
+        return;
+      requesting = true;
+      void holdReminder(owner, intent)
+        .then((ok) => {
+          held = ok;
+        })
+        .catch(() => {
+          /* The server still owns this alert. */
+        })
+        .finally(() => {
+          requesting = false;
+        });
+    }
+    function synced(event: Event) {
+      if (!(event instanceof CustomEvent) || event.detail !== owner) return;
+      setNotice((value) => (value === unsynced ? "" : value));
+      hold();
+    }
+    window.addEventListener(reconciled, synced);
+    if (mode === "background" && supported && owner) {
       try {
-        device = nextDevice(key);
-        active.current = device;
+        intent = replaceReminder(owner, { kind, dueAt });
+        void syncReminder(owner)
+          .then(hold)
+          .catch(() => {
+            if (!disposed && intent && currentReminder(owner, intent))
+              setNotice(unsynced);
+          });
       } catch {
         setNotice(unavailable);
       }
     } else cancel();
 
-    async function schedule(current: Device) {
-      try {
-        const registration = await navigator.serviceWorker.getRegistration();
-        const sub = await registration?.pushManager.getSubscription();
-        const keys = sub?.toJSON().keys;
-        if (disposed) return;
-        if (!sub || !keys?.auth || !keys.p256dh)
-          throw new Error("Missing subscription");
-        await send({
-          ...current,
-          action: "schedule",
-          kind,
-          dueAt,
-          endpoint: sub.endpoint,
-          auth: keys.auth,
-          p256dh: keys.p256dh,
-        });
-        registered = true;
-        if (!disposed) setNotice("");
-      } catch {
-        if (!disposed) {
-          setNotice(unsynced);
-          cancel();
-        }
-      }
-    }
-    if (device) void schedule(device);
-    if (device)
-      holdTimer = window.setTimeout(
-        () => {
-          if (
-            device &&
-            registered &&
-            document.visibilityState === "visible" &&
-            audio.current?.state === "running"
-          ) {
-            void send({ ...device, action: "hold" })
-              .then(() => {
-                held = true;
-              })
-              .catch(() => {
-                /* The server still owns this alert. */
-              });
-          }
-        },
-        Math.max(0, dueAt - Date.now() - 2000),
-      );
+    const holdTimer = window.setTimeout(hold, Math.max(0, dueAt - now - 2000));
     function expire() {
       if (
         disposed ||
         played ||
         !dueAt ||
-        Date.now() < dueAt ||
         document.visibilityState !== "visible"
       )
         return;
+      if (Date.now() < dueAt) {
+        hold();
+        return;
+      }
       played = true;
-      if (Date.now() - dueAt > 1000 || (registered && !held)) return;
+      if (Date.now() - dueAt > 1000) return;
       if (
-        device &&
-        registered &&
-        read(key + ".revision") !== String(device.revision)
+        owner &&
+        intent &&
+        (!currentReminder(owner, intent) ||
+          (pushAttempted(owner, intent) && !held))
       )
         return;
-      if (chime(audio.current)) cancel();
-      else if (!registered)
-        setNotice("Sound paused. Tap Preview sound to enable audio.");
+      if (chime(audio.current)) {
+        if (intent) cancel();
+      } else setNotice(soundPrompt);
     }
     const expiry = window.setTimeout(expire, Math.max(0, dueAt - Date.now()));
     document.addEventListener("visibilitychange", expire);
+    document.addEventListener("pointerdown", unlock, { once: true });
+    document.addEventListener("keydown", unlock, { once: true });
     return () => {
       disposed = true;
       window.clearTimeout(expiry);
       window.clearTimeout(holdTimer);
+      window.removeEventListener(reconciled, synced);
       document.removeEventListener("visibilitychange", expire);
+      document.removeEventListener("pointerdown", unlock);
+      document.removeEventListener("keydown", unlock);
     };
-    // A view unmount can mean a locked or closed PWA. Only actual clock
-    // transitions cancel the server deadline. Reopening reconciles the draft.
+    // Closing a view or locking the phone must leave the server deadline armed.
   }, [key, mode, kind, dueAt, supported]);
 
   return {

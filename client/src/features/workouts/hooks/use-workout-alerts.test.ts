@@ -1,5 +1,10 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  bindReminderSession,
+  signOutWithReminders,
+  prepareSubscriber,
+} from "../utils/workout-reminders";
 import { client } from "@/client/client.gen";
 import type { WorkoutClock } from "../utils/timing";
 import { pauseOrResume } from "../utils/timing";
@@ -20,11 +25,14 @@ const rest: WorkoutClock = {
 let played = 0;
 let hidden = false;
 const commands: Record<string, unknown>[] = [];
+const unsubscribe = vi.fn(async () => true);
+let response: (() => Promise<Response>) | undefined;
 const registration = {
   active: {},
   pushManager: {
     subscribe: async () => ({}),
     getSubscription: async () => ({
+      unsubscribe,
       endpoint: "https://web.push.apple.com/fixture",
       toJSON: () => ({ keys: { auth: "fake", p256dh: "fake" } }),
     }),
@@ -60,6 +68,8 @@ beforeEach(() => {
   played = 0;
   hidden = false;
   commands.length = 0;
+  response = undefined;
+  unsubscribe.mockClear();
   vi.spyOn(document, "visibilityState", "get").mockImplementation(() =>
     hidden ? "hidden" : "visible",
   );
@@ -76,6 +86,7 @@ beforeEach(() => {
       if (request.method === "GET")
         return Response.json({ publicKey: "fixture" });
       commands.push(await request.json());
+      if (response) return response();
       return new Response(null, { status: 204 });
     },
   });
@@ -183,4 +194,136 @@ it("never arms a background notification in sound-only mode", async () => {
   await tick(90000);
   expect(played).toBe(2);
   expect(commands).toEqual([]);
+});
+
+it("cancels the latest reminder from either tab and silences the other editor", async () => {
+  const first = await enabled();
+  const second = renderHook(() => useWorkoutAlerts(rest, "fixture"));
+  await tick(0);
+  await act(() => second.result.current.prepare());
+  first.rerender(pauseOrResume(rest, Date.now()));
+  await tick(90000);
+  expect(commands.map((c) => c.action)).toEqual([
+    "schedule",
+    "schedule",
+    "cancel",
+  ]);
+  expect(commands[2]?.revision).toBeGreaterThan(Number(commands[1]?.revision));
+  expect(played).toBe(0);
+});
+
+it("retires the previous subscription on account replacement", async () => {
+  const view = await enabled();
+  view.unmount();
+  const release = bindReminderSession("someone-else");
+  await prepareSubscriber("someone-else");
+  expect(unsubscribe).toHaveBeenCalledOnce();
+  expect(localStorage.getItem("fittrack.timer.fixture")).toBe("off");
+  expect(commands.map((c) => c.action)).toEqual(["schedule"]);
+  release();
+});
+
+it("cancels before sign out and revokes the shared installation", async () => {
+  const view = await enabled();
+  view.unmount();
+  const signOut = vi.fn(async () => {
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(commands.at(-1)?.action).toBe("cancel");
+  });
+  await signOutWithReminders({ id: "fixture", signOut });
+  expect(signOut).toHaveBeenCalledOnce();
+});
+
+it("sends only the latest offline edit on reconnect and retries a failed cancel after unmount", async () => {
+  const release = bindReminderSession("fixture");
+  const view = await enabled();
+  if (rest.phase.type !== "rest") throw new Error();
+  response = async () => {
+    throw new TypeError("network down");
+  };
+  for (const target of [105, 120]) {
+    view.rerender({ ...rest, phase: { ...rest.phase, target } });
+    await tick(1);
+  }
+  response = undefined;
+  window.dispatchEvent(new Event("online"));
+  await tick(1);
+  expect(
+    commands.filter((c) => c.action === "schedule").map((c) => c.dueAt),
+  ).toEqual([200000, 215000, 230000, 230000]);
+  expect(commands[2]?.revision).toBe(commands[3]?.revision);
+  response = async () => {
+    throw new TypeError("network down");
+  };
+  await act(() => view.result.current.choose("off"));
+  await tick(1);
+  view.unmount();
+  response = undefined;
+  window.dispatchEvent(new Event("online"));
+  await tick(1);
+  expect(commands.slice(-2).map((c) => c.action)).toEqual(["cancel", "cancel"]);
+  expect(commands[4]?.revision).toBe(commands[5]?.revision);
+  release();
+});
+
+it("leaves playback to the push when a schedule acknowledgement is late", async () => {
+  let resolve!: (r: Response) => void;
+  response = () =>
+    new Promise<Response>((done) => {
+      resolve = done;
+    });
+  await enabled();
+  await tick(90000);
+  expect(played).toBe(0);
+  resolve(new Response(null, { status: 204 }));
+  await tick(1);
+  expect(commands.map((c) => c.action)).toEqual(["schedule"]);
+});
+
+it("requests a hold as soon as a one-second target is confirmed", async () => {
+  const view = await enabled();
+  if (rest.phase.type !== "rest") throw new Error();
+  let resolve!: (r: Response) => void;
+  response = () =>
+    new Promise<Response>((done) => {
+      resolve = done;
+    });
+  view.rerender({ ...rest, phase: { ...rest.phase, target: 1 } });
+  await tick(150);
+  response = undefined;
+  resolve(new Response(null, { status: 204 }));
+  await tick(850);
+  expect(commands.map((c) => c.action)).toEqual([
+    "schedule",
+    "schedule",
+    "hold",
+    "cancel",
+  ]);
+  expect(played).toBe(2);
+});
+
+it("chimes once when subtracting 15s crosses zero, never on reopening overdue", async () => {
+  const view = await enabled();
+  if (rest.phase.type !== "rest") throw new Error();
+  await tick(80000);
+  const overdue = { ...rest, phase: { ...rest.phase, target: 75 } };
+  view.rerender(overdue);
+  await tick(0);
+  expect(commands.map((c) => c.action)).toEqual(["schedule", "cancel"]);
+  expect(played).toBe(2);
+  view.unmount();
+  renderHook(() => useWorkoutAlerts(overdue, "fixture"));
+  await tick(15000);
+  expect(played).toBe(2);
+});
+
+it("prompts for sound before a reopened deadline and unlocks on the next gesture", async () => {
+  localStorage.setItem("fittrack.timer.fixture", "sound");
+  const view = renderHook(() => useWorkoutAlerts(rest, "fixture"));
+  expect(view.result.current.notice).toContain("Preview sound");
+  await act(() => {
+    document.dispatchEvent(new Event("pointerdown"));
+  });
+  await tick(90000);
+  expect(played).toBe(2);
 });
