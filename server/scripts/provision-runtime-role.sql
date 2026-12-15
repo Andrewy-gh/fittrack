@@ -103,6 +103,8 @@ GRANT USAGE ON SEQUENCE
     ai_chat_message_id_seq, ai_chat_run_id_seq
 TO fittrack_app;
 
+GRANT SELECT, INSERT, UPDATE ON workout_timer TO fittrack_app;
+GRANT EXECUTE ON FUNCTION public.next_workout_timer(), public.take_workout_timer() TO fittrack_app;
 GRANT EXECUTE ON FUNCTION current_user_id() TO fittrack_app;
 DO $$
 DECLARE

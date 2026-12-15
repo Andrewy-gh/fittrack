@@ -32,6 +32,7 @@ import {
   getWorkoutsContributionData,
   getWorkoutsFocusValues,
   getWorkoutsNewWorkoutContext,
+  getWorkoutTimer,
   type Options,
   patchExercisesById,
   patchExercisesByIdHistorical1Rm,
@@ -54,6 +55,7 @@ import {
   putExerciseTargetsById,
   putTrainingProfile,
   putWorkoutsById,
+  putWorkoutTimer,
 } from "../sdk.gen";
 import type {
   DeleteAccountData,
@@ -133,6 +135,9 @@ import type {
   GetWorkoutsNewWorkoutContextError,
   GetWorkoutsNewWorkoutContextResponse,
   GetWorkoutsResponse,
+  GetWorkoutTimerData,
+  GetWorkoutTimerError,
+  GetWorkoutTimerResponse,
   PatchExercisesByIdData,
   PatchExercisesByIdError,
   PatchExercisesByIdHistorical1RmData,
@@ -189,6 +194,8 @@ import type {
   PutTrainingProfileResponse,
   PutWorkoutsByIdData,
   PutWorkoutsByIdError,
+  PutWorkoutTimerData,
+  PutWorkoutTimerError,
 } from "../types.gen";
 
 /**
@@ -1401,6 +1408,61 @@ export const putTrainingProfileMutation = (
   > = {
     mutationFn: async (fnOptions) => {
       const { data } = await putTrainingProfile({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
+
+export const getWorkoutTimerQueryKey = (
+  options?: Options<GetWorkoutTimerData>,
+) => createQueryKey("getWorkoutTimer", options, false, ["workouts"]);
+
+/**
+ * Get the public Web Push key for workout reminders
+ */
+export const getWorkoutTimerQueryOptions = (
+  options?: Options<GetWorkoutTimerData>,
+) =>
+  queryOptions<
+    GetWorkoutTimerResponse,
+    GetWorkoutTimerError,
+    GetWorkoutTimerResponse,
+    ReturnType<typeof getWorkoutTimerQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await getWorkoutTimer({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      });
+      return data;
+    },
+    queryKey: getWorkoutTimerQueryKey(options),
+  });
+
+/**
+ * Replace, cancel or briefly hold a device's workout reminder
+ */
+export const putWorkoutTimerMutation = (
+  options?: Partial<Options<PutWorkoutTimerData>>,
+): UseMutationOptions<
+  unknown,
+  PutWorkoutTimerError,
+  Options<PutWorkoutTimerData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    unknown,
+    PutWorkoutTimerError,
+    Options<PutWorkoutTimerData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await putWorkoutTimer({
         ...options,
         ...fnOptions,
         throwOnError: true,

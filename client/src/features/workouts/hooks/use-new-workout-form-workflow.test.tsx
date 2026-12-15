@@ -612,6 +612,76 @@ describe("useNewWorkoutFormWorkflow", () => {
     expect(result.current.isClearDialogOpen).toBe(false);
   });
 
+  it("preserves a newer completed set when the earlier save returns", async () => {
+    const storage = createWorkoutDraftStorage(localStorage);
+    const initial = {
+      date: "2026-12-01T12:00:00Z",
+      exercises: [
+        {
+          name: "Press",
+          sets: [{ reps: 5, weight: 90, setType: "working" as const }],
+        },
+      ],
+    };
+    storage.save(initial, "user-1");
+    mockApiMutateAsync.mockImplementation(async (_body, options) => {
+      storage.save(
+        {
+          ...initial,
+          exercises: [
+            {
+              name: "Press",
+              sets: [
+                ...initial.exercises[0]!.sets,
+                {
+                  reps: 8,
+                  weight: 90,
+                  setType: "working",
+                  timing: { kind: "lift", seconds: 30, restTargetSeconds: 90 },
+                },
+              ],
+            },
+          ],
+        },
+        "user-1",
+      );
+      options.onSuccess();
+    });
+    const { result } = renderHook(() =>
+      useNewWorkoutFormWorkflow({
+        user: { id: "user-1" } as any,
+        exercises: [],
+        newWorkoutContext,
+        draftStorage: storage,
+      }),
+    );
+    await act(async () => {
+      await result.current.form.handleSubmit();
+    });
+    expect(storage.load("user-1")?.exercises[0]?.sets[1]?.timing?.seconds).toBe(
+      30,
+    );
+  });
+  it("keeps the in-memory timer editable after a failed draft write", () => {
+    const storage = createDraftStorage();
+    storage.save = vi.fn(() => false);
+    const { result } = renderHook(() =>
+      useNewWorkoutFormWorkflow({
+        user: null,
+        exercises: [],
+        newWorkoutContext,
+        draftStorage: storage,
+      }),
+    );
+    const clock = { origin: 1000, phase: { type: "ready" as const } };
+    act(() => result.current.timer.change(clock));
+    act(() => result.current.timer.change({ ...clock, pausedAt: 2000 }));
+    expect(result.current.timer.clock?.pausedAt).toBe(2000);
+    expect(mockToastError).toHaveBeenCalledWith(
+      expect.stringContaining("store changes"),
+    );
+  });
+
   describe("Luna workout log and return state machine", () => {
     const lunaDraft: LunaWorkoutDraft = {
       conversationId: 77,

@@ -45,6 +45,78 @@ function cancelSet(timer: ClockControl) {
     timer.change({ ...c, phase: c.phase.previous ?? { type: "ready" } });
 }
 
+const alertLabels = {
+  off: "Off",
+  sound: "In-app sound",
+  background: "Sound + notifications",
+};
+
+/** Device preferences for the current workout clock. */
+export function AlertSettings({ timer }: { timer: ClockControl }) {
+  const alerts = timer.alerts;
+  if (!alerts) return null;
+  const { mode, pending, notice } = alerts;
+  return (
+    <div className="text-sm">
+      <details
+        onToggle={(event) => {
+          if (event.currentTarget.open) void alerts.loadSetup();
+        }}
+      >
+        <summary className="w-fit cursor-pointer py-2 text-muted-foreground">
+          Timer alerts ·{" "}
+          <span className="text-foreground font-medium">
+            {alertLabels[mode]}
+          </span>
+        </summary>
+        <div className="space-y-2 border-l-2 pl-3 pb-1">
+          <p className="text-xs text-muted-foreground">
+            For rest and timed carries on this device. Notifications can arrive
+            late or be silenced by Focus.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {(["off", "sound", "background"] as const).map((option) => (
+              <Button
+                type="button"
+                key={option}
+                variant={mode === option ? "default" : "outline"}
+                size="sm"
+                disabled={pending || (option === "background" && !alerts.ready)}
+                aria-pressed={mode === option}
+                onClick={() => void alerts.choose(option)}
+              >
+                {alertLabels[option]}
+              </Button>
+            ))}
+          </div>
+          {!alerts.supported && (
+            <p className="text-xs">
+              {alerts.signedIn
+                ? "On iPhone, add FitTrack to your Home Screen and open it there for notifications."
+                : "Sign in for background notifications."}
+            </p>
+          )}
+          <button
+            type="button"
+            className="text-sm underline underline-offset-4 py-1"
+            onClick={alerts.preview}
+          >
+            Preview sound
+          </button>
+        </div>
+      </details>
+      {notice && (
+        <p
+          role="status"
+          className="text-xs text-muted-foreground"
+        >
+          {notice}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function WorkoutTimer({
   timer,
   overview = false,
@@ -310,6 +382,7 @@ export function EffortEditor({
               weight: number("weight"),
               reps: number("reps") ?? 0,
               warmup: values.has("warmup"),
+              carryTarget: kind === "carry" ? number("carryTarget") : undefined,
               poundsPerHand: number("load"),
               distanceMeters: number("distance"),
               speedMph: number("speed"),
@@ -373,14 +446,26 @@ export function EffortEditor({
             ) : (
               <>
                 {kind === "carry" ? (
-                  field(
-                    "Weight per hand (lb)",
-                    "load",
-                    initial.poundsPerHand,
-                    0.1,
-                    10000,
-                    true,
-                  )
+                  <>
+                    {field(
+                      "Weight per hand (lb)",
+                      "load",
+                      initial.poundsPerHand,
+                      0.1,
+                      10000,
+                      true,
+                    )}
+                    {seconds == null &&
+                      field(
+                        "Carry target (seconds, optional)",
+                        "carryTarget",
+                        initial.carryTarget,
+                        1,
+                        3600,
+                        false,
+                        "1",
+                      )}
+                  </>
                 ) : (
                   <>
                     {field(
@@ -683,6 +768,16 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
             Cancel set
           </button>
         )}
+        {current.kind === "carry" && current.carryTarget != null && (
+          <span className="text-sm text-muted-foreground">
+            {active && work >= current.carryTarget
+              ? "Target reached"
+              : active && !countdown
+                ? formatTime(Math.ceil(current.carryTarget - work)) +
+                  " to target"
+                : formatTime(current.carryTarget) + " target"}
+          </span>
+        )}
         {current.kind === "carry" && !active && (
           <button
             className="text-sm text-muted-foreground"
@@ -705,6 +800,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
         <h2 className="font-semibold text-lg">Today's Sets</h2>
         <WorkoutTimer timer={timer} />
       </div>
+      <AlertSettings timer={timer} />
       <div className="ml-2">
         {sets.map((set, i) =>
           !other && position === i ? (

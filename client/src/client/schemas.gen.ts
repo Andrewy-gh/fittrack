@@ -2023,3 +2023,46 @@ export const workout_WorkoutWithSetsResponseSchema = {
     },
   },
 } as const;
+
+export const workouttimer_CommandSchema = {
+  type: "object",
+  required: ["action", "deviceId", "revision"],
+  properties: {
+    action: {
+      type: "string",
+      enum: ["schedule", "cancel", "hold"],
+    },
+    auth: {
+      type: "string",
+    },
+    deviceId: {
+      type: "string",
+    },
+    dueAt: {
+      type: "integer",
+    },
+    endpoint: {
+      type: "string",
+    },
+    kind: {
+      type: "string",
+      enum: ["carry", "rest"],
+    },
+    p256dh: {
+      type: "string",
+    },
+    revision: {
+      type: "integer",
+    },
+  },
+} as const;
+
+export const workouttimer_KeySchema = {
+  type: "object",
+  required: ["publicKey"],
+  properties: {
+    publicKey: {
+      type: "string",
+    },
+  },
+} as const;

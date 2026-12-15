@@ -65,7 +65,7 @@ import { useExerciseReorder } from "@/features/workouts/components/form/use-exer
 import { useNewWorkoutFormWorkflow } from "@/features/workouts/hooks/use-new-workout-form-workflow";
 import { buildNewWorkoutRequest } from "@/features/workouts/utils/recommendation-context";
 import { withWorkoutTime, type ClockControl } from "../utils/timing";
-import { WorkoutTimer } from "../components/form/ledger-rail";
+import { AlertSettings, WorkoutTimer } from "../components/form/ledger-rail";
 import { LoggedWeights } from "@/features/workouts/components/form/logged-weights";
 
 function WorkoutExerciseSection({
@@ -386,6 +386,7 @@ export function NewWorkoutPage({
             timer={workoutForm.timer}
             overview
           />
+          <AlertSettings timer={workoutForm.timer} />
           <form
             onSubmit={(e) => {
               e.preventDefault();

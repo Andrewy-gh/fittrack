@@ -1,4 +1,5 @@
 "use client";
+import { signOutWithReminders } from "@/features/workouts/utils/workout-reminders";
 
 import {
   DropdownMenu,
@@ -128,7 +129,7 @@ export function CustomUserButton() {
         </DropdownMenuItem>
 
         {/* Sign Out */}
-        <DropdownMenuItem onClick={() => user.signOut()}>
+        <DropdownMenuItem onClick={() => signOutWithReminders(user)}>
           <div className="flex gap-2 items-center">
             <LogOut {...iconProps} />
             <Typography>

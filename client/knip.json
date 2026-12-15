@@ -9,6 +9,7 @@
     "exports"
   ],
   "ignoreBinaries": ["ffmpeg"],
+  "entry": ["public/workout-alerts-v1.js!"],
   "project": [
     "**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,css}!",
     "!scripts/**!",

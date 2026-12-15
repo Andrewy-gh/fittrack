@@ -17,6 +17,9 @@ type Config struct {
 	DatabaseURL string `validate:"required,url"`
 	ProjectID   string `validate:"required"`
 
+	// Optional server-only VAPID signing key for device reminders.
+	WebPushPrivateKey string
+
 	// Optional fields with defaults
 	Port           int    `validate:"omitempty,min=1,max=65535"`
 	MetricsPort    int    `validate:"omitempty,min=1,max=65535"`
@@ -76,6 +79,7 @@ func Load() (*Config, error) {
 		Environment:         getEnvString("ENVIRONMENT", "development"),
 		RateLimitRPM:        getEnvInt("RATE_LIMIT_RPM", 100),
 		AllowedOrigins:      os.Getenv("ALLOWED_ORIGINS"),
+		WebPushPrivateKey:   os.Getenv("WEB_PUSH_PRIVATE_KEY"),
 		AIChat:              LoadAIChat(),
 		DBMaxConns:          int32(getEnvInt("DB_MAX_CONNS", 15)),
 		DBMinConns:          int32(getEnvInt("DB_MIN_CONNS", 2)),

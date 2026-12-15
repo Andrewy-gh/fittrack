@@ -15,6 +15,10 @@ test("times a lift, carry and cardio on a phone, then saves the session", async 
   }
 
   await page.goto("/workouts/new");
+  await page.getByText("Timer alerts ·", { exact: false }).click();
+  await expect(button("Sound + notifications")).toBeDisabled();
+  await button("In-app sound").click();
+  await expect(button("In-app sound")).toHaveAttribute("aria-pressed", "true");
   await button("Start workout").click();
   await add.click();
   await button("Bench Press").click();
@@ -36,11 +40,15 @@ test("times a lift, carry and cardio on a phone, then saves the session", async 
   await button("Back").click();
 
   await addCustom("Loaded Carry Test");
+  await expect(page.getByText("In-app sound").first()).toBeVisible();
   await button("5s lead-in on").click();
   await button("Start set").click();
   await page.getByLabel("Weight per hand (lb)").fill("50");
   await page.getByLabel("Distance (m, optional)").fill("40");
+  await page.getByLabel("Carry target (seconds, optional)").fill("1");
   await button("Start timer").click();
+  await expect(page.getByText("Target reached")).toBeVisible();
+  await expect(button("Finish set")).toBeEnabled();
   await button("Finish set").click();
   await button("Back").click();
 

@@ -64,6 +64,55 @@ prefix, and `ALLOWED_ORIGINS` must allow the frontend origin.
 - `SECRET_SERVER_KEY`: optional for Playwright; lets tests create Stack Auth sessions directly instead of logging in through the UI
 - `E2E_STACK_EMAIL` and `E2E_STACK_PASSWORD`: optional fallback for Playwright UI login
 
+## Workout reminders
+
+The Go process reads `WEB_PUSH_PRIVATE_KEY`, a stable base64url-encoded raw P-256
+private scalar without padding. Generate it once with a cryptographic key generator.
+Store it as a runtime secret and keep it out of client builds and logs. The API
+derives the public key. Use an HTTPS `APP_BASE_URL` for the VAPID contact. Without
+the key, in-app sound still works and background delivery is disabled. Changing
+keys requires renewing existing browser subscriptions. When the browser exposes
+the subscription's application server key, FitTrack checks it before scheduling
+and asks for a new opt-in after rotation.
+
+Migration 48 stores one revision per account and browser installation. Scheduling
+replaces the deadline and encrypted-transport subscription details. Canceling or
+claiming a reminder clears the deadline and subscription while preserving the
+revision to reject delayed writes. The Go dispatcher wakes on changes and at the
+next deadline. It checks for missed wakeups at most every four seconds while idle.
+Each process allows up to eight concurrent sends. A constrained database function
+claims one due reminder at a time. Both the HTTP handlers and dispatcher use the
+trusted `fittrack_app` role. Request connections set the authenticated user for
+row-level security. With an empty user context the same role can claim due
+subscriptions across accounts. Claims older than ten seconds are discarded.
+Delivery is best effort, with a ten-second Web
+Push TTL and no retries after a claim to avoid double alerts. A process crash
+after claiming can lose that reminder. Roll back the application before rolling
+back the migration. Removing the table discards pending alerts.
+
+A device remembers its latest requested change and retries unconfirmed changes
+when connectivity returns or the app becomes visible. If the phone remains
+disconnected, a previously scheduled reminder can still arrive. Changing accounts
+retires the previous browser subscription. A push already in transit can arrive
+after cancellation. The notification says only “Open FitTrack” in case a previous
+account signed out offline. Tapping opens the home page. Anyone holding the
+device may still see when the alert arrived. Signing out requires fresh opt-in.
+
+A visible editor requests one additional second for a pending reminder. At
+expiry it chimes only after the server confirms the editor claimed that reminder
+before the dispatcher. If that confirmation is lost, or the screen locks during
+the handoff, the cue can be missed. With in-app sound alone the device plays
+locally without a request. Graceful shutdown drains claimed sends for up to
+five seconds.
+
+On iPhone, open the installed Home Screen app, start a new workout and expand
+**Timer alerts**. Use **Preview sound**, then opt into **Sound + notifications**.
+Try a 30-second rest while visible, after switching apps and after locking. Check
+pause, resume, adding or removing 15 seconds and starting early. For a carry, enter
+a target in seconds and include the optional five-second lead-in before timing
+the effort. The cue never finishes the set. Check delivery with Focus and Silent
+mode separately. Notifications can be delayed or muted.
+
 ## Production Deploy
 
 The production workflow, [fly-deploy.yml](../.github/workflows/fly-deploy.yml),

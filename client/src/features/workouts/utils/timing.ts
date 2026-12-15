@@ -26,6 +26,7 @@ export const timingSchema = v.object({
 });
 
 const effortSchema = v.object({
+  carryTarget: v.optional(v.pipe(seconds, v.minValue(1), v.maxValue(3600))),
   kind,
   weight: v.optional(v.number()),
   reps: v.number(),
@@ -66,6 +67,7 @@ export const clockSchema = v.object({
 });
 export type WorkoutClock = v.InferOutput<typeof clockSchema>;
 export type ClockControl = {
+  alerts?: import("../hooks/use-workout-alerts").WorkoutAlerts;
   generatedWorkout: boolean;
   saving: boolean;
   hasTimedSets: boolean;
