@@ -1639,6 +1639,30 @@ it("reopens an assistant copy untimed after an accidental start at home", async 
   ]);
 }, 40000);
 
+it("asks users to check history before resaving an unlinked assistant copy", async () => {
+  const post = stubParityTransport();
+  const copy = await startWorkoutDraft(user.id, parityWorkout(0));
+  if (typeof copy === "string") throw new Error(copy);
+  const storage = assistantCopyStorage(user.id, copy.id);
+  await mount("/workouts/new", () => (
+    <NewWorkoutPage
+      user={user}
+      exercises={[]}
+      newWorkoutContext={{ focusTemplates: [] }}
+      workoutsFocus={[]}
+      search={{ assistantCopy: copy.id }}
+      draftStorage={storage}
+    />
+  ));
+  post.mockRejectedValueOnce(new Error("Connection lost"));
+  fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+  expect(
+    await screen.findByText(/Check Workouts before saving again/),
+  ).toBeVisible();
+  expect(storage.load()).not.toBeNull();
+  storage.clear();
+});
+
 it.each([false, true])(
   "finishes an assistant save after leaving the editor (newer edits: %s)",
   async (edited) => {

@@ -514,7 +514,7 @@ export function NewWorkoutPage({
               >
                 {workoutForm.assistantConflict
                   ? "This draft has already been saved or removed. Your edits are still here. Check Workouts before discarding them."
-                  : "Couldn’t confirm the save. Your edits are still here. Check Workouts or tap Save to try again."}
+                  : "Couldn’t confirm the save. Your edits are still here. Check Workouts before saving again to avoid logging it twice."}
               </p>
             )}
           </form>
