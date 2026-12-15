@@ -10,6 +10,7 @@ type Intent = {
   revision: number;
   deadline?: Deadline;
   draft?: string;
+  withdrawing?: Deadline;
 };
 
 const ownerKey = "fittrack.timer.subscriber";
@@ -64,6 +65,10 @@ export function replaceReminder(
     ),
     deadline,
     draft,
+    withdrawing:
+      !deadline && previous?.deadline && pushAttempted(owner, previous)
+        ? previous.deadline
+        : undefined,
   };
   if (!save(timerKey(owner) + ".intent", JSON.stringify(intent)))
     throw new Error("Storage unavailable");
@@ -213,7 +218,7 @@ async function transmit(owner: string, intent: Intent) {
         error &&
         typeof error === "object" &&
         "status" in error &&
-        error.status === 503 &&
+        (error.status === 400 || error.status === 503) &&
         !uncertain &&
         currentReminder(owner, intent)
       )
@@ -224,9 +229,22 @@ async function transmit(owner: string, intent: Intent) {
     await send(owner, { deviceId, revision, action: "cancel" });
   }
   if (currentReminder(owner, intent)) {
+    if (intent.withdrawing && Date.now() < intent.withdrawing.dueAt)
+      save(timerKey(owner) + ".withdrawn", String(revision));
     save(timerKey(owner) + ".synced", String(revision));
     window.dispatchEvent(new CustomEvent(reconciled, { detail: owner }));
   }
+}
+
+// A cancellation acknowledged after expiry cannot prove that the dispatcher
+// did not already claim the push. Do not add a second cue in that case.
+export function awaitingWithdrawal(owner: string, deadline: Deadline) {
+  const intent = latest(owner);
+  return (
+    intent?.withdrawing?.kind === deadline.kind &&
+    intent.withdrawing.dueAt === deadline.dueAt &&
+    read(timerKey(owner) + ".withdrawn") !== String(intent.revision)
+  );
 }
 
 export function confirmed(owner: string, intent: Intent) {
@@ -269,12 +287,12 @@ function retireSubscriber(owner: string, signedIn = true) {
   };
   // An account change can happen after the old credentials have expired.
   // Unsubscribing invalidates that endpoint even if the PUT cannot run.
-  retiring = Promise.all([revoke(), cancel])
-    .then(() => {})
-    .finally(() => {
-      retiring = undefined;
-    });
-  return retiring;
+  // The next account only needs the browser endpoint to be retired.
+  // A stalled request using old credentials must not block its opt-in.
+  retiring = revoke().finally(() => {
+    retiring = undefined;
+  });
+  return Promise.all([retiring, cancel]).then(() => {});
 }
 
 export async function prepareSubscriber(owner: string) {

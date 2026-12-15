@@ -1279,38 +1279,78 @@ it("resumes a timed lift, excludes pauses, and records actual rest across exerci
   }
 }, 40000);
 
-it("does not overwrite a pause from another tab during a form edit", async () => {
-  const storage = createWorkoutDraftStorage(localStorage);
-  const clock = {
-    origin: Date.now() - 10000,
-    phase: { type: "ready" as const },
-  };
-  const values = { date: new Date().toISOString(), exercises: [], clock };
-  storage.save(values, user.id);
-  function Form() {
-    const { form } = useNewWorkoutFormWorkflow({
-      user,
-      exercises: [],
-      newWorkoutContext: { focusTemplates: [] },
-      draftStorage: storage,
-    });
-    return (
-      <button
-        onClick={() =>
-          form.setFieldValue("date", new Date(Date.now() - 5000).toISOString())
-        }
-      >
-        Change date
-      </button>
+it.each(["pause", "completed set"])(
+  "does not overwrite a %s from another tab during a form edit",
+  async (change) => {
+    const storage = createWorkoutDraftStorage(localStorage);
+    const clock = {
+      origin: Date.now() - 10000,
+      phase: { type: "ready" as const },
+    };
+    const values = { date: new Date().toISOString(), exercises: [], clock };
+    storage.save(values, user.id);
+    function Form() {
+      const { form } = useNewWorkoutFormWorkflow({
+        user,
+        exercises: [],
+        newWorkoutContext: { focusTemplates: [] },
+        draftStorage: storage,
+      });
+      return (
+        <form.Field name="notes">
+          {(field) => (
+            <button onClick={() => field.handleChange("second tab")}>
+              Change notes
+            </button>
+          )}
+        </form.Field>
+      );
+    }
+    await mount("/workouts/new", () => <Form />);
+    const button = await screen.findByRole("button", { name: "Change notes" });
+    const pausedAt = Date.now();
+    if (change === "pause") {
+      storage.save({ ...values, clock: { ...clock, pausedAt } }, user.id);
+    } else {
+      storage.save(
+        {
+          ...values,
+          exercises: [
+            {
+              name: "Bench",
+              sets: [
+                {
+                  reps: 8,
+                  weight: 135,
+                  setType: "working",
+                  timing: { kind: "lift", seconds: 10, restTargetSeconds: 90 },
+                },
+              ],
+            },
+          ],
+          clock: {
+            ...clock,
+            phase: {
+              type: "rest",
+              name: "Bench",
+              exerciseIndex: 0,
+              index: 0,
+              end: 10,
+              target: 90,
+            },
+          },
+        },
+        user.id,
+      );
+    }
+    const newer = storage.load(user.id);
+    expect(newer?.clock?.phase.type).toBe(
+      change === "pause" ? "ready" : "rest",
     );
-  }
-  await mount("/workouts/new", () => <Form />);
-  const button = await screen.findByRole("button", { name: "Change date" });
-  const pausedAt = Date.now();
-  storage.save({ ...values, clock: { ...clock, pausedAt } }, user.id);
-  fireEvent.click(button);
-  expect(storage.load(user.id)?.clock?.pausedAt).toBe(pausedAt);
-});
+    fireEvent.click(button);
+    expect(storage.load(user.id)).toEqual(newer);
+  },
+);
 
 it("offers an extra set after finishing a Luna chat plan and reopening it", async () => {
   const workout = toWorkoutFormDraft({

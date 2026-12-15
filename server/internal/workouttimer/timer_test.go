@@ -129,7 +129,23 @@ func TestReminderLifecycle(t *testing.T) {
 	send(204)
 	send(409) // the same handoff cannot be claimed twice
 	cmd.Action = "schedule"
+	// A second dispatcher can see a due row locked by a concurrent edit.
 	cmd.Revision = 5
+	cmd.DueAt = time.Now().Add(time.Minute).UnixMilli()
+	send(204)
+	_, err = pool.Exec(ctx, "UPDATE workout_timer SET due_at=now()-interval '1 second' WHERE user_id=$1", id)
+	require.NoError(t, err)
+	tx, err := pool.Begin(ctx)
+	require.NoError(t, err)
+	defer tx.Rollback(ctx)
+	_, err = tx.Exec(ctx, "SELECT 1 FROM workout_timer WHERE user_id=$1 FOR UPDATE", id)
+	require.NoError(t, err)
+	delay, unavailable, err := service.next(t.Context())
+	require.NoError(t, err)
+	require.Nil(t, unavailable)
+	require.Positive(t, delay)
+	require.NoError(t, tx.Rollback(ctx))
+	cmd.Revision = 6
 	cmd.Kind = "carry"
 	cmd.DueAt = time.Now().Add(350 * time.Millisecond).UnixMilli()
 	send(204)

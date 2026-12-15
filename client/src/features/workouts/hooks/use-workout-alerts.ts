@@ -1,8 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { getWorkoutTimer } from "@/client";
 import type { WorkoutClock } from "../utils/timing";
 import {
   type Deadline,
+  awaitingWithdrawal,
   confirmed,
   checkSubscription,
   RenewSubscription,
@@ -73,6 +81,30 @@ const unsynced =
 /** Alert controls shared between the workout overview and exercise screen. */
 export type WorkoutAlerts = ReturnType<typeof useWorkoutAlerts>;
 
+// The signed-in session outlives route changes. Leave the active deadline
+// here while the editor is closed, but drop it on account replacement.
+type TrackedWorkout = { clock?: WorkoutClock; draft: string };
+export function useWorkoutAlertSession(owner?: string) {
+  const [workout, follow] = useState<TrackedWorkout>({ draft: "manual" });
+  const alerts = useWorkoutAlerts(workout.clock, owner, workout.draft);
+  return { alerts, follow };
+}
+export const WorkoutAlertContext = createContext<ReturnType<
+  typeof useWorkoutAlertSession
+> | null>(null);
+
+export function useEditorAlerts(
+  clock: WorkoutClock | undefined,
+  draft: string,
+) {
+  const session = useContext(WorkoutAlertContext);
+  const follow = session?.follow;
+  useLayoutEffect(() => {
+    follow?.({ clock, draft });
+  }, [clock, draft, follow]);
+  return session?.alerts;
+}
+
 /** Follow the draft's deadline independently of the display repaint interval. */
 export function useWorkoutAlerts(
   clock?: WorkoutClock,
@@ -89,7 +121,9 @@ export function useWorkoutAlerts(
     publicKey: string;
   }>();
   const audio = useRef<AudioContext | undefined>(undefined);
-  const previous = useRef<Deadline | undefined>(undefined);
+  const previous = useRef<(Deadline & { draft: string }) | undefined>(
+    undefined,
+  );
   const deadline = workoutDeadline(clock);
   const kind = deadline?.kind;
   const dueAt = deadline?.dueAt;
@@ -219,8 +253,10 @@ export function useWorkoutAlerts(
       setMode(preference(key));
       return;
     }
-    const last = previous.current;
-    previous.current = kind && dueAt != null ? { kind, dueAt } : undefined;
+    const last =
+      previous.current?.draft === draft ? previous.current : undefined;
+    previous.current =
+      kind && dueAt != null ? { kind, dueAt, draft } : undefined;
     const now = Date.now();
     if (mode === "off" || !kind || dueAt == null || dueAt <= now) {
       if (
@@ -232,6 +268,7 @@ export function useWorkoutAlerts(
         dueAt <= now &&
         document.visibilityState === "visible"
       ) {
+        if (owner && awaitingWithdrawal(owner, last)) return;
         const armed = owner && reminderForDraft(owner, draft);
         if (owner && armed && pushAttempted(owner, armed)) {
           save(soundKey, "");
@@ -337,6 +374,7 @@ export function useWorkoutAlerts(
       played = true;
       if (
         Date.now() - dueAt > 1000 ||
+        (owner && kind && awaitingWithdrawal(owner, { kind, dueAt })) ||
         (read(key) != null && preference(key) !== mode) ||
         (shared && read(soundKey) !== soundToken)
       )

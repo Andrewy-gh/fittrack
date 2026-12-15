@@ -283,13 +283,14 @@ func (s *Service) Run(ctx context.Context) {
 
 func (s *Service) next(ctx context.Context) (time.Duration, *delivery, error) {
 	var due *time.Time
-	if err := s.pool.QueryRow(ctx, "SELECT public.next_workout_timer()").Scan(&due); err != nil {
+	var now time.Time
+	if err := s.pool.QueryRow(ctx, "SELECT public.next_workout_timer(), now()").Scan(&due, &now); err != nil {
 		return 0, nil, err
 	}
 	if due == nil {
 		return peerRescan, nil, nil
 	}
-	if wait := time.Until(*due); wait > 0 {
+	if wait := due.Sub(now); wait > 0 {
 		return wait, nil, nil
 	}
 	var raw []byte
@@ -297,7 +298,12 @@ func (s *Service) next(ctx context.Context) (time.Duration, *delivery, error) {
 		return 0, nil, err
 	}
 	var d delivery
-	if len(raw) == 0 || json.Unmarshal(raw, &d) != nil || !d.valid() {
+	if len(raw) == 0 {
+		// A concurrent edit or dispatcher can lock the earliest due row.
+		// SKIP LOCKED must not turn a miss into a tight database loop.
+		return 100 * time.Millisecond, nil, nil
+	}
+	if json.Unmarshal(raw, &d) != nil || !d.valid() {
 		return 0, nil, nil
 	}
 	return 0, &d, nil

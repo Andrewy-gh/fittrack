@@ -1,4 +1,5 @@
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { createElement } from "react";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   bindReminderSession,
@@ -8,7 +9,13 @@ import {
 import { client } from "@/client/client.gen";
 import type { WorkoutClock } from "../utils/timing";
 import { pauseOrResume } from "../utils/timing";
-import { useWorkoutAlerts, workoutDeadline } from "./use-workout-alerts";
+import {
+  useWorkoutAlerts,
+  workoutDeadline,
+  useEditorAlerts,
+  useWorkoutAlertSession,
+  WorkoutAlertContext,
+} from "./use-workout-alerts";
 
 const config = client.getConfig();
 const rest: WorkoutClock = {
@@ -390,15 +397,18 @@ it("silences sound-only playback in the other editor on pause", async () => {
   expect(played).toBe(0);
 });
 
-it("keeps local sound when the server explicitly disables push", async () => {
-  response = async () => {
-    throw { status: 503 };
-  };
-  await enabled();
-  response = undefined;
-  await tick(90000);
-  expect(played).toBe(2);
-});
+it.each([400, 503])(
+  "keeps local sound after a definitive %s schedule rejection",
+  async (status) => {
+    response = async () => {
+      throw { status };
+    };
+    await enabled();
+    response = undefined;
+    await tick(90000);
+    expect(played).toBe(2);
+  },
+);
 
 it("does not enable push until the active worker acknowledges support", async () => {
   vi.spyOn(registration.active, "postMessage").mockImplementation(() => {});
@@ -507,3 +517,74 @@ it("prompts for sound before a reopened deadline and unlocks on the next gesture
   await tick(90000);
   expect(played).toBe(2);
 });
+
+it("does not double a pending push when switching to sound on a slow connection", async () => {
+  const view = await enabled();
+  let resolve!: (response: Response) => void;
+  response = () =>
+    new Promise<Response>((done) => {
+      resolve = done;
+    });
+  await act(() => view.result.current.choose("sound"));
+  await tick(90000);
+  const cues = played;
+  resolve(new Response(null, { status: 204 }));
+  await tick(1);
+  expect(cues).toBe(0);
+});
+it("plays local sound after withdrawing a push before expiry", async () => {
+  const view = await enabled();
+  await act(() => view.result.current.choose("sound"));
+  await tick(90000);
+  expect(played).toBe(2);
+});
+it("allows a new account to opt in after revocation even if cancellation stalls", async () => {
+  const view = await enabled();
+  view.unmount();
+  let resolve!: (response: Response) => void;
+  response = () =>
+    new Promise<Response>((done) => {
+      resolve = done;
+    });
+  const signedOut = signOutWithReminders({
+    id: "fixture",
+    signOut: async () => {},
+  });
+  await tick(1600);
+  await signedOut;
+  expect(unsubscribe).toHaveBeenCalledOnce();
+  const prepared = vi.fn();
+  const preparing = prepareSubscriber("other").then(prepared);
+  await tick(1);
+  const ready = prepared.mock.calls.length;
+  resolve(new Response(null, { status: 204 }));
+  await preparing;
+  expect(ready).toBe(1);
+});
+
+it.each([true, false])(
+  "keeps a cue across routes only in the same session (same user %s)",
+  async (sameUser) => {
+    function Editor() {
+      useEditorAlerts(rest, "manual");
+      return null;
+    }
+    function Session({ editing }: { editing: boolean }) {
+      const value = useWorkoutAlertSession("fixture");
+      return createElement(
+        WorkoutAlertContext.Provider,
+        { value },
+        editing ? createElement(Editor) : null,
+      );
+    }
+    localStorage.setItem("fittrack.timer.fixture", "sound");
+    const view = render(createElement(Session, { editing: true }));
+    await act(() => {
+      document.dispatchEvent(new Event("pointerdown"));
+    });
+    if (sameUser) view.rerender(createElement(Session, { editing: false }));
+    else view.unmount();
+    await tick(90000);
+    expect(played).toBe(sameUser ? 2 : 0);
+  },
+);
