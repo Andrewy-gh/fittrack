@@ -685,7 +685,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
       </p>
     </div>
   );
-  const currentPanel = other ? (
+  const currentSet = other ? (
     <p className="p-3 text-sm">
       Finish or cancel your set in {phase.name} first.
     </p>
@@ -797,6 +797,12 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
       </div>
     </div>
   );
+  const currentPanel = (
+    <>
+      {restPanel}
+      {currentSet}
+    </>
+  );
   return (
     <section
       aria-label="Set timer"
@@ -863,15 +869,9 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
                     {formatTime(Math.round(active.start - previous.end))} rest
                   </p>
                 )}
-              {waiting?.exerciseIndex === index &&
-                waiting.index === i &&
-                restPanel}
             </div>
           ),
         )}
-        {waiting &&
-          (waiting.exerciseIndex !== index || !sets[waiting.index]) &&
-          restPanel}
         {(other || position === sets.length) && currentPanel}
       </div>
       <div className="flex items-center justify-between border-t pt-3 text-sm text-muted-foreground">
