@@ -4,8 +4,9 @@ import {
   type ClockControl,
   effortFor,
   measuredSet,
-  timingLabel,
+  workLabel,
 } from "../../utils/timing";
+import { RestDivider } from "../rest-divider";
 import { useState } from "react";
 import { AddSetDialog } from "@/features/workouts/components/form/add-set-dialog";
 import { ChevronLeft, Plus, Repeat } from "lucide-react";
@@ -271,69 +272,76 @@ export const ExerciseSets = withForm({
                     if (timer) return null;
                     return (
                       // MARK: Set Cards
-                      <Card
-                        asChild
-                        key={`exercises[${exerciseIndex}].sets[${setIndex}]`}
-                        className="border border-border bg-card p-4 shadow-sm"
-                      >
-                        <button
-                          type="button"
-                          aria-label={`Edit set ${setIndex + 1}`}
-                          data-testid="exercise-card"
-                          className="w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                          onClick={() => {
-                            setDialogState({
-                              kind: "existing",
-                              setIndex,
-                              initialSet: { ...set },
-                            });
-                          }}
+                      <div key={setIndex}>
+                        <Card
+                          asChild
+                          className="border border-border bg-card p-4 shadow-sm"
                         >
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-4">
-                              <div className="font-bold text-lg">
-                                #{setIndex + 1}
+                          <button
+                            type="button"
+                            aria-label={`Edit set ${setIndex + 1}`}
+                            data-testid="exercise-card"
+                            className="w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                            onClick={() => {
+                              setDialogState({
+                                kind: "existing",
+                                setIndex,
+                                initialSet: { ...set },
+                              });
+                            }}
+                          >
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-4">
+                                <div className="font-bold text-lg">
+                                  #{setIndex + 1}
+                                </div>
+                                <div>
+                                  <span
+                                    className={`px-3 py-1 rounded-full text-xs font-medium ${
+                                      set.setType === "working"
+                                        ? "bg-primary/20 text-primary"
+                                        : "bg-muted text-muted-foreground"
+                                    }`}
+                                  >
+                                    {set.setType}
+                                  </span>
+                                </div>
                               </div>
-                              <div>
-                                <span
-                                  className={`px-3 py-1 rounded-full text-xs font-medium ${
-                                    set.setType === "working"
-                                      ? "bg-primary/20 text-primary"
-                                      : "bg-muted text-muted-foreground"
-                                  }`}
-                                >
-                                  {set.setType}
-                                </span>
+                              <div className="text-right">
+                                <div className="text-card-foreground font-bold text-lg">
+                                  {set.setType !== "timed" && (
+                                    <>
+                                      {formatWeight(set.weight)}lb &#215;{" "}
+                                      {set.reps}
+                                    </>
+                                  )}
+                                  {set.timing && (
+                                    <div className="text-sm">
+                                      {workLabel(set.timing)}
+                                    </div>
+                                  )}
+                                </div>
+                                <div className="font-semibold text-sm tracking-tight uppercase text-muted-foreground">
+                                  {set.setType !== "timed" && (
+                                    <>
+                                      {set.weight &&
+                                        set.reps &&
+                                        formatWeight(
+                                          set.weight * set.reps,
+                                        )}{" "}
+                                      volume
+                                    </>
+                                  )}
+                                </div>
                               </div>
                             </div>
-                            <div className="text-right">
-                              <div className="text-card-foreground font-bold text-lg">
-                                {set.setType !== "timed" && (
-                                  <>
-                                    {formatWeight(set.weight)}lb &#215;{" "}
-                                    {set.reps}
-                                  </>
-                                )}
-                                {set.timing && (
-                                  <div className="text-sm">
-                                    {timingLabel(set.timing)}
-                                  </div>
-                                )}
-                              </div>
-                              <div className="font-semibold text-sm tracking-tight uppercase text-muted-foreground">
-                                {set.setType !== "timed" && (
-                                  <>
-                                    {set.weight &&
-                                      set.reps &&
-                                      formatWeight(set.weight * set.reps)}{" "}
-                                    volume
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </button>
-                      </Card>
+                          </button>
+                        </Card>
+                        <RestDivider
+                          seconds={set.timing?.restSeconds}
+                          lastInGroup={setIndex === sets.length - 1}
+                        />
+                      </div>
                     );
                   })}
                 </div>

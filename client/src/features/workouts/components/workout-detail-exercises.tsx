@@ -82,6 +82,7 @@ export function WorkoutDetailExercises({
                     key={set.set_id}
                     set={set}
                     index={index}
+                    lastInGroup={index === exercise.sets.length - 1}
                   />
                 ))}
               </CardContent>
