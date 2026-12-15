@@ -32,6 +32,8 @@ import { EditWorkoutPage } from "./edit-workout-page";
 import { NewWorkoutPage } from "./new-workout-page";
 import { useNewWorkoutFormWorkflow } from "../hooks/use-new-workout-form-workflow";
 import {
+  assistantCopyStorage,
+  startWorkoutDraft,
   createWorkoutDraftStorage,
   lunaWorkoutDraftStorage,
   type LunaWorkoutDraft,
@@ -1343,6 +1345,155 @@ it("keeps rest attached to the right set after deleting an earlier row and cance
   await click("Remove Set");
   expect(storage.load(user.id)?.clock?.phase.type).toBe("ready");
   expect(screen.queryByRole("group", { name: "Rest timer" })).toBeNull();
+}, 30000);
+
+it("reopens an assistant copy untimed after an accidental start at home", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const post = stubParityTransport();
+  const workout = parityWorkout(0);
+  const copy = await startWorkoutDraft(user.id, workout);
+  if (typeof copy === "string") throw new Error(copy);
+  const open = () =>
+    mount("/workouts/new", () => (
+      <NewWorkoutPage
+        user={user}
+        exercises={[]}
+        newWorkoutContext={{ focusTemplates: [] }}
+        workoutsFocus={[]}
+        search={{ assistantCopy: copy.id }}
+        draftStorage={assistantCopyStorage(user.id, copy.id)}
+      />
+    ));
+  const click = async (name: string) =>
+    fireEvent.click(
+      await screen.findByRole("button", { name }, { timeout: 15000 }),
+    );
+  await open();
+  await click("Start workout");
+  vi.setSystemTime(Date.now() + 60000);
+  await click("Pause workout");
+  await click("Reset timer");
+  cleanup();
+  vi.setSystemTime(Date.now() + 7200000);
+  await open();
+  await click("Start workout");
+  vi.setSystemTime(Date.now() + 2700000);
+  await click("Save");
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: "/workouts",
+        body: { ...workout, durationSeconds: 2700 },
+      }),
+    ),
+  );
+}, 40000);
+
+it("clears an accidental start on a Luna draft and saves it untimed", async () => {
+  const post = stubParityTransport();
+  const workout = parityWorkout(3);
+  await openParityWorkout(workout, "luna");
+  fireEvent.click(await screen.findByRole("button", { name: "Start workout" }));
+  fireEvent.click(screen.getByRole("button", { name: "Pause workout" }));
+  fireEvent.click(screen.getByRole("button", { name: "Reset timer" }));
+  expect(screen.getByRole("button", { name: "Start workout" })).toBeEnabled();
+  expect(lunaWorkoutDraftStorage.load(user.id)?.workout.clock).toBeUndefined();
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: lunaLogUrl,
+        body: expect.objectContaining({
+          workout: expect.objectContaining(workout),
+        }),
+      }),
+    ),
+  );
+  const saved = post.mock.calls.find(
+    ([request]) => request.url === lunaLogUrl,
+  )?.[0].body;
+  expect(saved).not.toHaveProperty("workout.durationSeconds");
+}, 30000);
+
+it("confirms zero time, keeps measurements across reload and starts a fresh clock", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const post = stubParityTransport();
+  const storage = createWorkoutDraftStorage(localStorage);
+  const timing = { kind: "lift" as const, seconds: 30, restTargetSeconds: 90 };
+  const exercises = [
+    {
+      name: "Bench",
+      sets: [
+        {
+          reps: 8,
+          weight: 135,
+          setType: "working" as const,
+          timing: { ...timing, restSeconds: 70 },
+        },
+        { reps: 6, weight: 135, setType: "working" as const, timing },
+      ],
+    },
+  ];
+  storage.save(
+    {
+      date: new Date().toISOString(),
+      exercises,
+      durationSeconds: 150,
+      clock: {
+        origin: Date.now() - 150000,
+        phase: {
+          type: "rest",
+          name: "Bench",
+          exerciseIndex: 0,
+          index: 1,
+          end: 130,
+          target: 90,
+        },
+      },
+    },
+    user.id,
+  );
+  const open = () =>
+    mount("/workouts/new", () => (
+      <NewWorkoutPage
+        user={user}
+        exercises={[]}
+        newWorkoutContext={{ focusTemplates: [] }}
+        workoutsFocus={[]}
+        search={{}}
+        draftStorage={storage}
+      />
+    ));
+  const click = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  await open();
+  fireEvent.click(await screen.findByRole("button", { name: "Pause workout" }));
+  click("Reset timer");
+  click("Cancel");
+  expect(storage.load(user.id)?.clock?.phase.type).toBe("rest");
+  click("Edit time");
+  fireEvent.change(screen.getByLabelText("Minutes and seconds"), {
+    target: { value: "0:00" },
+  });
+  click("Update time");
+  const dialog = screen.getByRole("dialog", { name: "Reset workout timer?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Reset timer" }));
+  expect(storage.load(user.id)?.exercises).toEqual(exercises);
+  expect(storage.load(user.id)?.durationSeconds).toBeUndefined();
+  cleanup();
+  vi.setSystemTime(Date.now() + 7200000);
+  await open();
+  fireEvent.click(await screen.findByRole("button", { name: "Start workout" }));
+  vi.setSystemTime(Date.now() + 2700000);
+  click("Save");
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: "/workouts",
+        body: expect.objectContaining({ durationSeconds: 2700, exercises }),
+      }),
+    ),
+  );
 }, 30000);
 
 it("blocks a new timer while saving a workout", async () => {

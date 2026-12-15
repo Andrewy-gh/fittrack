@@ -242,6 +242,26 @@ export function useNewWorkoutFormWorkflow({
   const timer: ClockControl = {
     clock,
     saving: useStore(form.store, (state) => state.isSubmitting),
+    hasTimedSets: useStore(form.store, (state) =>
+      state.values.exercises.some((exercise) =>
+        exercise.sets.some((set) => !!set.timing),
+      ),
+    ),
+    reset() {
+      const current = clockRef.current;
+      if (
+        form.state.isSubmitting ||
+        current?.pausedAt === undefined ||
+        current.phase.type === "active"
+      )
+        return;
+      clockRef.current = undefined;
+      setClock(undefined);
+      // A restored duration would otherwise be saved even with no live clock.
+      if (form.state.values.durationSeconds !== undefined)
+        form.setFieldValue("durationSeconds", undefined);
+      persistDraft(form.state.values);
+    },
     change(next, exercises) {
       if (form.state.isSubmitting) return;
       clockRef.current = next;
