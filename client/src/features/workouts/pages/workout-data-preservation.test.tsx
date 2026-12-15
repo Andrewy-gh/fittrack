@@ -1632,8 +1632,12 @@ it("keeps rest attached to the right set after deleting an earlier row and cance
   ).toHaveTextContent("Next set");
   expect(storage.load(user.id)?.exercises[0].sets).toHaveLength(1);
   await click("Start set");
+  expect(screen.getByText("1:45 rest")).toBeVisible();
   vi.setSystemTime(now + 30000);
   await click("Finish set");
+  expect(screen.getByText("1:45 rest")).toAppearBefore(
+    screen.getByRole("button", { name: "Edit set 2" }),
+  );
   expect(storage.load(user.id)?.exercises[0].sets).toMatchObject([
     { timing: { seconds: 30, restSeconds: 105 } },
     { timing: { seconds: 25 } },
@@ -1917,6 +1921,79 @@ it("blocks a new timer while saving a workout", async () => {
   );
 }, 30000);
 
+it("keeps recorded rest outside editable set buttons after a rep change", async () => {
+  const timing = { kind: "lift" as const, seconds: 32, restTargetSeconds: 90 };
+  await mount("/workouts/$workoutId/edit", () => (
+    <EditWorkoutPage
+      user={user}
+      exercises={[]}
+      workoutId={1}
+      workoutsFocus={[]}
+      search={{ exerciseIndex: 0 }}
+      workout={{
+        date: "2026-10-08T12:00:00Z",
+        exercises: [
+          {
+            name: "Bench",
+            sets: [
+              {
+                weight: 135,
+                reps: 8,
+                setType: "working",
+                timing: { ...timing, restSeconds: 75 },
+              },
+              { weight: 135, reps: 7, setType: "working", timing },
+            ],
+          },
+        ],
+      }}
+    />
+  ));
+  const first = await screen.findByRole("button", { name: "Edit set 1" });
+  expect(first).toHaveTextContent("0:32 work");
+  expect(first).not.toHaveTextContent("rest");
+  fireEvent.click(first);
+  fireEvent.change(screen.getByLabelText("Reps"), { target: { value: "9" } });
+  fireEvent.click(screen.getByRole("button", { name: "Update set" }));
+  expect(screen.getByRole("button", { name: "Edit set 1" })).toHaveTextContent(
+    "135lb × 9",
+  );
+  expect(screen.getByText("1:15 rest")).toAppearBefore(
+    screen.getByRole("button", { name: "Edit set 2" }),
+  );
+});
+
+it("distinguishes immediate, trailing and unrecorded rest in set history", () => {
+  const timing = { kind: "lift" as const, seconds: 35, restTargetSeconds: 120 };
+  const lift = { weight: 135, reps: 8 };
+  render(
+    <>
+      <SetHistoryRow
+        index={0}
+        set={{ ...lift, timing: { ...timing, restSeconds: 0 } }}
+      />
+      <SetHistoryRow
+        index={1}
+        set={{ ...lift, timing }}
+      />
+      <SetHistoryRow
+        index={2}
+        set={lift}
+      />
+      <SetHistoryRow
+        index={3}
+        lastInGroup
+        set={{ ...lift, timing: { ...timing, restSeconds: 155 } }}
+      />
+    </>,
+  );
+  expect(screen.getAllByText("0:35 work")).toHaveLength(3);
+  expect(screen.getByText("0:00 rest")).toBeVisible();
+  expect(screen.getByText("2:35 rest before next set")).toBeVisible();
+  expect(screen.getAllByText(/rest/)).toHaveLength(2);
+  expect(screen.getByText(/vol$/)).toBeVisible();
+});
+
 it("shows work and logged rest for a cardio session without strength totals", () => {
   render(
     <>
@@ -1948,6 +2025,7 @@ it("shows work and logged rest for a cardio session without strength totals", ()
   expect(screen.getByText("10:00")).toBeVisible();
   expect(screen.getByText("Logged rest")).toBeVisible();
   expect(screen.getByText("0:42")).toBeVisible();
-  expect(screen.getByText("6 mph · 0% grade · 5:00 · 0:42 rest")).toBeVisible();
+  expect(screen.getByText("6 mph · 0% grade · 5:00 work")).toBeVisible();
+  expect(screen.getByText("0:42 rest")).toBeVisible();
   expect(screen.queryByText(/reps|volume|lbs/i)).toBeNull();
 });

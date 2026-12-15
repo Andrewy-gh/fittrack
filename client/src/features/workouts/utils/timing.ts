@@ -125,11 +125,10 @@ export function measurementLabel(
   return "Lift";
 }
 
-export function timingLabel(t: Timing) {
+export function workLabel(t: Timing) {
   return [
     t.kind !== "lift" && measurementLabel(t),
-    formatTime(t.seconds),
-    t.restSeconds != null && formatTime(t.restSeconds) + " rest",
+    formatTime(t.seconds) + " work",
   ]
     .filter(Boolean)
     .join(" · ");
