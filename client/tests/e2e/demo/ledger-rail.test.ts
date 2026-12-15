@@ -22,10 +22,12 @@ test("times a lift, carry and cardio on a phone, then saves the session", async 
   await button("Start workout").click();
   await add.click();
   await button("Bench Press").click();
+  await expect(button("Edit next set")).toHaveText(/^Next set/);
   await button("Start set").click();
   await page.getByLabel("Weight (lb)").fill("135");
   await page.getByLabel("Reps", { exact: true }).fill("8");
   await button("Start timer").click();
+  await expect(button("Edit current set")).toHaveText(/^1/);
   await button("Pause workout").click();
   await page.reload();
   await expect(button("Finish set")).toBeDisabled();
@@ -51,7 +53,7 @@ test("times a lift, carry and cardio on a phone, then saves the session", async 
   await button("Back").click();
 
   await addCustom("Treadmill Test");
-  await button("Edit current set").click();
+  await button("Edit next interval").click();
   await page.getByLabel("Speed (mph, optional)").fill("6");
   await button("Update set").click();
   await button("Start interval").click();
@@ -69,4 +71,46 @@ test("times a lift, carry and cardio on a phone, then saves the session", async 
   await expect(page.getByText(/50 lb\/hand · 40 m/)).toBeVisible();
   await expect(page.getByText(/6 mph ·/)).toBeVisible();
   await expect(page.getByText("135 lbs", { exact: true })).toBeVisible();
+});
+
+test("advances through untimed rows on a phone and keeps the count on cancel", async ({
+  page,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.goto("/workouts");
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "workout-entry-form-data",
+      JSON.stringify({
+        date: new Date().toISOString(),
+        exercises: [
+          {
+            name: "Bench Press",
+            sets: [
+              { weight: 45, reps: 8, setType: "warmup" },
+              { weight: 90, reps: 5, setType: "working" },
+            ],
+          },
+        ],
+      }),
+    ),
+  );
+  await page.goto("/workouts/new?exerciseIndex=0");
+  await expect(button("Edit set 1")).toContainText("Warmup");
+  await expect(button("Add Set")).toHaveCount(0);
+  await expect(button("Repeat last set")).toHaveCount(0);
+  await button("Start set").click();
+  await expect(button("Edit current set")).toContainText("45 lb × 8 reps");
+  await button("Finish set").click();
+  await page.reload();
+  await button("Start set").click();
+  await expect(button("Edit current set")).toContainText("90 lb × 5 reps");
+  await button("Finish set").click();
+  await expect(button("Edit next set")).toContainText("Next set");
+  await button("Start set").click();
+  await expect(button("Edit current set")).toHaveText(/^3/);
+  await button("Cancel set").click();
+  await expect(button("Edit next set")).toContainText("Next set");
+  await expect(page.getByText(/2 sets ·/)).toBeVisible();
 });
