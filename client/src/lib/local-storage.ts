@@ -28,7 +28,7 @@ export type StoredWorkoutDraft = WorkoutCreateWorkoutHttpBody & {
 };
 
 export type WorkoutDraftStorage = {
-  save: (data: StoredWorkoutDraft, userId?: string) => void;
+  save: (data: StoredWorkoutDraft, userId?: string) => boolean;
   load: (userId?: string) => StoredWorkoutDraft | null;
   clear: (userId?: string) => void;
 };
@@ -120,14 +120,13 @@ export function createWorkoutDraftStorage(
 ): WorkoutDraftStorage {
   return {
     save(data, userId) {
-      if (!storage) {
-        return;
-      }
-
+      if (!storage) return false;
       try {
         writeDraft(storage, keyFor(userId), JSON.stringify(data));
+        return true;
       } catch (error) {
         console.warn("Failed to save to localStorage:", error);
+        return false;
       }
     },
     load(userId) {
@@ -191,7 +190,7 @@ export function assistantCopyStorage(
   return {
     load: () => (active() ? copy.load() : null),
     save(workout) {
-      if (active()) copy.save(workout);
+      return active() && copy.save(workout);
     },
     clear() {
       copy.clear();

@@ -100,9 +100,27 @@ export function useEditorAlerts(
   const session = useContext(WorkoutAlertContext);
   const follow = session?.follow;
   useLayoutEffect(() => {
-    follow?.({ clock, draft });
+    follow?.((current) => {
+      // Looking at an untimed draft must not detach a live cue elsewhere.
+      if (
+        current.draft !== draft &&
+        !workoutDeadline(clock) &&
+        workoutDeadline(current.clock)
+      )
+        return current;
+      return { clock, draft };
+    });
   }, [clock, draft, follow]);
-  return session?.alerts;
+  if (!session) return;
+  return {
+    ...session.alerts,
+    cancel() {
+      session.alerts.cancel(true, draft);
+      session.follow((current) =>
+        current.draft === draft ? { draft } : current,
+      );
+    },
+  };
 }
 
 /** Follow the draft's deadline independently of the display repaint interval. */
@@ -235,13 +253,13 @@ export function useWorkoutAlerts(
     }
     setMode(next);
   }
-  function cancel(clearSound = true) {
-    if (clearSound) save(soundKey, "");
+  function cancel(clearSound = true, targetDraft = draft) {
+    if (clearSound) save(key + ".playing." + targetDraft, "");
     if (!owner) return;
     try {
       // Explicit changes cancel the latest device deadline even when another
       // tab has since reopened and registered the same draft.
-      replaceReminder(owner, undefined, draft);
+      replaceReminder(owner, undefined, targetDraft);
       void syncReminder(owner).catch(() => setNotice(unsynced));
     } catch {
       setNotice(unsynced);
@@ -268,7 +286,31 @@ export function useWorkoutAlerts(
         dueAt <= now &&
         document.visibilityState === "visible"
       ) {
-        if (owner && awaitingWithdrawal(owner, last)) return;
+        if (owner && awaitingWithdrawal(owner, last)) {
+          // The shortened target has already passed. Wait for the outstanding
+          // withdrawal, but never replay a late cue or one superseded by an edit.
+          let active = true;
+          const token = last.kind + "." + last.dueAt;
+          void syncReminder(owner)
+            .then(() => {
+              if (
+                active &&
+                Date.now() - now <= 1000 &&
+                preference(key) === "sound" &&
+                document.visibilityState === "visible" &&
+                read(soundKey) === token &&
+                !awaitingWithdrawal(owner, last) &&
+                !reminderForDraft(owner, draft)
+              ) {
+                save(soundKey, "");
+                chime(audio.current);
+              }
+            })
+            .catch(() => setNotice(unsynced));
+          return () => {
+            active = false;
+          };
+        }
         const armed = owner && reminderForDraft(owner, draft);
         if (owner && armed && pushAttempted(owner, armed)) {
           save(soundKey, "");
@@ -319,6 +361,7 @@ export function useWorkoutAlerts(
         dueAt <= Date.now() ||
         document.visibilityState !== "visible" ||
         audio.current?.state !== "running" ||
+        !pushAttempted(owner, intent) ||
         !confirmed(owner, intent)
       )
         return;

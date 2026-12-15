@@ -588,3 +588,81 @@ it.each([true, false])(
     expect(played).toBe(sameUser ? 2 : 0);
   },
 );
+
+it("withdraws the older push after a rejected replacement even while hidden", async () => {
+  const view = await enabled();
+  if (rest.phase.type !== "rest") throw new Error();
+  response = async () => {
+    response = undefined;
+    throw { status: 400 };
+  };
+  hidden = true;
+  view.rerender({ ...rest, phase: { ...rest.phase, target: 75 } });
+  await tick(90000);
+  expect(commands.map((c) => c.action)).toEqual([
+    "schedule",
+    "schedule",
+    "cancel",
+  ]);
+  expect(Number(commands[2]?.revision)).toBeGreaterThan(
+    Number(commands[0]?.revision),
+  );
+  expect(played).toBe(0);
+});
+it("reconciles a shortened cue after timely withdrawal", async () => {
+  const view = await enabled();
+  await tick(80000);
+  let resolve!: (r: Response) => void;
+  response = () =>
+    new Promise<Response>((done) => {
+      resolve = done;
+    });
+  await act(() => view.result.current.choose("sound"));
+  await tick(1);
+  if (rest.phase.type !== "rest") throw new Error();
+  view.rerender({ ...rest, phase: { ...rest.phase, target: 75 } });
+  await tick(50);
+  expect(played).toBe(0);
+  resolve(new Response(null, { status: 204 }));
+  await tick(15000);
+  expect(played).toBe(2);
+});
+it.each(["retire", "open another"])(
+  "handles a session draft change: %s",
+  async (operation) => {
+    let controls: ReturnType<typeof useEditorAlerts>;
+    function Editor({ draft }: { draft: string }) {
+      controls = useEditorAlerts(draft === "copy:1" ? rest : undefined, draft);
+      return null;
+    }
+    function Session({ draft }: { draft?: string }) {
+      const value = useWorkoutAlertSession("fixture");
+      return createElement(
+        WorkoutAlertContext.Provider,
+        { value },
+        draft ? createElement(Editor, { draft }) : null,
+      );
+    }
+    const key = "fittrack.timer.fixture";
+    localStorage.setItem(key, "sound");
+    const view = render(createElement(Session, { draft: "copy:1" }));
+    await act(() => {
+      document.dispatchEvent(new Event("pointerdown"));
+    });
+    if (operation === "retire") {
+      await act(() => controls?.cancel());
+      view.rerender(createElement(Session, {}));
+      localStorage.setItem("fittrack.timer.subscriber", "fixture");
+      localStorage.setItem(key, "background");
+      await act(() => {
+        window.dispatchEvent(new StorageEvent("storage", { key }));
+      });
+    } else {
+      view.rerender(createElement(Session, { draft: "luna:2" }));
+      await act(() => controls?.cancel());
+    }
+    await tick(90000);
+    expect(commands).toEqual([]);
+    expect(played).toBe(operation === "retire" ? 0 : 2);
+  },
+);

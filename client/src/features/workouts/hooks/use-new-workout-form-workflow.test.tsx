@@ -612,6 +612,26 @@ describe("useNewWorkoutFormWorkflow", () => {
     expect(result.current.isClearDialogOpen).toBe(false);
   });
 
+  it("keeps the in-memory timer editable after a failed draft write", () => {
+    const storage = createDraftStorage();
+    storage.save = vi.fn(() => false);
+    const { result } = renderHook(() =>
+      useNewWorkoutFormWorkflow({
+        user: null,
+        exercises: [],
+        newWorkoutContext,
+        draftStorage: storage,
+      }),
+    );
+    const clock = { origin: 1000, phase: { type: "ready" as const } };
+    act(() => result.current.timer.change(clock));
+    act(() => result.current.timer.change({ ...clock, pausedAt: 2000 }));
+    expect(result.current.timer.clock?.pausedAt).toBe(2000);
+    expect(mockToastError).toHaveBeenCalledWith(
+      expect.stringContaining("store changes"),
+    );
+  });
+
   describe("Luna workout log and return state machine", () => {
     const lunaDraft: LunaWorkoutDraft = {
       conversationId: 77,

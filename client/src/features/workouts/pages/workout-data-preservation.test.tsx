@@ -1279,7 +1279,7 @@ it("resumes a timed lift, excludes pauses, and records actual rest across exerci
   }
 }, 40000);
 
-it.each(["pause", "completed set"])(
+it.each(["pause", "completed set", "timer reset"])(
   "does not overwrite a %s from another tab during a form edit",
   async (change) => {
     const storage = createWorkoutDraftStorage(localStorage);
@@ -1287,7 +1287,11 @@ it.each(["pause", "completed set"])(
       origin: Date.now() - 10000,
       phase: { type: "ready" as const },
     };
-    const values = { date: new Date().toISOString(), exercises: [], clock };
+    const values = {
+      date: new Date().toISOString(),
+      exercises: [],
+      clock: change === "timer reset" ? undefined : clock,
+    };
     storage.save(values, user.id);
     function Form() {
       const { form } = useNewWorkoutFormWorkflow({
@@ -1328,24 +1332,31 @@ it.each(["pause", "completed set"])(
               ],
             },
           ],
-          clock: {
-            ...clock,
-            phase: {
-              type: "rest",
-              name: "Bench",
-              exerciseIndex: 0,
-              index: 0,
-              end: 10,
-              target: 90,
-            },
-          },
+          clock:
+            change === "timer reset"
+              ? undefined
+              : {
+                  ...clock,
+                  phase: {
+                    type: "rest",
+                    name: "Bench",
+                    exerciseIndex: 0,
+                    index: 0,
+                    end: 10,
+                    target: 90,
+                  },
+                },
         },
         user.id,
       );
     }
     const newer = storage.load(user.id);
     expect(newer?.clock?.phase.type).toBe(
-      change === "pause" ? "ready" : "rest",
+      change === "pause"
+        ? "ready"
+        : change === "timer reset"
+          ? undefined
+          : "rest",
     );
     fireEvent.click(button);
     expect(storage.load(user.id)).toEqual(newer);

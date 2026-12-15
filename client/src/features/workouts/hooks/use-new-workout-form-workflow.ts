@@ -1,5 +1,4 @@
 import { useStore } from "@tanstack/react-form";
-import { hashKey } from "@tanstack/react-query";
 import { useEditorAlerts } from "./use-workout-alerts";
 import {
   maxSeconds,
@@ -108,15 +107,19 @@ export function useNewWorkoutFormWorkflow({
         ? "copy:" + assistantCopy
         : "manual",
   );
-  // The clock and its completed sets are one snapshot. Never combine a
-  // clock from a different tab with this form's older exercise list.
-  const savedClock = useRef(initialClock);
+  // A timer reset can restore the original clock while retaining new sets.
+  // Compare the complete persisted draft, including its identity for Luna.
+  function snapshot() {
+    return JSON.stringify(
+      lunaEditor
+        ? lunaWorkoutDraftStorage.load(lunaEditor.userId)
+        : draftStorage.load(user?.id),
+    );
+  }
+  const [initialSnapshot] = useState(snapshot);
+  const saved = useRef(initialSnapshot);
   function staleDraft() {
-    const stored = lunaEditor
-      ? lunaWorkoutDraftStorage.load(lunaEditor.userId)?.workout
-      : draftStorage.load(user?.id);
-    if (hashKey([stored?.clock]) === hashKey([savedClock.current]))
-      return false;
+    if (snapshot() === saved.current) return false;
     toast.error("Another tab changed this workout. Reload before editing.", {
       id: "workout-changed",
     });
@@ -124,7 +127,6 @@ export function useNewWorkoutFormWorkflow({
   }
   function persistDraft(values: WorkoutCreateWorkoutHttpBody) {
     if (staleDraft()) return;
-    savedClock.current = clockRef.current;
     const workout = {
       ...values,
       ...(clockRef.current && { clock: clockRef.current }),
@@ -132,21 +134,15 @@ export function useNewWorkoutFormWorkflow({
         importedRecommendationContext: originalContext,
       }),
     };
-    if (lunaEditor) {
-      if (lunaLogStateRef.current.status !== "editing") {
-        return;
-      }
-      if (
-        !lunaWorkoutDraftStorage.save(lunaEditor.userId, {
+    if (lunaEditor && lunaLogStateRef.current.status !== "editing") return;
+    const written = lunaEditor
+      ? lunaWorkoutDraftStorage.save(lunaEditor.userId, {
           ...lunaEditor.draft,
           workout,
         })
-      ) {
-        toast.error("Could not store changes to this draft on this device.");
-      }
-    } else {
-      draftStorage.save(workout, user?.id);
-    }
+      : draftStorage.save(workout, user?.id);
+    if (written) saved.current = snapshot();
+    else toast.error("Could not store changes to this draft on this device.");
   }
   const form = useAppForm({
     defaultValues: initialValues,
@@ -402,7 +398,7 @@ export function useNewWorkoutFormWorkflow({
     alerts?.cancel();
     clockRef.current = undefined;
     setClock(undefined);
-    savedClock.current = undefined;
+    saved.current = snapshot();
     setOriginalContext(undefined);
     setInitialValues(values);
     form.reset(values);
@@ -509,7 +505,8 @@ export function useNewWorkoutFormWorkflow({
 
     if (staleDraft()) return;
     resetDraft(nextDraft);
-    draftStorage.save(nextDraft, user?.id);
+    if (draftStorage.save(nextDraft, user?.id)) saved.current = snapshot();
+    else toast.error("Could not store changes to this draft on this device.");
     clearSearch();
     toast.success("Loaded workout structure");
   };

@@ -11,6 +11,7 @@ type Intent = {
   deadline?: Deadline;
   draft?: string;
   withdrawing?: Deadline;
+  rejected?: boolean;
 };
 
 const ownerKey = "fittrack.timer.subscriber";
@@ -180,7 +181,7 @@ export function pushAttempted(owner: string, intent: Intent) {
 async function transmit(owner: string, intent: Intent) {
   const { deviceId, revision, deadline } = intent;
   if (navigator.onLine === false) throw new Error("Offline");
-  if (deadline) {
+  if (deadline && !intent.rejected) {
     const registration = await navigator.serviceWorker.getRegistration();
     if (!registration) throw new Error("Missing service worker");
     await requireTimerWorker(registration);
@@ -221,8 +222,17 @@ async function transmit(owner: string, intent: Intent) {
         (error.status === 400 || error.status === 503) &&
         !uncertain &&
         currentReminder(owner, intent)
-      )
+      ) {
         save(timerKey(owner) + ".attempt", "");
+        if (error.status === 400) {
+          // A refused replacement leaves the older revision armed. Persist
+          // a cancellation at the rejected revision so reconnect retries it.
+          // Keep the deadline for local playback, even while hidden.
+          const cancellation = { ...intent, rejected: true };
+          if (save(timerKey(owner) + ".intent", JSON.stringify(cancellation)))
+            await transmit(owner, cancellation);
+        }
+      }
       throw error;
     }
   } else {
