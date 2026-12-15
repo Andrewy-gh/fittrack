@@ -81,6 +81,7 @@ export const ExerciseSets = withForm({
     timer,
   }) {
     const [dialogState, setDialogState] = useState<SetDialogState | null>(null);
+    const [addingTimed, setAddingTimed] = useState(false);
 
     return (
       <form.AppField
@@ -88,10 +89,30 @@ export const ExerciseSets = withForm({
         mode="array"
         children={(setsField) => {
           const sets = setsField.state.value || [];
-          // Skip blank placeholder sets so Repeat never clones an empty row
-          const lastSet = [...sets]
-            .reverse()
-            .find((set) => (set.reps ?? 0) > 0);
+          const name = form.state.values.exercises[exerciseIndex]?.name ?? "";
+          const newestFirst = [...sets].reverse();
+          const lastSet = newestFirst.find((set) => (set.reps ?? 0) > 0);
+          // A lift, even a timed one, has no interval or carry measurements.
+          // For custom names, follow the last non-lift tracking choice.
+          const inferred = effortFor(name);
+          const lastTimed = newestFirst.find(
+            ({ timing }) =>
+              timing &&
+              (inferred.kind === "lift"
+                ? timing.kind !== "lift"
+                : timing.kind === inferred.kind),
+          );
+          const next = lastTimed ? effortFor(name, lastTimed) : inferred;
+          const interval = next.kind === "cardio";
+          const preferTimed = next.kind !== "lift";
+          const timedLabel = interval ? "Add Interval" : "Add Timed Set";
+
+          const addTimedSet = () => setAddingTimed(true);
+          const addSet = () => {
+            const setIndex = sets.length;
+            setsField.pushValue({ weight: 0, reps: 0, setType: "working" });
+            setDialogState({ kind: "new", setIndex });
+          };
 
           const removeSet = (setIndex: number) => {
             const shouldDiscardExercise =
@@ -165,8 +186,29 @@ export const ExerciseSets = withForm({
                 </form.Subscribe>
               ) : (
                 <h2 className="font-semibold text-xl tracking-tight text-foreground mb-4">
-                  Today's Sets
+                  {interval ? "Intervals" : "Sets"}
                 </h2>
+              )}
+              {addingTimed && (
+                <EffortEditor
+                  initial={
+                    next.kind === "lift" ? { ...next, kind: "cardio" } : next
+                  }
+                  seconds="manual"
+                  title={timedLabel}
+                  submit="Save Set"
+                  onSave={(effort, duration) => {
+                    setsField.pushValue(
+                      measuredSet(
+                        effort,
+                        duration,
+                        lastTimed?.timing?.restTargetSeconds ?? 90,
+                      ),
+                    );
+                    setAddingTimed(false);
+                  }}
+                  onClose={() => setAddingTimed(false)}
+                />
               )}
               {/* Sets List */}
               <div>
@@ -299,25 +341,21 @@ export const ExerciseSets = withForm({
                 </div>
               </div>
               {!timer && (
-                <div className="pt-4 flex items-stretch gap-2">
+                <div className="pt-4 flex flex-wrap items-stretch gap-2">
                   <Button
                     type="button"
                     className="flex-1 py-4 text-base font-semibold"
-                    onClick={() => {
-                      setsField.pushValue({
-                        weight: 0,
-                        reps: 0,
-                        setType: "working",
-                      });
-                      const updatedSets = setsField.state.value || [];
-                      setDialogState({
-                        kind: "new",
-                        setIndex: updatedSets.length - 1,
-                      });
-                    }}
+                    onClick={preferTimed ? addTimedSet : addSet}
                   >
                     <Plus className="w-5 h-5 mr-2" />
-                    Add Set
+                    {preferTimed ? timedLabel : "Add Set"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={preferTimed ? addSet : addTimedSet}
+                  >
+                    {preferTimed ? "Add Set" : timedLabel}
                   </Button>
                   {lastSet ? (
                     <Button

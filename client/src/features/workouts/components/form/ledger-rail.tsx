@@ -321,7 +321,7 @@ export function EffortEditor({
   title = "Next set",
 }: {
   initial: Effort;
-  seconds?: number;
+  seconds?: number | "manual";
   onSave: (value: Effort, seconds: number) => void;
   onClose: () => void;
   onRemove?: () => void;
@@ -373,12 +373,14 @@ export function EffortEditor({
           ref={titleRef}
           tabIndex={-1}
         >
-          {seconds == null ? title : "Edit timed set"}
+          {typeof seconds === "number" ? "Edit timed set" : title}
         </DialogTitle>
         <DialogDescription>
-          {seconds == null
-            ? "Choose what to track. The timer records the work."
-            : "Adjust the result without restarting the timer."}
+          {seconds === "manual"
+            ? "Enter the work time and measurements for this effort."
+            : seconds == null
+              ? "Choose what to track. The timer records the work."
+              : "Adjust the result without restarting the timer."}
         </DialogDescription>
         <form
           className="space-y-4"
@@ -510,7 +512,7 @@ export function EffortEditor({
             field(
               "Work time (seconds)",
               "duration",
-              seconds,
+              seconds === "manual" ? undefined : seconds,
               1,
               maxSeconds,
               true,
@@ -521,7 +523,9 @@ export function EffortEditor({
             type="submit"
             className="w-full"
           >
-            {submit}
+            {seconds === "manual" && kind === "cardio"
+              ? "Save Interval"
+              : submit}
           </Button>
           {onRemove && (
             <Button
