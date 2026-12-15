@@ -1494,6 +1494,70 @@ it("times untimed MCP draft sets in order without appending an extra row", async
   ).toHaveTextContent("Extra set");
 }, 30000);
 
+it("shows rest immediately before the next planned set across and within exercises", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const now = Date.now();
+  const draftStorage = createWorkoutDraftStorage(localStorage);
+  draftStorage.save(
+    {
+      date: new Date(now).toISOString(),
+      exercises: [
+        {
+          name: "Bench",
+          sets: [
+            {
+              reps: 8,
+              weight: 135,
+              setType: "working",
+              timing: { kind: "lift", seconds: 30, restTargetSeconds: 90 },
+            },
+          ],
+        },
+        {
+          name: "Cable overhead extension",
+          sets: [
+            { reps: 12, weight: 65, setType: "working" },
+            { reps: 12, weight: 65, setType: "working" },
+          ],
+        },
+      ],
+      clock: {
+        origin: now - 77000,
+        phase: {
+          type: "rest",
+          exerciseIndex: 0,
+          name: "Bench",
+          index: 0,
+          end: 30,
+          target: 90,
+        },
+      },
+    },
+    user.id,
+  );
+  await mount("/workouts/new", () => (
+    <NewWorkoutPage
+      user={user}
+      exercises={[]}
+      newWorkoutContext={{ focusTemplates: [] }}
+      workoutsFocus={[]}
+      draftStorage={draftStorage}
+      search={{ exerciseIndex: 1 }}
+    />
+  ));
+  const rest = await screen.findByRole("group", { name: "Rest timer" });
+  const button = (name: string) => screen.getByRole("button", { name });
+  expect(rest).toHaveTextContent("after Bench");
+  expect(rest).toAppearBefore(button("Edit set 1"));
+  fireEvent.click(button("Start set"));
+  expect(screen.queryByRole("group", { name: "Rest timer" })).toBeNull();
+  vi.setSystemTime(now + 30000);
+  fireEvent.click(button("Finish set"));
+  const nextRest = screen.getByRole("group", { name: "Rest timer" });
+  expect(button("Edit set 1")).toAppearBefore(nextRest);
+  expect(nextRest).toAppearBefore(button("Edit set 2"));
+}, 30000);
+
 it("keeps rest attached to the right set after deleting an earlier row and cancelling a start", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   const now = Date.now();
