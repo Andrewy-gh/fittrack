@@ -7,10 +7,14 @@ test.use({
   hasTouch: true,
 });
 
+// Run before the page fixture tries to read storageState on guest builds.
+test.beforeEach(() => {
+  test.skip(!hasAuthState(), "Requires authenticated Workouts");
+});
+
 test("Back after editing a suggested set returns to Workouts with Resume above navigation", async ({
   page,
 }) => {
-  test.skip(!hasAuthState(), "Requires authenticated Workouts");
   await page.addInitScript(() =>
     Object.defineProperty(navigator, "standalone", { value: true }),
   );

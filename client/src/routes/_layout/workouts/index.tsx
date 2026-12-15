@@ -10,13 +10,18 @@ import { clearDemoData, initializeDemoData } from "@/lib/demo-data/storage";
 
 export const Route = createFileRoute("/_layout/workouts/")({
   validateSearch: workoutsSearchValidator,
-  loader: async ({ context }) => {
+  loaderDeps: ({ search }) => ({ draft: search.draft }),
+  loader: async ({ context, deps }) => {
     const user = context.user;
 
     if (user) {
       clearDemoData();
-      void context.queryClient
-        .query({ ...getWorkoutListQueryOptions(user), staleTime: Infinity })
+      // A proposal may have been logged on another device since the last visit.
+      const history = context.queryClient
+        .query({
+          ...getWorkoutListQueryOptions(user),
+          staleTime: deps.draft ? 0 : Infinity,
+        })
         .catch(noop);
       void context.queryClient
         .query({
@@ -24,6 +29,7 @@ export const Route = createFileRoute("/_layout/workouts/")({
           staleTime: Infinity,
         })
         .catch(noop);
+      if (deps.draft && navigator.onLine) await history;
     } else {
       initializeDemoData();
       void context.queryClient

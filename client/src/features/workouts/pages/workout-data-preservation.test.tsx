@@ -23,6 +23,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { client } from "@/client/client.gen";
+import { getWorkoutListQueryOptions } from "../api/workout-query-options";
 import { queryClient } from "@/lib/api/api";
 import { getExerciseCatalogQueryOptions } from "@/client/@tanstack/react-query.gen";
 import { AddExerciseScreen } from "../components/form/add-exercise-screen";
@@ -1613,25 +1614,79 @@ it("reopens an assistant copy untimed after an accidental start at home", async 
   await open();
   await click("Start timer");
   vi.setSystemTime(Date.now() + 2700000);
+  const historyKey = getWorkoutListQueryOptions(user).queryKey;
+  queryClient.setQueryData(historyKey, []);
   post.mockRejectedValueOnce(new Error("Connection lost"));
   await click("Save");
   expect(await screen.findByText(/Couldn’t confirm the save/)).toBeVisible();
   expect(assistantCopyStorage(user.id, copy.id).load()?.assistantDraftId).toBe(
     workout.assistantDraftId,
   );
+  cleanup();
+  expect(queryClient.getQueryState(historyKey)?.isInvalidated).toBe(true);
+  vi.setSystemTime(Date.now() + 90000);
+  await open();
   await click("Save");
   await waitFor(() =>
     expect(assistantCopyStorage(user.id, copy.id).load()).toBeNull(),
   );
-  await waitFor(() =>
-    expect(post).toHaveBeenCalledWith(
-      expect.objectContaining({
-        url: "/workouts",
-        body: { ...workout, durationSeconds: 2700 },
-      }),
-    ),
-  );
+  const requests = post.mock.calls
+    .filter(([request]) => request.url === "/workouts")
+    .map(([request]) => request.body);
+  expect(requests).toEqual([
+    { ...workout, durationSeconds: 2700 },
+    { ...workout, durationSeconds: 2700 },
+  ]);
 }, 40000);
+
+it.each([false, true])(
+  "finishes an assistant save after leaving the editor (newer edits: %s)",
+  async (edited) => {
+    const post = stubParityTransport();
+    const workout = {
+      ...parityWorkout(0),
+      assistantDraftId: "d706d19f-d01d-435a-850c-0cbb4144bc7a",
+    };
+    const copy = await startWorkoutDraft(user.id, workout);
+    if (typeof copy === "string") throw new Error(copy);
+    const storage = assistantCopyStorage(user.id, copy.id);
+    await mount("/workouts/new", () => (
+      <NewWorkoutPage
+        user={user}
+        exercises={[]}
+        newWorkoutContext={{ focusTemplates: [] }}
+        workoutsFocus={[]}
+        search={{ assistantCopy: copy.id }}
+        draftStorage={storage}
+      />
+    ));
+    let finishSave!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finishSave = resolve;
+    });
+    post.mockImplementationOnce(async () => {
+      await pending;
+      return { data: { message: "Saved" } };
+    });
+    const key = ["assistant-drafts", user.id];
+    queryClient.setQueryData(key, []);
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        expect.objectContaining({ url: "/workouts" }),
+      ),
+    );
+    cleanup();
+    if (edited) storage.save({ ...workout, notes: "Another tab" });
+    finishSave();
+    await waitFor(() =>
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true),
+    );
+    if (edited) expect(storage.load()?.notes).toBe("Another tab");
+    else expect(storage.load()).toBeNull();
+    storage.clear();
+  },
+);
 
 it("clears an accidental start on a Luna draft and saves it untimed", async () => {
   const post = stubParityTransport();

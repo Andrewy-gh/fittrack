@@ -37,7 +37,10 @@ import { useAppForm } from "@/hooks/form";
 import { queryClient } from "@/lib/api/api";
 import { stackClientApp } from "@/stack";
 import { getLocalDevAuthHeaderValue } from "@/lib/local-dev-auth";
-import { getWorkoutByIdQueryOptions } from "@/features/workouts/api/workout-query-options";
+import {
+  getWorkoutByIdQueryOptions,
+  getWorkoutListQueryOptions,
+} from "@/features/workouts/api/workout-query-options";
 import {
   type WorkoutDraftStorage,
   type LunaWorkoutDraft,
@@ -176,8 +179,13 @@ export function useNewWorkoutFormWorkflow({
         toast.error("Finish or cancel the active set before saving.");
         return;
       }
+      // An unchanged retry must send the same elapsed time, even after reload.
+      const submissionClock =
+        assistantDraftId && current && current.pausedAt === undefined
+          ? { ...current, pausedAt: Date.now() }
+          : current;
       const body = buildNewWorkoutRequest(
-        withWorkoutTime(value, current),
+        withWorkoutTime(value, submissionClock),
         originalContext,
       );
       if (assistantDraftId) body.assistantDraftId = assistantDraftId;
@@ -213,6 +221,12 @@ export function useNewWorkoutFormWorkflow({
         "yyyy-MM-dd",
       );
 
+      if (submissionClock !== current) {
+        clockRef.current = submissionClock;
+        setClock(submissionClock);
+        alerts?.cancel();
+        persistDraft(value);
+      }
       const submitted = saved.current;
       // A rejected mutation already surfaces the API error through the mutation cache.
       // Leave the form mounted and retryable without rejecting the submit event.
@@ -220,10 +234,6 @@ export function useNewWorkoutFormWorkflow({
         { body },
         {
           onSuccess: () => {
-            if (assistantDraftId && user)
-              queryClient.removeQueries({
-                queryKey: ["assistant-drafts", user.id],
-              });
             // The request only saved the submitted snapshot. A different tab
             // may already have recorded another set and started a new rest.
             if (snapshot() !== submitted) {
@@ -277,11 +287,11 @@ export function useNewWorkoutFormWorkflow({
               toast.success("Workout saved successfully");
             }
             alerts?.cancel();
-            draftStorage.clear(user?.id);
             if (assistantCopy) {
               void navigate({ to: "/workouts", replace: true });
               return;
             }
+            draftStorage.clear(user?.id);
             resetDraft(createNewWorkoutValues());
             clearSearch();
           },
@@ -290,8 +300,26 @@ export function useNewWorkoutFormWorkflow({
       try {
         await request;
       } catch (error) {
-        // The assistant form keeps the local copy and shows recovery actions.
         if (!assistantCopy) throw error;
+        // The write may have committed even though the response was lost.
+        if (user) {
+          void queryClient.invalidateQueries({
+            queryKey: getWorkoutListQueryOptions(user).queryKey,
+          });
+          void queryClient.invalidateQueries({
+            queryKey: ["assistant-drafts", user.id],
+          });
+        }
+        return;
+      }
+      // Per-call callbacks stop when the editor unmounts. Finish storage work
+      // here without redirecting a user who already left or clearing newer edits.
+      if (assistantCopy && user) {
+        if (snapshot() === submitted) draftStorage.clear(user.id);
+        if (assistantDraftId)
+          void queryClient.invalidateQueries({
+            queryKey: ["assistant-drafts", user.id],
+          });
       }
     },
   });
