@@ -41,22 +41,20 @@ export const ExerciseHeader = withForm({
   props: {} as ExerciseScreenProps,
   render: function Render({ form, exerciseIndex, onBack }) {
     return (
-      <div className="flex items-center justify-between pt-6 pb-2">
+      <div className="flex items-center gap-4 pt-6 pb-2">
         <button
           onClick={onBack}
           aria-label="Back"
-          className="cursor-pointer"
+          className="relative shrink-0 cursor-pointer after:absolute after:-inset-2.5"
         >
           <ChevronLeft className="text-primary" />
         </button>
         <form.AppField
           name={`exercises[${exerciseIndex}].name`}
           children={(field) => (
-            <div>
-              <h1 className="font-bold text-2xl tracking-tight text-foreground flex-1 ">
-                {field.state.value}
-              </h1>
-            </div>
+            <h1 className="min-w-0 text-2xl font-bold tracking-tight text-foreground [overflow-wrap:anywhere]">
+              {field.state.value}
+            </h1>
           )}
         />
       </div>

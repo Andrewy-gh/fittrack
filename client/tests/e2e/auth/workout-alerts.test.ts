@@ -63,19 +63,17 @@ test("workout alerts request permission only on opt-in and replace pending remin
     prompt.click(),
   );
   await page.goto("/workouts/new");
-  await page.getByText("Timer alerts ·", { exact: false }).click();
-  await button("Sound + notifications").click();
-  await expect(
-    page
-      .getByRole("status")
-      .filter({ hasText: "Allow notifications for FitTrack in Settings" }),
-  ).toBeVisible();
-  await expect(button("Off")).toHaveAttribute("aria-pressed", "true");
-  await button("Sound + notifications").click();
-  await expect(button("Sound + notifications")).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  const alerts = page.getByRole("switch", { name: "Timer alerts" });
+  await expect(alerts).toBeEnabled();
+  await expect(alerts).not.toBeChecked();
+  await alerts.click();
+  await expect(page.getByText(/In-app sound only/)).toBeVisible();
+  await expect(alerts).toBeChecked();
+  await alerts.click();
+  await expect(alerts).not.toBeChecked();
+  await alerts.click();
+  await expect(alerts).toBeChecked();
+  await expect(page.getByText(/In-app sound only/)).toHaveCount(0);
   expect(sent).toEqual([]);
   await page.getByRole("link", { name: "Add Exercise" }).click();
   await page.getByLabel("Search exercises").fill("Fixture loaded carry");
@@ -84,6 +82,12 @@ test("workout alerts request permission only on opt-in and replace pending remin
   await page.getByLabel("Weight per hand (lb)").fill("10");
   await page.getByLabel("Carry target (seconds, optional)").fill("60");
   await button("Start timer").click();
+  await expect.poll(() => sent.at(-1)?.kind).toBe("carry");
+  const bell = button("Timer alerts");
+  await expect(bell).toHaveAttribute("aria-pressed", "true");
+  await bell.click();
+  await expect.poll(() => sent.at(-1)?.action).toBe("cancel");
+  await bell.click();
   await expect.poll(() => sent.at(-1)?.kind).toBe("carry");
   await button("Pause workout").click();
   await expect.poll(() => sent.at(-1)?.action).toBe("cancel");

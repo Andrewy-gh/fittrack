@@ -15,13 +15,21 @@ test("times a lift, carry and cardio on a phone, then saves the session", async 
   }
 
   await page.goto("/workouts/new");
-  await page.getByText("Timer alerts ·", { exact: false }).click();
-  await expect(button("Sound + notifications")).toBeDisabled();
-  await button("In-app sound").click();
-  await expect(button("In-app sound")).toHaveAttribute("aria-pressed", "true");
+  const alerts = page.getByRole("switch", { name: "Timer alerts" });
+  const bell = button("Timer alerts");
+  await expect(alerts).not.toBeChecked();
+  await alerts.click();
+  await expect(alerts).toBeChecked();
+  await expect(button("Preview sound")).toBeVisible();
+  await expect(page.getByText(/In-app sound only/)).toBeVisible();
   await button("Start timer").click();
   await add.click();
   await button("Bench Press").click();
+  await expect(bell).toHaveAttribute("aria-pressed", "true");
+  await expect(button("Preview sound")).toHaveCount(0);
+  await bell.click();
+  await expect(bell).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(button("Edit next set")).toHaveText(/^Next set/);
   await button("Start set").click();
   await page.getByLabel("Weight (lb)").fill("135");
@@ -40,7 +48,9 @@ test("times a lift, carry and cardio on a phone, then saves the session", async 
   await button("Back").click();
 
   await addCustom("Loaded Carry Test");
-  await expect(page.getByText("In-app sound").first()).toBeVisible();
+  await expect(bell).toHaveAttribute("aria-pressed", "false");
+  await bell.click();
+  await expect(bell).toHaveAttribute("aria-pressed", "true");
   await button("5s lead-in on").click();
   await button("Start set").click();
   await page.getByLabel("Weight per hand (lb)").fill("50");
@@ -52,6 +62,7 @@ test("times a lift, carry and cardio on a phone, then saves the session", async 
   await button("Finish set").click();
   await button("Back").click();
 
+  await expect(alerts).toBeChecked();
   await addCustom("Treadmill Test");
   await button("Edit next interval").click();
   await page.getByLabel("Speed (mph, optional)").fill("6");

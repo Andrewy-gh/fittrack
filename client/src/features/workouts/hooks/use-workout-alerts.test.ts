@@ -142,6 +142,48 @@ async function enabled() {
   return view;
 }
 
+it("prepares silently, falls back to sound on denial and retries only on a new tap", async () => {
+  const subscribe = vi
+    .spyOn(registration.pushManager, "subscribe")
+    .mockRejectedValueOnce(new Error("Denied"));
+  const view = renderHook(() => useWorkoutAlerts(rest, "fixture"));
+  await act(() => view.result.current.loadSetup());
+  expect(subscribe).not.toHaveBeenCalled();
+  expect(view.result.current.mode).toBe("off");
+  await act(() => view.result.current.toggle());
+  expect(view.result.current.mode).toBe("sound");
+  expect(view.result.current.notice).toContain("In-app sound only");
+  expect(commands).toEqual([]);
+  await act(() => view.result.current.toggle());
+  expect(view.result.current.mode).toBe("off");
+  expect(view.result.current.notice).toBe("");
+  await act(() => view.result.current.loadSetup());
+  expect(subscribe).toHaveBeenCalledTimes(1);
+  await act(() => view.result.current.toggle());
+  await tick(0);
+  expect(view.result.current.mode).toBe("background");
+  expect(view.result.current.notice).toBe("");
+  expect(commands.map((c) => c.action)).toEqual(["schedule"]);
+  await act(() => view.result.current.toggle());
+  await tick(90000);
+  expect(commands.map((c) => c.action)).toEqual(["schedule", "cancel"]);
+  expect(played).toBe(0);
+});
+
+it("keeps a saved sound-only preference local until toggled off and back on", async () => {
+  localStorage.setItem("fittrack.timer.fixture", "sound");
+  const view = renderHook(() => useWorkoutAlerts(rest, "fixture"));
+  expect(view.result.current.mode).toBe("sound");
+  expect(view.result.current.notice).toContain("Preview sound");
+  await act(() => {
+    document.dispatchEvent(new Event("pointerdown"));
+  });
+  expect(view.result.current.notice).toContain("In-app sound only");
+  await tick(90000);
+  expect(played).toBe(2);
+  expect(commands).toEqual([]);
+});
+
 it("keeps the backup until the local chime starts", async () => {
   await enabled();
   await tick(88000);

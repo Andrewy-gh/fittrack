@@ -1,5 +1,15 @@
 import { useEffect, useState } from "react";
-import { Clock3, Pause, Play, Pencil, Square, Timer, X } from "lucide-react";
+import {
+  Bell,
+  BellOff,
+  Clock3,
+  Pause,
+  Play,
+  Pencil,
+  Square,
+  Timer,
+  X,
+} from "lucide-react";
 import type { WorkoutExerciseInput, WorkoutSetInput } from "@/client";
 import { Button } from "@/components/ui/button";
 import {
@@ -45,72 +55,54 @@ function cancelSet(timer: ClockControl) {
     timer.change({ ...c, phase: c.phase.previous ?? { type: "ready" } });
 }
 
-const alertLabels = {
-  off: "Off",
-  sound: "In-app sound",
-  background: "Sound + notifications",
-};
-
-/** Device preferences for the current workout clock. */
+/** The overview and the exercise bell control the same device preference. */
 export function AlertSettings({ timer }: { timer: ClockControl }) {
   const alerts = timer.alerts;
   if (!alerts) return null;
-  const { mode, pending, notice } = alerts;
+  const enabled = alerts.mode !== "off";
   return (
     <div className="text-sm">
-      <details
-        onToggle={(event) => {
-          if (event.currentTarget.open) void alerts.loadSetup();
-        }}
-      >
-        <summary className="w-fit cursor-pointer py-2 text-muted-foreground">
-          Timer alerts ·{" "}
-          <span className="text-foreground font-medium">
-            {alertLabels[mode]}
-          </span>
-        </summary>
-        <div className="space-y-2 border-l-2 pl-3 pb-1">
-          <p className="text-xs text-muted-foreground">
-            For rest and timed carries on this device. Notifications can arrive
-            late or be silenced by Focus.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {(["off", "sound", "background"] as const).map((option) => (
-              <Button
-                type="button"
-                key={option}
-                variant={mode === option ? "default" : "outline"}
-                size="sm"
-                disabled={pending || (option === "background" && !alerts.ready)}
-                aria-pressed={mode === option}
-                onClick={() => void alerts.choose(option)}
-              >
-                {alertLabels[option]}
-              </Button>
-            ))}
-          </div>
-          {!alerts.supported && (
-            <p className="text-xs">
-              {alerts.signedIn
-                ? "On iPhone, add FitTrack to your Home Screen and open it there for notifications."
-                : "Sign in for background notifications."}
-            </p>
+      <div className="flex items-center gap-3">
+        <label
+          htmlFor="timer-alerts"
+          className="flex min-h-11 flex-1 cursor-pointer items-center gap-2 font-medium"
+        >
+          {enabled ? (
+            <Bell className="size-5 text-primary" />
+          ) : (
+            <BellOff className="size-5 text-muted-foreground" />
           )}
+          Timer alerts
+        </label>
+        {enabled && (
           <button
             type="button"
-            className="text-sm underline underline-offset-4 py-1"
+            className="min-h-11 text-muted-foreground"
             onClick={alerts.preview}
           >
             Preview sound
           </button>
-        </div>
-      </details>
-      {notice && (
+        )}
+        <button
+          id="timer-alerts"
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          disabled={alerts.pending}
+          onClick={() => void alerts.toggle()}
+          className="group flex min-h-11 items-center disabled:opacity-60"
+        >
+          <span className="flex h-7 w-12 rounded-full bg-muted-foreground/60 p-0.5 group-aria-checked:bg-primary">
+            <span className="size-6 rounded-full bg-white shadow-sm motion-safe:transition-transform group-aria-checked:translate-x-5" />
+          </span>
+        </button>
+      </div>
+      {alerts.notice && (
         <p
           role="status"
           className="text-xs text-muted-foreground"
         >
-          {notice}
+          {alerts.notice}
         </p>
       )}
     </div>
@@ -533,7 +525,7 @@ type RailProps = {
   editSet: (i: number) => void;
 };
 export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
-  const { clock, change } = timer;
+  const { clock, change, alerts } = timer;
   const { name, sets } = exercises[index];
   const [next, setNext] = useState<Effort>();
   const [editing, setEditing] = useState<"next" | "start" | null>(null);
@@ -804,9 +796,36 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
     >
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-semibold text-lg">Today's Sets</h2>
-        <WorkoutTimer timer={timer} />
+        <div className="flex items-center gap-1">
+          {alerts && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-11"
+              aria-label="Timer alerts"
+              aria-pressed={alerts.mode !== "off"}
+              disabled={alerts.pending}
+              onClick={() => void alerts.toggle()}
+            >
+              {alerts.mode === "off" ? (
+                <BellOff className="size-5 text-muted-foreground" />
+              ) : (
+                <Bell className="size-5 text-primary" />
+              )}
+            </Button>
+          )}
+          <WorkoutTimer timer={timer} />
+        </div>
       </div>
-      <AlertSettings timer={timer} />
+      {alerts?.notice && (
+        <p
+          role="status"
+          className="text-xs text-muted-foreground"
+        >
+          {alerts.notice}
+        </p>
+      )}
       <div className="ml-2">
         {sets.map((set, i) =>
           !other && position === i ? (
