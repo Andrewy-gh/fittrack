@@ -221,6 +221,8 @@ type Workout struct {
 	UserID                string             `json:"user_id"`
 	DateIntent            pgtype.Text        `json:"date_intent"`
 	CalendarDate          pgtype.Date        `json:"calendar_date"`
+	AssistantDraftID      pgtype.Text        `json:"assistant_draft_id"`
+	AssistantSaveHash     []byte             `json:"assistant_save_hash"`
 }
 
 type WorkoutTimer struct {

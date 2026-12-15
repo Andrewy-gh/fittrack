@@ -23,26 +23,33 @@ export function AppBottomBar({ user }: AppBottomBarProps) {
   useEffect(() => {
     // Clamp Safari's elastic overscroll so bouncing at either edge does not
     // look like a change in the user's scroll direction.
-    const scrollPosition = () =>
+    const scrollPosition = (element: Element) =>
       Math.max(
         0,
         Math.min(
-          window.scrollY,
-          document.documentElement.scrollHeight - window.innerHeight,
+          element.scrollTop,
+          element.scrollHeight - element.clientHeight,
         ),
       );
-    let previousY = scrollPosition();
+    const root = document.scrollingElement ?? document.documentElement;
+    let previousY = scrollPosition(root);
     setCompact(previousY > 0);
 
-    const update = () => {
-      const y = scrollPosition();
+    const update = (event: Event) => {
+      const target = event.target === document ? root : event.target;
+      if (
+        !(target instanceof Element) ||
+        (target !== root && !target.hasAttribute("data-page-scroll"))
+      )
+        return;
+      const y = scrollPosition(target);
       if (y !== previousY || y === 0) {
         setCompact(y > previousY);
       }
       previousY = y;
     };
-    window.addEventListener("scroll", update, { passive: true });
-    return () => window.removeEventListener("scroll", update);
+    window.addEventListener("scroll", update, { passive: true, capture: true });
+    return () => window.removeEventListener("scroll", update, true);
   }, [pathname]);
 
   return (

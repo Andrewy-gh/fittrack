@@ -1,13 +1,22 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronDown, ClipboardList } from "lucide-react";
+import { ChevronDown, ClipboardList, Ellipsis } from "lucide-react";
 import {
   deleteAssistantDraftsById,
   getAssistantDrafts,
 } from "@/client/sdk.gen";
 import type { AssistantDraft } from "@/client/types.gen";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogTrigger,
+  DialogClose,
+} from "@/components/ui/dialog";
 import "@/lib/api/client-config";
 import { startWorkoutDraft } from "@/lib/local-storage";
 import { createNewWorkoutValues } from "./form/form-options";
@@ -15,12 +24,17 @@ import { createNewWorkoutValues } from "./form/form-options";
 export function AssistantDrafts({
   userId,
   selected,
-  inProgress,
+  activeId,
+  blockedBy,
+  logged,
 }: {
   userId: string;
   selected?: string;
-  inProgress: boolean;
+  activeId?: string;
+  blockedBy?: string;
+  logged: ReadonlyArray<{ assistantDraftId?: string }>;
 }) {
+  const [picked, pick] = useState<string>();
   const cache = useQueryClient();
   const navigate = useNavigate();
   const queryKey = ["assistant-drafts", userId];
@@ -54,9 +68,10 @@ export function AssistantDrafts({
     },
   });
 
-  async function start(proposal: AssistantDraft["proposal"]) {
+  async function start({ id, proposal }: AssistantDraft) {
     const result = await startWorkoutDraft(userId, {
       ...createNewWorkoutValues(),
+      assistantDraftId: id,
       workoutFocus: proposal.focus,
       notes: proposal.notes ?? "",
       exercises: proposal.exercises.map((e) => ({
@@ -69,7 +84,9 @@ export function AssistantDrafts({
       })),
     });
     if (result === "occupied") {
-      setIssue("Finish or clear your current workout before starting a draft.");
+      setIssue(
+        "Finish or discard your current workout before starting a draft.",
+      );
       return;
     }
     if (result === "unavailable") {
@@ -85,7 +102,7 @@ export function AssistantDrafts({
         search: { assistantCopy: result.id },
       });
     } catch {
-      setIssue("Draft copied. Choose Resume assistant workout to continue.");
+      setIssue("Draft copied. Choose Resume to continue.");
     }
   }
 
@@ -112,17 +129,26 @@ export function AssistantDrafts({
         </Button>
       </p>
     );
-  const first = query.data.find((d) => d.id === selected);
-  if (!selected && !query.data.length) return null;
-  const drafts = first
-    ? [first, ...query.data.filter((d) => d !== first)]
-    : query.data;
+  const savedIds = new Set(
+    logged.map((w) => w.assistantDraftId).filter(Boolean),
+  );
+  const waiting = query.data.filter(
+    (d) => d.id !== activeId && !savedIds.has(d.id),
+  );
+  const linked = waiting.find((d) => d.id === selected);
+  const draft =
+    waiting.find((d) => d.id === picked) ??
+    linked ??
+    (blockedBy || selected ? undefined : waiting[0]);
+  const missing =
+    selected && selected !== activeId && !linked && !query.isFetching;
+  if (!waiting.length && !missing && !issue) return null;
   return (
     <section
       aria-label="Assistant drafts"
       className="space-y-3"
     >
-      {selected && !first && !query.isFetching && (
+      {missing && (
         <p
           role="status"
           className="text-sm text-muted-foreground"
@@ -131,116 +157,177 @@ export function AssistantDrafts({
           account you connected.
         </p>
       )}
-      {drafts.length > 0 && (
-        <h2 className="flex items-center gap-2 font-semibold">
-          <ClipboardList
-            aria-hidden="true"
-            className="size-4"
-          />
-          Assistant drafts
-        </h2>
-      )}
-      {drafts.map(({ id, client, proposal, createdAt }) => (
-        <details
-          key={id}
-          open={id === selected}
-          className="group rounded-xl border bg-card"
-        >
-          <summary className="flex cursor-pointer list-none items-center gap-3 p-4">
-            <span className="min-w-0 flex-1">
-              <span className="block break-words font-semibold">
-                {proposal.focus}
-              </span>
-              <span className="block text-sm text-muted-foreground">
-                {client} · {new Date(createdAt).toLocaleDateString()} ·{" "}
-                {proposal.exercises.length}{" "}
-                {proposal.exercises.length === 1 ? "exercise" : "exercises"}
-              </span>
-            </span>
-            <ChevronDown
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {draft && (
+          <h2 className="flex items-center gap-2 font-semibold">
+            <ClipboardList
               aria-hidden="true"
-              className="size-4 group-open:rotate-180"
+              className="size-4"
             />
-          </summary>
-          <div className="space-y-3 px-4 pb-4 text-sm">
-            {proposal.notes && (
-              <p className="whitespace-pre-wrap break-words">
-                {proposal.notes}
-              </p>
-            )}
-            <ol className="divide-y border-y">
-              {proposal.exercises.map((e) => (
-                <li
-                  key={e.name}
-                  className="py-2"
-                >
-                  <p className="break-words font-medium">{e.name}</p>
-                  <p className="text-muted-foreground">
-                    {e.sets
-                      .map((s) =>
-                        [
-                          s.setType === "warmup" ? "Warm-up " : "",
-                          s.reps === 1 ? "1 rep" : s.reps + " reps",
-                          s.weightLb == null ? "" : " × " + s.weightLb + " lb",
-                        ].join(""),
-                      )
-                      .join(" · ")}
-                  </p>
-                </li>
-              ))}
-            </ol>
-            <p className="text-muted-foreground">
-              {inProgress
-                ? "Finish or clear your current workout first."
-                : "Start an editable copy for today. Only saving it adds to your history."}
-            </p>
-            {confirm === id ? (
+            Assistant drafts
+          </h2>
+        )}
+        {waiting.length > (draft ? 1 : 0) && (
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button
+                variant={draft ? "link" : "outline"}
+                className={draft ? "px-0" : "w-full"}
+              >
+                {draft ? "View all" : "Other suggestions"} ({waiting.length})
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-h-[85dvh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle>Assistant drafts</DialogTitle>
+                <DialogDescription>
+                  {waiting.length} available · {query.data.length} of 10 slots
+                  used
+                </DialogDescription>
+              </DialogHeader>
               <div className="space-y-2">
-                <p>
-                  Remove this proposal from your account? Your logged workouts
-                  and local copy stay unchanged.
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="destructive"
-                    disabled={remove.isPending}
-                    onClick={() => remove.mutate(id)}
+                {waiting.map((item) => (
+                  <DialogClose
+                    key={item.id}
+                    asChild
                   >
-                    Confirm removal
-                  </Button>
-                  <Button
-                    variant="outline"
-                    disabled={remove.isPending}
-                    onClick={() => setConfirm(undefined)}
-                  >
-                    Cancel
-                  </Button>
-                </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        pick(item.id);
+                        setIssue(undefined);
+                        setConfirm(undefined);
+                      }}
+                      className="block w-full rounded-xl border bg-card p-3 text-left hover:bg-accent"
+                    >
+                      <span className="block break-words font-semibold">
+                        {item.proposal.focus}
+                      </span>
+                      <DraftMeta draft={item} />
+                    </button>
+                  </DialogClose>
+                ))}
               </div>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  disabled={inProgress || remove.isPending}
-                  onClick={() => start(proposal)}
-                >
-                  Start workout
-                </Button>
+            </DialogContent>
+          </Dialog>
+        )}
+      </div>
+      {draft && (
+        <article
+          key={draft.id}
+          className="space-y-3 rounded-xl border bg-card p-4 text-sm"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h3 className="break-words text-base font-semibold">
+                {draft.proposal.focus}
+              </h3>
+              <DraftMeta draft={draft} />
+            </div>
+            <Dialog
+              open={confirm === draft.id}
+              onOpenChange={(open) => setConfirm(open ? draft.id : undefined)}
+            >
+              <DialogTrigger asChild>
                 <Button
                   variant="ghost"
-                  disabled={remove.isPending}
-                  onClick={() => setConfirm(id)}
+                  size="icon"
+                  aria-label="Suggestion options"
                 >
-                  Remove
+                  <Ellipsis />
                 </Button>
-              </div>
-            )}
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Remove suggestion?</DialogTitle>
+                  <DialogDescription>
+                    Remove “{draft.proposal.focus}” from your account? Your
+                    logged workouts and local edits stay unchanged.
+                  </DialogDescription>
+                </DialogHeader>
+                {remove.isError && (
+                  <p role="alert">Couldn’t remove the draft. Please retry.</p>
+                )}
+                <Button
+                  variant="destructive"
+                  disabled={remove.isPending}
+                  onClick={() => remove.mutate(draft.id)}
+                >
+                  Remove suggestion
+                </Button>
+                <DialogClose asChild>
+                  <Button variant="outline">Cancel</Button>
+                </DialogClose>
+              </DialogContent>
+            </Dialog>
           </div>
-        </details>
-      ))}
-      {issue && <p role="alert">{issue}</p>}
-      {remove.isError && (
-        <p role="alert">Couldn’t remove the draft. Please retry.</p>
+          <p className="break-words">
+            {draft.proposal.exercises.map((e) => e.name).join(" · ")}
+          </p>
+          <ProposalDetails proposal={draft.proposal} />
+          {blockedBy ? (
+            <p className="break-words text-muted-foreground">
+              Finish or discard “{blockedBy}” before starting this workout.
+            </p>
+          ) : (
+            <Button
+              className="w-full"
+              disabled={remove.isPending}
+              onClick={() => start(draft)}
+            >
+              Start workout
+            </Button>
+          )}
+        </article>
       )}
+      {issue && <p role="alert">{issue}</p>}
     </section>
+  );
+}
+function DraftMeta({ draft }: { draft: AssistantDraft }) {
+  const count = draft.proposal.exercises.length;
+  return (
+    <span className="block text-sm text-muted-foreground">
+      {draft.client} · {new Date(draft.createdAt).toLocaleDateString()} ·{" "}
+      {count} {count === 1 ? "exercise" : "exercises"}
+    </span>
+  );
+}
+function ProposalDetails({
+  proposal,
+}: {
+  proposal: AssistantDraft["proposal"];
+}) {
+  return (
+    <details className="group space-y-3">
+      <summary className="flex cursor-pointer list-none items-center gap-2 text-muted-foreground">
+        <ChevronDown className="size-4 group-open:rotate-180" />
+        Review sets and notes
+      </summary>
+      {proposal.notes && (
+        <p className="whitespace-pre-wrap break-words">{proposal.notes}</p>
+      )}
+      <ol className="divide-y border-y">
+        {proposal.exercises.map((e) => (
+          <li
+            key={e.name}
+            className="py-2"
+          >
+            <p className="break-words font-medium">{e.name}</p>
+            <p className="text-muted-foreground">
+              {e.sets
+                .map((s) =>
+                  [
+                    s.setType === "warmup" ? "Warm-up " : "",
+                    s.reps === 1 ? "1 rep" : s.reps + " reps",
+                    s.weightLb == null ? "" : " × " + s.weightLb + " lb",
+                  ].join(""),
+                )
+                .join(" · ")}
+            </p>
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }

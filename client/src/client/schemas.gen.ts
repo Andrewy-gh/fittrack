@@ -1411,6 +1411,9 @@ export const workout_CreateWorkoutHTTPBodySchema = {
   type: "object",
   required: ["date", "exercises"],
   properties: {
+    assistantDraftId: {
+      type: "string",
+    },
     date: {
       type: "string",
     },
@@ -1891,6 +1894,9 @@ export const workout_WorkoutResponseSchema = {
   type: "object",
   required: ["created_at", "date", "id", "updated_at", "user_id"],
   properties: {
+    assistantDraftId: {
+      type: "string",
+    },
     created_at: {
       type: "string",
       example: "2023-01-01T15:04:05Z",

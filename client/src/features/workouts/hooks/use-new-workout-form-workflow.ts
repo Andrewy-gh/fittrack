@@ -10,7 +10,7 @@ import { targetSummary } from "@/features/exercises/api/targets";
 import { workoutTextError } from "@/lib/workout-text";
 import { featureFlags } from "@/lib/feature-flags";
 import { format, startOfWeek } from "date-fns";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { ApplicationUser } from "@/lib/application-user";
 import { toast } from "sonner";
@@ -37,7 +37,10 @@ import { useAppForm } from "@/hooks/form";
 import { queryClient } from "@/lib/api/api";
 import { stackClientApp } from "@/stack";
 import { getLocalDevAuthHeaderValue } from "@/lib/local-dev-auth";
-import { getWorkoutByIdQueryOptions } from "@/features/workouts/api/workout-query-options";
+import {
+  getWorkoutByIdQueryOptions,
+  getWorkoutListQueryOptions,
+} from "@/features/workouts/api/workout-query-options";
 import {
   type WorkoutDraftStorage,
   type LunaWorkoutDraft,
@@ -45,6 +48,12 @@ import {
   lunaWorkoutDraftStorage,
   workoutDraftStorage,
 } from "@/lib/local-storage";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    fromWorkoutOverview?: boolean;
+  }
+}
 
 type LunaLogState =
   | { status: "editing" }
@@ -70,6 +79,7 @@ export function useNewWorkoutFormWorkflow({
   assistantCopy?: string;
   lunaEditor?: { userId: string; draft: LunaWorkoutDraft };
 }) {
+  const router = useRouter();
   const navigate = useNavigate({ from: "/workouts/new" });
   const [isClearDialogOpen, setIsClearDialogOpen] = useState(false);
   const [lunaLogState, setLunaLogState] = useState<LunaLogState>({
@@ -90,10 +100,12 @@ export function useNewWorkoutFormWorkflow({
     () => lunaEditor?.draft.workout ?? getInitialValues(user?.id, draftStorage),
   );
   const {
+    assistantDraftId: sourceId,
     clock: initialClock,
     importedRecommendationContext: importedContext,
     ...initialFormValues
   } = initialDraft;
+  const assistantDraftId = assistantCopy ? sourceId : undefined;
   const [originalContext, setOriginalContext] = useState(importedContext);
   const [initialValues, setInitialValues] =
     useState<WorkoutCreateWorkoutHttpBody>(initialFormValues);
@@ -131,6 +143,7 @@ export function useNewWorkoutFormWorkflow({
     if (staleDraft()) return;
     const workout = {
       ...values,
+      ...(assistantDraftId && { assistantDraftId }),
       ...(clockRef.current && { clock: clockRef.current }),
       ...(originalContext && {
         importedRecommendationContext: originalContext,
@@ -166,10 +179,16 @@ export function useNewWorkoutFormWorkflow({
         toast.error("Finish or cancel the active set before saving.");
         return;
       }
+      // An unchanged retry must send the same elapsed time, even after reload.
+      const submissionClock =
+        assistantDraftId && current && current.pausedAt === undefined
+          ? { ...current, pausedAt: Date.now() }
+          : current;
       const body = buildNewWorkoutRequest(
-        withWorkoutTime(value, current),
+        withWorkoutTime(value, submissionClock),
         originalContext,
       );
+      if (assistantDraftId) body.assistantDraftId = assistantDraftId;
       if (body.durationSeconds && body.durationSeconds > maxSeconds) {
         toast.error(
           "Pause and correct the workout time before saving. The maximum is seven days.",
@@ -202,8 +221,16 @@ export function useNewWorkoutFormWorkflow({
         "yyyy-MM-dd",
       );
 
+      if (submissionClock !== current) {
+        clockRef.current = submissionClock;
+        setClock(submissionClock);
+        alerts?.cancel();
+        persistDraft(value);
+      }
       const submitted = saved.current;
-      await saveWorkout.mutateAsync(
+      // A rejected mutation already surfaces the API error through the mutation cache.
+      // Leave the form mounted and retryable without rejecting the submit event.
+      const request = saveWorkout.mutateAsync(
         { body },
         {
           onSuccess: () => {
@@ -260,16 +287,40 @@ export function useNewWorkoutFormWorkflow({
               toast.success("Workout saved successfully");
             }
             alerts?.cancel();
-            draftStorage.clear(user?.id);
             if (assistantCopy) {
               void navigate({ to: "/workouts", replace: true });
               return;
             }
+            draftStorage.clear(user?.id);
             resetDraft(createNewWorkoutValues());
             clearSearch();
           },
         },
       );
+      try {
+        await request;
+      } catch (error) {
+        if (!assistantCopy) throw error;
+        // The write may have committed even though the response was lost.
+        if (user) {
+          void queryClient.invalidateQueries({
+            queryKey: getWorkoutListQueryOptions(user).queryKey,
+          });
+          void queryClient.invalidateQueries({
+            queryKey: ["assistant-drafts", user.id],
+          });
+        }
+        return;
+      }
+      // Per-call callbacks stop when the editor unmounts. Finish storage work
+      // here without redirecting a user who already left or clearing newer edits.
+      if (assistantCopy && user) {
+        if (snapshot() === submitted) draftStorage.clear(user.id);
+        if (assistantDraftId)
+          void queryClient.invalidateQueries({
+            queryKey: ["assistant-drafts", user.id],
+          });
+      }
     },
   });
 
@@ -469,11 +520,26 @@ export function useNewWorkoutFormWorkflow({
     : { assistantCopy };
 
   function clearSearch() {
-    navigate({ search: draftSearch });
+    const { state, search } = router.state.location;
+    if (state.fromWorkoutOverview) {
+      router.history.back();
+      return;
+    }
+    // A deep link has no known overview behind it.
+    if ("exerciseIndex" in search || "addExercise" in search) {
+      void navigate({ search: draftSearch, replace: true });
+      return;
+    }
+    void navigate({ search: draftSearch });
   }
 
   const openExercise = (index: number, isNewExercise?: boolean) => {
     navigate({
+      // The picker and exercise detail share one entry above the overview.
+      replace: true,
+      state: {
+        fromWorkoutOverview: router.state.location.state.fromWorkoutOverview,
+      },
       search: {
         ...draftSearch,
         exerciseIndex: index,
@@ -516,7 +582,8 @@ export function useNewWorkoutFormWorkflow({
 
     if (staleDraft()) return;
     resetDraft(nextDraft);
-    if (draftStorage.save(nextDraft, user?.id)) saved.current = snapshot();
+    if (draftStorage.save({ ...nextDraft, assistantDraftId }, user?.id))
+      saved.current = snapshot();
     else toast.error("Could not store changes to this draft on this device.");
     clearSearch();
     toast.success("Loaded workout structure");
@@ -555,7 +622,11 @@ export function useNewWorkoutFormWorkflow({
     alerts?.cancel();
     draftStorage.clear(user?.id);
     if (assistantCopy) {
-      void navigate({ to: "/workouts", replace: true });
+      void navigate({
+        to: "/workouts",
+        search: { draft: assistantDraftId },
+        replace: true,
+      });
       return;
     }
     resetDraft(createNewWorkoutValues());
@@ -574,6 +645,11 @@ export function useNewWorkoutFormWorkflow({
 
   return {
     timer,
+    assistantSaveFailed: !!assistantCopy && saveWorkout.isError,
+    assistantConflict:
+      !!assistantCopy &&
+      isApiError(saveWorkout.error) &&
+      saveWorkout.error.status === 409,
     savedLunaWorkout,
     recordRecommendation,
     originalContext,

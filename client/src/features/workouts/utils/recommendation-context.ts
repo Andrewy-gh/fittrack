@@ -11,6 +11,7 @@ import type { ImportedRecommendationContext } from "@/lib/local-storage";
 const unhandledWorkoutFields: Record<
   Exclude<
     keyof WorkoutCreateWorkoutHttpBody,
+    | "assistantDraftId" // Source identity is not a workout input.
     | "date"
     | "dateIntent"
     | "durationSeconds"

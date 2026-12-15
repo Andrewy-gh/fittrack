@@ -515,19 +515,20 @@ func (q *Queries) ListWorkoutFocusValues(ctx context.Context, userID string) ([]
 }
 
 const listWorkouts = `-- name: ListWorkouts :many
-SELECT id, date, notes, workout_focus, created_at, updated_at, date_intent, calendar_date, duration_seconds FROM workout WHERE user_id = $1 ORDER BY date DESC, id DESC
+SELECT assistant_draft_id, id, date, notes, workout_focus, created_at, updated_at, date_intent, calendar_date, duration_seconds FROM workout WHERE user_id = $1 ORDER BY date DESC, id DESC
 `
 
 type ListWorkoutsRow struct {
-	ID              int32              `json:"id"`
-	Date            pgtype.Timestamptz `json:"date"`
-	Notes           pgtype.Text        `json:"notes"`
-	WorkoutFocus    pgtype.Text        `json:"workout_focus"`
-	CreatedAt       pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
-	DateIntent      pgtype.Text        `json:"date_intent"`
-	CalendarDate    pgtype.Date        `json:"calendar_date"`
-	DurationSeconds *int32             `json:"duration_seconds"`
+	AssistantDraftID pgtype.Text        `json:"assistant_draft_id"`
+	ID               int32              `json:"id"`
+	Date             pgtype.Timestamptz `json:"date"`
+	Notes            pgtype.Text        `json:"notes"`
+	WorkoutFocus     pgtype.Text        `json:"workout_focus"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	DateIntent       pgtype.Text        `json:"date_intent"`
+	CalendarDate     pgtype.Date        `json:"calendar_date"`
+	DurationSeconds  *int32             `json:"duration_seconds"`
 }
 
 func (q *Queries) ListWorkouts(ctx context.Context, userID string) ([]ListWorkoutsRow, error) {
@@ -540,6 +541,7 @@ func (q *Queries) ListWorkouts(ctx context.Context, userID string) ([]ListWorkou
 	for rows.Next() {
 		var i ListWorkoutsRow
 		if err := rows.Scan(
+			&i.AssistantDraftID,
 			&i.ID,
 			&i.Date,
 			&i.Notes,

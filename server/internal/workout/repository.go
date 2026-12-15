@@ -2,12 +2,14 @@ package workout
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
 	"github.com/Andrewy-gh/fittrack/server/internal/exercise"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -55,15 +57,16 @@ func (wr *workoutRepository) ListWorkouts(ctx context.Context, userId string) ([
 	workouts := make([]db.Workout, len(workoutRows))
 	for i, row := range workoutRows {
 		workouts[i] = db.Workout{
-			DurationSeconds: row.DurationSeconds,
-			ID:              row.ID,
-			Date:            row.Date,
-			Notes:           row.Notes,
-			WorkoutFocus:    row.WorkoutFocus,
-			CreatedAt:       row.CreatedAt,
-			UpdatedAt:       row.UpdatedAt,
-			DateIntent:      row.DateIntent,
-			CalendarDate:    row.CalendarDate,
+			AssistantDraftID: row.AssistantDraftID,
+			DurationSeconds:  row.DurationSeconds,
+			ID:               row.ID,
+			Date:             row.Date,
+			Notes:            row.Notes,
+			WorkoutFocus:     row.WorkoutFocus,
+			CreatedAt:        row.CreatedAt,
+			UpdatedAt:        row.UpdatedAt,
+			DateIntent:       row.DateIntent,
+			CalendarDate:     row.CalendarDate,
 			// UserID is not returned by optimized query but was used for filtering
 			UserID: userId,
 		}
@@ -214,6 +217,8 @@ func (wr *workoutRepository) SaveWorkout(ctx context.Context, reformatted *Refor
 	return err
 }
 
+var errDraftUnavailable = errors.New("This suggestion was already logged or removed. Check Workouts before discarding your edits.")
+
 func (wr *workoutRepository) SaveWorkoutWithID(ctx context.Context, reformatted *ReformattedRequest, userID string) (int32, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -232,11 +237,38 @@ func (wr *workoutRepository) SaveWorkoutWithID(ctx context.Context, reformatted 
 	if year := reformatted.Workout.Date.UTC().Year(); year < 0 || year > 9999 {
 		return 0, fmt.Errorf("failed to transform request: invalid date format: UTC year %d is out of range", year)
 	}
+	// Deleting in this transaction serializes competing saves. A failed
+	// workout write restores the proposal, including its capacity slot.
+	source := reformatted.AssistantDraftID
+	if source != "" {
+		result, err := tx.Exec(ctx, `DELETE FROM assistant_draft WHERE user_id=$1 AND id=$2::uuid`, userID, source)
+		if err != nil {
+			return 0, err
+		}
+		if result.RowsAffected() == 0 {
+			// Only acknowledge an identical retry. Different edits must stay on the device.
+			var existing int32
+			err = tx.QueryRow(ctx, `SELECT id FROM workout WHERE user_id=$1 AND assistant_draft_id=$2 AND assistant_save_hash=$3`, userID, source, reformatted.AssistantSaveHash).Scan(&existing)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return 0, errDraftUnavailable
+			}
+			return existing, err
+		}
+	}
 	workoutID, err := saveReformattedWorkoutTx(ctx, qtx, wr.logger, wr.exerciseRepo, reformatted, userID)
 	if err != nil {
 		return 0, err
 	}
 
+	if source != "" {
+		result, err := tx.Exec(ctx, `UPDATE workout SET assistant_draft_id=$1, assistant_save_hash=$2 WHERE id=$3 AND user_id=$4`, source, reformatted.AssistantSaveHash, workoutID, userID)
+		if err != nil {
+			return 0, err
+		}
+		if result.RowsAffected() != 1 {
+			return 0, errors.New("could not link workout to assistant draft")
+		}
+	}
 	// Commit the transaction
 	if err := tx.Commit(ctx); err != nil {
 		wr.logger.Error("failed to commit transaction", "error", err)

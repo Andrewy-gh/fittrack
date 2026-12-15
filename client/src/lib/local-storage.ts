@@ -55,6 +55,7 @@ const WorkoutValuesSchema = v.object({
 });
 
 const WorkoutDraftSchema = v.object({
+  assistantDraftId: v.optional(v.string()),
   clock: v.optional(v.fallback(v.optional(clockSchema), undefined)),
   durationSeconds: v.optional(v.number()),
   importedRecommendationContext: v.optional(
@@ -86,6 +87,9 @@ function parseWorkoutDraft(input: unknown): StoredWorkoutDraft | null {
   }
 
   const draft: StoredWorkoutDraft = {
+    ...(result.output.assistantDraftId && {
+      assistantDraftId: result.output.assistantDraftId,
+    }),
     ...(result.output.clock && { clock: result.output.clock }),
     ...(result.output.durationSeconds && {
       durationSeconds: result.output.durationSeconds,
@@ -361,23 +365,42 @@ export function useWorkoutDraftStatus(userId?: string) {
   const copyRaw = useRawDraft(
     userId && copyId ? assistantCopyKey(userId, copyId) : null,
   );
-  const hasAssistantCopy = useMemo(
-    () => !!copyRaw && deserializeDraft(copyRaw) !== null,
+  const lunaRaw = useRawDraft(userId ? getLunaStorageKey(userId) : null);
+  const assistant = useMemo(
+    () => (copyRaw ? deserializeDraft(copyRaw) : null),
     [copyRaw],
   );
-  const lunaRaw = useRawDraft(userId ? getLunaStorageKey(userId) : null);
-  const hasWorkoutInProgress = useMemo(
-    () => !!manualRaw && deserializeDraft(manualRaw) !== null,
+  const manual = useMemo(
+    () => (manualRaw ? deserializeDraft(manualRaw) : null),
     [manualRaw],
   );
-  const lunaResumeId = useMemo(() => {
-    const draft = lunaRaw ? deserializeLunaDraft(lunaRaw) : null;
-    return draft ? lunaDraftId(draft) : null;
-  }, [lunaRaw]);
+  const luna = useMemo(
+    () => (lunaRaw ? deserializeLunaDraft(lunaRaw) : null),
+    [lunaRaw],
+  );
+  const sessions = [];
+  if (assistant && copyId)
+    sessions.push({
+      label: "Resume assistant workout",
+      title: assistant.workoutFocus || "Assistant workout",
+      search: { assistantCopy: copyId },
+    });
+  if (manual)
+    sessions.push({
+      label: "Resume manual workout",
+      title: manual.workoutFocus || "Manual workout",
+      search: {},
+    });
+  if (luna)
+    sessions.push({
+      label: "Resume Luna workout draft",
+      title: luna.workout.workoutFocus || "Luna workout",
+      search: { lunaDraft: lunaDraftId(luna) },
+    });
   return {
-    hasWorkoutInProgress,
-    assistantResumeId: hasAssistantCopy ? copyId : null,
-    lunaResumeId,
+    sessions,
+    assistantDraftId: assistant?.assistantDraftId,
+    blockedBy: assistant || manual ? sessions[0]?.title : undefined,
   };
 }
 

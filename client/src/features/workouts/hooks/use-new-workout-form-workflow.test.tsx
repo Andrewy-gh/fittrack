@@ -65,6 +65,7 @@ vi.mock("@/stack", () => ({
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mockNavigate,
+  useRouter: () => ({ state: { location: { state: {}, search: {} } } }),
 }));
 
 vi.mock("@/features/workouts/api/workouts", () => ({

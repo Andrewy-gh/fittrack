@@ -55,9 +55,16 @@ test.describe("Authenticated - Workouts CRUD", () => {
     await saveWorkout.click();
     const createResponse = await createResponsePromise;
     expect(createResponse.ok()).toBeTruthy();
+    // Wait for the client to finish clearing the draft before leaving the form.
+    await expect(
+      page.getByText("Workout saved successfully", { exact: true }),
+    ).toBeVisible();
 
     await page.goto("/workouts");
 
+    await expect(
+      page.getByRole("link", { name: /Resume manual workout/ }),
+    ).toHaveCount(0);
     const workoutCard = page
       .getByRole("link")
       .filter({ hasText: focus.toUpperCase() })

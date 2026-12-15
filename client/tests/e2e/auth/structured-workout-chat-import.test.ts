@@ -145,12 +145,13 @@ test.describe("Authenticated - Structured workout chat import", () => {
     await page.reload();
     await expect(edited).toBeVisible();
     await page.goto("/workouts");
-    await page.getByRole("link", { name: "In Progress", exact: true }).click();
+    await page.getByRole("link", { name: /Resume manual workout/ }).click();
     await notesCard.click();
     expect(await notesInput.inputValue()).toBe("My manual draft");
 
     await page.goto("/workouts");
-    await page.getByRole("link", { name: "Resume Luna workout draft" }).click();
+    await page.getByRole("button", { name: "2 open" }).click();
+    await page.getByRole("link", { name: /Resume Luna workout draft/ }).click();
     await notesCard.click();
     expect(await notesInput.inputValue()).toBe(editedNotes);
     await notesInput.press("Escape");
@@ -218,10 +219,10 @@ test.describe("Authenticated - Structured workout chat import", () => {
 
     await page.goto("/workouts");
     await expect(
-      page.getByRole("link", { name: "Resume Luna workout draft" }),
+      page.getByRole("link", { name: /Resume Luna workout draft/ }),
     ).toHaveCount(0);
     await expect(
-      page.getByRole("link", { name: "In Progress", exact: true }),
+      page.getByRole("link", { name: /Resume manual workout/ }),
     ).toBeVisible();
   });
 });

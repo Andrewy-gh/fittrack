@@ -19,7 +19,7 @@ test("times a lift, carry and cardio on a phone, then saves the session", async 
   await expect(button("Sound + notifications")).toBeDisabled();
   await button("In-app sound").click();
   await expect(button("In-app sound")).toHaveAttribute("aria-pressed", "true");
-  await button("Start workout").click();
+  await button("Start timer").click();
   await add.click();
   await button("Bench Press").click();
   await expect(button("Edit next set")).toHaveText(/^Next set/);
@@ -61,7 +61,7 @@ test("times a lift, carry and cardio on a phone, then saves the session", async 
   await expect(button("Edit set 1")).toContainText("6 mph");
   await button("Back").click();
   await button("Save").click();
-  await expect(button("Start workout")).toBeVisible();
+  await expect(button("Start timer")).toBeVisible();
   await page.goto("/workouts");
   await page
     .getByRole("link", { name: /\d{1,2}:\d{2}/ })

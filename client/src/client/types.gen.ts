@@ -465,6 +465,7 @@ export type WorkoutContributionExercise = {
 };
 
 export type WorkoutCreateWorkoutHttpBody = {
+  assistantDraftId?: string;
   date: string;
   dateIntent?: WorkoutDateIntent | null;
   durationSeconds?: number;
@@ -596,6 +597,7 @@ export type WorkoutWorkoutHeader = {
  * Workout response model
  */
 export type WorkoutWorkoutResponse = {
+  assistantDraftId?: string;
   created_at: string;
   date: string;
   dateIntent?: WorkoutDateIntent | null;
@@ -2629,6 +2631,10 @@ export type PostWorkoutsErrors = {
    * Unauthorized
    */
   401: ResponseErrorResponse;
+  /**
+   * Suggestion already logged or removed
+   */
+  409: ResponseErrorResponse;
   /**
    * Internal Server Error
    */

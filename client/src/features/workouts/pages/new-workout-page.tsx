@@ -378,7 +378,9 @@ export function NewWorkoutPage({
                 size="sm"
               >
                 <X className="w-3.5 h-3.5 mr-1.5" />
-                <span>Clear</span>
+                <span>
+                  {search.assistantCopy ? "Discard changes" : "Clear"}
+                </span>
               </Button>
             </div>
           </div>
@@ -505,7 +507,16 @@ export function NewWorkoutPage({
               }}
             />
 
-            {/* MARK: Buttons */}
+            {workoutForm.assistantSaveFailed && (
+              <p
+                role="alert"
+                className="text-sm text-destructive"
+              >
+                {workoutForm.assistantConflict
+                  ? "This draft has already been saved or removed. Your edits are still here. Check Workouts before discarding them."
+                  : "Couldn’t confirm the save. Your edits are still here. Check Workouts before saving again to avoid logging it twice."}
+              </p>
+            )}
           </form>
         </div>
         <AlertDialog
@@ -514,16 +525,23 @@ export function NewWorkoutPage({
         >
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Clear workout draft?</AlertDialogTitle>
+              <AlertDialogTitle>
+                {search.assistantCopy
+                  ? "Discard changes?"
+                  : "Clear workout draft?"}
+              </AlertDialogTitle>
               <AlertDialogDescription>
-                This removes the current workout draft from the form and local
-                storage.
+                {search.assistantCopy
+                  ? "You’ll lose your edits on this device. This won’t remove the original suggestion from your account."
+                  : "This removes the current workout draft from the form and local storage."}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogCancel>
+                {search.assistantCopy ? "Keep editing" : "Cancel"}
+              </AlertDialogCancel>
               <AlertDialogAction onClick={workoutForm.clearForm}>
-                Clear draft
+                {search.assistantCopy ? "Discard changes" : "Clear draft"}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

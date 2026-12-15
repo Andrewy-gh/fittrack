@@ -26,6 +26,7 @@ type CreateWorkoutRequest struct {
 // CreateWorkoutHTTPBody extends direct workout writes only; stored chat draft
 // payloads still use CreateWorkoutRequest without date intent.
 type CreateWorkoutHTTPBody struct {
+	AssistantDraftID string `json:"assistantDraftId,omitempty" validate:"omitempty,uuid"`
 	CreateWorkoutRequest
 	DateIntent *DateIntent `json:"dateIntent,omitempty" extensions:"x-nullable"`
 }
@@ -106,10 +107,12 @@ type SetData struct {
 	SetType      string
 }
 type ReformattedRequest struct {
-	Recommendations []recommendation.Snapshot
-	Workout         WorkoutData
-	Exercises       []ExerciseData
-	Sets            []SetData
+	AssistantDraftID  string
+	AssistantSaveHash []byte
+	Recommendations   []recommendation.Snapshot
+	Workout           WorkoutData
+	Exercises         []ExerciseData
+	Sets              []SetData
 }
 
 // UPDATE endpoint types for PUT /api/workouts/{id}

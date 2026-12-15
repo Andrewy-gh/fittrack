@@ -11,19 +11,21 @@ import (
 // WorkoutResponse represents a workout response for swagger documentation
 // @Description Workout response model
 type WorkoutResponse struct {
-	DurationSeconds *int32      `json:"durationSeconds,omitempty" validate:"omitempty,min=1,max=604800"`
-	DateIntent      *DateIntent `json:"dateIntent" extensions:"x-nullable"`
-	ID              int32       `json:"id" validate:"required" example:"1"`
-	Date            time.Time   `json:"date" validate:"required" example:"2023-01-01T15:04:05Z"`
-	Notes           *string     `json:"notes,omitempty" example:"Great workout today"`
-	WorkoutFocus    *string     `json:"workout_focus,omitempty" example:"Upper Body"`
-	CreatedAt       time.Time   `json:"created_at" validate:"required" example:"2023-01-01T15:04:05Z"`
-	UpdatedAt       time.Time   `json:"updated_at" validate:"required" example:"2023-01-01T15:04:05Z"`
-	UserID          string      `json:"user_id" validate:"required" example:"user-123"`
+	AssistantDraftID string      `json:"assistantDraftId,omitempty"`
+	DurationSeconds  *int32      `json:"durationSeconds,omitempty" validate:"omitempty,min=1,max=604800"`
+	DateIntent       *DateIntent `json:"dateIntent" extensions:"x-nullable"`
+	ID               int32       `json:"id" validate:"required" example:"1"`
+	Date             time.Time   `json:"date" validate:"required" example:"2023-01-01T15:04:05Z"`
+	Notes            *string     `json:"notes,omitempty" example:"Great workout today"`
+	WorkoutFocus     *string     `json:"workout_focus,omitempty" example:"Upper Body"`
+	CreatedAt        time.Time   `json:"created_at" validate:"required" example:"2023-01-01T15:04:05Z"`
+	UpdatedAt        time.Time   `json:"updated_at" validate:"required" example:"2023-01-01T15:04:05Z"`
+	UserID           string      `json:"user_id" validate:"required" example:"user-123"`
 }
 
 // workoutListItem keeps storage-only date columns out of the HTTP contract.
 type workoutListItem struct {
+	AssistantDraftID      string             `json:"assistantDraftId,omitempty"`
 	DurationSeconds       *int32             `json:"durationSeconds,omitempty" validate:"omitempty,min=1,max=604800"`
 	ID                    int32              `json:"id"`
 	Date                  pgtype.Timestamptz `json:"date"`

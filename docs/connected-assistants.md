@@ -33,9 +33,11 @@ The assistant may still show an old tool list. Refresh its tools if available. I
 
 Enable **Create workout drafts** on each connection you want to use.
 
-Try “Propose a 30-minute push workout in FitTrack and send me the review link.” Open the link or go to **Workouts → Assistant drafts**. **Start workout** copies a proposal into today’s editable form. Finish or clear your current workout first. Choose **Resume assistant workout** to continue the copy on this device. Only saving the form adds a workout to your history.
+Try “Propose a 30-minute push workout in FitTrack and send me the review link.” Open the link or go to **Workouts → Assistant drafts**. Choose **View all** to browse multiple proposals. **Start workout** opens an editable copy on this device. The timer starts only when you tap **Start timer**. Leave the form and use **Resume** at the bottom of Workouts to continue. You can browse other suggestions while a workout is open.
 
-FitTrack keeps up to ten proposals per account until you remove them or delete your training data. Retrying the same proposal on the same connection returns its review link. Reconnecting starts a new permission grant and leaves existing proposals intact. Removing one leaves your local copy and logged workouts alone.
+**Discard changes** deletes your local edits and makes the original proposal available again if it still exists. **Save workout** logs the workout and frees one of the ten proposal slots on your account. The original review link then opens the saved workout. Copies started before FitTrack tracked their source keep their original proposal until you remove it.
+
+Edits stay on this device. If another device saves or removes the proposal, check Workouts before discarding any remaining local edits. Retrying the same proposal on the same connection returns its review link while the proposal exists. Reconnecting leaves existing proposals intact.
 
 ## Missing data
 

@@ -40,6 +40,7 @@ function AddSetDialogHarness({
 
   return (
     <AddSetDialog
+      kind="new"
       form={form as any}
       exerciseIndex={0}
       setIndex={0}

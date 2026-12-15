@@ -96,6 +96,9 @@ describe("ExerciseSets in an existing workout", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Edit set 1" }));
+    expect(
+      await screen.findByRole("dialog", { name: "Edit Set" }),
+    ).toBeVisible();
     const repsInput = await screen.findByLabelText("Reps");
     await user.clear(repsInput);
     await user.type(repsInput, "0");
@@ -139,6 +142,9 @@ describe("ExerciseSets in an existing workout", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Add Set" }));
+    expect(
+      await screen.findByRole("dialog", { name: "Add Set" }),
+    ).toBeVisible();
     const weightInput = await screen.findByLabelText("Weight");
     await user.clear(weightInput);
     await user.type(weightInput, "185");

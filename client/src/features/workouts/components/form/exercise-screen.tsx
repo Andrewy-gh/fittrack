@@ -208,6 +208,7 @@ export const ExerciseSets = withForm({
                     if (isDialogOpen) {
                       return (
                         <AddSetDialog
+                          kind={dialogState.kind}
                           key={`exercises[${exerciseIndex}].sets[${setIndex}]`}
                           form={form}
                           exerciseIndex={exerciseIndex}
