@@ -43,6 +43,27 @@ test.describe("Demo Mode - Workout Edit", () => {
     await expect(page.getByText(notes, { exact: true })).toBeVisible();
   });
 
+  test("keeps a manually logged treadmill interval after saving and reloading", async ({
+    page,
+  }) => {
+    await lowerBodyWorkout(page).click();
+    const detailUrl = page.url();
+    await page.getByRole("link", { name: /edit/i }).click();
+    await page.getByRole("link", { name: /add exercise/i }).click();
+    await page.getByLabel("Search exercises").fill("Treadmill Test");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await page.getByRole("button", { name: "Add Interval" }).click();
+    await page.getByLabel(/Speed \(mph/).fill("6");
+    await page.getByLabel(/Grade \(/).fill("1");
+    await page.getByLabel(/Work time/).fill("300");
+    await page.getByRole("button", { name: "Save Interval" }).click();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await saveWorkout(page).click();
+    await expect(page).toHaveURL(detailUrl);
+    await page.reload();
+    await expect(page.getByText(/6 mph · 1% grade · 5:00/)).toBeVisible();
+  });
+
   test("should add exercise to workout", async ({ page }) => {
     await lowerBodyWorkout(page).click();
     await page.getByRole("link", { name: /edit/i }).click();
