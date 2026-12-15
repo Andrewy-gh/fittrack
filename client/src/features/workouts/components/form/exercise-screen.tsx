@@ -81,6 +81,7 @@ export const ExerciseSets = withForm({
     timer,
   }) {
     const [dialogState, setDialogState] = useState<SetDialogState | null>(null);
+    const [addingTimed, setAddingTimed] = useState(false);
 
     return (
       <form.AppField
@@ -88,10 +89,14 @@ export const ExerciseSets = withForm({
         mode="array"
         children={(setsField) => {
           const sets = setsField.state.value || [];
-          // Skip blank placeholder sets so Repeat never clones an empty row
+          // Untimed legacy rows don't tell us how to track the next effort.
+          const name = form.state.values.exercises[exerciseIndex]?.name ?? "";
           const lastSet = [...sets]
             .reverse()
-            .find((set) => (set.reps ?? 0) > 0);
+            .find((set) => set.timing || (set.reps ?? 0) > 0);
+          const next = effortFor(name, lastSet?.timing ? lastSet : undefined);
+          const interval = next.kind === "cardio";
+          const addLabel = interval ? "Add Interval" : "Add Set";
 
           const removeSet = (setIndex: number) => {
             const shouldDiscardExercise =
@@ -165,8 +170,29 @@ export const ExerciseSets = withForm({
                 </form.Subscribe>
               ) : (
                 <h2 className="font-semibold text-xl tracking-tight text-foreground mb-4">
-                  Today's Sets
+                  {interval ? "Intervals" : "Sets"}
                 </h2>
+              )}
+              {addingTimed && (
+                <EffortEditor
+                  initial={
+                    next.kind === "lift" ? { ...next, kind: "cardio" } : next
+                  }
+                  seconds="manual"
+                  title={interval ? addLabel : "Add Timed Set"}
+                  submit="Save Set"
+                  onSave={(effort, duration) => {
+                    setsField.pushValue(
+                      measuredSet(
+                        effort,
+                        duration,
+                        lastSet?.timing?.restTargetSeconds ?? 90,
+                      ),
+                    );
+                    setAddingTimed(false);
+                  }}
+                  onClose={() => setAddingTimed(false)}
+                />
               )}
               {/* Sets List */}
               <div>
@@ -299,11 +325,15 @@ export const ExerciseSets = withForm({
                 </div>
               </div>
               {!timer && (
-                <div className="pt-4 flex items-stretch gap-2">
+                <div className="pt-4 flex flex-wrap items-stretch gap-2">
                   <Button
                     type="button"
                     className="flex-1 py-4 text-base font-semibold"
                     onClick={() => {
+                      if (next.kind !== "lift") {
+                        setAddingTimed(true);
+                        return;
+                      }
                       setsField.pushValue({
                         weight: 0,
                         reps: 0,
@@ -317,9 +347,20 @@ export const ExerciseSets = withForm({
                     }}
                   >
                     <Plus className="w-5 h-5 mr-2" />
-                    Add Set
+                    {addLabel}
                   </Button>
-                  {lastSet ? (
+                  {next.kind === "lift" && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setAddingTimed(true)}
+                    >
+                      Add Timed Set
+                    </Button>
+                  )}
+                  {next.kind === "lift" &&
+                  lastSet &&
+                  lastSet.setType !== "timed" ? (
                     <Button
                       type="button"
                       variant="outline"
