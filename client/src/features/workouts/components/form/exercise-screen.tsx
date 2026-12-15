@@ -89,12 +89,20 @@ export const ExerciseSets = withForm({
         mode="array"
         children={(setsField) => {
           const sets = setsField.state.value || [];
-          // Untimed legacy rows don't tell us how to track the next effort.
           const name = form.state.values.exercises[exerciseIndex]?.name ?? "";
           const newestFirst = [...sets].reverse();
-          const lastTimed = newestFirst.find((set) => set.timing);
           const lastSet = newestFirst.find((set) => (set.reps ?? 0) > 0);
-          const next = effortFor(name, lastTimed);
+          // A lift, even a timed one, has no interval or carry measurements.
+          // For custom names, follow the last non-lift tracking choice.
+          const inferred = effortFor(name);
+          const lastTimed = newestFirst.find(
+            ({ timing }) =>
+              timing &&
+              (inferred.kind === "lift"
+                ? timing.kind !== "lift"
+                : timing.kind === inferred.kind),
+          );
+          const next = lastTimed ? effortFor(name, lastTimed) : inferred;
           const interval = next.kind === "cardio";
           const preferTimed = next.kind !== "lift";
           const timedLabel = interval ? "Add Interval" : "Add Timed Set";

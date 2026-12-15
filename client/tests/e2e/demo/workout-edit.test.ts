@@ -62,6 +62,13 @@ test.describe("Demo Mode - Workout Edit", () => {
     await expect(page).toHaveURL(detailUrl);
     await page.reload();
     await expect(page.getByText(/6 mph · 1% grade · 5:00/)).toBeVisible();
+
+    await page.getByRole("link", { name: /edit/i }).click();
+    await page.getByRole("button", { name: "Edit Treadmill Test" }).click();
+    await page.getByRole("button", { name: "Edit set 1" }).click();
+    await expect(page.getByLabel(/Speed \(mph/)).toHaveValue("6");
+    await expect(page.getByLabel(/Grade \(/)).toHaveValue("1");
+    await expect(page.getByLabel(/Work time/)).toHaveValue("300");
   });
 
   test("should add exercise to workout", async ({ page }) => {
