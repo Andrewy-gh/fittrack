@@ -39,7 +39,7 @@ test("workout alerts request permission only on opt-in and replace pending remin
           return subscription;
         },
         getSubscription: async () => {
-          sessionStorage.setItem("fixture-setup", String(attempts));
+          sessionStorage.setItem("fixture-setup", "ready");
           return subscription;
         },
       },
@@ -69,19 +69,15 @@ test("workout alerts request permission only on opt-in and replace pending remin
   const alerts = page.getByRole("switch", { name: "Timer alerts" });
   // The bell stays usable for local audio before push setup finishes.
   // Wait for the fixture specifically so this test exercises permission.
-  const waitForSetup = (attempts: number) =>
-    page.waitForFunction(
-      (n) => sessionStorage.getItem("fixture-setup") === String(n),
-      attempts,
-    );
-  await waitForSetup(0);
+  await page.waitForFunction(
+    () => sessionStorage.getItem("fixture-setup") === "ready",
+  );
   await expect(alerts).not.toBeChecked();
   await alerts.click();
   await expect(page.getByText(/In-app sound only/)).toBeVisible();
   await expect(alerts).toBeChecked();
   await alerts.click();
   await expect(alerts).not.toBeChecked();
-  await waitForSetup(1);
   await alerts.click();
   await expect(alerts).toBeChecked();
   await expect(page.getByText(/In-app sound only/)).toHaveCount(0);

@@ -169,6 +169,35 @@ it("lets the bell re-enable local sound before notification setup finishes", asy
   expect(commands).toEqual([]);
 });
 
+it("chimes locally if notification consent is still open at the deadline", async () => {
+  let grant!: () => void;
+  const permission = new Promise<void>((done) => {
+    grant = done;
+  });
+  vi.spyOn(registration.pushManager, "subscribe").mockImplementationOnce(
+    async () => {
+      await permission;
+      return {};
+    },
+  );
+  const view = renderHook(() => useWorkoutAlerts(rest, "fixture"));
+  await act(() => view.result.current.loadSetup());
+  let enabling: Promise<void> | undefined;
+  await act(async () => {
+    enabling = view.result.current.toggle();
+  });
+  expect(view.result.current.pending).toBe(true);
+  await tick(90000);
+  expect(played).toBe(2);
+  await act(async () => {
+    grant();
+    await enabling;
+  });
+  expect(view.result.current.mode).toBe("background");
+  expect(commands).toEqual([]);
+  expect(played).toBe(2);
+});
+
 it("prepares silently, falls back to sound on denial and retries only on a new tap", async () => {
   const subscribe = vi
     .spyOn(registration.pushManager, "subscribe")
@@ -184,7 +213,6 @@ it("prepares silently, falls back to sound on denial and retries only on a new t
   await act(() => view.result.current.toggle());
   expect(view.result.current.mode).toBe("off");
   expect(view.result.current.notice).toBe("");
-  await act(() => view.result.current.loadSetup());
   expect(subscribe).toHaveBeenCalledTimes(1);
   await act(() => view.result.current.toggle());
   await tick(0);

@@ -112,14 +112,14 @@ export function useEditorAlerts(
   const follow = session?.follow;
   // Have the worker and public key ready before the tap. Only the tap may
   // request notification permission, including on iOS.
-  const loadSetup =
-    session?.alerts.mode === "off" ? session.alerts.loadSetup : undefined;
+  const mode = session?.alerts.mode;
+  const loadSetup = session?.alerts.loadSetup;
   useEffect(() => {
-    if (!loadSetup) return;
+    if (!loadSetup || mode === "background") return;
     void loadSetup();
     window.addEventListener("online", loadSetup);
     return () => window.removeEventListener("online", loadSetup);
-  }, [loadSetup]);
+  }, [loadSetup, mode]);
   useLayoutEffect(() => {
     follow?.((current) => {
       // Looking at an untimed draft must not detach a live cue elsewhere.
@@ -163,6 +163,7 @@ export function useWorkoutAlerts(
     publicKey: string;
   }>();
   const preparing = useRef(false);
+  const mounted = useRef(false);
   const audio = useRef<AudioContext | undefined>(undefined);
   const previous = useRef<(Deadline & { draft: string }) | undefined>(
     undefined,
@@ -190,13 +191,14 @@ export function useWorkoutAlerts(
       setNotice("Sound unavailable in this browser.");
     }
   }
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
       void audio.current?.close();
       audio.current = undefined;
-    },
-    [],
-  );
+    };
+  }, []);
   useEffect(() => {
     function update(event: StorageEvent) {
       if (event.key === key) setMode(preference(key));
@@ -244,26 +246,7 @@ export function useWorkoutAlerts(
     }
   }, [owner, supported, setup]);
 
-  async function choose(next: Mode) {
-    setNotice("");
-    if (next !== "off") prepare(true);
-    if (next === "background") {
-      if (!setup || !owner) return;
-      setPending(true);
-      try {
-        // Start subscription directly from the tap so iOS can show its consent UI.
-        await setup.registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: setup.publicKey,
-        });
-        rememberSubscriber(owner);
-      } catch {
-        next = "sound";
-        setSetup(undefined);
-      } finally {
-        setPending(false);
-      }
-    }
+  function applyMode(next: Mode) {
     if (!save(key, next))
       setNotice("Couldn’t save alert preferences on this device.");
     if (next !== "background" && owner) {
@@ -276,6 +259,36 @@ export function useWorkoutAlerts(
     }
     setMode(next);
   }
+
+  async function choose(next: Mode) {
+    setNotice("");
+    if (next !== "off") prepare(true);
+    if (next !== "background" || !setup || !owner) {
+      applyMode(next === "background" ? "sound" : next);
+      return;
+    }
+
+    // The browser may leave consent open past the deadline. Arm local audio
+    // now and start subscribe in the same tap, before any await.
+    applyMode("sound");
+    setPending(true);
+    try {
+      await setup.registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: setup.publicKey,
+      });
+      if (!mounted.current || preference(key) !== "sound") return;
+      rememberSubscriber(owner);
+      applyMode("background");
+    } catch (error) {
+      // Denial does not invalidate the prepared key. Keep it for a quick retry.
+      if (error instanceof DOMException && error.name === "InvalidStateError")
+        setSetup(undefined);
+    } finally {
+      setPending(false);
+    }
+  }
+
   function cancel(clearSound = true, targetDraft = draft) {
     if (clearSound) save(key + ".playing." + targetDraft, "");
     if (!owner) return;
@@ -509,21 +522,24 @@ export function useWorkoutAlerts(
     // Closing a view or locking the phone must leave the server deadline armed.
   }, [key, draft, mode, kind, dueAt, supported, isCurrent]);
 
-  const soundOnly = mode === "sound" || (mode === "background" && !supported);
+  const soundOnly =
+    (mode === "sound" && !pending) || (mode === "background" && !supported);
   const fallback = !owner
     ? "In-app sound only. Sign in for notifications."
     : !supported
       ? "In-app sound only. On iPhone, open FitTrack from the Home Screen."
       : Notification.permission === "denied"
         ? "In-app sound only. Allow notifications in Settings, then toggle alerts off and on."
-        : "In-app sound only. Retry by turning alerts off and on while online.";
+        : setup
+          ? "In-app sound only. Turn alerts off and on to retry notifications."
+          : "In-app sound only. Notifications aren't ready.";
 
   return {
     mode,
     pending,
     notice: notice || (soundOnly ? fallback : ""),
     toggle() {
-      return choose(mode !== "off" ? "off" : setup ? "background" : "sound");
+      return choose(mode === "off" ? "background" : "off");
     },
     choose,
     prepare,
