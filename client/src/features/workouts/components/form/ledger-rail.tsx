@@ -1,3 +1,4 @@
+import { RestDivider } from "../rest-divider";
 import { useEffect, useRef, useState } from "react";
 import { Clock3, Pause, Play, Pencil, Square, Timer, X } from "lucide-react";
 import type { WorkoutExerciseInput, WorkoutSetInput } from "@/client";
@@ -850,7 +851,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
                   </span>
                   {set.timing && (
                     <span className="text-sm text-muted-foreground">
-                      {formatTime(set.timing.seconds)}
+                      {formatTime(set.timing.seconds)} work
                     </span>
                   )}
                 </button>
@@ -867,19 +868,17 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
                   </Button>
                 )}
               </div>
-              {set.timing?.restSeconds != null && (
-                <p className="py-1 pl-5 border-l border-dashed text-xs text-muted-foreground">
-                  {formatTime(set.timing.restSeconds)} rest
-                </p>
-              )}
-              {previous?.exerciseIndex === index &&
-                previous.index === i &&
-                !countdown &&
-                active && (
-                  <p className="py-1 pl-5 border-l border-dashed text-xs text-muted-foreground">
-                    {formatTime(Math.round(active.start - previous.end))} rest
-                  </p>
-                )}
+              <RestDivider
+                seconds={
+                  set.timing?.restSeconds ??
+                  (previous?.exerciseIndex === index &&
+                  previous.index === i &&
+                  !countdown &&
+                  active
+                    ? Math.round(active.start - previous.end)
+                    : undefined)
+                }
+              />
             </div>
           ),
         )}

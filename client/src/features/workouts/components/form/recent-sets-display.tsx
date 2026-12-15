@@ -75,6 +75,7 @@ function RecentSetsDisplay({ exerciseId, user }: RecentSetsDisplayProps) {
                   key={set.set_id}
                   set={set}
                   index={index}
+                  lastInGroup={index === group.sets.length - 1}
                 />
               ))}
             </CardContent>
