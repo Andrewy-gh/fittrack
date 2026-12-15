@@ -240,6 +240,7 @@ export function useNewWorkoutFormWorkflow({
   });
 
   const timer: ClockControl = {
+    generatedWorkout: Boolean(assistantCopy || lunaEditor),
     clock,
     saving: useStore(form.store, (state) => state.isSubmitting),
     hasTimedSets: useStore(form.store, (state) =>

@@ -246,6 +246,7 @@ export function EffortEditor({
   onClose,
   onRemove,
   submit = "Update set",
+  title = "Next set",
 }: {
   initial: Effort;
   seconds?: number;
@@ -253,6 +254,7 @@ export function EffortEditor({
   onClose: () => void;
   onRemove?: () => void;
   submit?: string;
+  title?: string;
 }) {
   const [kind, setKind] = useState(initial.kind);
   const [error, setError] = useState("");
@@ -287,9 +289,7 @@ export function EffortEditor({
       }}
     >
       <DialogContent className="max-w-sm max-h-[90dvh] overflow-y-auto">
-        <DialogTitle>
-          {seconds == null ? "Next set" : "Edit timed set"}
-        </DialogTitle>
+        <DialogTitle>{seconds == null ? title : "Edit timed set"}</DialogTitle>
         <DialogDescription>
           {seconds == null
             ? "Choose what to track. The timer records the work."
@@ -470,7 +470,12 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
       ? phase
       : undefined;
   const other = phase?.type === "active" && !active;
-  const current = active?.effort ?? next ?? effortFor(name, last);
+  const untimed = sets.findIndex((set) => !set.timing);
+  const position = active?.index ?? (untimed === -1 ? sets.length : untimed);
+  const planned = sets[position];
+  const current =
+    active?.effort ??
+    (planned ? fromSet(planned) : (next ?? effortFor(name, last)));
   const previous = active?.previous;
   const work = active ? time - active.start : 0;
   const countdown = work < 0;
@@ -480,8 +485,10 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
     ? Math.max(0, Math.ceil(waiting.target - rested))
     : 0;
   const word = current.kind === "cardio" ? "interval" : "set";
+  const appendLabel = (timer.generatedWorkout ? "Extra " : "Next ") + word;
+  const appending = !active && !planned;
 
-  function start(e: Effort, position = sets.length) {
+  function start(e: Effort, targetIndex = position) {
     const now = Date.now();
     const c = clock ?? { origin: now, phase: { type: "ready" } };
     const start = elapsed(c, now) + (e.kind === "carry" && lead ? 5 : 0);
@@ -491,7 +498,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
         type: "active",
         name,
         exerciseIndex: index,
-        index: position,
+        index: targetIndex,
         start,
         effort: e,
         target: rest,
@@ -522,11 +529,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
       },
       updated.map((x, i) => (i === index ? { ...x, sets: completed } : x)),
     );
-    setNext(
-      active.index === sets.length
-        ? undefined
-        : { ...active.effort, warmup: false },
-    );
+    setNext(undefined);
   }
   function adjust(increment: number) {
     if (clock && waiting)
@@ -591,6 +594,108 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
       </p>
     </div>
   );
+  const currentPanel = other ? (
+    <p className="p-3 text-sm">
+      Finish or cancel your set in {phase.name} first.
+    </p>
+  ) : (
+    <div className="relative pl-5">
+      <span className="absolute -left-[5px] top-5 size-3 rounded-full bg-primary ring-4 ring-primary/15" />
+      <button
+        className="w-full flex items-center gap-3 py-3 text-left"
+        type="button"
+        aria-label={
+          active
+            ? "Edit current set"
+            : planned
+              ? "Edit set " + (position + 1)
+              : "Edit " + appendLabel.toLowerCase()
+        }
+        onClick={() =>
+          planned && !active ? editSet(position) : setEditing("next")
+        }
+      >
+        <span className="text-primary">
+          {appending ? appendLabel : position + 1}
+        </span>
+        <span className="font-semibold flex-1">
+          {describe(current)}{" "}
+          {current.warmup && (
+            <small className="text-muted-foreground">Warmup </small>
+          )}
+          <Pencil className="inline size-3 text-muted-foreground" />
+        </span>
+        <span className="font-semibold text-xl text-primary">
+          {formatTime(countdown ? Math.ceil(-work) : work)}
+        </span>
+      </button>
+      {time > maxSeconds && (
+        <p role="alert">
+          This workout has been open for over seven days. Cancel any active set,
+          then pause and edit the time on the workout screen.
+        </p>
+      )}
+      <div className="flex items-center flex-wrap gap-3 pt-2">
+        <Button
+          type="button"
+          className="min-w-36 h-12 text-base"
+          disabled={timer.saving || paused || time > maxSeconds}
+          variant={active ? "secondary" : "default"}
+          onClick={() => {
+            if (countdown) {
+              cancelSet(timer);
+              return;
+            }
+            if (active) {
+              finish();
+              return;
+            }
+            if (!valid(current)) {
+              setEditing("start");
+              return;
+            }
+            start(current);
+          }}
+        >
+          {countdown ? (
+            <>
+              <X />
+              Cancel countdown
+            </>
+          ) : active ? (
+            <>
+              <Square />
+              Finish {word}
+            </>
+          ) : (
+            <>
+              <Play />
+              Start {word}
+            </>
+          )}
+        </Button>
+        {active && !countdown && (
+          <button
+            className="text-sm text-muted-foreground"
+            type="button"
+            onClick={() => cancelSet(timer)}
+          >
+            Cancel set
+          </button>
+        )}
+        {current.kind === "carry" && !active && (
+          <button
+            className="text-sm text-muted-foreground"
+            type="button"
+            aria-pressed={lead}
+            onClick={() => setLead(!lead)}
+          >
+            5s lead-in {lead ? "on" : "off"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
   return (
     <section
       aria-label="Set timer"
@@ -602,7 +707,9 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
       </div>
       <div className="ml-2">
         {sets.map((set, i) =>
-          active?.index === i ? null : (
+          !other && position === i ? (
+            <div key={i}>{currentPanel}</div>
+          ) : (
             <div key={i}>
               <div className="relative border-l flex items-center pl-5 gap-2">
                 <span className="absolute -left-1 size-2 rounded-full bg-muted-foreground ring-4 ring-background" />
@@ -663,97 +770,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
         {waiting &&
           (waiting.exerciseIndex !== index || !sets[waiting.index]) &&
           restPanel}
-        {other ? (
-          <p className="p-3 text-sm">
-            Finish or cancel your set in {phase.name} first.
-          </p>
-        ) : (
-          <div className="relative pl-5">
-            <span className="absolute -left-[5px] top-5 size-3 rounded-full bg-primary ring-4 ring-primary/15" />
-            <button
-              className="w-full flex items-center gap-3 py-3 text-left"
-              type="button"
-              aria-label="Edit current set"
-              onClick={() => setEditing("next")}
-            >
-              <span className="text-primary">
-                {(active?.index ?? sets.length) + 1}
-              </span>
-              <span className="font-semibold flex-1">
-                {describe(current)}{" "}
-                <Pencil className="inline size-3 text-muted-foreground" />
-              </span>
-              <span className="font-semibold text-xl text-primary">
-                {formatTime(countdown ? Math.ceil(-work) : work)}
-              </span>
-            </button>
-            {time > maxSeconds && (
-              <p role="alert">
-                This workout has been open for over seven days. Cancel any
-                active set, then pause and edit the time on the workout screen.
-              </p>
-            )}
-            <div className="flex items-center flex-wrap gap-3 pt-2">
-              <Button
-                type="button"
-                className="min-w-36 h-12 text-base"
-                disabled={timer.saving || paused || time > maxSeconds}
-                variant={active ? "secondary" : "default"}
-                onClick={() => {
-                  if (countdown) {
-                    cancelSet(timer);
-                    return;
-                  }
-                  if (active) {
-                    finish();
-                    return;
-                  }
-                  if (!valid(current)) {
-                    setEditing("start");
-                    return;
-                  }
-                  start(current);
-                }}
-              >
-                {countdown ? (
-                  <>
-                    <X />
-                    Cancel countdown
-                  </>
-                ) : active ? (
-                  <>
-                    <Square />
-                    Finish {word}
-                  </>
-                ) : (
-                  <>
-                    <Play />
-                    Start {word}
-                  </>
-                )}
-              </Button>
-              {active && !countdown && (
-                <button
-                  className="text-sm text-muted-foreground"
-                  type="button"
-                  onClick={() => cancelSet(timer)}
-                >
-                  Cancel set
-                </button>
-              )}
-              {current.kind === "carry" && !active && (
-                <button
-                  className="text-sm text-muted-foreground"
-                  type="button"
-                  aria-pressed={lead}
-                  onClick={() => setLead(!lead)}
-                >
-                  5s lead-in {lead ? "on" : "off"}
-                </button>
-              )}
-            </div>
-          </div>
-        )}
+        {(other || position === sets.length) && currentPanel}
       </div>
       <div className="flex items-center justify-between border-t pt-3 text-sm text-muted-foreground">
         <span>
@@ -791,6 +808,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
       {editing !== null && (
         <EffortEditor
           initial={current}
+          title={appending ? appendLabel : undefined}
           submit={editing === "start" ? "Start timer" : "Update set"}
           onClose={() => setEditing(null)}
           onSave={(e) => {
