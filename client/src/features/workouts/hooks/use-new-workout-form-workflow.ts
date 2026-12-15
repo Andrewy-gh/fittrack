@@ -90,10 +90,12 @@ export function useNewWorkoutFormWorkflow({
     () => lunaEditor?.draft.workout ?? getInitialValues(user?.id, draftStorage),
   );
   const {
+    assistantDraftId: sourceId,
     clock: initialClock,
     importedRecommendationContext: importedContext,
     ...initialFormValues
   } = initialDraft;
+  const assistantDraftId = assistantCopy ? sourceId : undefined;
   const [originalContext, setOriginalContext] = useState(importedContext);
   const [initialValues, setInitialValues] =
     useState<WorkoutCreateWorkoutHttpBody>(initialFormValues);
@@ -131,6 +133,7 @@ export function useNewWorkoutFormWorkflow({
     if (staleDraft()) return;
     const workout = {
       ...values,
+      ...(assistantDraftId && { assistantDraftId }),
       ...(clockRef.current && { clock: clockRef.current }),
       ...(originalContext && {
         importedRecommendationContext: originalContext,
@@ -170,6 +173,7 @@ export function useNewWorkoutFormWorkflow({
         withWorkoutTime(value, current),
         originalContext,
       );
+      if (assistantDraftId) body.assistantDraftId = assistantDraftId;
       if (body.durationSeconds && body.durationSeconds > maxSeconds) {
         toast.error(
           "Pause and correct the workout time before saving. The maximum is seven days.",
@@ -203,10 +207,16 @@ export function useNewWorkoutFormWorkflow({
       );
 
       const submitted = saved.current;
-      await saveWorkout.mutateAsync(
+      // A rejected mutation already surfaces the API error through the mutation cache.
+      // Leave the form mounted and retryable without rejecting the submit event.
+      const request = saveWorkout.mutateAsync(
         { body },
         {
           onSuccess: () => {
+            if (assistantDraftId && user)
+              queryClient.removeQueries({
+                queryKey: ["assistant-drafts", user.id],
+              });
             // The request only saved the submitted snapshot. A different tab
             // may already have recorded another set and started a new rest.
             if (snapshot() !== submitted) {
@@ -270,6 +280,12 @@ export function useNewWorkoutFormWorkflow({
           },
         },
       );
+      try {
+        await request;
+      } catch (error) {
+        // The assistant form keeps the local copy and shows recovery actions.
+        if (!assistantCopy) throw error;
+      }
     },
   });
 
@@ -516,7 +532,8 @@ export function useNewWorkoutFormWorkflow({
 
     if (staleDraft()) return;
     resetDraft(nextDraft);
-    if (draftStorage.save(nextDraft, user?.id)) saved.current = snapshot();
+    if (draftStorage.save({ ...nextDraft, assistantDraftId }, user?.id))
+      saved.current = snapshot();
     else toast.error("Could not store changes to this draft on this device.");
     clearSearch();
     toast.success("Loaded workout structure");
@@ -555,7 +572,11 @@ export function useNewWorkoutFormWorkflow({
     alerts?.cancel();
     draftStorage.clear(user?.id);
     if (assistantCopy) {
-      void navigate({ to: "/workouts", replace: true });
+      void navigate({
+        to: "/workouts",
+        search: { draft: assistantDraftId },
+        replace: true,
+      });
       return;
     }
     resetDraft(createNewWorkoutValues());
@@ -574,6 +595,11 @@ export function useNewWorkoutFormWorkflow({
 
   return {
     timer,
+    assistantSaveFailed: !!assistantCopy && saveWorkout.isError,
+    assistantConflict:
+      !!assistantCopy &&
+      isApiError(saveWorkout.error) &&
+      saveWorkout.error.status === 409,
     savedLunaWorkout,
     recordRecommendation,
     originalContext,

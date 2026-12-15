@@ -293,6 +293,9 @@ CREATE TABLE workout (
     )
 );
 
+ALTER TABLE workout ADD COLUMN assistant_draft_id text, ADD COLUMN assistant_save_hash bytea;
+CREATE UNIQUE INDEX workout_assistant_draft ON workout(user_id, assistant_draft_id) WHERE assistant_draft_id IS NOT NULL;
+
 -- Treat a changed timestamp without a separate intent write as legacy.
 -- A new writer can replace intent in the same transaction, without assigning date.
 CREATE FUNCTION clear_workout_date_intent_on_date_change()

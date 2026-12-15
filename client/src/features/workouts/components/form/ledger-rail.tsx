@@ -144,7 +144,7 @@ export function WorkoutTimer({
         onClick={() => change({ origin: Date.now(), phase: { type: "ready" } })}
       >
         <Timer />
-        Start workout
+        Start timer
       </Button>
     ) : null;
   const paused = clock.pausedAt !== undefined;

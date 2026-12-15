@@ -1582,7 +1582,10 @@ it("keeps rest attached to the right set after deleting an earlier row and cance
 it("reopens an assistant copy untimed after an accidental start at home", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   const post = stubParityTransport();
-  const workout = parityWorkout(0);
+  const workout = {
+    ...parityWorkout(0),
+    assistantDraftId: "d706d19f-d01d-435a-850c-0cbb4144bc7a",
+  };
   const copy = await startWorkoutDraft(user.id, workout);
   if (typeof copy === "string") throw new Error(copy);
   const open = () =>
@@ -1601,16 +1604,25 @@ it("reopens an assistant copy untimed after an accidental start at home", async 
       await screen.findByRole("button", { name }, { timeout: 15000 }),
     );
   await open();
-  await click("Start workout");
+  await click("Start timer");
   vi.setSystemTime(Date.now() + 60000);
   await click("Pause workout");
   await click("Reset timer");
   cleanup();
   vi.setSystemTime(Date.now() + 7200000);
   await open();
-  await click("Start workout");
+  await click("Start timer");
   vi.setSystemTime(Date.now() + 2700000);
+  post.mockRejectedValueOnce(new Error("Connection lost"));
   await click("Save");
+  expect(await screen.findByText(/Couldn’t confirm the save/)).toBeVisible();
+  expect(assistantCopyStorage(user.id, copy.id).load()?.assistantDraftId).toBe(
+    workout.assistantDraftId,
+  );
+  await click("Save");
+  await waitFor(() =>
+    expect(assistantCopyStorage(user.id, copy.id).load()).toBeNull(),
+  );
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1625,10 +1637,10 @@ it("clears an accidental start on a Luna draft and saves it untimed", async () =
   const post = stubParityTransport();
   const workout = parityWorkout(3);
   await openParityWorkout(workout, "luna");
-  fireEvent.click(await screen.findByRole("button", { name: "Start workout" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Start timer" }));
   fireEvent.click(screen.getByRole("button", { name: "Pause workout" }));
   fireEvent.click(screen.getByRole("button", { name: "Reset timer" }));
-  expect(screen.getByRole("button", { name: "Start workout" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Start timer" })).toBeEnabled();
   expect(lunaWorkoutDraftStorage.load(user.id)?.workout.clock).toBeUndefined();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() =>
@@ -1715,7 +1727,7 @@ it("confirms zero time, keeps measurements across reload and starts a fresh cloc
   cleanup();
   vi.setSystemTime(Date.now() + 7200000);
   await open();
-  fireEvent.click(await screen.findByRole("button", { name: "Start workout" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Start timer" }));
   vi.setSystemTime(Date.now() + 2700000);
   click("Save");
   await waitFor(() =>
@@ -1747,7 +1759,7 @@ it("blocks a new timer while saving a workout", async () => {
       expect.objectContaining({ url: "/workouts" }),
     ),
   );
-  const button = screen.getByRole("button", { name: "Start workout" });
+  const button = screen.getByRole("button", { name: "Start timer" });
   try {
     fireEvent.click(button);
     expect(
@@ -1758,7 +1770,7 @@ it("blocks a new timer while saving a workout", async () => {
     await act(async () => finish());
   }
   await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Start workout" })).toBeEnabled(),
+    expect(screen.getByRole("button", { name: "Start timer" })).toBeEnabled(),
   );
 }, 30000);
 

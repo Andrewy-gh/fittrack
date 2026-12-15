@@ -2754,6 +2754,12 @@
                             "$ref": "#/definitions/response.ErrorResponse"
                         }
                     },
+                    "409": {
+                        "description": "Suggestion already logged or removed",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -4536,6 +4542,9 @@
                 "exercises"
             ],
             "properties": {
+                "assistantDraftId": {
+                    "type": "string"
+                },
                 "date": {
                     "type": "string"
                 },
@@ -5041,6 +5050,9 @@
                 "user_id"
             ],
             "properties": {
+                "assistantDraftId": {
+                    "type": "string"
+                },
                 "created_at": {
                     "type": "string",
                     "example": "2023-01-01T15:04:05Z"

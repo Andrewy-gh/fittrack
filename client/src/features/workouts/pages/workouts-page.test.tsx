@@ -7,7 +7,14 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import userEvent from "@testing-library/user-event";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { createContext, useContext } from "react";
 import { clearCurrentDeviceAccountState } from "@/features/account/utils/current-device-state";
 import { afterEach, expect, it, vi } from "vitest";
@@ -24,6 +31,7 @@ import {
   workoutDraftStorage,
 } from "@/lib/local-storage";
 
+vi.mock("@/hooks/use-display-mode", () => ({ useDisplayMode: () => "pwa" }));
 vi.mock("@/stack", () => ({ stackClientApp: null }));
 
 const user = {
@@ -64,13 +72,28 @@ const proposed = {
     ],
   },
 };
-async function mountList(initial = "/workouts") {
+async function mountList(initial = "/workouts", savedId?: string) {
   proposals.getAssistantDrafts.mockResolvedValue({ data: [] });
   const queryClient = new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity } },
   });
   for (const account of [user, otherUser]) {
-    queryClient.setQueryData(getWorkoutListQueryOptions(account).queryKey, []);
+    queryClient.setQueryData(
+      getWorkoutListQueryOptions(account).queryKey,
+      savedId
+        ? [
+            {
+              id: 42,
+              assistantDraftId: savedId,
+              updated_at: workout.date,
+              user_id: account.id,
+              date: workout.date,
+              created_at: workout.date,
+              workout_focus: "Saved legs",
+            },
+          ]
+        : [],
+    );
   }
   const root = createRootRoute();
   const list = createRoute({
@@ -91,8 +114,13 @@ async function mountList(initial = "/workouts") {
     path: "/workouts/new",
     validateSearch: newWorkoutSearchValidator,
   });
+  const detail = createRoute({
+    getParentRoute: () => root,
+    path: "/workouts/$workoutId",
+    component: () => <p>Saved workout</p>,
+  });
   const router = createRouter({
-    routeTree: root.addChildren([list, editor]),
+    routeTree: root.addChildren([list, editor, detail]),
     history: createMemoryHistory({ initialEntries: [initial] }),
   });
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
@@ -104,7 +132,7 @@ async function mountList(initial = "/workouts") {
     </AccountContext.Provider>
   );
   const { rerender } = render(page(user));
-  await screen.findByRole("heading", { name: "Workouts" });
+  if (!savedId) await screen.findByRole("heading", { name: "Workouts" });
   return {
     router,
     switchAccount: (account: typeof user) => rerender(page(account)),
@@ -129,10 +157,10 @@ it("parses each stored draft only when its bytes change, including cross-tab cha
     return parse.mock.calls.filter(([text]) => text === raw).length;
   };
   const { router } = await mountList();
-  expect(screen.getByRole("link", { name: "In Progress" })).toBeVisible();
   expect(
-    screen.getByRole("link", { name: "Resume Luna workout draft" }),
-  ).toHaveAttribute("href", expect.stringContaining("12%3A34"));
+    screen.getByRole("link", { name: /Resume manual workout/ }),
+  ).toBeVisible();
+  expectLuna("12%3A34");
   for (const page of [2, 3]) {
     await act(async () => {
       await router.navigate({ to: "/workouts", search: { page } });
@@ -153,9 +181,7 @@ it("parses each stored draft only when its bytes change, including cross-tab cha
       new StorageEvent("storage", { key, newValue, storageArea: localStorage }),
     );
   });
-  expect(
-    screen.getByRole("link", { name: "Resume Luna workout draft" }),
-  ).toHaveAttribute("href", expect.stringContaining("12%3A35"));
+  expectLuna("12%3A35");
   expect({
     manual: parseCount(workout),
     replacement: parseCount(replacement),
@@ -179,10 +205,10 @@ it("updates the mounted list for same-tab saves and clears without rewriting ide
     manual: 1,
     luna: 1,
   });
-  expect(screen.getByRole("link", { name: "In Progress" })).toBeVisible();
   expect(
-    screen.getByRole("link", { name: "Resume Luna workout draft" }),
+    screen.getByRole("link", { name: /Resume manual workout/ }),
   ).toBeVisible();
+  expectLuna("12%3A34");
 
   act(() => {
     workoutDraftStorage.clear(user.id);
@@ -191,21 +217,29 @@ it("updates the mounted list for same-tab saves and clears without rewriting ide
   expectNoResumeLinks();
 });
 
+function expectLuna(id: string) {
+  fireEvent.click(screen.getByRole("button", { name: "2 open" }));
+  expect(
+    screen.getByRole("link", { name: /Resume Luna workout draft/ }),
+  ).toHaveAttribute("href", expect.stringContaining(id));
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+}
+
 function expectNoResumeLinks() {
   expect(screen.getByRole("link", { name: "New Workout" })).toBeVisible();
   expect(
-    screen.queryByRole("link", { name: /continue workout/i }),
+    screen.queryByRole("link", { name: /Resume manual workout/ }),
   ).not.toBeInTheDocument();
   expect(
-    screen.queryByRole("link", { name: "Resume Luna workout draft" }),
+    screen.queryByRole("link", { name: /Resume Luna workout draft/ }),
   ).not.toBeInTheDocument();
 }
 
 function expectResumeLinks() {
-  expect(screen.getByRole("link", { name: "In Progress" })).toBeVisible();
   expect(
-    screen.getByRole("link", { name: "Resume Luna workout draft" }),
+    screen.getByRole("link", { name: /Resume manual workout/ }),
   ).toBeVisible();
+  expectLuna("12%3A34");
 }
 
 it.each(["device reset", "another tab"] as const)(
@@ -252,14 +286,11 @@ it("switches to the active account's draft slots without retaining the previous 
   switchAccount(otherUser);
   expect(screen.getByRole("link", { name: "New Workout" })).toBeVisible();
   expect(
-    screen.getByRole("link", { name: "Resume Luna workout draft" }),
+    screen.getByRole("link", { name: /Resume Luna workout draft/ }),
   ).toHaveAttribute("href", expect.stringContaining("56%3A34"));
 
   switchAccount(user);
   expectResumeLinks();
-  expect(
-    screen.getByRole("link", { name: "Resume Luna workout draft" }),
-  ).toHaveAttribute("href", expect.stringContaining("12%3A34"));
 });
 
 it("recovers from malformed JSON when a valid draft replaces it", async () => {
@@ -308,6 +339,7 @@ it("opens a linked proposal for review and starts an editable copy only on reque
   proposals.getAssistantDrafts.mockResolvedValueOnce({ data: [proposed] });
   const { router } = await mountList("/workouts?draft=proposal-1");
   expect(await screen.findByText("Push session")).toBeVisible();
+  await person.click(screen.getByText("Review sets and notes"));
   expect(screen.getByText(/10 reps × 65 lb/)).toBeVisible();
   expect(workoutDraftStorage.load(user.id)).toBeNull();
   await person.click(screen.getByRole("button", { name: "Start workout" }));
@@ -346,12 +378,13 @@ it("protects an in-progress workout and removes only the confirmed account propo
   proposals.getAssistantDrafts.mockResolvedValueOnce({ data: [proposed] });
   proposals.deleteAssistantDraftsById.mockResolvedValue({});
   await mountList("/workouts?draft=proposal-1");
-  expect(
-    await screen.findByRole("button", { name: "Start workout" }),
-  ).toBeDisabled();
-  await person.click(screen.getByRole("button", { name: "Remove" }));
+  expect(await screen.findByText(/Finish or discard/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Start workout" })).toBeNull();
+  await person.click(
+    screen.getByRole("button", { name: "Suggestion options" }),
+  );
   expect(proposals.deleteAssistantDraftsById).not.toHaveBeenCalled();
-  await person.click(screen.getByRole("button", { name: "Confirm removal" }));
+  await person.click(screen.getByRole("button", { name: "Remove suggestion" }));
   await waitFor(() => expect(screen.queryByText("Push session")).toBeNull());
   expect(proposals.deleteAssistantDraftsById).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -413,13 +446,13 @@ it("keeps a manual workout saved by another tab during the proposal write", asyn
     await router.navigate({ to: "/workouts" });
   });
   expect(
-    await screen.findByRole("link", { name: "Resume assistant workout" }),
+    await screen.findByRole("link", { name: /Resume assistant workout/ }),
   ).toHaveAttribute("href", `/workouts/new?assistantCopy=${id}`);
-  expect(screen.getByRole("link", { name: "In Progress" })).toHaveAttribute(
-    "href",
-    "/workouts/new",
-  );
-  assistantCopyStorage(user.id, id).clear();
+  await person.click(screen.getByRole("button", { name: "2 open" }));
+  expect(
+    screen.getByRole("link", { name: /Resume manual workout/ }),
+  ).toHaveAttribute("href", "/workouts/new");
+  act(() => assistantCopyStorage(user.id, id).clear());
   expect(workoutDraftStorage.load(user.id)?.date).toBe(workout.date);
 });
 
@@ -439,4 +472,76 @@ it("a retired editor cannot overwrite or clear a replacement assistant copy", as
   old.clear();
   expect(current.load()?.workoutFocus).toBe("Replacement");
   expect(old.load()).toBeNull();
+});
+
+it("keeps draft ten distinct through start, back, resume and discard", async () => {
+  const person = userEvent.setup();
+  const data = Array.from({ length: 10 }, (_, i) => ({
+    ...proposed,
+    id: "proposal-" + (i + 1),
+    proposal: { ...proposed.proposal, focus: "Plan " + (i + 1) },
+  }));
+  proposals.getAssistantDrafts.mockResolvedValueOnce({ data });
+  const { router } = await mountList();
+  proposals.getAssistantDrafts.mockResolvedValue({ data });
+  await person.click(
+    await screen.findByRole("button", { name: "View all (10)" }),
+  );
+  await person.click(screen.getByRole("button", { name: /Plan 10/ }));
+  await person.click(screen.getByRole("button", { name: "Start workout" }));
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/workouts/new"),
+  );
+  const id = new URLSearchParams(router.state.location.searchStr).get(
+    "assistantCopy",
+  )!;
+  const copy = assistantCopyStorage(user.id, id);
+  expect(copy.load()?.assistantDraftId).toBe("proposal-10");
+  await act(async () => {
+    router.history.back();
+  });
+  expect(
+    await screen.findByRole("link", { name: /Resume assistant workout/ }),
+  ).toHaveAttribute("href", "/workouts/new?assistantCopy=" + id);
+  expect(screen.queryByRole("button", { name: "Start workout" })).toBeNull();
+  await person.click(
+    screen.getByRole("button", { name: "Other suggestions (9)" }),
+  );
+  expect(screen.queryByRole("button", { name: /Plan 10/ })).toBeNull();
+  await person.click(screen.getByRole("button", { name: /Plan 2/ }));
+  expect(screen.queryByRole("button", { name: "Start workout" })).toBeNull();
+  act(() => copy.clear());
+  await act(async () => {
+    await router.navigate({
+      to: "/workouts",
+      search: { draft: "proposal-10" },
+    });
+  });
+  expect(await screen.findByText("Plan 10")).toBeVisible();
+  expect(screen.getByRole("button", { name: "View all (10)" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Start workout" })).toBeEnabled();
+}, 20000);
+
+it("opens the logged workout from its original review link", async () => {
+  const { router } = await mountList(
+    "/workouts?draft=proposal-1",
+    "proposal-1",
+  );
+  expect(await screen.findByText("Saved workout")).toBeVisible();
+  expect(router.state.location.pathname).toBe("/workouts/42");
+  expect(screen.queryByRole("button", { name: "Start workout" })).toBeNull();
+});
+it("keeps unmatched legacy copies and same-title suggestions separate", async () => {
+  const old = await startWorkoutDraft(user.id, {
+    ...workout,
+    workoutFocus: proposed.proposal.focus,
+  });
+  if (typeof old === "string") throw Error(old);
+  proposals.getAssistantDrafts.mockResolvedValueOnce({ data: [proposed] });
+  await mountList("/workouts?draft=proposal-1");
+  expect(await screen.findByText(/Finish or discard/)).toBeVisible();
+  expect(
+    screen.getByRole("link", { name: /Resume assistant workout/ }),
+  ).toHaveAttribute("href", "/workouts/new?assistantCopy=" + old.id);
+  expect(proposals.deleteAssistantDraftsById).not.toHaveBeenCalled();
 });

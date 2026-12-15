@@ -2,6 +2,7 @@ package workout
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -160,20 +161,29 @@ func (ws *WorkoutService) CreateWorkout(ctx context.Context, requestBody CreateW
 }
 
 func (ws *WorkoutService) CreateWorkoutWithID(ctx context.Context, requestBody CreateWorkoutRequest) (int32, error) {
-	return ws.createWorkout(ctx, requestBody, nil)
+	return ws.createWorkout(ctx, CreateWorkoutHTTPBody{CreateWorkoutRequest: requestBody})
 }
 
-func (ws *WorkoutService) createWorkout(ctx context.Context, requestBody CreateWorkoutRequest, intent *DateIntent) (int32, error) {
+func (ws *WorkoutService) createWorkout(ctx context.Context, req CreateWorkoutHTTPBody) (int32, error) {
 	userID, ok := user.Current(ctx)
 	if !ok {
 		return 0, &apperrors.Unauthorized{Resource: "workout", UserID: ""}
 	}
 	// Transform the request to our internal format
-	reformatted, err := ws.transformCreateWithIntent(requestBody, intent)
+	reformatted, err := ws.transformCreateWithIntent(req.CreateWorkoutRequest, req.DateIntent)
 	if err != nil {
 		return 0, fmt.Errorf("failed to transform request: %w", err)
 	}
 
+	if req.AssistantDraftID != "" {
+		payload, err := json.Marshal(req)
+		if err != nil {
+			return 0, err
+		}
+		hash := sha256.Sum256(payload)
+		reformatted.AssistantDraftID = req.AssistantDraftID
+		reformatted.AssistantSaveHash = hash[:]
+	}
 	// Use repository to save the workout
 	workoutID, err := ws.repo.SaveWorkoutWithID(ctx, reformatted, userID)
 	if err != nil {

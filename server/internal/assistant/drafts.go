@@ -127,7 +127,7 @@ func (r reader) createProposal(ctx context.Context, p Proposal) (string, error) 
 		return id, nil
 	}
 	if count >= 10 {
-		return "", errors.New("FitTrack already has 10 proposals. Ask the user to remove an old draft first")
+		return "", errors.New("FitTrack already has 10 proposals. Ask the user to save a proposed workout or remove an unused draft in Workouts first")
 	}
 	err = tx.QueryRow(ctx, `INSERT INTO assistant_draft(user_id,client_id,fingerprint,proposal)
  VALUES($1,$2,$3,$4::jsonb) RETURNING id::text`, r.owner, r.client, hash, string(body)).Scan(&id)

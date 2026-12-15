@@ -2,7 +2,7 @@
 SELECT id, date, notes, workout_focus, created_at, updated_at, date_intent, calendar_date, duration_seconds FROM workout WHERE id = $1 AND user_id = $2;
 
 -- name: ListWorkouts :many
-SELECT id, date, notes, workout_focus, created_at, updated_at, date_intent, calendar_date, duration_seconds FROM workout WHERE user_id = $1 ORDER BY date DESC, id DESC;
+SELECT assistant_draft_id, id, date, notes, workout_focus, created_at, updated_at, date_intent, calendar_date, duration_seconds FROM workout WHERE user_id = $1 ORDER BY date DESC, id DESC;
 
 -- name: ListWorkoutFocusTemplates :many
 WITH ranked_focus_workouts AS (

@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, Navigate } from "@tanstack/react-router";
 import { useMemo } from "react";
 import type { ApplicationUser } from "@/lib/application-user";
 import { Button } from "@/components/ui/button";
@@ -14,9 +14,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { PaginationControl } from "@/components/ui/pagination-control";
-import { ArrowDownAz, ArrowUpAz, Clock, Plus } from "lucide-react";
+import { ArrowDownAz, ArrowUpAz, Plus } from "lucide-react";
 import { getWorkoutListQueryOptions } from "@/features/workouts/api/workout-query-options";
 import { useWorkoutDraftStatus } from "@/lib/local-storage";
+import { WorkoutResumeBar } from "../components/workout-resume-bar";
 import { AssistantDrafts } from "@/features/workouts/components/assistant-drafts";
 import { WorkoutSummaryCards } from "@/features/workouts/components/workout-summary-cards";
 import { RecentWorkoutsList } from "@/features/workouts/components/recent-workouts-list";
@@ -48,8 +49,9 @@ export function WorkoutsPage({
 
   const { data: workouts } = useSuspenseQuery(getWorkoutListQueryOptions(user));
 
-  const { hasWorkoutInProgress, assistantResumeId, lunaResumeId } =
-    useWorkoutDraftStatus(user?.id);
+  const { sessions, assistantDraftId, blockedBy } = useWorkoutDraftStatus(
+    user?.id,
+  );
 
   const newWorkoutLink = "/workouts/new";
   const normalizedFocusArea = focusArea ?? "all";
@@ -72,76 +74,46 @@ export function WorkoutsPage({
     [sortedWorkouts, normalizedItemsPerPage, page],
   );
 
+  const logged =
+    search.draft && workouts.find((w) => w.assistantDraftId === search.draft);
+  if (logged)
+    return (
+      <Navigate
+        to="/workouts/$workoutId"
+        params={{ workoutId: logged.id }}
+        replace
+      />
+    );
   return (
-    <main>
+    <main className={sessions.length ? "pb-24" : undefined}>
+      <WorkoutResumeBar
+        key={user?.id}
+        sessions={sessions}
+      />
       <div className="max-w-lg mx-auto space-y-6 px-4 pb-8">
-        {/* Header */}
         <div className="flex items-center justify-between pt-4">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">Workouts</h1>
-          </div>
-          <Button
-            size="sm"
-            asChild
-          >
-            <Link to={newWorkoutLink}>
-              {hasWorkoutInProgress ? (
-                <Clock className="w-4 h-4 mr-2" />
-              ) : (
-                <Plus className="w-4 h-4 mr-2" />
-              )}
-              {hasWorkoutInProgress ? "In Progress" : "New Workout"}
-            </Link>
-          </Button>
-        </div>
-
-        {assistantResumeId && (
-          <Button
-            asChild
-            variant="outline"
-          >
-            <Link
-              to="/workouts/new"
-              search={{ assistantCopy: assistantResumeId }}
-            >
-              <Clock className="w-4 h-4 mr-2" />
-              Resume assistant workout
-            </Link>
-          </Button>
-        )}
-
-        {lunaResumeId && (
-          <section
-            aria-labelledby="luna-in-progress-heading"
-            className="space-y-2"
-          >
-            <h2
-              id="luna-in-progress-heading"
-              className="text-sm font-semibold"
-            >
-              In Progress
-            </h2>
+          <h1 className="text-3xl font-bold tracking-tight">Workouts</h1>
+          {!blockedBy && (
             <Button
+              size="sm"
               asChild
-              variant="outline"
             >
-              <Link
-                to="/workouts/new"
-                search={{ lunaDraft: lunaResumeId }}
-              >
-                <Clock className="w-4 h-4 mr-2" />
-                Resume Luna workout draft
+              <Link to={newWorkoutLink}>
+                <Plus className="size-4 mr-2" />
+                New Workout
               </Link>
             </Button>
-          </section>
-        )}
+          )}
+        </div>
 
         {user ? (
           <AssistantDrafts
-            key={user.id}
+            key={JSON.stringify([user.id, search.draft, assistantDraftId])}
             userId={user.id}
             selected={search.draft}
-            inProgress={hasWorkoutInProgress || !!assistantResumeId}
+            blockedBy={blockedBy}
+            activeId={assistantDraftId}
+            logged={workouts}
           />
         ) : search.draft ? (
           <p role="status">
@@ -265,11 +237,7 @@ export function WorkoutsPage({
             <span className="text-xs text-muted-foreground">per page</span>
           </div>
 
-          <RecentWorkoutsList
-            workouts={pagedWorkouts}
-            hasWorkoutInProgress={hasWorkoutInProgress}
-            newWorkoutLink={newWorkoutLink}
-          />
+          <RecentWorkoutsList workouts={pagedWorkouts} />
 
           <PaginationControl
             currentPage={currentPage}

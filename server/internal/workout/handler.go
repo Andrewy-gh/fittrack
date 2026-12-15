@@ -54,8 +54,9 @@ func (h *WorkoutHandler) ListWorkouts(w http.ResponseWriter, r *http.Request) {
 	items := make([]workoutListItem, 0, len(workouts))
 	for _, workout := range workouts {
 		items = append(items, workoutListItem{
-			DurationSeconds: workout.DurationSeconds,
-			ID:              workout.ID, Date: workout.Date, Notes: workout.Notes, WorkoutFocus: workout.WorkoutFocus,
+			AssistantDraftID: workout.AssistantDraftID.String,
+			DurationSeconds:  workout.DurationSeconds,
+			ID:               workout.ID, Date: workout.Date, Notes: workout.Notes, WorkoutFocus: workout.WorkoutFocus,
 			RecommendationContext: workout.RecommendationContext, CreatedAt: workout.CreatedAt,
 			UpdatedAt: workout.UpdatedAt, UserID: workout.UserID,
 			DateIntent: workoutday.FromStorage(workout.DateIntent, workout.CalendarDate),
@@ -223,6 +224,7 @@ func (h *WorkoutHandler) GetWorkoutWithSets(w http.ResponseWriter, r *http.Reque
 // @Failure 400 {object} response.ErrorResponse "Bad Request"
 // @Failure 401 {object} response.ErrorResponse "Unauthorized"
 // @Failure 500 {object} response.ErrorResponse "Internal Server Error"
+// @Failure 409 {object} response.ErrorResponse "Suggestion already logged or removed"
 // @Router /workouts [post]
 func (h *WorkoutHandler) CreateWorkout(w http.ResponseWriter, r *http.Request) {
 	var req CreateWorkoutHTTPBody
@@ -236,7 +238,11 @@ func (h *WorkoutHandler) CreateWorkout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := h.workoutService.createWorkout(r.Context(), req.CreateWorkoutRequest, req.DateIntent); err != nil {
+	if _, err := h.workoutService.createWorkout(r.Context(), req); err != nil {
+		if errors.Is(err, errDraftUnavailable) {
+			response.ErrorJSON(w, r, h.logger, http.StatusConflict, err.Error(), nil)
+			return
+		}
 		if errors.Is(err, ErrInvalidCatalog) || errors.Is(err, ErrInvalidSetNumeric) || errors.Is(err, ErrInvalidTiming) || errors.Is(err, ErrInvalidDateIntent) {
 			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, err.Error(), nil)
 			return
