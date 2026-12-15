@@ -10,7 +10,13 @@ type SetValue = {
   setType: "warmup" | "working";
 };
 
-function ExerciseSetsHarness({ initialSets }: { initialSets: SetValue[] }) {
+function ExerciseSetsHarness({
+  initialSets,
+  name = "Bench Press",
+}: {
+  initialSets: SetValue[];
+  name?: string;
+}) {
   const form = useAppForm({
     defaultValues: {
       date: "2026-03-24T10:30:00.000Z",
@@ -18,7 +24,7 @@ function ExerciseSetsHarness({ initialSets }: { initialSets: SetValue[] }) {
       workoutFocus: "",
       exercises: [
         {
-          name: "Bench Press",
+          name,
           sets: initialSets,
         },
       ],
@@ -86,6 +92,41 @@ describe("ExerciseSets repeat button", () => {
 });
 
 describe("ExerciseSets in an existing workout", () => {
+  it("logs treadmill intervals manually and reuses measurements without copying time", async () => {
+    const user = userEvent.setup();
+    render(
+      <ExerciseSetsHarness
+        name="Treadmill"
+        initialSets={[]}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Add Interval" }));
+    await user.type(screen.getByLabelText(/Speed \(mph/), "6");
+    await user.type(screen.getByLabelText(/Work time/), "300");
+    await user.click(screen.getByRole("button", { name: "Save Interval" }));
+
+    expect(
+      screen.getByRole("button", { name: "Edit set 1" }),
+    ).toHaveTextContent("6 mph · 5:00");
+
+    await user.click(screen.getByRole("button", { name: "Add Interval" }));
+    await user.selectOptions(screen.getByRole("combobox"), "lift");
+    await user.type(screen.getByLabelText("Reps"), "8");
+    await user.type(screen.getByLabelText(/Work time/), "30");
+    await user.click(screen.getByRole("button", { name: "Save Set" }));
+
+    await user.click(screen.getByRole("button", { name: "Add Set" }));
+    await user.type(await screen.findByLabelText("Reps"), "5");
+    await user.click(screen.getByRole("button", { name: "Save Set" }));
+
+    await user.click(screen.getByRole("button", { name: "Add Interval" }));
+    expect(screen.getByLabelText(/Speed \(mph/)).toHaveValue(6);
+    expect(screen.getByLabelText(/Work time/)).toHaveValue(null);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getAllByRole("button", { name: /Edit set/ })).toHaveLength(3);
+  });
+
   it("restores an existing set when invalid reps are dismissed", async () => {
     const user = userEvent.setup();
 
