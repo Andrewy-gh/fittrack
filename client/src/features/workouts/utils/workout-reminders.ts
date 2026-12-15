@@ -220,18 +220,31 @@ async function transmit(owner: string, intent: Intent) {
         typeof error === "object" &&
         "status" in error &&
         (error.status === 400 || error.status === 503) &&
-        !uncertain &&
         currentReminder(owner, intent)
       ) {
+        if (uncertain) {
+          // A rejected retry says nothing about the original request. A
+          // higher revision withdraws either possible row without replay.
+          if (error.status === 400) {
+            replaceReminder(owner, undefined, intent.draft);
+            await syncReminder(owner);
+          }
+          throw error;
+        }
         save(timerKey(owner) + ".attempt", "");
         if (error.status === 400) {
           // A refused replacement leaves the older revision armed. Persist
           // a cancellation at the rejected revision so reconnect retries it.
           // Keep the deadline for local playback, even while hidden.
           const cancellation = { ...intent, rejected: true };
-          if (save(timerKey(owner) + ".intent", JSON.stringify(cancellation)))
+          if (save(timerKey(owner) + ".intent", JSON.stringify(cancellation))) {
+            window.dispatchEvent(
+              new CustomEvent(reconciled, { detail: owner }),
+            );
             await transmit(owner, cancellation);
-        }
+          }
+        } else
+          window.dispatchEvent(new CustomEvent(reconciled, { detail: owner }));
       }
       throw error;
     }

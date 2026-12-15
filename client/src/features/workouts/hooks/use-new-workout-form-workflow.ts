@@ -99,14 +99,6 @@ export function useNewWorkoutFormWorkflow({
     useState<WorkoutCreateWorkoutHttpBody>(initialFormValues);
   const [clock, setClock] = useState(initialClock);
   const clockRef = useRef(initialClock);
-  const alerts = useEditorAlerts(
-    clock,
-    lunaEditor
-      ? "luna:" + lunaDraftId(lunaEditor.draft)
-      : assistantCopy
-        ? "copy:" + assistantCopy
-        : "manual",
-  );
   // A timer reset can restore the original clock while retaining new sets.
   // Compare the complete persisted draft, including its identity for Luna.
   function snapshot() {
@@ -118,8 +110,18 @@ export function useNewWorkoutFormWorkflow({
   }
   const [initialSnapshot] = useState(snapshot);
   const saved = useRef(initialSnapshot);
+  const [isCurrent] = useState(() => () => snapshot() === saved.current);
+  const alerts = useEditorAlerts(
+    clock,
+    lunaEditor
+      ? "luna:" + lunaDraftId(lunaEditor.draft)
+      : assistantCopy
+        ? "copy:" + assistantCopy
+        : "manual",
+    isCurrent,
+  );
   function staleDraft() {
-    if (snapshot() === saved.current) return false;
+    if (isCurrent()) return false;
     toast.error("Another tab changed this workout. Reload before editing.", {
       id: "workout-changed",
     });
@@ -200,10 +202,18 @@ export function useNewWorkoutFormWorkflow({
         "yyyy-MM-dd",
       );
 
+      const submitted = saved.current;
       await saveWorkout.mutateAsync(
         { body },
         {
           onSuccess: () => {
+            // The request only saved the submitted snapshot. A different tab
+            // may already have recorded another set and started a new rest.
+            if (snapshot() !== submitted) {
+              toast.success("Workout saved. Newer draft changes were kept.");
+              void navigate({ to: "/workouts", replace: true });
+              return;
+            }
             if (featureFlags.trainingGuidance && user && savedExerciseName) {
               toast.success("Workout saved successfully", {
                 action: {
@@ -301,6 +311,7 @@ export function useNewWorkoutFormWorkflow({
   };
 
   function clearLunaDraft({ userId, draft }: NonNullable<typeof lunaEditor>) {
+    if (!isCurrent()) return;
     alerts?.cancel();
     const stored = lunaWorkoutDraftStorage.load(userId);
     if (stored && lunaDraftId(stored) === lunaDraftId(draft)) {

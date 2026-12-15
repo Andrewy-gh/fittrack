@@ -627,12 +627,20 @@ it("reconciles a shortened cue after timely withdrawal", async () => {
   await tick(15000);
   expect(played).toBe(2);
 });
-it.each(["retire", "open another"])(
+it.each(["retire", "open another", "open expired"])(
   "handles a session draft change: %s",
   async (operation) => {
     let controls: ReturnType<typeof useEditorAlerts>;
+    const expired = { ...rest, origin: 0 };
     function Editor({ draft }: { draft: string }) {
-      controls = useEditorAlerts(draft === "copy:1" ? rest : undefined, draft);
+      controls = useEditorAlerts(
+        draft === "copy:1"
+          ? rest
+          : operation === "open expired"
+            ? expired
+            : undefined,
+        draft,
+      );
       return null;
     }
     function Session({ draft }: { draft?: string }) {
@@ -666,3 +674,84 @@ it.each(["retire", "open another"])(
     expect(played).toBe(operation === "retire" ? 0 : 2);
   },
 );
+
+it("recovers local audio for a rejection just after zero", async () => {
+  let reject!: (e: unknown) => void;
+  response = () =>
+    new Promise((_, fail) => {
+      reject = fail;
+    });
+  await enabled();
+  await tick(90100);
+  expect(played).toBe(0);
+  response = undefined;
+  reject({ status: 400 });
+  await tick(100);
+  expect(played).toBe(2);
+});
+it("cannot rearm a reset timer when another tab changes preferences", async () => {
+  let current = true;
+  const key = "fittrack.timer.fixture";
+  localStorage.setItem(key, "sound");
+  localStorage.setItem("fittrack.timer.subscriber", "fixture");
+  const isCurrent = () => current;
+  renderHook(() => useWorkoutAlerts(rest, "fixture", "manual", isCurrent));
+  current = false;
+  localStorage.setItem(key, "background");
+  await act(() => {
+    window.dispatchEvent(new StorageEvent("storage", { key }));
+  });
+  await tick(100);
+  expect(commands).toEqual([]);
+});
+it("withdraws an in-flight schedule on shortening before its write", async () => {
+  let resolve!: (r: Response) => void;
+  response = () =>
+    new Promise<Response>((done) => {
+      resolve = done;
+    });
+  const view = await enabled();
+  await tick(80000);
+  response = async () => {
+    if (commands.at(-1)?.dueAt) throw { status: 409 };
+    return new Response(null, { status: 204 });
+  };
+  if (rest.phase.type !== "rest") throw new Error();
+  view.rerender({ ...rest, phase: { ...rest.phase, target: 75 } });
+  await tick(50);
+  resolve(new Response(null, { status: 204 }));
+  await tick(12000);
+  expect(commands.at(-1)?.action).toBe("cancel");
+  expect(Number(commands.at(-1)?.revision)).toBeGreaterThan(
+    Number(commands[0]?.revision),
+  );
+  expect(played).toBe(2);
+});
+it("withdraws the previous push after an ambiguous edit then a refused retry", async () => {
+  const release = bindReminderSession("fixture");
+  const view = await enabled();
+  if (rest.phase.type !== "rest") throw new Error();
+  response = async () => {
+    throw new Error("lost");
+  };
+  hidden = true;
+  view.rerender({ ...rest, phase: { ...rest.phase, target: 75 } });
+  await tick(74000);
+  response = async () => {
+    response = undefined;
+    throw { status: 400 };
+  };
+  window.dispatchEvent(new Event("online"));
+  await tick(20000);
+  release();
+  expect(commands.map((c) => c.action)).toEqual([
+    "schedule",
+    "schedule",
+    "schedule",
+    "cancel",
+  ]);
+  expect(Number(commands.at(-1)?.revision)).toBeGreaterThan(
+    Number(commands[1]?.revision),
+  );
+  expect(played).toBe(0);
+});

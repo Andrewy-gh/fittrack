@@ -83,10 +83,19 @@ export type WorkoutAlerts = ReturnType<typeof useWorkoutAlerts>;
 
 // The signed-in session outlives route changes. Leave the active deadline
 // here while the editor is closed, but drop it on account replacement.
-type TrackedWorkout = { clock?: WorkoutClock; draft: string };
+type TrackedWorkout = {
+  clock?: WorkoutClock;
+  draft: string;
+  isCurrent?: () => boolean;
+};
 export function useWorkoutAlertSession(owner?: string) {
   const [workout, follow] = useState<TrackedWorkout>({ draft: "manual" });
-  const alerts = useWorkoutAlerts(workout.clock, owner, workout.draft);
+  const alerts = useWorkoutAlerts(
+    workout.clock,
+    owner,
+    workout.draft,
+    workout.isCurrent,
+  );
   return { alerts, follow };
 }
 export const WorkoutAlertContext = createContext<ReturnType<
@@ -96,21 +105,24 @@ export const WorkoutAlertContext = createContext<ReturnType<
 export function useEditorAlerts(
   clock: WorkoutClock | undefined,
   draft: string,
+  isCurrent?: () => boolean,
 ) {
   const session = useContext(WorkoutAlertContext);
   const follow = session?.follow;
   useLayoutEffect(() => {
     follow?.((current) => {
       // Looking at an untimed draft must not detach a live cue elsewhere.
+      const now = Date.now();
       if (
         current.draft !== draft &&
-        !workoutDeadline(clock) &&
-        workoutDeadline(current.clock)
+        (workoutDeadline(clock)?.dueAt ?? 0) <= now &&
+        (workoutDeadline(current.clock)?.dueAt ?? 0) > now &&
+        current.isCurrent?.() !== false
       )
         return current;
-      return { clock, draft };
+      return { clock, draft, isCurrent };
     });
-  }, [clock, draft, follow]);
+  }, [clock, draft, follow, isCurrent]);
   if (!session) return;
   return {
     ...session.alerts,
@@ -128,6 +140,7 @@ export function useWorkoutAlerts(
   clock?: WorkoutClock,
   owner?: string,
   draft = "manual",
+  isCurrent?: () => boolean,
 ) {
   const key = timerKey(owner);
   const soundKey = key + ".playing." + draft;
@@ -271,6 +284,8 @@ export function useWorkoutAlerts(
       setMode(preference(key));
       return;
     }
+    // Preference events can wake a stale tab after a reset or discard.
+    if (isCurrent?.() === false) return;
     const last =
       previous.current?.draft === draft ? previous.current : undefined;
     previous.current =
@@ -286,6 +301,22 @@ export function useWorkoutAlerts(
         dueAt <= now &&
         document.visibilityState === "visible"
       ) {
+        const armed = owner && reminderForDraft(owner, draft);
+        // An in-flight schedule may not exist in Postgres yet. Supersede it
+        // with a higher revision before playing the shortened cue.
+        if (
+          owner &&
+          armed &&
+          pushAttempted(owner, armed) &&
+          !confirmed(owner, armed)
+        ) {
+          try {
+            replaceReminder(owner, undefined, draft);
+          } catch {
+            setNotice(unsynced);
+            return;
+          }
+        }
         if (owner && awaitingWithdrawal(owner, last)) {
           // The shortened target has already passed. Wait for the outstanding
           // withdrawal, but never replay a late cue or one superseded by an edit.
@@ -296,7 +327,8 @@ export function useWorkoutAlerts(
               if (
                 active &&
                 Date.now() - now <= 1000 &&
-                preference(key) === "sound" &&
+                preference(key) !== "off" &&
+                isCurrent?.() !== false &&
                 document.visibilityState === "visible" &&
                 read(soundKey) === token &&
                 !awaitingWithdrawal(owner, last) &&
@@ -311,13 +343,13 @@ export function useWorkoutAlerts(
             active = false;
           };
         }
-        const armed = owner && reminderForDraft(owner, draft);
         if (owner && armed && pushAttempted(owner, armed)) {
           save(soundKey, "");
           void takeForeground(owner, armed).then((won) => {
             if (!currentReminder(owner, armed)) return;
             if (
               won &&
+              isCurrent?.() !== false &&
               preference(key) !== "off" &&
               document.visibilityState === "visible"
             )
@@ -380,7 +412,7 @@ export function useWorkoutAlerts(
     function synced(event: Event) {
       if (!(event instanceof CustomEvent) || event.detail !== owner) return;
       setNotice((value) => (value === unsynced ? "" : value));
-      hold();
+      expire();
     }
     window.addEventListener(reconciled, synced);
     if (mode === "background" && supported && owner) {
@@ -414,8 +446,8 @@ export function useWorkoutAlerts(
         hold();
         return;
       }
-      played = true;
       if (
+        isCurrent?.() === false ||
         Date.now() - dueAt > 1000 ||
         (owner && kind && awaitingWithdrawal(owner, { kind, dueAt })) ||
         (read(key) != null && preference(key) !== mode) ||
@@ -429,6 +461,7 @@ export function useWorkoutAlerts(
           (pushAttempted(owner, intent) && !held))
       )
         return;
+      played = true;
       if (owner && intent && held) {
         // Only chime after winning the same row the dispatcher would claim.
         // A lost response is ambiguous, so never send a second cue.
@@ -437,6 +470,7 @@ export function useWorkoutAlerts(
           if (
             won &&
             !disposed &&
+            isCurrent?.() !== false &&
             document.visibilityState === "visible" &&
             (!shared || read(soundKey) === soundToken) &&
             Date.now() - dueAt <= 1500
@@ -462,7 +496,7 @@ export function useWorkoutAlerts(
       document.removeEventListener("keydown", unlock);
     };
     // Closing a view or locking the phone must leave the server deadline armed.
-  }, [key, draft, mode, kind, dueAt, supported]);
+  }, [key, draft, mode, kind, dueAt, supported, isCurrent]);
 
   return {
     mode,
