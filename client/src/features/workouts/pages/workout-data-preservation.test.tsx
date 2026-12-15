@@ -1169,6 +1169,7 @@ it("resumes a timed lift, excludes pauses, and records actual rest across exerci
     screen.getByRole("button", { name: "Edit next set" }),
   ).toHaveTextContent(/^Next set/);
   click("Start set");
+  expect(screen.getByRole("heading", { name: "Next set" })).toHaveFocus();
   enter("Weight (lb)", "135");
   enter("Reps", "8");
   click("Start timer");
@@ -1191,6 +1192,10 @@ it("resumes a timed lift, excludes pauses, and records actual rest across exerci
     "1:45 target",
   );
   click("Edit set 1");
+  expect(screen.getByRole("heading", { name: "Edit timed set" })).toHaveFocus();
+  expect(screen.getByRole("combobox", { name: "Tracking" })).toHaveValue(
+    "lift",
+  );
   enter("Reps", "7");
   click("Update set");
   await open(1);

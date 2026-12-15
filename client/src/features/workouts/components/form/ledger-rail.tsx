@@ -1,5 +1,5 @@
 import { RestDivider } from "../rest-divider";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Clock3, Pause, Play, Pencil, Square, Timer, X } from "lucide-react";
 import type { WorkoutExerciseInput, WorkoutSetInput } from "@/client";
 import { Button } from "@/components/ui/button";
@@ -330,6 +330,7 @@ export function EffortEditor({
   title?: string;
 }) {
   const [kind, setKind] = useState(initial.kind);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const [error, setError] = useState("");
   const field = (
     label: string,
@@ -361,8 +362,20 @@ export function EffortEditor({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="max-w-sm max-h-[90dvh] overflow-y-auto">
-        <DialogTitle>{seconds == null ? title : "Edit timed set"}</DialogTitle>
+      <DialogContent
+        className="max-w-sm max-h-[90dvh] overflow-y-auto"
+        onOpenAutoFocus={(event) => {
+          // Focusing the Tracking select opens the native picker on iOS.
+          event.preventDefault();
+          titleRef.current?.focus();
+        }}
+      >
+        <DialogTitle
+          ref={titleRef}
+          tabIndex={-1}
+        >
+          {seconds == null ? title : "Edit timed set"}
+        </DialogTitle>
         <DialogDescription>
           {seconds == null
             ? "Choose what to track. The timer records the work."
