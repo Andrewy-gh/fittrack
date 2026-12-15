@@ -19,6 +19,7 @@ import {
 } from "./workout-form-helpers";
 
 type AddSetDialogProps = {
+  kind: "new" | "existing";
   exerciseIndex: number;
   setIndex: number;
   onSaveSet: () => void;
@@ -34,6 +35,7 @@ export const AddSetDialog = withForm({
   props: {} as AddSetDialogProps,
   render: function Render({
     form,
+    kind,
     exerciseIndex,
     setIndex,
     onSaveSet,
@@ -65,7 +67,9 @@ export const AddSetDialog = withForm({
       >
         <DialogContent className="w-[90vw] max-w-md sm:max-w-lg mx-auto">
           <DialogHeader className="mb-4">
-            <DialogTitle className="text-xl font-semibold">Add Set</DialogTitle>
+            <DialogTitle className="text-xl font-semibold">
+              {kind === "existing" ? "Edit Set" : "Add Set"}
+            </DialogTitle>
             <DialogDescription>
               Enter the load, reps, and set type for this exercise set.
             </DialogDescription>

@@ -23,15 +23,13 @@ export function WorkoutResumeBar({
   if (!first) return null;
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 z-40 px-4"
-      style={{
-        bottom:
-          display === "pwa"
-            ? "calc(5.25rem + env(safe-area-inset-bottom))"
-            : "calc(1rem + env(safe-area-inset-bottom))",
-      }}
+      className={
+        display === "pwa"
+          ? "shrink-0 px-4 pt-2 pb-1"
+          : "shrink-0 px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+      }
     >
-      <div className="pointer-events-auto mx-auto flex max-w-md items-center gap-2 rounded-2xl border border-primary/40 bg-card px-3 shadow-lg">
+      <div className="mx-auto flex max-w-md items-center gap-2 rounded-2xl border border-primary/40 bg-card px-3 shadow-lg">
         <Link
           to="/workouts/new"
           search={first.search}

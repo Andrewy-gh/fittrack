@@ -10,7 +10,7 @@ import { targetSummary } from "@/features/exercises/api/targets";
 import { workoutTextError } from "@/lib/workout-text";
 import { featureFlags } from "@/lib/feature-flags";
 import { format, startOfWeek } from "date-fns";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { ApplicationUser } from "@/lib/application-user";
 import { toast } from "sonner";
@@ -46,6 +46,12 @@ import {
   workoutDraftStorage,
 } from "@/lib/local-storage";
 
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    fromWorkoutOverview?: boolean;
+  }
+}
+
 type LunaLogState =
   | { status: "editing" }
   | { status: "logging" }
@@ -70,6 +76,7 @@ export function useNewWorkoutFormWorkflow({
   assistantCopy?: string;
   lunaEditor?: { userId: string; draft: LunaWorkoutDraft };
 }) {
+  const router = useRouter();
   const navigate = useNavigate({ from: "/workouts/new" });
   const [isClearDialogOpen, setIsClearDialogOpen] = useState(false);
   const [lunaLogState, setLunaLogState] = useState<LunaLogState>({
@@ -485,11 +492,26 @@ export function useNewWorkoutFormWorkflow({
     : { assistantCopy };
 
   function clearSearch() {
-    navigate({ search: draftSearch });
+    const { state, search } = router.state.location;
+    if (state.fromWorkoutOverview) {
+      router.history.back();
+      return;
+    }
+    // A deep link has no known overview behind it.
+    if ("exerciseIndex" in search || "addExercise" in search) {
+      void navigate({ search: draftSearch, replace: true });
+      return;
+    }
+    void navigate({ search: draftSearch });
   }
 
   const openExercise = (index: number, isNewExercise?: boolean) => {
     navigate({
+      // The picker and exercise detail share one entry above the overview.
+      replace: true,
+      state: {
+        fromWorkoutOverview: router.state.location.state.fromWorkoutOverview,
+      },
       search: {
         ...draftSearch,
         exerciseIndex: index,

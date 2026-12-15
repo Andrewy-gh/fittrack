@@ -256,6 +256,7 @@ export function WorkoutExerciseCards({
               void router.navigate({
                 to: ".",
                 search: (prev) => ({ ...prev, exerciseIndex }),
+                state: { fromWorkoutOverview: true },
               });
             }}
             onRemoveExercise={onRemoveExercise}
@@ -580,6 +581,7 @@ export function WorkoutFormActions<
             <Link
               to="."
               search={(prev) => ({ ...prev, addExercise: true })}
+              state={{ fromWorkoutOverview: true }}
             >
               <Plus className="mr-2 h-5 w-5" />
               Add Exercise

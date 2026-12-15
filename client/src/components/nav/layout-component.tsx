@@ -3,6 +3,7 @@ import { Outlet, useRouterState } from "@tanstack/react-router";
 import { PwaInstallPrompt } from "@/components/pwa-install-prompt";
 import { ChatDraftProvider } from "@/features/chat/utils/chat-draft-context";
 import { useDisplayMode } from "@/hooks/use-display-mode";
+import { cn } from "@/lib/utils";
 import { AppShell } from "./app-shell";
 
 type LayoutComponentProps = {
@@ -18,11 +19,11 @@ export function LayoutComponent({ user }: LayoutComponentProps) {
 
   return (
     <div
-      className={
-        displayMode === "pwa"
-          ? "pt-[env(safe-area-inset-top)] pb-[calc(5rem+env(safe-area-inset-bottom))]"
-          : undefined
-      }
+      className={cn(
+        "has-[main[data-resumable]]:flex has-[main[data-resumable]]:h-dvh has-[main[data-resumable]]:flex-col",
+        displayMode === "pwa" &&
+          "pt-[env(safe-area-inset-top)] pb-[calc(5rem+env(safe-area-inset-bottom))]",
+      )}
     >
       <AppShell user={user} />
       <PwaInstallPrompt

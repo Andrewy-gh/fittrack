@@ -85,12 +85,18 @@ export function WorkoutsPage({
       />
     );
   return (
-    <main className={sessions.length ? "pb-24" : undefined}>
-      <WorkoutResumeBar
-        key={user?.id}
-        sessions={sessions}
-      />
-      <div className="max-w-lg mx-auto space-y-6 px-4 pb-8">
+    <main
+      data-resumable={sessions.length ? true : undefined}
+      className={sessions.length ? "flex min-h-0 flex-1 flex-col" : undefined}
+    >
+      <div
+        data-page-scroll={sessions.length ? true : undefined}
+        className={
+          sessions.length
+            ? "min-h-0 flex-1 overflow-y-auto space-y-6 px-[max(1rem,calc(50%-15rem))] pb-8"
+            : "max-w-lg mx-auto space-y-6 px-4 pb-8"
+        }
+      >
         <div className="flex items-center justify-between pt-4">
           <h1 className="text-3xl font-bold tracking-tight">Workouts</h1>
           {!blockedBy && (
@@ -256,6 +262,10 @@ export function WorkoutsPage({
         {/* Workout Distribution */}
         <WorkoutDistributionCard workouts={workouts} />
       </div>
+      <WorkoutResumeBar
+        key={user?.id}
+        sessions={sessions}
+      />
     </main>
   );
 }
