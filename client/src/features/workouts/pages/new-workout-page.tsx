@@ -384,11 +384,13 @@ export function NewWorkoutPage({
               </Button>
             </div>
           </div>
-          <WorkoutTimer
-            timer={workoutForm.timer}
-            overview
-          />
-          <AlertSettings timer={workoutForm.timer} />
+          <div className="space-y-2">
+            <WorkoutTimer
+              timer={workoutForm.timer}
+              overview
+            />
+            <AlertSettings timer={workoutForm.timer} />
+          </div>
           <form
             onSubmit={(e) => {
               e.preventDefault();

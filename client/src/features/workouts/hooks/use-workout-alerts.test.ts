@@ -142,6 +142,103 @@ async function enabled() {
   return view;
 }
 
+it("lets the bell re-enable local sound before notification setup finishes", async () => {
+  localStorage.setItem("fittrack.timer.fixture", "sound");
+  const view = renderHook(() => useWorkoutAlerts(rest, "fixture"));
+  await tick(89000);
+  await act(() => view.result.current.toggle());
+  let resolve!: (response: Response) => void;
+  const promise = new Promise<Response>((done) => {
+    resolve = done;
+  });
+  client.setConfig({ fetch: () => promise });
+  let loading: Promise<void> | undefined;
+  await act(async () => {
+    loading = view.result.current.loadSetup();
+  });
+  expect(view.result.current.pending).toBe(false);
+  await act(() => view.result.current.toggle());
+  expect(view.result.current.mode).toBe("sound");
+  await tick(1000);
+  expect(played).toBe(2);
+  await act(async () => {
+    resolve(Response.json({ publicKey: "fixture" }));
+    await loading;
+  });
+  expect(view.result.current.mode).toBe("sound");
+  expect(commands).toEqual([]);
+});
+
+it("chimes locally if notification consent is still open at the deadline", async () => {
+  let grant!: () => void;
+  const permission = new Promise<void>((done) => {
+    grant = done;
+  });
+  vi.spyOn(registration.pushManager, "subscribe").mockImplementationOnce(
+    async () => {
+      await permission;
+      return {};
+    },
+  );
+  const view = renderHook(() => useWorkoutAlerts(rest, "fixture"));
+  await act(() => view.result.current.loadSetup());
+  let enabling: Promise<void> | undefined;
+  await act(async () => {
+    enabling = view.result.current.toggle();
+  });
+  expect(view.result.current.pending).toBe(true);
+  await tick(90000);
+  expect(played).toBe(2);
+  await act(async () => {
+    grant();
+    await enabling;
+  });
+  expect(view.result.current.mode).toBe("background");
+  expect(commands).toEqual([]);
+  expect(played).toBe(2);
+});
+
+it("prepares silently, falls back to sound on denial and retries only on a new tap", async () => {
+  const subscribe = vi
+    .spyOn(registration.pushManager, "subscribe")
+    .mockRejectedValueOnce(new Error("Denied"));
+  const view = renderHook(() => useWorkoutAlerts(rest, "fixture"));
+  await act(() => view.result.current.loadSetup());
+  expect(subscribe).not.toHaveBeenCalled();
+  expect(view.result.current.mode).toBe("off");
+  await act(() => view.result.current.toggle());
+  expect(view.result.current.mode).toBe("sound");
+  expect(view.result.current.notice).toContain("In-app sound only");
+  expect(commands).toEqual([]);
+  await act(() => view.result.current.toggle());
+  expect(view.result.current.mode).toBe("off");
+  expect(view.result.current.notice).toBe("");
+  expect(subscribe).toHaveBeenCalledTimes(1);
+  await act(() => view.result.current.toggle());
+  await tick(0);
+  expect(view.result.current.mode).toBe("background");
+  expect(view.result.current.notice).toBe("");
+  expect(commands.map((c) => c.action)).toEqual(["schedule"]);
+  await act(() => view.result.current.toggle());
+  await tick(90000);
+  expect(commands.map((c) => c.action)).toEqual(["schedule", "cancel"]);
+  expect(played).toBe(0);
+});
+
+it("keeps a saved sound-only preference local until toggled off and back on", async () => {
+  localStorage.setItem("fittrack.timer.fixture", "sound");
+  const view = renderHook(() => useWorkoutAlerts(rest, "fixture"));
+  expect(view.result.current.mode).toBe("sound");
+  expect(view.result.current.notice).toContain("Preview sound");
+  await act(() => {
+    document.dispatchEvent(new Event("pointerdown"));
+  });
+  expect(view.result.current.notice).toContain("In-app sound only");
+  await tick(90000);
+  expect(played).toBe(2);
+  expect(commands).toEqual([]);
+});
+
 it("keeps the backup until the local chime starts", async () => {
   await enabled();
   await tick(88000);

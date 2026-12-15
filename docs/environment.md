@@ -105,8 +105,11 @@ the handoff, the cue can be missed. With in-app sound alone the device plays
 locally without a request. Graceful shutdown drains claimed sends for up to
 five seconds.
 
-On iPhone, open the installed Home Screen app, start a new workout and expand
-**Timer alerts**. Use **Preview sound**, then opt into **Sound + notifications**.
+On iPhone, open the installed Home Screen app and turn on **Timer alerts** in
+**Today's Training**. Allow notifications and try **Preview sound**. The bell
+beside the exercise clock toggles the same preference. A red bell means on,
+a slashed bell means off. If notifications are unavailable, FitTrack reports
+that only in-app sound is enabled.
 Try a 30-second rest while visible, after switching apps and after locking. Check
 pause, resume, adding or removing 15 seconds and starting early. For a carry, enter
 a target in seconds and include the optional five-second lead-in before timing
