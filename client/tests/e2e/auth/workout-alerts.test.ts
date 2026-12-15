@@ -38,7 +38,10 @@ test("workout alerts request permission only on opt-in and replace pending remin
           if (attempts === 1) throw new Error("permission refused");
           return subscription;
         },
-        getSubscription: async () => subscription,
+        getSubscription: async () => {
+          sessionStorage.setItem("fixture-setup", String(attempts));
+          return subscription;
+        },
       },
     };
     Object.defineProperty(navigator.serviceWorker, "getRegistration", {
@@ -64,13 +67,21 @@ test("workout alerts request permission only on opt-in and replace pending remin
   );
   await page.goto("/workouts/new");
   const alerts = page.getByRole("switch", { name: "Timer alerts" });
-  await expect(alerts).toBeEnabled();
+  // The bell stays usable for local audio before push setup finishes.
+  // Wait for the fixture specifically so this test exercises permission.
+  const waitForSetup = (attempts: number) =>
+    page.waitForFunction(
+      (n) => sessionStorage.getItem("fixture-setup") === String(n),
+      attempts,
+    );
+  await waitForSetup(0);
   await expect(alerts).not.toBeChecked();
   await alerts.click();
   await expect(page.getByText(/In-app sound only/)).toBeVisible();
   await expect(alerts).toBeChecked();
   await alerts.click();
   await expect(alerts).not.toBeChecked();
+  await waitForSetup(1);
   await alerts.click();
   await expect(alerts).toBeChecked();
   await expect(page.getByText(/In-app sound only/)).toHaveCount(0);

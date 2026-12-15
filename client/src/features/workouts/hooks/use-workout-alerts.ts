@@ -211,8 +211,9 @@ export function useWorkoutAlerts(
   }
   const loadSetup = useCallback(async () => {
     if (!owner || !supported || setup || preparing.current) return;
+    // Only the permission prompt blocks another tap. Even on a slow network
+    // the user can immediately opt in to the local chime.
     preparing.current = true;
-    setPending(true);
     try {
       await prepareSubscriber(owner);
       const [registration, { data }] = await Promise.all([
@@ -240,7 +241,6 @@ export function useWorkoutAlerts(
       setSetup(undefined);
     } finally {
       preparing.current = false;
-      setPending(false);
     }
   }, [owner, supported, setup]);
 
@@ -512,9 +512,11 @@ export function useWorkoutAlerts(
   const soundOnly = mode === "sound" || (mode === "background" && !supported);
   const fallback = !owner
     ? "In-app sound only. Sign in for notifications."
-    : supported && Notification.permission === "denied"
-      ? "In-app sound only. Allow notifications in Settings, then toggle alerts off and on."
-      : "In-app sound only. Try again from the Home Screen while online.";
+    : !supported
+      ? "In-app sound only. On iPhone, open FitTrack from the Home Screen."
+      : Notification.permission === "denied"
+        ? "In-app sound only. Allow notifications in Settings, then toggle alerts off and on."
+        : "In-app sound only. Retry by turning alerts off and on while online.";
 
   return {
     mode,

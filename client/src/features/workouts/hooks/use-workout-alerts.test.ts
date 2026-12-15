@@ -142,6 +142,33 @@ async function enabled() {
   return view;
 }
 
+it("lets the bell re-enable local sound before notification setup finishes", async () => {
+  localStorage.setItem("fittrack.timer.fixture", "sound");
+  const view = renderHook(() => useWorkoutAlerts(rest, "fixture"));
+  await tick(89000);
+  await act(() => view.result.current.toggle());
+  let resolve!: (response: Response) => void;
+  const promise = new Promise<Response>((done) => {
+    resolve = done;
+  });
+  client.setConfig({ fetch: () => promise });
+  let loading: Promise<void> | undefined;
+  await act(async () => {
+    loading = view.result.current.loadSetup();
+  });
+  expect(view.result.current.pending).toBe(false);
+  await act(() => view.result.current.toggle());
+  expect(view.result.current.mode).toBe("sound");
+  await tick(1000);
+  expect(played).toBe(2);
+  await act(async () => {
+    resolve(Response.json({ publicKey: "fixture" }));
+    await loading;
+  });
+  expect(view.result.current.mode).toBe("sound");
+  expect(commands).toEqual([]);
+});
+
 it("prepares silently, falls back to sound on denial and retries only on a new tap", async () => {
   const subscribe = vi
     .spyOn(registration.pushManager, "subscribe")
