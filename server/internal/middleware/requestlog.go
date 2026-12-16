@@ -28,6 +28,12 @@ func RequestLog(logger *slog.Logger) func(http.Handler) http.Handler {
 				"request_id", request.GetRequestID(r.Context()),
 				"user_present", hasUser,
 			}
+			if dbQueries, dbDuration := RequestDBStats(r.Context()); dbQueries > 0 {
+				logAttrs = append(logAttrs,
+					"db_queries", dbQueries,
+					"db_duration_ms", dbDuration.Milliseconds(),
+				)
+			}
 
 			switch {
 			case rw.statusCode >= http.StatusInternalServerError:

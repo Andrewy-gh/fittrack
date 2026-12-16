@@ -15,6 +15,7 @@ import {
   subscribeStackAuthActivation,
   stackConfig,
 } from "./stack";
+import { startWebVitalsReporting } from "./lib/web-vitals.ts";
 import "./styles.css";
 
 import { App } from "./app.tsx";
@@ -97,4 +98,6 @@ if (rootElement && !rootElement.innerHTML) {
       <AppRoot />
     </StrictMode>,
   );
+
+  startWebVitalsReporting();
 }

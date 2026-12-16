@@ -13,6 +13,7 @@ import (
 
 	"github.com/Andrewy-gh/fittrack/server/internal/account"
 	"github.com/Andrewy-gh/fittrack/server/internal/aichat"
+	"github.com/Andrewy-gh/fittrack/server/internal/auth"
 	"github.com/Andrewy-gh/fittrack/server/internal/billing"
 	"github.com/Andrewy-gh/fittrack/server/internal/config"
 	"github.com/Andrewy-gh/fittrack/server/internal/exercise"
@@ -348,6 +349,35 @@ func TestStaticFiles_RootWithoutIndexDoesNotList(t *testing.T) {
 	(&api{}).handleStaticFiles().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rr.Code != http.StatusNotFound || strings.Contains(rr.Body.String(), "asset.js") {
 		t.Fatalf("root without index: status %d, body %q", rr.Code, rr.Body.String())
+	}
+}
+
+func TestRoutes_WebVitalsIngestAndServerTimingHeader(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	cfg := &config.Config{RateLimitRPM: 1000}
+	api := &api{logger: logger, cfg: cfg}
+	router := api.routes(
+		&workout.WorkoutHandler{},
+		&exercise.ExerciseHandler{},
+		&featureaccess.Handler{},
+		health.NewHandler(logger, nil),
+		aichat.NewHandler(logger, nil),
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+	handler := newAPIHandler(cfg, logger, router, auth.NewAuthenticator(logger, observationTokens{}, observationUsers{}))
+
+	req := httptest.NewRequest(http.MethodPost, "/telemetry/web-vitals", strings.NewReader(`{"metrics":[{"name":"LCP","value":1800,"rating":"good","route":"/"}]}`))
+	rr := httptest.NewRecorder()
+	handler.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusAccepted {
+		t.Fatalf("expected status %d, got %d; body=%s", http.StatusAccepted, rr.Code, rr.Body.String())
+	}
+	if header := rr.Header().Get("Server-Timing"); !strings.Contains(header, "app;dur=") {
+		t.Fatalf("expected Server-Timing header, got %q", header)
 	}
 }
 
