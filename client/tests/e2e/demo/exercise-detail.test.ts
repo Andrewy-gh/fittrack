@@ -5,6 +5,8 @@ test.describe("Demo Mode - Exercise Detail", () => {
     await page.goto("/exercises");
     await page.evaluate(() => localStorage.clear());
     await page.reload();
+    // The route seeds demo storage after the document load event.
+    await expect(page.getByText("Bench Press")).toBeVisible();
   });
 
   test("should display exercise details", async ({ page }) => {

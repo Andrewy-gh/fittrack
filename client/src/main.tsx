@@ -3,12 +3,14 @@ import {
   lazy,
   StrictMode,
   Suspense,
+  useEffect,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
 import ReactDOM from "react-dom/client";
 import type { ApplicationUser } from "./lib/application-user";
+import { bindReminderSession } from "./features/workouts/utils/workout-reminders";
 import { ThemeProvider } from "./components/theme-provider.tsx";
 import { getLocalDevRouteUser } from "./lib/local-dev-auth.ts";
 import { createAppRouter } from "./router";
@@ -66,22 +68,33 @@ function AppRoot() {
   );
   // Stack owns this full-page exchange and redirects after writing its cookies.
   // Switching the session-keyed router mid-exchange would replay a consumed code.
-  const active =
-    activated && window.location.pathname !== "/handler/oauth-callback";
+  const callback = window.location.pathname === "/handler/oauth-callback";
+  const active = activated && !callback;
   const online = useSyncExternalStore(
     subscribeConnection,
     () => navigator.onLine,
   );
   const [session, setSession] = useState<
-    ApplicationUser | null | "pending" | "failed"
-  >(active && online ? "pending" : null);
+    ApplicationUser | null | "pending" | "demo" | "failed"
+  >(active ? "pending" : null);
 
   // The installed shell can be newer than the last auth chunk fetched on demand.
   // Offline, only local demo data is available. Never infer an account from a cookie.
-  const offline =
-    active && !online && (session === null || session === "pending");
+  // Once the demo opens, keep its router mounted while reconnecting. Only
+  // a validated change of principal should replace an open workout.
+  if (session === "pending" && !online) setSession("demo");
   const failed = session === "failed";
-  const user = typeof session === "object" ? session : null;
+  const verified = !callback && typeof session === "object";
+  const user = verified
+    ? (session ?? (stackConfig ? getLocalDevRouteUser() : null))
+    : null;
+  const offline = active && !online && !user;
+
+  // The demo is a fallback, not a sign-out. Binding an anonymous reminder
+  // session would retire the last account's push subscription.
+  useEffect(() => {
+    if (verified) return bindReminderSession(user?.id);
+  }, [verified, user?.id]);
 
   return (
     <ThemeProvider>
@@ -109,7 +122,7 @@ function AppRoot() {
           </button>
         </div>
       )}
-      {session === "pending" && !offline ? (
+      {session === "pending" ? (
         <p
           role="status"
           className="p-6 text-center"
@@ -117,7 +130,7 @@ function AppRoot() {
           Loading sign-in…
         </p>
       ) : (
-        <App user={user ?? (stackConfig ? getLocalDevRouteUser() : null)} />
+        <App user={user} />
       )}
     </ThemeProvider>
   );

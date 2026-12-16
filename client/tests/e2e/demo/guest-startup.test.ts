@@ -34,6 +34,12 @@ test("a cached workout list opens offline even with a stale session hint and no 
   await context.addCookies([
     { name: "stack-access", value: "stale", url: page.url() },
   ]);
+  // Restore the prior install's preferences before the new page starts,
+  // not while the previous, already signed-out tab is still reconciling.
+  await page.addInitScript(() => {
+    localStorage.setItem("fittrack.timer.subscriber", "existing-account");
+    localStorage.setItem("fittrack.timer.existing-account", "background");
+  });
   await page.reload();
   await expect(page.getByText(/offline\. showing demo data/i)).toBeVisible();
   await expect(workout).toBeVisible();
@@ -41,6 +47,11 @@ test("a cached workout list opens offline even with a stale session hint and no 
   await expect(
     page.getByTestId("workout-detail-exercise-card").first(),
   ).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      localStorage.getItem("fittrack.timer.existing-account"),
+    ),
+  ).toBe("background");
 });
 
 test("late cookie discovery without Cookie Store leaves an open guest menu intact", async ({
@@ -155,7 +166,12 @@ test.describe("Stack callback", () => {
       }
       return route.abort();
     });
+    // A connection drop on the provider return must not lose the one-time code.
+    await page.route("**/assets/stack-runtime-*.js", (route) => route.abort(), {
+      times: 1,
+    });
     await page.goto("/handler/oauth-callback?state=test&code=test-code");
+    await page.getByRole("button", { name: "Refresh App" }).click();
     await expect(page).toHaveURL(destination);
     await expect(
       page.getByRole("button", { name: "Open account menu" }),
