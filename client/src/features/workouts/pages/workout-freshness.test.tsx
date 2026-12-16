@@ -17,6 +17,7 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { client } from "@/client/client.gen";
 import { queryClient } from "@/lib/api/api";
+import "../test/preload-workout-fields";
 import { createAppRouter } from "@/router";
 import { getWorkoutByIdQueryOptions } from "../api/workout-query-options";
 import {

@@ -11,6 +11,7 @@ import userEvent from "@testing-library/user-event";
 import { StrictMode, Suspense } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { queryClient } from "@/lib/api/api";
+import "../test/preload-workout-fields";
 import { createWorkoutDraftStorage } from "@/lib/local-storage";
 import { NewWorkoutPage } from "./new-workout-page";
 import { EditWorkoutPage } from "./edit-workout-page";

@@ -14,9 +14,7 @@ import { stackClientApp } from "@/stack";
 import { toast } from "sonner";
 
 function showAuthError() {
-  toast.error(
-    "CouldnÃ¢â‚¬â„¢t open authentication. Check your connection and try again.",
-  );
+  toast.error("Could not open sign-in. Check your connection and try again.");
 }
 
 const Typography: React.FC<{
