@@ -12,7 +12,18 @@ import { resolveViteServerConfig } from "./scripts/local-server-config";
 export default function config({ mode }) {
   return defineConfig({
     plugins: [
-      TanStackRouterVite({ autoCodeSplitting: true }),
+      TanStackRouterVite({
+        autoCodeSplitting: true,
+        // Keep workout queries and demo data out of the guest entry module.
+        codeSplittingOptions: {
+          defaultBehavior: [
+            ["loader", "component"],
+            ["pendingComponent"],
+            ["errorComponent"],
+            ["notFoundComponent"],
+          ],
+        },
+      }),
       viteReact(),
       tailwindcss(),
       VitePWA({
@@ -83,6 +94,22 @@ export default function config({ mode }) {
               ? ["assets/*.eae"]
               : []),
           ],
+          // Auth is fetched on demand. Cache it on first use for subsequent offline starts.
+          globIgnores: ["assets/stack-runtime-*.js", "assets/rrweb-*.js"],
+          runtimeCaching: [
+            {
+              urlPattern: ({ sameOrigin, url }) =>
+                sameOrigin &&
+                /^\/assets\/(stack-runtime|rrweb)-[\w-]+\.js$/.test(
+                  url.pathname,
+                ),
+              handler: "CacheFirst",
+              options: {
+                cacheName: "fittrack-auth-assets",
+                expiration: { maxEntries: 8 },
+              },
+            },
+          ],
         },
       }),
     ],
@@ -90,8 +117,8 @@ export default function config({ mode }) {
       rollupOptions: {
         output: {
           manualChunks(id) {
-            if (id.includes("@stackframe/react")) {
-              return "stackframe";
+            if (id.includes("rrweb")) {
+              return "rrweb";
             }
           },
         },

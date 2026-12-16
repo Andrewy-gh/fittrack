@@ -158,6 +158,26 @@ test("production worker always displays a private timer notification", async () 
   ]);
 });
 
+test("the guest install defers Stripe until auth is requested", async () => {
+  const assets = resolve(buildDirectory, "assets");
+  const worker = await readFile(resolve(buildDirectory, "sw.js"), "utf8");
+  const html = await readFile(resolve(buildDirectory, "index.html"), "utf8");
+  const scripts = (await readdir(assets)).filter((name) =>
+    name.endsWith(".js"),
+  );
+  const stripe = [];
+  for (const name of scripts) {
+    if (
+      (await readFile(resolve(assets, name), "utf8")).includes("js.stripe.com")
+    ) {
+      stripe.push(name);
+      assert.ok(!html.includes(name), "HTML eagerly loads " + name);
+      assert.ok(!worker.includes(name), "Worker precaches " + name);
+    }
+  }
+  assert.ok(stripe.length > 0, "expected a bundled Stripe loader");
+});
+
 test("production service worker omits the legacy provider GET cache route", async () => {
   const worker = await readFile(resolve(buildDirectory, "sw.js"), "utf8");
   assert.ok(

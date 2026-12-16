@@ -93,6 +93,7 @@ export function getLocalDevRouteUser(): ApplicationUser | null {
   }
 
   return {
+    localDev: true,
     id: session.userId,
     displayName: session.displayName,
     primaryEmail: session.email,
