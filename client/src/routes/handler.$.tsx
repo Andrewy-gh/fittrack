@@ -1,10 +1,6 @@
 import { createFileRoute, redirect, useLocation } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect } from "react";
-import {
-  activateStackAuth,
-  isStackAuthActivated,
-  stackClientApp,
-} from "@/stack";
+import { activateStackAuth, stackClientApp } from "@/stack";
 
 const LazyStackRouteHandler = lazy(() =>
   import("@/stack-runtime").then((runtime) => ({
@@ -30,13 +26,7 @@ export const Route = createFileRoute("/handler/$")({
 
 function RouteComponent() {
   const location = useLocation();
-  const activated = isStackAuthActivated();
-
-  useEffect(() => {
-    if (stackClientApp && !activated) {
-      activateStackAuth();
-    }
-  }, [activated]);
+  useEffect(activateStackAuth, []);
 
   if (!stackClientApp) {
     return (
@@ -49,12 +39,17 @@ function RouteComponent() {
     );
   }
 
-  if (!activated) {
-    return null;
-  }
-
   return (
-    <Suspense fallback={null}>
+    <Suspense
+      fallback={
+        <p
+          role="status"
+          className="p-6"
+        >
+          Loading sign-in…
+        </p>
+      }
+    >
       <LazyStackRouteHandler location={location.pathname} />
     </Suspense>
   );

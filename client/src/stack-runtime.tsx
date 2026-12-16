@@ -3,81 +3,57 @@ import {
   StackHandler,
   StackProvider,
   StackTheme,
-  useUser,
   type StackClientApp,
 } from "@stackframe/react";
 import { useNavigate } from "@tanstack/react-router";
-import { App } from "./app";
-import { ThemeProvider } from "./components/theme-provider";
-import { getLocalDevRouteUser } from "./lib/local-dev-auth";
+import { useLayoutEffect } from "react";
+import type { ApplicationUser } from "./lib/application-user";
 import { stackConfig } from "./stack";
 
-export const app: StackClientApp<true, string> | null = (() => {
-  if (!stackConfig) return null;
-  try {
-    return new StackClientAppCtor({
-      ...stackConfig,
-      tokenStore: "cookie",
-      redirectMethod: {
-        useNavigate: () => {
-          const navigate = useNavigate();
-          return (to: string) => {
-            navigate({ to });
-          };
-        },
-      },
-    });
-  } catch {
-    // Missing/invalid Stack Auth config should not take down demo mode.
-    console.error(
-      "Failed to initialize Stack Auth client; falling back to demo mode.",
-    );
-    return null;
-  }
-})();
+// The facade and handler guard missing config before importing this module.
+// A failed constructor follows the same recovery path as a failed import.
+if (!stackConfig) throw new Error("Auth is not configured");
 
-function AppWithStack() {
-  const user = useUser() ?? getLocalDevRouteUser();
-  return <App user={user} />;
-}
+export const app: StackClientApp<true, string> = new StackClientAppCtor({
+  ...stackConfig,
+  tokenStore: "cookie",
+  redirectMethod: {
+    useNavigate: () => {
+      const navigate = useNavigate();
+      return (to: string) => {
+        navigate({ to });
+      };
+    },
+  },
+});
 
-export default function StackAppShell() {
-  if (!app) {
-    return (
-      <ThemeProvider>
-        <App user={null} />
-      </ThemeProvider>
-    );
-  }
-
-  return (
-    <StackProvider app={app}>
-      <StackTheme>
-        <ThemeProvider>
-          <AppWithStack />
-        </ThemeProvider>
-      </StackTheme>
-    </StackProvider>
-  );
+// Keep the SDK subscription beside the router. A cookie is a reason to
+// check a session, not a reason to replace a mounted guest application.
+export default function StackSession({
+  onChange,
+}: {
+  onChange: (user: ApplicationUser | null | "pending") => void;
+}) {
+  const user = app.useUser();
+  useLayoutEffect(() => {
+    onChange(user);
+    // React disconnects layout effects if the SDK suspends on a new session.
+    // Never leave a previous account visible while the next one is validated.
+    if (user) return () => onChange("pending");
+  }, [user, onChange]);
+  return null;
 }
 
 export function StackRouteHandler({ location }: { location: string }) {
-  if (!app) {
-    return (
-      <div className="p-6">
-        <h1 className="text-lg font-semibold">Auth Not Configured</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Stack Auth is not configured in this environment.
-        </p>
-      </div>
-    );
-  }
-
   return (
-    <StackHandler
-      app={app}
-      location={location}
-      fullPage
-    />
+    <StackProvider app={app}>
+      <StackTheme>
+        <StackHandler
+          app={app}
+          location={location}
+          fullPage
+        />
+      </StackTheme>
+    </StackProvider>
   );
 }

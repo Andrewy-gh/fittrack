@@ -1,0 +1,165 @@
+import { expect, test } from "@playwright/test";
+
+test.skip(
+  !process.env.VITE_PROJECT_ID ||
+    !process.env.VITE_PUBLISHABLE_CLIENT_KEY ||
+    (process.env.E2E_FRONTEND_MODE ??
+      (process.env.CI ? "preview" : "development")) !== "preview",
+  "Requires the production worker and a configured Stack build",
+);
+
+test.use({ viewport: { width: 390, height: 844 } });
+
+test("a cached workout list opens offline even with a stale session hint and no auth chunk", async ({
+  context,
+  page,
+}) => {
+  const authRequests: string[] = [];
+  context.on("request", (request) => {
+    if (
+      /stack-runtime|rrweb|stripe|stack-auth|stackframe/i.test(request.url())
+    ) {
+      authRequests.push(new URL(request.url()).pathname);
+    }
+  });
+  await page.goto("/workouts");
+  const workout = page.getByRole("link", { name: /lower body/i }).first();
+  await expect(workout).toBeVisible();
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  expect(authRequests).toEqual([]);
+
+  // Another tab left a hint after this shell was installed. No account data
+  // should be inferred from it, nor should the guest need the network.
+  await context.setOffline(true);
+  await context.addCookies([
+    { name: "stack-access", value: "stale", url: page.url() },
+  ]);
+  await page.reload();
+  await expect(page.getByText(/offline\. showing demo data/i)).toBeVisible();
+  await expect(workout).toBeVisible();
+  await workout.click();
+  await expect(
+    page.getByTestId("workout-detail-exercise-card").first(),
+  ).toBeVisible();
+});
+
+test("late cookie discovery without Cookie Store leaves an open guest menu intact", async ({
+  context,
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(window, "cookieStore", { value: undefined }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Guest user menu" }).click();
+  const signIn = page.getByRole("menuitem", { name: "Sign in" });
+  await expect(signIn).toBeEnabled();
+  await signIn.focus();
+  const loaded = page.waitForResponse(/\/assets\/stack-runtime-.*\.js$/);
+  await context.addCookies([
+    { name: "stack-access", value: "stale", url: page.url() },
+  ]);
+  const response = await loaded;
+  expect(response.ok()).toBe(true);
+  await response.finished();
+  await expect(signIn).toBeFocused();
+  // The original menu must still work, without having to reopen it.
+  await page.route("**/handler/sign-in**", (route) =>
+    route.fulfill({ body: "Sign in" }),
+  );
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/handler\/sign-in\?/);
+});
+
+test.describe("Stack callback", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("consumes the code once and reaches the requested page, not the sign-in default", async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    const origin = new URL(baseURL ?? "").origin;
+    const destination = origin + "/?from=provider#return";
+    const user = "22222222-2222-4222-8222-222222222222";
+    const verifier = "a".repeat(44);
+    await context.addCookies([
+      { name: "stack-oauth-outer-test", value: verifier, url: origin },
+    ]);
+    let exchanges = 0;
+    // Exercise the installed SDK, but never exchange a real code or contact a provider.
+    await context.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin === origin) return route.continue();
+      if (url.pathname.endsWith("/auth/oauth/token")) {
+        const params = new URLSearchParams(route.request().postData() ?? "");
+        if (params.get("grant_type") === "refresh_token") {
+          expect(params.get("refresh_token")).toBe("fixture");
+        } else {
+          expect(params.get("code")).toBe("test-code");
+          expect(params.get("code_verifier")).toBe(verifier);
+          exchanges++;
+        }
+        const payload = Buffer.from(
+          JSON.stringify({
+            sub: user,
+            exp: Math.floor(Date.now() / 1000) + 3600,
+            iat: Math.floor(Date.now() / 1000),
+            project_id: process.env.VITE_PROJECT_ID,
+            iss: "https://fixture.invalid",
+            aud: "test",
+            branch_id: "main",
+            refresh_token_id: "fixture",
+            role: "authenticated",
+            name: "Test account",
+            email: "test@example.test",
+            email_verified: true,
+            selected_team_id: null,
+            is_anonymous: false,
+            is_restricted: false,
+            restricted_reason: null,
+            requires_totp_mfa: false,
+          }),
+        ).toString("base64url");
+        return route.fulfill({
+          json: {
+            token_type: "Bearer",
+            access_token: "e30." + payload + ".fixture",
+            refresh_token: "fixture",
+            expires_in: 3600,
+            after_callback_redirect_url: destination,
+            is_new_user: false,
+          },
+        });
+      }
+      if (url.pathname.endsWith("/users/me")) {
+        return route.fulfill({
+          json: {
+            id: user,
+            display_name: "Test account",
+            primary_email: "test@example.test",
+            primary_email_verified: true,
+            profile_image_url: null,
+            auth_with_email: true,
+            has_password: true,
+            selected_team_id: null,
+            selected_team: null,
+            client_metadata: null,
+            client_read_only_metadata: null,
+            oauth_providers: [],
+            is_anonymous: false,
+            is_restricted: false,
+            signed_up_at_millis: Date.now(),
+          },
+        });
+      }
+      return route.abort();
+    });
+    await page.goto("/handler/oauth-callback?state=test&code=test-code");
+    await expect(page).toHaveURL(destination);
+    await expect(
+      page.getByRole("button", { name: "Open account menu" }),
+    ).toBeVisible();
+    expect(exchanges).toBe(1);
+  });
+});

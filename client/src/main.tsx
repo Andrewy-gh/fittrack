@@ -3,10 +3,12 @@ import {
   lazy,
   StrictMode,
   Suspense,
+  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
 import ReactDOM from "react-dom/client";
+import type { ApplicationUser } from "./lib/application-user";
 import { ThemeProvider } from "./components/theme-provider.tsx";
 import { getLocalDevRouteUser } from "./lib/local-dev-auth.ts";
 import { createAppRouter } from "./router";
@@ -27,63 +29,96 @@ declare module "@tanstack/react-router" {
   }
 }
 
-const LazyStackAppShell = lazy(() => import("./stack-runtime"));
+const StackSession = lazy(() => import("./stack-runtime"));
 
-class StackShellErrorBoundary extends Component<
-  { children: ReactNode },
-  { hasError: boolean }
+class SessionBoundary extends Component<
+  { children: ReactNode; onFailure: () => void },
+  { failed: boolean }
 > {
-  state = { hasError: false };
+  state = { failed: false };
 
   static getDerivedStateFromError() {
-    return { hasError: true };
+    return { failed: true };
+  }
+
+  componentDidCatch() {
+    this.props.onFailure();
   }
 
   render() {
-    if (this.state.hasError) {
-      return (
-        <div className="flex min-h-screen items-center justify-center p-6">
-          <div className="w-full max-w-md space-y-4 rounded-lg border bg-background p-6 shadow-sm">
-            <h1 className="text-xl font-semibold">Unable to load sign-in</h1>
-            <p className="text-sm text-muted-foreground">
-              We couldn&apos;t load authentication right now. Check your
-              connection and try again.
-            </p>
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground"
-            >
-              Reload
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    return this.props.children;
+    return this.state.failed ? null : this.props.children;
   }
 }
 
+function subscribeConnection(check: () => void) {
+  window.addEventListener("online", check);
+  window.addEventListener("offline", check);
+  return () => {
+    window.removeEventListener("online", check);
+    window.removeEventListener("offline", check);
+  };
+}
+
 function AppRoot() {
-  const stackActive = useSyncExternalStore(
+  const activated = useSyncExternalStore(
     subscribeStackAuthActivation,
     isStackAuthActivated,
   );
+  // Stack owns this full-page exchange and redirects after writing its cookies.
+  // Switching the session-keyed router mid-exchange would replay a consumed code.
+  const active =
+    activated && window.location.pathname !== "/handler/oauth-callback";
+  const online = useSyncExternalStore(
+    subscribeConnection,
+    () => navigator.onLine,
+  );
+  const [session, setSession] = useState<
+    ApplicationUser | null | "pending" | "failed"
+  >(active && online ? "pending" : null);
 
-  if (stackActive) {
-    return (
-      <StackShellErrorBoundary>
-        <Suspense fallback={null}>
-          <LazyStackAppShell />
-        </Suspense>
-      </StackShellErrorBoundary>
-    );
-  }
+  // The installed shell can be newer than the last auth chunk fetched on demand.
+  // Offline, only local demo data is available. Never infer an account from a cookie.
+  const offline =
+    active && !online && (session === null || session === "pending");
+  const failed = session === "failed";
+  const user = typeof session === "object" ? session : null;
 
   return (
     <ThemeProvider>
-      <App user={stackConfig ? getLocalDevRouteUser() : null} />
+      {active && !offline && !failed && (
+        <SessionBoundary onFailure={() => setSession("failed")}>
+          <Suspense fallback={null}>
+            <StackSession onChange={setSession} />
+          </Suspense>
+        </SessionBoundary>
+      )}
+      {(offline || failed) && (
+        <div
+          role="status"
+          className="p-3 text-center text-sm"
+        >
+          {offline
+            ? "Offline. Showing demo data until you reconnect."
+            : "Unable to verify your account. Showing demo data."}{" "}
+          <button
+            type="button"
+            className="underline"
+            onClick={() => window.location.reload()}
+          >
+            Reload
+          </button>
+        </div>
+      )}
+      {session === "pending" && !offline ? (
+        <p
+          role="status"
+          className="p-6 text-center"
+        >
+          Loading sign-in…
+        </p>
+      ) : (
+        <App user={user ?? (stackConfig ? getLocalDevRouteUser() : null)} />
+      )}
     </ThemeProvider>
   );
 }

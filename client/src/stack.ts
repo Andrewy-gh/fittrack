@@ -51,8 +51,16 @@ export function activateStackAuth() {
 
 export function subscribeStackAuthActivation(listener: () => void) {
   if (!stackConfig || active) return () => {};
+  let timer: number | undefined;
   const check = () => {
-    if (hasSessionHint()) activateStackAuth();
+    window.clearTimeout(timer);
+    if (active || document.visibilityState === "hidden") return;
+    if (hasSessionHint()) {
+      activateStackAuth();
+    } else if (!window.cookieStore) {
+      // A different tab may finish signing in after this one regains focus.
+      timer = window.setTimeout(check, 1000);
+    }
   };
   listeners.add(listener);
   window.addEventListener("focus", check);
@@ -60,6 +68,7 @@ export function subscribeStackAuthActivation(listener: () => void) {
   window.cookieStore?.addEventListener("change", check);
   check();
   return () => {
+    window.clearTimeout(timer);
     listeners.delete(listener);
     window.removeEventListener("focus", check);
     document.removeEventListener("visibilitychange", check);
@@ -67,10 +76,18 @@ export function subscribeStackAuthActivation(listener: () => void) {
   };
 }
 
-async function redirectToAuth(method: "redirectToSignIn" | "redirectToSignUp") {
+async function redirectToAuth(handler: "signIn" | "signUp") {
+  // Stack's redirect helpers read location at call time, after the lazy import.
+  const from = new URL(window.location.href);
   const { app } = await import("./stack-runtime");
-  if (!app) throw new Error("Auth is not configured");
-  await app[method]();
+  const target = new URL(app.urls[handler], from);
+  if (target.origin !== from.origin) throw new Error("Invalid auth handler");
+  target.searchParams.set(
+    "after_auth_return_to",
+    from.searchParams.get("after_auth_return_to") ??
+      from.pathname + from.search + from.hash,
+  );
+  window.location.assign(target.href);
 }
 
 export const stackClientApp = stackConfig
@@ -79,9 +96,9 @@ export const stackClientApp = stackConfig
         if (!active && !hasSessionHint()) return null;
         activateStackAuth();
         const { app } = await import("./stack-runtime");
-        return app ? app.getUser() : null;
+        return app.getUser();
       },
-      redirectToSignIn: () => redirectToAuth("redirectToSignIn"),
-      redirectToSignUp: () => redirectToAuth("redirectToSignUp"),
+      redirectToSignIn: () => redirectToAuth("signIn"),
+      redirectToSignUp: () => redirectToAuth("signUp"),
     }
   : null;

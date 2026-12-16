@@ -297,15 +297,18 @@ jobs:
           CI: "true"
         run: bun run test:e2e
 
-      - name: Verify opt-in exercise demonstrations and offline playback
+      - name: Verify opt-in exercises, guest startup and offline playback
         working-directory: client
         env:
           CI: "true"
           VITE_ENABLE_EXERCISE_ANIMATIONS: "true"
+          # Enable the real SDK boundary without a live project or credentials.
+          VITE_PROJECT_ID: "11111111-2222-4333-8444-555555555555"
+          VITE_PUBLISHABLE_CLIENT_KEY: "pck_test"
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-animations
         run: |
           bun run test:pwa
-          bunx playwright test tests/e2e/demo/exercise-animations --workers=1 --retries=0 --output=test-results-animations
+          bunx playwright test tests/e2e/demo/exercise-animations tests/e2e/demo/guest-startup --workers=1 --retries=0 --output=test-results-animations
 
       - name: Upload Playwright report
         if: always()
