@@ -152,11 +152,15 @@ export function createWebVitalsReporter(options: {
       navigationType: metric.navigationType,
     });
 
-    if (
-      pending.size >= MAX_BATCH_SIZE ||
-      (typeof document !== "undefined" && document.visibilityState === "hidden")
-    ) {
+    if (pending.size >= MAX_BATCH_SIZE) {
       flush();
+    } else if (
+      typeof document !== "undefined" &&
+      document.visibilityState === "hidden"
+    ) {
+      // Coalesce late callbacks from the same turn without waiting for another
+      // lifecycle event or a timer that the browser may suspend.
+      queueMicrotask(flush);
     }
   };
 

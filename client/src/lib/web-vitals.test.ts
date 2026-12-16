@@ -217,7 +217,7 @@ describe("createWebVitalsReporter", () => {
     });
   });
 
-  it("sends a late sample while hidden without credentials or a referrer", () => {
+  it("batches late samples while hidden without credentials or a referrer", async () => {
     const visibility = vi
       .spyOn(document, "visibilityState", "get")
       .mockReturnValue("hidden");
@@ -230,32 +230,45 @@ describe("createWebVitalsReporter", () => {
         endpoint: "/telemetry/web-vitals",
         getPathname: () => "/",
       });
-      reporter.record({
-        id: "late",
+      const ttfb = {
         name: "TTFB",
         value: 310,
         rating: "good",
         navigationType: "navigate",
-      });
+      } as const;
+      const lcp = {
+        name: "LCP",
+        value: 1800,
+        rating: "good",
+        navigationType: "navigate",
+      } as const;
+      reporter.record({ id: "late", ...ttfb });
+      reporter.record({ id: "also-late", ...lcp });
+      await Promise.resolve();
+      expect(fetch).toHaveBeenCalledTimes(1);
       expect(fetch).toHaveBeenCalledWith(
         "/telemetry/web-vitals",
         expect.objectContaining({
           credentials: "omit",
           referrerPolicy: "no-referrer",
           keepalive: true,
-          body: JSON.stringify({
-            metrics: [
-              {
-                name: "TTFB",
-                value: 310,
-                rating: "good",
-                route: "/",
-                navigationType: "navigate",
-              },
-            ],
-          }),
         }),
       );
+      expect(JSON.parse(fetch.mock.calls[0]?.[1].body)).toEqual({
+        metrics: [
+          { ...ttfb, route: "/" },
+          { ...lcp, route: "/" },
+        ],
+      });
+      reporter.record({
+        id: "last",
+        name: "CLS",
+        value: 0,
+        rating: "good",
+        navigationType: "navigate",
+      });
+      await Promise.resolve();
+      expect(fetch).toHaveBeenCalledTimes(2);
     } finally {
       visibility.mockRestore();
       vi.unstubAllGlobals();
