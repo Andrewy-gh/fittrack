@@ -88,6 +88,8 @@ export function createWebVitalsReporter(options: {
   getPathname: () => string;
   send?: (url: string, body: string) => void;
 }) {
+  let hidden =
+    typeof document !== "undefined" && document.visibilityState === "hidden";
   const pending = new Map<string, WebVitalSample>();
   const sentIds = new Set<string>();
   const send =
@@ -154,17 +156,22 @@ export function createWebVitalsReporter(options: {
 
     if (pending.size >= MAX_BATCH_SIZE) {
       flush();
-    } else if (
-      typeof document !== "undefined" &&
-      document.visibilityState === "hidden"
-    ) {
+    } else if (hidden) {
       // Coalesce late callbacks from the same turn without waiting for another
       // lifecycle event or a timer that the browser may suspend.
       queueMicrotask(flush);
     }
   };
 
-  return { record, flush };
+  const onVisibilityChange = () => {
+    // web-vitals finalizes several metrics in window capture listeners.
+    // Wait for them all before entering late-delivery mode: browsers may
+    // drain microtasks between listeners on the same visibility event.
+    hidden = document.visibilityState === "hidden";
+    if (hidden) flush();
+  };
+
+  return { record, flush, onVisibilityChange };
 }
 
 let started = false;
@@ -184,13 +191,7 @@ export function startWebVitalsReporting(): void {
     getPathname: () => window.location.pathname,
   });
 
-  const flushOnHide = () => {
-    if (document.visibilityState === "hidden") {
-      reporter.flush();
-    }
-  };
-
-  document.addEventListener("visibilitychange", flushOnHide);
+  document.addEventListener("visibilitychange", reporter.onVisibilityChange);
   window.addEventListener("pagehide", reporter.flush);
 
   void import("web-vitals")
