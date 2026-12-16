@@ -140,7 +140,7 @@ jobs:
         run: |
           for attempt in {1..6}; do
             code=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' \
-              -H "Authorization: Bearer $FLY_API_TOKEN" "https://api.machines.dev/v1/apps/$PREVIEW_APP")
+              -H "Authorization: Bearer $FLY_API_TOKEN" "https://api.machines.dev/v1/apps/$PREVIEW_APP") || code=000
             if [[ "$code" == 404 ]]; then
               echo "Confirmed removal of $PREVIEW_APP"
               exit 0
