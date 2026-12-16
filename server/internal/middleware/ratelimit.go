@@ -16,22 +16,30 @@ import (
 
 // RateLimit creates a rate limiting middleware that limits requests per user
 func RateLimit(logger *slog.Logger, requestsPerMinute int64) func(http.Handler) http.Handler {
-	return rateLimit(logger, requestsPerMinute, func(r *http.Request) (string, bool) { return user.Current(r.Context()) })
+	return rateLimit(logger, requestsPerMinute, func(r *http.Request) (string, bool) { return user.Current(r.Context()) }, nil)
 }
 
 // RateLimitByPeer bounds credential lookups before a principal is available.
 // Ignore forwarding headers. Connections behind a proxy share its budget.
 func RateLimitByPeer(logger *slog.Logger, requestsPerMinute int64) func(http.Handler) http.Handler {
-	return rateLimit(logger, requestsPerMinute, func(r *http.Request) (string, bool) {
-		host, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil {
-			host = r.RemoteAddr
-		}
-		return host, true
-	})
+	return rateLimit(logger, requestsPerMinute, peerHostKey, nil)
 }
 
-func rateLimit(logger *slog.Logger, requestsPerMinute int64, key func(*http.Request) (string, bool)) func(http.Handler) http.Handler {
+// RateLimitByPeerQuiet behaves like RateLimitByPeer but responds 429 without
+// emitting ERROR logs (for public best-effort endpoints such as RUM beacons).
+func RateLimitByPeerQuiet(requestsPerMinute int64, onExceeded func()) func(http.Handler) http.Handler {
+	return rateLimit(nil, requestsPerMinute, peerHostKey, onExceeded)
+}
+
+func peerHostKey(r *http.Request) (string, bool) {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	return host, true
+}
+
+func rateLimit(logger *slog.Logger, requestsPerMinute int64, key func(*http.Request) (string, bool), onExceeded func()) func(http.Handler) http.Handler {
 	// Create in-memory store
 	store := memory.NewStore()
 
@@ -53,7 +61,13 @@ func rateLimit(logger *slog.Logger, requestsPerMinute int64, key func(*http.Requ
 
 			context, err := instance.Get(r.Context(), id)
 			if err != nil {
-				response.ErrorJSON(w, r, logger, http.StatusInternalServerError, "internal error", err)
+				if logger != nil {
+					response.ErrorJSON(w, r, logger, http.StatusInternalServerError, "internal error", err)
+				} else {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusInternalServerError)
+					_, _ = w.Write([]byte(`{"message":"internal error"}`))
+				}
 				return
 			}
 
@@ -64,6 +78,9 @@ func rateLimit(logger *slog.Logger, requestsPerMinute int64, key func(*http.Requ
 
 			// Check if rate limit exceeded
 			if context.Reached {
+				if onExceeded != nil {
+					onExceeded()
+				}
 				// Calculate retry after duration in seconds
 				retryAfter := time.Until(time.Unix(context.Reset, 0))
 				retryAfterSeconds := int(retryAfter.Seconds())
@@ -74,9 +91,15 @@ func rateLimit(logger *slog.Logger, requestsPerMinute int64, key func(*http.Requ
 				// Set Retry-After header before sending error response
 				w.Header().Set("Retry-After", strconv.Itoa(retryAfterSeconds))
 
-				// Return standardized error response
-				response.ErrorJSON(w, r, logger, http.StatusTooManyRequests,
-					fmt.Sprintf("rate limit exceeded, retry after %d seconds", retryAfterSeconds), nil)
+				if logger != nil {
+					// Return standardized error response
+					response.ErrorJSON(w, r, logger, http.StatusTooManyRequests,
+						fmt.Sprintf("rate limit exceeded, retry after %d seconds", retryAfterSeconds), nil)
+				} else {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusTooManyRequests)
+					_, _ = fmt.Fprintf(w, `{"message":"rate limit exceeded, retry after %d seconds"}`, retryAfterSeconds)
+				}
 				return
 			}
 

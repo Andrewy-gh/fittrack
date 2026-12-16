@@ -34,6 +34,7 @@ type Config struct {
 	DBMaxConnIdle          string `validate:"omitempty"`
 	DBMaxConnLife          string `validate:"omitempty"`
 	DBHealthCheck          string `validate:"omitempty"`
+	DBSlowQueryThresholdMS int    `validate:"omitempty,min=0"`
 	RLSEnforcementRequired bool   `validate:"omitempty"`
 
 	// Metrics basic auth (optional)
@@ -81,11 +82,12 @@ func Load() (*Config, error) {
 		AllowedOrigins:      os.Getenv("ALLOWED_ORIGINS"),
 		WebPushPrivateKey:   os.Getenv("WEB_PUSH_PRIVATE_KEY"),
 		AIChat:              LoadAIChat(),
-		DBMaxConns:          int32(getEnvInt("DB_MAX_CONNS", 15)),
-		DBMinConns:          int32(getEnvInt("DB_MIN_CONNS", 2)),
-		DBMaxConnIdle:       getEnvString("DB_MAX_CONN_IDLE", "30s"),
-		DBMaxConnLife:       getEnvString("DB_MAX_CONN_LIFE", "30m"),
-		DBHealthCheck:       getEnvString("DB_HEALTHCHECK", "30s"),
+		DBMaxConns:             int32(getEnvInt("DB_MAX_CONNS", 15)),
+		DBMinConns:             int32(getEnvInt("DB_MIN_CONNS", 2)),
+		DBMaxConnIdle:          getEnvString("DB_MAX_CONN_IDLE", "30s"),
+		DBMaxConnLife:          getEnvString("DB_MAX_CONN_LIFE", "30m"),
+		DBHealthCheck:          getEnvString("DB_HEALTHCHECK", "30s"),
+		DBSlowQueryThresholdMS: getEnvInt("DB_SLOW_QUERY_THRESHOLD_MS", 200),
 		MetricsUsername:     os.Getenv("METRICS_USERNAME"),
 		MetricsPassword:     os.Getenv("METRICS_PASSWORD"),
 		InngestEventKey:     os.Getenv("INNGEST_EVENT_KEY"),

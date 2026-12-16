@@ -132,6 +132,10 @@ func openDatabase(ctx context.Context, cfg *config.Config, logger *slog.Logger) 
 	}
 
 	poolConfig.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+	poolConfig.ConnConfig.Tracer = middleware.NewDBQueryTracer(
+		logger,
+		time.Duration(cfg.DBSlowQueryThresholdMS)*time.Millisecond,
+	)
 	poolConfig.PrepareConn = func(ctx context.Context, conn *pgx.Conn) (bool, error) {
 		userID, _ := user.Current(ctx)
 		if _, err := conn.Exec(ctx, "SELECT set_config('app.current_user_id', $1, false)", userID); err != nil {
@@ -350,6 +354,7 @@ func newAPIHandler(cfg *config.Config, logger *slog.Logger, router *http.ServeMu
 	})
 	handler = middleware.Metrics()(handler)
 	handler = middleware.RequestLog(logger)(handler)
+	handler = middleware.ServerTiming()(handler)
 	handler = middleware.RequestID()(handler)
 	handler = middleware.CORS(cfg.GetAllowedOrigins(), logger)(handler)
 	handler = middleware.SecurityHeaders(cfg.Environment)(handler)

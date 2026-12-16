@@ -35,7 +35,10 @@ function readHttpUrl(name: string, value: string): URL {
 export function resolveViteServerConfig(env: Environment = process.env) {
   const target = env.API_PROXY_TARGET ?? "http://127.0.0.1:8080";
   readHttpUrl("API_PROXY_TARGET", target);
-  const proxy = { "/api": { target, changeOrigin: true } };
+  const proxy = {
+    "/api": { target, changeOrigin: true },
+    "/telemetry": { target, changeOrigin: true },
+  };
 
   return {
     server: {
