@@ -1,6 +1,7 @@
 package webvitals
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -164,17 +165,22 @@ func NewHandler(logger *slog.Logger) *Handler {
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-
-	var payload batchPayload
-	if err := dec.Decode(&payload); err != nil {
+	// Check the entire bounded body, including whitespace after the JSON value.
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	if err != nil {
 		var maxBytesErr *http.MaxBytesError
 		if errors.As(err, &maxBytesErr) {
 			writeRejected(w, http.StatusRequestEntityTooLarge, "payload_too_large", "telemetry payload too large")
 			return
 		}
+		writeRejected(w, http.StatusBadRequest, "invalid_json", "invalid web vitals payload")
+		return
+	}
+
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.DisallowUnknownFields()
+	var payload batchPayload
+	if err := dec.Decode(&payload); err != nil {
 		writeRejected(w, http.StatusBadRequest, "invalid_json", "invalid web vitals payload")
 		return
 	}

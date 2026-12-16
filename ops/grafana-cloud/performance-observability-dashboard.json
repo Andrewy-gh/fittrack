@@ -675,7 +675,7 @@
         "type": "prometheus",
         "uid": "$DS_PROMETHEUS"
       },
-      "description": "95th percentile PostgreSQL query execution duration by sanitized query name. Yellow at 0.1s; red at 0.2s (default DB_SLOW_QUERY_THRESHOLD_MS).",
+      "description": "95th percentile client-observed pgx duration by sanitized query name, including network time and row consumption. Yellow at 0.1s; red at 0.2s (default DB_SLOW_QUERY_THRESHOLD_MS).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -827,7 +827,7 @@
           "expr": "db_connections_idle",
           "legendFormat": "idle",
           "range": true,
-          "refId": "A"
+          "refId": "B"
         }
       ],
       "title": "DB Connection Pool Usage",

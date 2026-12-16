@@ -88,37 +88,32 @@ export function createWebVitalsReporter(options: {
   getPathname: () => string;
   send?: (url: string, body: string) => void;
 }) {
-  const queue: WebVitalSample[] = [];
-  const seenIds = new Set<string>();
+  const pending = new Map<string, WebVitalSample>();
+  const sentIds = new Set<string>();
   const send =
     options.send ??
     ((url: string, body: string) => {
-      if (typeof navigator !== "undefined" && "sendBeacon" in navigator) {
-        try {
-          const blob = new Blob([body], { type: "application/json" });
-          if (navigator.sendBeacon(url, blob)) {
-            return;
-          }
-        } catch {
-          // Cross-origin Blob sendBeacon can throw synchronously; fall back to fetch.
-        }
-      }
-      if (typeof fetch !== "undefined") {
-        void fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body,
-          keepalive: true,
-        }).catch(() => {
-          // Telemetry delivery is best-effort and must never surface errors.
-        });
-      }
+      // sendBeacon always includes credentials. Keep page URLs and cookies
+      // out of the request as well as out of the normalized payload.
+      if (typeof fetch === "undefined") return;
+      void fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        keepalive: true,
+      }).catch(() => {
+        // Best-effort telemetry must not interfere with navigation.
+      });
     });
 
   const flush = () => {
-    if (queue.length === 0) return;
-    const batch = queue.splice(0, queue.length);
-    send(options.endpoint, JSON.stringify({ metrics: batch }));
+    if (pending.size === 0) return;
+    const metrics = Array.from(pending.values());
+    for (const id of pending.keys()) sentIds.add(id);
+    pending.clear();
+    send(options.endpoint, JSON.stringify({ metrics }));
   };
 
   const record = (metric: ReportedMetric) => {
@@ -132,13 +127,16 @@ export function createWebVitalsReporter(options: {
       return;
     }
 
-    // Deduplicate by metric.id so repeated visibilitychange callbacks for the
-    // same page-lifetime CLS/INP instance do not double-count histogram samples.
-    if (metric.id) {
-      if (seenIds.has(metric.id)) {
-        return;
-      }
-      seenIds.add(metric.id);
+    // The server validates batches atomically. Drop isolated outliers here
+    // rather than losing other metrics from the same navigation.
+    const maxValue = metric.name === "CLS" ? 100 : 300_000;
+    if (
+      !Number.isFinite(metric.value) ||
+      metric.value < 0 ||
+      metric.value > maxValue ||
+      sentIds.has(metric.id)
+    ) {
+      return;
     }
 
     const pathname = resolveMetricPathname(
@@ -146,7 +144,7 @@ export function createWebVitalsReporter(options: {
       options.getPathname,
     );
 
-    queue.push({
+    pending.set(metric.id, {
       name: metric.name,
       value: metric.value,
       rating: metric.rating,
@@ -154,7 +152,10 @@ export function createWebVitalsReporter(options: {
       navigationType: metric.navigationType,
     });
 
-    if (queue.length >= MAX_BATCH_SIZE) {
+    if (
+      pending.size >= MAX_BATCH_SIZE ||
+      (typeof document !== "undefined" && document.visibilityState === "hidden")
+    ) {
       flush();
     }
   };

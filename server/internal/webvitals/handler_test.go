@@ -74,6 +74,7 @@ func TestHandler_RejectsInvalidPayloadsWithoutEchoingOrErrorLogging(t *testing.T
 		{name: "out of bounds cls", body: `{"metrics":[{"name":"CLS","value":150,"rating":"poor","route":"/"}]}`, status: http.StatusBadRequest},
 		{name: "unknown field", body: `{"metrics":[{"name":"LCP","value":1000,"rating":"good","route":"/","userId":"leak"}]}`, status: http.StatusBadRequest},
 		{name: "trailing json", body: `{"metrics":[{"name":"LCP","value":1000,"rating":"good","route":"/"}]}{}`, status: http.StatusBadRequest},
+		{name: "oversized trailing whitespace", body: `{"metrics":[{"name":"LCP","value":1000,"rating":"good","route":"/"}]}` + strings.Repeat(" ", maxBodyBytes), status: http.StatusRequestEntityTooLarge},
 		{name: "oversized payload", body: `{"metrics":[{"name":"LCP","value":1000,"rating":"good","route":"` + strings.Repeat("a", maxBodyBytes) + `"}]}`, status: http.StatusRequestEntityTooLarge},
 	}
 

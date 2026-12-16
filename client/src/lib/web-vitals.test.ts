@@ -121,7 +121,7 @@ describe("createWebVitalsReporter", () => {
     });
   });
 
-  it("deduplicates repeated reports for the same metric id", () => {
+  it("keeps the latest pending value and never counts an already sent metric twice", () => {
     const sent: Array<{ url: string; body: string }> = [];
     const reporter = createWebVitalsReporter({
       endpoint: "/telemetry/web-vitals",
@@ -148,18 +148,118 @@ describe("createWebVitalsReporter", () => {
       navigationURL: "https://fittrack.fly.dev/analytics",
     });
     reporter.flush();
+    reporter.record({
+      id: "v6-cls-same",
+      name: "CLS",
+      value: 0.07,
+      rating: "good",
+      navigationType: "navigate",
+    });
+    reporter.flush();
 
+    expect(sent).toHaveLength(1);
     expect(JSON.parse(sent[0]?.body ?? "{}")).toEqual({
       metrics: [
         {
           name: "CLS",
-          value: 0.03,
+          value: 0.05,
           rating: "good",
           route: "/analytics",
           navigationType: "navigate",
         },
       ],
     });
+  });
+
+  it("keeps invalid observations from rejecting the remaining batch", () => {
+    const send = vi.fn();
+    const reporter = createWebVitalsReporter({
+      endpoint: "/telemetry/web-vitals",
+      getPathname: () => "/",
+      send,
+    });
+    for (const value of [-1, NaN, Infinity, 300001]) {
+      reporter.record({
+        id: String(value),
+        name: "TTFB",
+        value,
+        rating: "poor",
+        navigationType: "navigate",
+      });
+    }
+    reporter.record({
+      id: "shift",
+      name: "CLS",
+      value: 101,
+      rating: "poor",
+      navigationType: "navigate",
+    });
+    reporter.record({
+      id: "paint",
+      name: "LCP",
+      value: 1900,
+      rating: "good",
+      navigationType: "navigate",
+    });
+    reporter.flush();
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(send.mock.calls[0]?.[1])).toEqual({
+      metrics: [
+        {
+          name: "LCP",
+          value: 1900,
+          rating: "good",
+          route: "/",
+          navigationType: "navigate",
+        },
+      ],
+    });
+  });
+
+  it("sends a late sample while hidden without credentials or a referrer", () => {
+    const visibility = vi
+      .spyOn(document, "visibilityState", "get")
+      .mockReturnValue("hidden");
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 202 }));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      const reporter = createWebVitalsReporter({
+        endpoint: "/telemetry/web-vitals",
+        getPathname: () => "/",
+      });
+      reporter.record({
+        id: "late",
+        name: "TTFB",
+        value: 310,
+        rating: "good",
+        navigationType: "navigate",
+      });
+      expect(fetch).toHaveBeenCalledWith(
+        "/telemetry/web-vitals",
+        expect.objectContaining({
+          credentials: "omit",
+          referrerPolicy: "no-referrer",
+          keepalive: true,
+          body: JSON.stringify({
+            metrics: [
+              {
+                name: "TTFB",
+                value: 310,
+                rating: "good",
+                route: "/",
+                navigationType: "navigate",
+              },
+            ],
+          }),
+        }),
+      );
+    } finally {
+      visibility.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("auto-flushes when queue reaches five metrics", () => {

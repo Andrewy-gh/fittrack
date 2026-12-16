@@ -8,7 +8,7 @@ Fly scrapes Prometheus metrics from the internal metrics listener on `METRICS_PO
 
 ### Ingestion Endpoint (`POST /telemetry/web-vitals`)
 
-The client batches `web-vitals` observations (`LCP`, `INP`, `CLS`, `FCP`, `TTFB`) in `client/src/lib/web-vitals.ts` and flushes up to 5 samples at a time via `navigator.sendBeacon` (falling back to `fetch(..., { keepalive: true })`) on batch fill, `visibilitychange` (`hidden`), or `pagehide`.
+The client batches `web-vitals` observations (`LCP`, `INP`, `CLS`, `FCP`, `TTFB`) in `client/src/lib/web-vitals.ts` and flushes up to 5 samples at a time via `fetch` with `keepalive: true`, `credentials: "omit"` and `referrerPolicy: "no-referrer"` on batch fill, `visibilitychange` (`hidden`), or `pagehide`. Late samples received while hidden are sent immediately. A pending observation replaces an earlier one with the same metric ID; after sending, that ID is not counted again. Out-of-range values are dropped before batching.
 
 `POST /telemetry/web-vitals` is unauthenticated, rate-limited via `middleware.RateLimitByPeerQuiet` at 120 RPM (note: keys on `RemoteAddr` and ignores forwarding headers, so traffic behind Fly's proxy shares this budget; throttled requests return `429` and increment `web_vitals_rejected_total{reason="rate_limited"}` without emitting `ERROR` logs), enforces a `4096`-byte body limit with strict JSON decoding, accepts 1–10 items per batch, and responds `202 Accepted`. Invalid requests return `400`/`413` with fixed messages and increment `web_vitals_rejected_total{reason}` without emitting `ERROR` logs.
 
@@ -32,7 +32,7 @@ Timing values (`LCP`, `INP`, `FCP`, `TTFB`) are submitted in milliseconds (bound
 
 ### Bounded Route Normalization
 
-Both the client and server map concrete URLs to a fixed allowlist of route templates so Prometheus labels never contain entity IDs or arbitrary user paths:
+The browser maps concrete paths to route templates before sending. The server accepts only the exact templates below; it records any other route (including an unnormalized path) as `/other`. Neither query strings nor entity IDs are used as Prometheus labels:
 
 - `/`, `/privacy`
 - `/workouts`, `/workouts/new`, `/workouts/$workoutId`, `/workouts/$workoutId/edit`
@@ -70,7 +70,7 @@ For allowed CORS origins, `middleware.CORS()` sets `Access-Control-Expose-Header
 `middleware.RequestLog()` emits one JSON log entry (`"request completed"`) per HTTP request with `method`, `route`, `status`, `duration_ms`, `request_id`, and `user_present`. When the request executed at least one PostgreSQL query, it also includes:
 
 - `db_queries`: total `pgx` queries executed in the request context
-- `db_duration_ms`: cumulative database execution time in milliseconds
+- `db_duration_ms`: sum of client-observed `pgx` query durations in milliseconds. This includes network time and may include application time consuming rows until they close. Overlapping queries can sum to more than wall time.
 
 ### PostgreSQL Query Metrics and Slow Query Warnings
 
@@ -94,7 +94,7 @@ The repo-owned dashboard file is `ops/grafana-cloud/performance-observability-da
 1. In Grafana Cloud, open **Dashboards -> New -> Import**.
 2. Upload `ops/grafana-cloud/performance-observability-dashboard.json` or paste its JSON.
 3. After import, select the Grafana Cloud Metrics (Prometheus) datasource for the FitTrack stack from the `DS_PROMETHEUS` dashboard variable at the top of the page.
-4. Open **FitTrack Performance Observability** and verify panels populate as traffic arrives. Empty Web Vitals panels are expected until browser sessions flush beacons; query errors or missing labels indicate a scrape or datasource mismatch.
+4. Open **FitTrack Performance Observability** and verify panels populate as traffic arrives. The Web Vitals panels use `rate()` over 15 minutes. A series is created on its first observation, so the first scrape can already include that sample. Until another observation increases the counter after a baseline scrape, low-traffic routes can appear empty and the good share may not reflect those first observations. Persistent query errors or missing labels indicate a scrape or datasource mismatch.
 
 ## Key PromQL Queries for Triage
 
