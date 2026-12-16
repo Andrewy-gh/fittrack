@@ -149,15 +149,29 @@ the same shared session-pooler host on port `5432`, database `postgres`, and
 database with migrations and `server/scripts/provision-runtime-role.sql`, then
 configure the runtime login/password separately; do not use its credential for Goose.
 
+### Preview operations
+
 All preview apps reuse this one database; deploying or closing a PR never resets it.
 Deployments are serialized across PRs, but existing apps continue serving while a
 migration runs. Keep migrations compatible with those apps and coordinate schema
 changes across PRs: serialization does not reconcile divergent migration histories
 or isolate test data. Use isolated local databases for destructive tests.
 
-The workflow fails on migration errors and requires deployed `/ready` to report
-`healthy` with database `ok`. Closing a PR only removes its Fly app and skips
-migrations/readiness. It does not remove the shared database.
+The Fly step has a 10-minute timeout; the running job has a 20-minute limit.
+If previews back up, check the **running** job's step, not the age of queued runs.
+Only cancel superseded deploys that are still queued or have finished migrations.
+Never interrupt Goose or cancel PR-close cleanup to clear the queue. If a job
+times out during a migration, verify database state before retrying.
+
+Preview machines use `FLY_REGION` (`iad` when unset or `ewr`), without changing
+production's primary region. The workflow checks every machine against the PR
+head/run/attempt image tag and region, then requires `/ready` to report `healthy`
+with database `ok`. A healthy older image alone is not evidence of deployment.
+
+Closing a PR skips migrations and readiness, removes only `fittrack-pr-<number>`
+and verifies the app is gone. If cleanup fails, confirm the PR is still closed
+and check Fly for that exact app before retrying cleanup. Keep the shared
+database and production app intact.
 
 Fly preview apps set these runtime vars on the server:
 
