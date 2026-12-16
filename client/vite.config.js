@@ -75,7 +75,11 @@ export default function config({ mode }) {
         },
         workbox: {
           importScripts: ["/workout-alerts-v1.js"],
-          navigateFallbackDenylist: [/^\/handler\//, /^\/api\//],
+          navigateFallbackDenylist: [
+            /^\/handler\//,
+            /^\/api\//,
+            /^\/telemetry\//,
+          ],
           globPatterns: [
             "**/*.{js,css,html,ico,png,svg}",
             ...(loadEnv(mode, process.cwd(), "VITE_ENABLE_EXERCISE_ANIMATIONS")

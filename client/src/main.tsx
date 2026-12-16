@@ -5,6 +5,7 @@ import { stackClientApp } from "./stack.ts";
 import { ThemeProvider } from "./components/theme-provider.tsx";
 import { getLocalDevRouteUser } from "./lib/local-dev-auth.ts";
 import { createAppRouter } from "./router";
+import { startWebVitalsReporting } from "./lib/web-vitals.ts";
 
 import "./styles.css";
 
@@ -44,4 +45,6 @@ if (rootElement && !rootElement.innerHTML) {
       )}
     </StrictMode>,
   );
+
+  startWebVitalsReporting();
 }
