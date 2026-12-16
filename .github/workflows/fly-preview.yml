@@ -12,7 +12,9 @@ env:
   FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
   # Set these to your Fly.io organization and preferred region.
   # Fly no longer accepts Newark for new review apps. Keep existing production machines in place.
-  FLY_REGION: ${{ vars.FLY_REGION == 'ewr' && 'iad' || vars.FLY_REGION }}
+  FLY_REGION: ${{ vars.FLY_REGION != 'ewr' && vars.FLY_REGION || 'iad' }}
+  PREVIEW_APP: fittrack-pr-${{ github.event.number }}
+  PREVIEW_TAG: ${{ github.event.pull_request.head.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
   FLY_ORG: ${{ vars.FLY_ORG }}
 
 jobs:
@@ -24,6 +26,7 @@ jobs:
       (github.actor != 'dependabot[bot]' &&
       !contains(github.event.pull_request.body, '<!-- skip-preview -->')))
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     outputs:
       url: ${{ steps.deploy.outputs.url }}
     # Every PR uses the same database; do not migrate underneath another deploy.
@@ -115,9 +118,12 @@ jobs:
 
       - name: Deploy PR app to Fly.io
         id: deploy
+        timeout-minutes: 10
         uses: superfly/fly-pr-review-apps@5d9f067254bebd0aaa77d908d6337b63f4d4f019 # 1.6.0
         with:
-          name: fittrack-pr-${{ github.event.number }}
+          name: ${{ env.PREVIEW_APP }}
+          # The action filters updates by region; new machines must use that region too.
+          deploy_options: --primary-region ${{ env.FLY_REGION }} --image-label ${{ env.PREVIEW_TAG }}
           secrets: |
             DATABASE_URL=${{ secrets.PREVIEW_DATABASE_URL }}
             PROJECT_ID=${{ secrets.VITE_PROJECT_ID }}
@@ -128,12 +134,38 @@ jobs:
             METRICS_USERNAME=${{ secrets.PREVIEW_METRICS_USERNAME }}
             METRICS_PASSWORD=${{ secrets.PREVIEW_METRICS_PASSWORD }}
 
+      # The review action suppresses destroy errors, including "app not found".
+      - name: Verify preview removal
+        if: github.event.action == 'closed'
+        run: |
+          for attempt in {1..6}; do
+            code=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' \
+              -H "Authorization: Bearer $FLY_API_TOKEN" "https://api.machines.dev/v1/apps/$PREVIEW_APP") || code=000
+            if [[ "$code" == 404 ]]; then
+              echo "Confirmed removal of $PREVIEW_APP"
+              exit 0
+            fi
+            echo "Waiting for $PREVIEW_APP removal (HTTP $code, $attempt/6)"
+            sleep 5
+          done
+          echo "::error::Could not confirm removal of $PREVIEW_APP"
+          exit 1
+
+      - name: Verify preview region and image
+        if: github.event.action != 'closed'
+        shell: bash
+        run: |
+          echo "Checking $PREVIEW_APP in $FLY_REGION for image $PREVIEW_TAG"
+          curl -fsS --retry 2 --max-time 10 -H "Authorization: Bearer $FLY_API_TOKEN" \
+            "https://api.machines.dev/v1/apps/$PREVIEW_APP/machines" |
+            jq -e --arg region "$FLY_REGION" --arg image "registry.fly.io/$PREVIEW_APP:$PREVIEW_TAG" '
+              length > 0 and all(.[]; .region == $region and .config.image == $image)
+            ' || { echo "::error::Could not verify every preview machine uses the expected region and image"; exit 1; }
+
       - name: Verify deployed database readiness
         if: github.event.action != 'closed'
-        env:
-          PR_NUMBER: ${{ github.event.number }}
         run: |
-          url="https://fittrack-pr-${PR_NUMBER}.fly.dev/ready"
+          url="https://$PREVIEW_APP.fly.dev/ready"
           for attempt in $(seq 1 24); do
             if response=$(curl --silent --show-error --fail --connect-timeout 5 --max-time 10 "$url") &&
               jq -e '.status == "healthy" and .checks.database == "ok"' <<< "$response" > /dev/null; then
