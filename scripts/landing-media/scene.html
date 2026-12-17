@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FitTrack — Landing demo</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { width: 780px; height: 1688px; margin: 0; background: #0b0d0d; overflow: hidden; }
+  #fittrack, .shot { position: absolute; inset: 0; }
+  #fittrack { overflow: hidden; isolation: isolate; }
+  .shot { display: block; width: 100%; height: auto; opacity: 0; }
+  .shot:first-child { opacity: 1; }
+  .touch { position: absolute; width: 0; height: 0; opacity: 0; pointer-events: none; }
+  .halo, .ring, .press { position: absolute; border-radius: 50%; transform: translate(-50%, -50%); opacity: 0; }
+  .halo { width: 132px; height: 132px; background: radial-gradient(circle, #ff537958, #ff537930 37%, #fff0 70%); }
+  .ring { width: 52px; height: 52px; border: 3px solid #ff859f; box-shadow: 0 0 0 3px #12221e52; }
+  .press { width: 16px; height: 16px; background: #f5fff7; box-shadow: 0 1px 10px #030b07a0; }
+</style>
+<script src="gsap.min.js"></script>
+</head>
+<body>
+<main id="fittrack" data-composition-id="fittrack" data-start="0" data-duration="{{duration}}" data-fps="60" data-width="780" data-height="1688">
+  <!-- shots -->
+</main>
+<script>
+  const frames = {{frames}};
+  const root = document.getElementById('fittrack');
+  const shots = root.querySelectorAll('.shot');
+  const tl = gsap.timeline({ paused: true });
+  for (const [i, { at, tap, pans }] of frames.entries()) {
+    if (i > 0) {
+      tl.set(shots[i - 1], { opacity: 0 }, at);
+      tl.set(shots[i], { opacity: 1 }, at);
+    }
+    for (const pan of pans) {
+      tl.to(shots[i], { y: -2 * pan.offset, duration: pan.duration, ease: 'power2.inOut' }, pan.start);
+    }
+    if (!tap) continue;
+    const pressAt = frames[i+1].at - .20;
+    const touch = document.createElement('div');
+    touch.setAttribute('aria-hidden', 'true');
+    touch.className = 'touch';
+    touch.style.left = `${tap.x * 2}px`;
+    touch.style.top = `${tap.y * 2}px`;
+    touch.innerHTML = '<span class="halo"></span><span class="ring"></span><span class="press"></span>';
+    root.appendChild(touch);
+    const [halo, ring, press] = touch.children;
+    tl.set(touch, { opacity: 1 }, pressAt - .10);
+    tl.fromTo(halo, { opacity: 0, scale: .74 }, { opacity: .9, scale: 1.03, duration: .14, ease: 'power2.out', immediateRender: false }, pressAt - .10);
+    tl.fromTo(press, { opacity: 0, scale: 1.5 }, { opacity: .95, scale: .82, duration: .12, ease: 'power2.out', immediateRender: false }, pressAt - .10);
+    tl.fromTo(ring, { opacity: .86, scale: .27 }, { opacity: 0, scale: 1.36, duration: .28, ease: 'power2.out', immediateRender: false }, pressAt);
+    tl.to([press, halo], { opacity: 0, duration: .17, ease: 'power2.out' }, pressAt + .10);
+    tl.set(touch, { opacity: 0 }, pressAt + .29);
+  }
+  // Hold the actual result, not a fade to black, through the loop boundary.
+  tl.set(shots[shots.length - 1], { opacity: 1 }, Number(root.dataset.duration));
+  window.__timelines ??= {};
+  window.__timelines.fittrack = tl;
+</script>
+</body>
+</html>

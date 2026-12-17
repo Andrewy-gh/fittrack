@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FitTrack · How it works · Review</title>
+  <style>
+    :root { color-scheme: dark; background: #101114; color: #fafafa; font: 15px/1.5 system-ui,sans-serif; }
+    body { max-width: 840px; margin: auto; padding: 16px; }
+    header, nav { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    header { position: sticky; top: 0; z-index: 1; background: #101114; justify-content: space-between; padding: 10px 0; }
+    h1 { margin: 0; font-size: 24px; letter-spacing: -.04em; }
+    h2 { font-size: 14px; font-weight: 500; color: #c0c4cd; }
+    button, select { padding: 7px 12px; border-radius: 9px; background: #1e2026; color: inherit; border: 1px solid #42444b; font: inherit; cursor: pointer; }
+    main { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+    article { width: min(100%, 310px); justify-self: center; }
+    video { display: block; width: 100%; aspect-ratio: 390/844; background: black; border-radius: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>How it works</h1>
+    <nav>
+      <label>Speed <select id="speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="0.65" selected>0.65×</option><option value="1">1×</option></select></label>
+      <button id="play">Play all</button><button id="pause">Pause all</button>
+    </nav>
+  </header>
+  <p>Check the posters first. Play each pair individually or start all clips together. Each holds on its last frame.</p>
+  <main><!-- clips --></main>
+  <script>
+    const videos = document.querySelectorAll('video');
+    const speed = document.querySelector('#speed');
+    function applySpeed() {
+      for (const video of videos) video.playbackRate = video.defaultPlaybackRate = Number(speed.value);
+    }
+    speed.onchange = applySpeed;
+    applySpeed();
+    document.querySelector('#play').onclick = () => {
+      for (const video of videos) {
+        video.currentTime = 0;
+        video.play();
+      }
+    };
+    document.querySelector('#pause').onclick = () => videos.forEach(video => video.pause());
+  </script>
+</body>
+</html>

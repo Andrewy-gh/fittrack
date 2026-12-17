@@ -5,6 +5,10 @@ client/**/dist
 client/**/dist-ssr
 client/**/*.local
 
+# Offline demo tooling and review artifacts are not deployment inputs.
+scripts/landing-media/
+.worktree/
+
 # flyctl launch added from server/.gitignore
 server/dist
 server/_db-data
