@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { cp, lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { chromium } from "playwright";
 import { capture } from "./capture.mjs";
@@ -21,29 +22,53 @@ const clips = names.flatMap((scene) =>
   ["dark", "light"].map((theme) => ({ scene, theme, key: `${scene}-${theme}` })),
 );
 
-async function generate(temp) {
-  const browser = mode === "generate" ? await chromium.launch() : null;
+const lock = path.join(workspace, "running");
+const cache = path.join(workspace, "captures");
+
+// Prepare a private copy including unselected scenes. Keep the original outside
+// scratch until the replacement succeeds, even if rollback itself is interrupted.
+async function replaceGroup(directory, prepare) {
+  const next = path.join(lock, "next");
+  const backup = path.join(workspace, "previous-" + path.basename(directory));
+  if (!(await lstat(directory)).isDirectory()) throw new Error(`Not a directory: ${directory}`);
+  await cp(directory, next, { recursive: true, verbatimSymlinks: true });
+  await prepare(next);
+  await rename(directory, backup);
   try {
-    for (const { scene, theme, key } of clips) {
-      console.log(`Preparing ${key}`);
-      const input = path.join(workspace, "captures", key);
-      if (browser) {
-        const fresh = path.join(temp, "capture-" + key);
-        await capture(browser, scene, theme, fresh);
-        await mkdir(path.dirname(input), { recursive: true });
-        await rm(input, { recursive: true, force: true });
-        await rename(fresh, input);
+    await rename(next, directory);
+  } catch (error) {
+    await rename(backup, directory);
+    throw error;
+  }
+  await rm(backup, { recursive: true });
+}
+
+async function generate() {
+  if (mode === "generate") {
+    execFileSync("bun", ["run", "build"], { cwd: path.join(root, "client"), stdio: "inherit" });
+    await mkdir(cache, { recursive: true });
+    await replaceGroup(cache, async (next) => {
+      const browser = await chromium.launch();
+      try {
+        for (const { scene, theme, key } of clips) {
+          const input = path.join(next, key);
+          await rm(input, { recursive: true, force: true });
+          await capture(browser, scene, theme, input);
+        }
+      } finally {
+        await browser.close();
       }
-      await render(scene, input, path.join(temp, key));
-    }
-  } finally {
-    await browser?.close();
+    });
+  }
+  for (const { scene, key } of clips) {
+    console.log(`Rendering ${key}`);
+    await render(scene, path.join(cache, key), path.join(lock, key));
   }
   await mkdir(output, { recursive: true });
   for (const { key } of clips)
     for (const ext of ["mp4", "webp"]) {
       const file = key + "." + ext;
-      await rename(path.join(temp, file), path.join(output, file));
+      await rename(path.join(lock, file), path.join(output, file));
     }
 }
 
@@ -70,12 +95,17 @@ async function reviewOrPublish() {
   }
   if (review !== (await readFile(reviewFile, "utf8")))
     throw new Error("Review does not match this selection. Render and inspect it again.");
-  for (const [file, bytes] of files) await writeFile(path.join(destination, file), bytes);
+  await replaceGroup(destination, async (next) => {
+    for (const [file, bytes] of files) {
+      const target = path.join(next, file);
+      await rm(target, { force: true });
+      await writeFile(target, bytes, { flag: "wx" });
+    }
+  });
   console.log(`Published ${files.size} files to ${destination}. Rebuild before previewing.`);
 }
 
 await mkdir(workspace, { recursive: true });
-const lock = path.join(workspace, "running");
 try {
   await mkdir(lock);
 } catch (error) {
@@ -87,8 +117,7 @@ try {
 try {
   if (mode !== "publish") {
     await rm(reviewFile, { force: true });
-    const temp = await mkdtemp(path.join(lock, "render-"));
-    await generate(temp);
+    await generate();
   }
   await reviewOrPublish();
 } finally {

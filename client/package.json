@@ -24,7 +24,7 @@
     "test:e2e:ui": "bunx playwright test --ui",
     "knip": "knip",
     "knip:production": "knip --production",
-    "media:generate": "bun run build && node ../scripts/landing-media/generate.mjs generate",
+    "media:generate": "node ../scripts/landing-media/generate.mjs generate",
     "media:render": "node ../scripts/landing-media/generate.mjs render",
     "media:publish": "node ../scripts/landing-media/generate.mjs publish",
     "media:capture": "bun run media:generate",
