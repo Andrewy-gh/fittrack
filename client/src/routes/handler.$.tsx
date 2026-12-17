@@ -1,6 +1,12 @@
 import { createFileRoute, redirect, useLocation } from "@tanstack/react-router";
-import { StackHandler } from "@stackframe/react";
-import { stackClientApp } from "@/stack";
+import { lazy, Suspense, useEffect } from "react";
+import { activateStackAuth, stackClientApp } from "@/stack";
+
+const LazyStackRouteHandler = lazy(() =>
+  import("@/stack-runtime").then((runtime) => ({
+    default: runtime.StackRouteHandler,
+  })),
+);
 
 export const Route = createFileRoute("/handler/$")({
   // Older installed workers already fetch /handler/ from the network.
@@ -20,6 +26,8 @@ export const Route = createFileRoute("/handler/$")({
 
 function RouteComponent() {
   const location = useLocation();
+  useEffect(activateStackAuth, []);
+
   if (!stackClientApp) {
     return (
       <div className="p-6">
@@ -30,11 +38,19 @@ function RouteComponent() {
       </div>
     );
   }
+
   return (
-    <StackHandler
-      app={stackClientApp}
-      location={location.pathname}
-      fullPage
-    />
+    <Suspense
+      fallback={
+        <p
+          role="status"
+          className="p-6"
+        >
+          Loading sign-in…
+        </p>
+      }
+    >
+      <LazyStackRouteHandler location={location.pathname} />
+    </Suspense>
   );
 }

@@ -56,7 +56,12 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
           <Button
             onClick={() => {
               if (isModuleLoadError) {
-                window.location.href = `${window.location.pathname}?v=${Date.now()}`;
+                // Preserve the SDK's callback parameters and sign-in return URL.
+                if (window.location.pathname.startsWith("/handler/")) {
+                  window.location.reload();
+                } else {
+                  window.location.href = `${window.location.pathname}?v=${Date.now()}`;
+                }
                 return;
               }
               reset();

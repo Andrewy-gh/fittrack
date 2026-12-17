@@ -5,6 +5,7 @@
  * visible identity and sign-out capability without imitating Stack's full API.
  */
 export type ApplicationUser = {
+  readonly localDev?: true;
   readonly id: string;
   readonly displayName: string | null;
   readonly primaryEmail: string | null;

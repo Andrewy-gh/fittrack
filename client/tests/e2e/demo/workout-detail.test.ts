@@ -8,6 +8,8 @@ test.describe("Demo Mode - Workout Detail", () => {
     await page.goto("/workouts");
     await page.evaluate(() => localStorage.clear());
     await page.reload();
+    // The route seeds demo storage after the document load event.
+    await expect(lowerBodyWorkout(page)).toBeVisible();
   });
 
   test("should display workout details", async ({ page }) => {

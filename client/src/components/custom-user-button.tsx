@@ -13,9 +13,8 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { LogOut, Sun, Moon, Settings } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import React from "react";
-import { useUser } from "@stackframe/react";
 import { useTheme } from "@/components/theme-provider";
-import { getLocalDevRouteUser } from "@/lib/local-dev-auth";
+import type { ApplicationUser } from "@/lib/application-user";
 
 // Simple Typography component since we don't have one from shadcn
 const Typography: React.FC<{
@@ -33,15 +32,8 @@ const Typography: React.FC<{
   );
 };
 
-export function CustomUserButton() {
-  const stackUser = useUser();
-  const user = stackUser ?? getLocalDevRouteUser();
+export function CustomUserButton({ user }: { user: ApplicationUser }) {
   const { theme, setTheme } = useTheme();
-
-  // If there's no user, don't render anything
-  if (!user) {
-    return null;
-  }
 
   const iconProps = { size: 16 };
 
@@ -133,7 +125,7 @@ export function CustomUserButton() {
           <div className="flex gap-2 items-center">
             <LogOut {...iconProps} />
             <Typography>
-              {stackUser ? "Sign out" : "Exit local E2E session"}
+              {user.localDev ? "Exit local E2E session" : "Sign out"}
             </Typography>
           </div>
         </DropdownMenuItem>

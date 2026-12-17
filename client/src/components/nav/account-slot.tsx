@@ -7,5 +7,5 @@ interface AccountSlotProps {
 }
 
 export function AccountSlot({ user }: AccountSlotProps) {
-  return user ? <CustomUserButton /> : <GuestUserButton />;
+  return user ? <CustomUserButton user={user} /> : <GuestUserButton />;
 }

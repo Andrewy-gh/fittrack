@@ -46,11 +46,7 @@ import { featureFlags } from "@/lib/feature-flags";
 import { getRecentExerciseSetsQueryOptions } from "@/features/exercises/api/exercise-query-options";
 import { recommendationApi } from "@/features/workouts/api/recommendations";
 
-// Load the real lazy form fields before timing the offline assertions. Cold
-// module transforms on Windows can otherwise consume the entire card wait.
-import "@/components/form/date-picker";
-import "@/components/form/notes-textarea";
-import "../components/form/workout-focus-combobox";
+import "../test/preload-workout-fields";
 
 const readTargets = vi.hoisted(() => vi.fn().mockResolvedValue({ data: [] }));
 vi.mock(import("@/client/sdk.gen"), async (importOriginal) => ({

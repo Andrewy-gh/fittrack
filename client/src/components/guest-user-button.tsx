@@ -11,6 +11,11 @@ import { LogIn, Moon, Sun, User, UserPlus } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
 import React from "react";
 import { stackClientApp } from "@/stack";
+import { toast } from "sonner";
+
+function showAuthError() {
+  toast.error("Could not open sign-in. Check your connection and try again.");
+}
 
 const Typography: React.FC<{
   children: React.ReactNode;
@@ -67,7 +72,9 @@ export function GuestUserButton() {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           disabled={!stackClientApp}
-          onClick={() => stackClientApp?.redirectToSignIn()}
+          onClick={() =>
+            stackClientApp?.redirectToSignIn().catch(showAuthError)
+          }
           title={!stackClientApp ? "Auth not configured" : undefined}
         >
           <div className="flex gap-2 items-center">
@@ -77,7 +84,9 @@ export function GuestUserButton() {
         </DropdownMenuItem>
         <DropdownMenuItem
           disabled={!stackClientApp}
-          onClick={() => stackClientApp?.redirectToSignUp()}
+          onClick={() =>
+            stackClientApp?.redirectToSignUp().catch(showAuthError)
+          }
           title={!stackClientApp ? "Auth not configured" : undefined}
         >
           <div className="flex gap-2 items-center">
