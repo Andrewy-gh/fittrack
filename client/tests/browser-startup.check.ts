@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { browserStartupReadiness } from "./e2e/browser-startup.ts";
+import { browserAuthReadinessError } from "./e2e/auth-readiness.ts";
 
 describe("browser startup boundary", () => {
   let browser: Browser;
@@ -112,6 +113,37 @@ describe("browser startup boundary", () => {
       deadlineMs: 1000,
     });
     expect(JSON.stringify(result)).not.toContain("private");
+  });
+
+  it("accepts an authenticated workout list and rejects a session mismatch", async () => {
+    const context = await browser.newContext({ baseURL });
+    try {
+      const page = await context.newPage();
+      await page.route("**/workouts", (route) =>
+        route.fulfill({
+          contentType: "text/html",
+          body: `<script>fetch("/api/workouts", {
+            headers: { "x-fittrack-dev-e2e-user": "fixture-user" }
+          })</script>`,
+        }),
+      );
+      await page.route("**/api/workouts", (route) =>
+        route.fulfill({ json: [] }),
+      );
+      const readiness = (userId: string) =>
+        browserAuthReadinessError(page, {
+          mode: { kind: "local", userId },
+          timeoutMs: 5000,
+        });
+
+      expect(await readiness("fixture-user")).toBeUndefined();
+      expect(await readiness("different-user")).toMatchObject({
+        _tag: "AuthReadinessError",
+        message: expect.stringContaining("did not use the expected session"),
+      });
+    } finally {
+      await context.close();
+    }
   });
 
   it(

@@ -37,17 +37,17 @@ class SessionBoundary extends Component<
   { children: ReactNode; onFailure: () => void },
   { failed: boolean }
 > {
-  state = { failed: false };
+  override state = { failed: false };
 
   static getDerivedStateFromError() {
     return { failed: true };
   }
 
-  componentDidCatch() {
+  override componentDidCatch() {
     this.props.onFailure();
   }
 
-  render() {
+  override render() {
     return this.state.failed ? null : this.props.children;
   }
 }
@@ -93,7 +93,8 @@ function AppRoot() {
   // The demo is a fallback, not a sign-out. Binding an anonymous reminder
   // session would retire the last account's push subscription.
   useEffect(() => {
-    if (verified) return bindReminderSession(user?.id);
+    if (!verified) return undefined;
+    return bindReminderSession(user?.id);
   }, [verified, user?.id]);
 
   return (
