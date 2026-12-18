@@ -40,16 +40,6 @@ import {
 } from "./ai-chat";
 import type { AIChatStreamDoneEvent, AIChatStreamEvent } from "./ai-chat";
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
-
 const syntheticAccessToken = "synthetic-token";
 
 function syntheticUser(id: string) {
@@ -149,8 +139,8 @@ describe("ai chat api wrapper", () => {
         const current = syntheticUser(
           replacement === "another account" ? "new" : "old",
         );
-        const dispatched = deferred<void>();
-        const reply = deferred<Response>();
+        const dispatched = Promise.withResolvers<void>();
+        const reply = Promise.withResolvers<Response>();
         getUser.mockResolvedValue(original);
         const notice = vi.spyOn((await import("sonner")).toast, "error");
         const transport = vi
@@ -211,7 +201,7 @@ describe("ai chat api wrapper", () => {
   });
 
   it("coalesces generated and raw 401s only while that session's sign-out is pending", async () => {
-    const pendingSignOut = deferred<void>();
+    const pendingSignOut = Promise.withResolvers<void>();
     const user = syntheticUser("user-a");
     user.signOut.mockReturnValueOnce(pendingSignOut.promise);
     getUser.mockResolvedValue(user);
@@ -280,8 +270,8 @@ describe("ai chat api wrapper", () => {
     });
     getUser.mockResolvedValue(original);
     const notice = vi.spyOn((await import("sonner")).toast, "error");
-    const dispatched = deferred<void>();
-    const lateReply = deferred<Response>();
+    const dispatched = Promise.withResolvers<void>();
+    const lateReply = Promise.withResolvers<Response>();
     const expired = () =>
       Response.json({ message: "expired" }, { status: 401 });
     vi.spyOn(globalThis, "fetch")
