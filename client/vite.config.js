@@ -5,7 +5,7 @@ import { VitePWA } from "vite-plugin-pwa";
 
 import { TanStackRouterVite } from "@tanstack/router-plugin/vite";
 import { resolve } from "node:path";
-import { resolveViteServerConfig } from "./scripts/local-server-config";
+import { resolveViteServerConfig } from "./scripts/local-server-config.ts";
 
 // https://vitejs.dev/config/
 /** @param {import("vite").ConfigEnv} env */
@@ -118,19 +118,19 @@ export default function config({ mode }) {
       }),
     ],
     build: {
-      rollupOptions: {
+      // Keep the Vite 6 browser targets rather than adopting Vite 8’s newer defaults.
+      target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"],
+      rolldownOptions: {
         output: {
-          manualChunks(id) {
-            if (id.includes("rrweb")) {
-              return "rrweb";
-            }
+          codeSplitting: {
+            groups: [{ name: "rrweb", test: /rrweb/ }],
           },
         },
       },
     },
     resolve: {
       alias: {
-        "@": resolve(__dirname, "./src"),
+        "@": resolve(import.meta.dirname, "./src"),
       },
     },
     ...resolveViteServerConfig(),
