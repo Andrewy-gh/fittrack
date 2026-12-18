@@ -47,6 +47,7 @@ export async function browserAuthReadinessError(
         "Authenticated browser preflight failed: GET /api/workouts did not return a workout list. Check the API proxy target.",
       );
     }
+    return undefined;
   } catch {
     return new AuthReadinessError(
       "Authenticated browser preflight failed: the app could not complete its authenticated workout read. Check browser readiness, API/proxy availability and session validity. Local auth requires a development frontend with both public Stack settings and the client auth flag.",

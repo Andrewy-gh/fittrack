@@ -39,7 +39,8 @@ export default function StackSession({
     onChange(user);
     // React disconnects layout effects if the SDK suspends on a new session.
     // Never leave a previous account visible while the next one is validated.
-    if (user) return () => onChange("pending");
+    if (!user) return undefined;
+    return () => onChange("pending");
   }, [user, onChange]);
   return null;
 }
