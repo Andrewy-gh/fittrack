@@ -46,6 +46,7 @@ export function workoutDeadline(clock?: WorkoutClock): Deadline | undefined {
       kind: "carry",
       dueAt: Math.round(clock.origin + (p.start + p.effort.carryTarget) * 1000),
     };
+  return undefined;
 }
 
 function preference(key: string): Mode {
