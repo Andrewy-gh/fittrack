@@ -31,6 +31,14 @@ async function replaceGroup(directory, prepare) {
   const next = path.join(lock, "next");
   const backup = path.join(workspace, "previous-" + path.basename(directory));
   if (!(await lstat(directory)).isDirectory()) throw new Error(`Not a directory: ${directory}`);
+  const existingBackup = await lstat(backup).catch((error) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (existingBackup) {
+    throw new Error(
+      `Backup already exists at ${backup}. Verify the files in ${directory}, then remove the leftover backup before retrying.`,
+    );
+  }
   await cp(directory, next, { recursive: true, verbatimSymlinks: true });
   await prepare(next);
   await rename(directory, backup);
@@ -40,7 +48,14 @@ async function replaceGroup(directory, prepare) {
     await rename(backup, directory);
     throw error;
   }
-  await rm(backup, { recursive: true });
+  try {
+    await rm(backup, { recursive: true });
+  } catch (error) {
+    console.warn(
+      `Installed ${directory}. Could not remove backup ${backup}: ${error.message}\n` +
+        "Verify the installed files, then remove the leftover backup before replacing this group again.",
+    );
+  }
 }
 
 async function generate() {
