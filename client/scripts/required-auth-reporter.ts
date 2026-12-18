@@ -36,5 +36,6 @@ export default class RequiredAuthReporter implements Reporter {
       console.error("Required authenticated coverage incomplete or failed.");
       return { status: "failed" };
     }
+    return undefined;
   }
 }

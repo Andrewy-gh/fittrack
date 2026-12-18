@@ -8,6 +8,8 @@
     "allowJs": true,
     "checkJs": true,
     "strict": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
     "skipLibCheck": true,
     "noEmit": true
   },

@@ -17,7 +17,7 @@ export class ChatRequestFailure extends Error {
     /** Request that failed. */
     readonly operation: "load" | "recover" | "resume" | "stop",
     /** Original API/transport error, including any request identifier. */
-    readonly cause: unknown,
+    override readonly cause: unknown,
     /** A deadline is uncertainty about completion, not a server rejection. */
     readonly reason: "request" | "deadline" = "request",
   ) {
