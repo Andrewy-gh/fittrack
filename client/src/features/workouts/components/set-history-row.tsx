@@ -24,7 +24,7 @@ export function SetHistoryRow({
   const volume = set.volume ?? (weight ?? 0) * reps;
   return (
     <div>
-      <div className="flex items-center gap-3 rounded-lg bg-muted/50 px-3 py-2 text-sm">
+      <div className="flex items-center gap-3 py-2 text-sm">
         <span className="w-6 shrink-0 font-medium text-muted-foreground">
           {set.set_order ?? index + 1}
         </span>
