@@ -435,57 +435,6 @@ func (q *Queries) ListTrainingEvidence(ctx context.Context, arg ListTrainingEvid
 	return items, nil
 }
 
-const listWorkoutFocusTemplates = `-- name: ListWorkoutFocusTemplates :many
-WITH ranked_focus_workouts AS (
-    SELECT
-        id AS workout_id,
-        date,
-        BTRIM(workout_focus)::VARCHAR(256) AS workout_focus,
-        ROW_NUMBER() OVER (
-            PARTITION BY LOWER(BTRIM(workout_focus))
-            ORDER BY date DESC, id DESC
-        ) AS rank
-    FROM workout
-    WHERE workout.user_id = $1
-      AND workout_focus IS NOT NULL
-      AND BTRIM(workout_focus) <> ''
-      AND EXISTS (
-          SELECT 1 FROM "set" s
-          WHERE s.workout_id = workout.id AND s.user_id = workout.user_id
-      )
-)
-SELECT workout_id, date, workout_focus
-FROM ranked_focus_workouts
-WHERE rank = 1
-ORDER BY date DESC, workout_id DESC
-`
-
-type ListWorkoutFocusTemplatesRow struct {
-	WorkoutID    int32              `json:"workout_id"`
-	Date         pgtype.Timestamptz `json:"date"`
-	WorkoutFocus string             `json:"workout_focus"`
-}
-
-func (q *Queries) ListWorkoutFocusTemplates(ctx context.Context, userID string) ([]ListWorkoutFocusTemplatesRow, error) {
-	rows, err := q.db.Query(ctx, listWorkoutFocusTemplates, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListWorkoutFocusTemplatesRow
-	for rows.Next() {
-		var i ListWorkoutFocusTemplatesRow
-		if err := rows.Scan(&i.WorkoutID, &i.Date, &i.WorkoutFocus); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listWorkoutFocusValues = `-- name: ListWorkoutFocusValues :many
 SELECT DISTINCT workout_focus
 FROM workout

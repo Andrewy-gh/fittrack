@@ -134,7 +134,7 @@ it.each(["new", "edit"] as const)(
               <NewWorkoutPage
                 user={user}
                 exercises={[]}
-                newWorkoutContext={{ focusTemplates: [] }}
+                newWorkoutContext={{}}
                 workoutsFocus={[]}
                 search={search}
               />
@@ -210,7 +210,7 @@ it.each(["new", "edit"] as const)(
           <NewWorkoutPage
             user={user}
             exercises={[]}
-            newWorkoutContext={{ focusTemplates: [] }}
+            newWorkoutContext={{}}
             workoutsFocus={[]}
             search={search}
             draftStorage={draftStorage}

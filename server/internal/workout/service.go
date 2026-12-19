@@ -9,7 +9,6 @@ import (
 	"github.com/Andrewy-gh/fittrack/server/internal/workoutday"
 	"log/slog"
 	"sort"
-	"sync"
 	"time"
 
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
@@ -23,10 +22,8 @@ import (
 var ErrInvalidCatalog = errors.New("invalid or conflicting exercise catalog selection")
 var ErrInvalidDateIntent = errors.New("invalid workout date intent")
 
-// WorkoutRepository supports concurrent reads of focus templates and latest notes.
 type WorkoutRepository interface {
 	ListWorkouts(ctx context.Context, userID string) ([]db.Workout, error)
-	ListWorkoutFocusTemplates(ctx context.Context, userID string) ([]db.ListWorkoutFocusTemplatesRow, error)
 	GetLatestWorkoutNote(ctx context.Context, userID string) (db.GetLatestWorkoutNoteRow, error)
 	GetWorkout(ctx context.Context, id int32, userID string) (db.Workout, error)
 	GetWorkoutWithSets(ctx context.Context, id int32, userID string) ([]db.GetWorkoutWithSetsRow, error)
@@ -68,42 +65,13 @@ func (ws *WorkoutService) GetNewWorkoutContext(ctx context.Context) (*NewWorkout
 		return nil, &apperrors.Unauthorized{Resource: "workout", UserID: ""}
 	}
 
-	// These pool-backed reads share only the authenticated user, not results.
-	// Bound fan-out to two and join before returning, including on errors.
-	var templates []db.ListWorkoutFocusTemplatesRow
-	var templateErr error
-	var reads sync.WaitGroup
-	reads.Add(1)
-	go func() {
-		defer reads.Done()
-		templates, templateErr = ws.repo.ListWorkoutFocusTemplates(ctx, userID)
-	}()
+	// A user without notes still gets a context.
 	latestNote, err := ws.repo.GetLatestWorkoutNote(ctx, userID)
-	reads.Wait()
-	// Preserve template-error precedence and the optional missing-note behavior.
-	if templateErr != nil {
-		return nil, fmt.Errorf("failed to list workout focus templates: %w", templateErr)
-	}
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("failed to get latest workout note: %w", err)
 	}
 
-	response := &NewWorkoutContextResponse{
-		FocusTemplates: make([]FocusTemplateResponse, 0, len(templates)),
-	}
-
-	for _, template := range templates {
-		if template.WorkoutFocus == "" {
-			continue
-		}
-
-		response.FocusTemplates = append(response.FocusTemplates, FocusTemplateResponse{
-			Focus:     template.WorkoutFocus,
-			WorkoutID: template.WorkoutID,
-			Date:      template.Date.Time,
-		})
-	}
-
+	response := &NewWorkoutContextResponse{}
 	if err == nil && latestNote.Notes.Valid {
 		response.LatestWorkoutNote = &LatestWorkoutNoteResponse{
 			WorkoutID:  latestNote.WorkoutID,

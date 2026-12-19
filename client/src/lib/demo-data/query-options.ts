@@ -152,35 +152,11 @@ export const getDemoNewWorkoutContextQueryOptions = () => {
     queryKey: getDemoNewWorkoutContextQueryKey(),
     queryFn: async (): Promise<WorkoutNewWorkoutContextResponse> => {
       await startDemoRequest(100);
-      const workouts = getAllWorkouts();
-      const focusTemplates = new Map<
-        string,
-        { focus: string; workoutId: number; date: string }
-      >();
-
-      for (const workout of workouts) {
-        const focus = workout.workout_focus?.trim();
-        if (
-          !focus ||
-          focusTemplates.has(focus.toLowerCase()) ||
-          getWorkoutById(workout.id).sets.length === 0
-        ) {
-          continue;
-        }
-
-        focusTemplates.set(focus.toLowerCase(), {
-          focus,
-          workoutId: workout.id,
-          date: workout.date,
-        });
-      }
-
-      const latestWorkoutWithNote = workouts.find((workout) =>
+      const latestWorkoutWithNote = getAllWorkouts().find((workout) =>
         workout.notes?.trim(),
       );
 
       return {
-        focusTemplates: Array.from(focusTemplates.values()),
         latestWorkoutNote: latestWorkoutWithNote
           ? {
               workoutId: latestWorkoutWithNote.id,

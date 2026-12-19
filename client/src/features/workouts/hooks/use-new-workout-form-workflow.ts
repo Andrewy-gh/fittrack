@@ -30,17 +30,12 @@ import {
   getInitialValues,
   createNewWorkoutValues,
 } from "@/features/workouts/components/form/form-options";
-import { hasWorkoutDraftContent } from "@/features/workouts/components/form/workout-form-helpers";
-import { buildWorkoutDraftFromHistory } from "@/features/workouts/utils/workout-insights";
 import { buildNewWorkoutRequest } from "@/features/workouts/utils/recommendation-context";
 import { useAppForm } from "@/hooks/form";
 import { queryClient } from "@/lib/api/api";
 import { stackClientApp } from "@/stack";
 import { getLocalDevAuthHeaderValue } from "@/lib/local-dev-auth";
-import {
-  getWorkoutByIdQueryOptions,
-  getWorkoutListQueryOptions,
-} from "@/features/workouts/api/workout-query-options";
+import { getWorkoutListQueryOptions } from "@/features/workouts/api/workout-query-options";
 import {
   type WorkoutDraftStorage,
   type LunaWorkoutDraft,
@@ -86,9 +81,6 @@ export function useNewWorkoutFormWorkflow({
     status: "editing",
   });
   const lunaLogStateRef = useRef(lunaLogState);
-  const [pendingTemplateWorkoutId, setPendingTemplateWorkoutId] = useState<
-    number | null
-  >(null);
 
   function transitionLunaLogState(next: LunaLogState) {
     lunaLogStateRef.current = next;
@@ -483,10 +475,6 @@ export function useNewWorkoutFormWorkflow({
     return new Map(exercises.map((exercise) => [exercise.name, exercise.id]));
   }, [exercises]);
   const latestWorkoutNote = newWorkoutContext.latestWorkoutNote;
-  const focusAreaTemplates = useMemo(
-    () => newWorkoutContext.focusTemplates ?? [],
-    [newWorkoutContext.focusTemplates],
-  );
 
   function getExerciseId(exerciseName: string): number | null {
     return exerciseIdsByName.get(exerciseName) ?? null;
@@ -569,48 +557,6 @@ export function useNewWorkoutFormWorkflow({
     clearSearch();
   };
 
-  const loadWorkoutTemplate = async (workoutId: number) => {
-    const workoutToRepeat = await queryClient.fetchQuery({
-      ...getWorkoutByIdQueryOptions(user, workoutId),
-      staleTime: 0,
-    });
-    if (workoutToRepeat.sets.length === 0) {
-      toast.error("This workout has no exercises to repeat.");
-      return;
-    }
-    const nextDraft = buildWorkoutDraftFromHistory(workoutToRepeat.sets);
-
-    if (staleDraft()) return;
-    resetDraft(nextDraft);
-    if (draftStorage.save({ ...nextDraft, assistantDraftId }, user?.id))
-      saved.current = snapshot();
-    else toast.error("Could not store changes to this draft on this device.");
-    clearSearch();
-    toast.success("Loaded workout structure");
-  };
-
-  const repeatWorkout = async (workoutId: number) => {
-    const hasDraft =
-      hasWorkoutDraftContent(form.state.values) ||
-      draftStorage.load(user?.id) !== null;
-    if (hasDraft) {
-      setPendingTemplateWorkoutId(workoutId);
-      return;
-    }
-
-    await loadWorkoutTemplate(workoutId);
-  };
-
-  const replaceDraftWithPendingTemplate = async () => {
-    if (pendingTemplateWorkoutId == null) {
-      return;
-    }
-
-    const workoutId = pendingTemplateWorkoutId;
-    setPendingTemplateWorkoutId(null);
-    await loadWorkoutTemplate(workoutId);
-  };
-
   const clearForm = () => {
     if (form.state.isSubmitting || staleDraft()) return;
     if (lunaEditor) {
@@ -655,18 +601,13 @@ export function useNewWorkoutFormWorkflow({
     originalContext,
     form,
     latestWorkoutNote,
-    focusAreaTemplates,
     isClearDialogOpen,
-    pendingTemplateWorkoutId,
     setIsClearDialogOpen,
-    setPendingTemplateWorkoutId,
     clearForm,
     clearSearch,
     openExercise,
     closeExercise,
     discardNewExercise,
-    repeatWorkout,
-    replaceDraftWithPendingTemplate,
     getExerciseId,
     getExerciseGoalSummary,
   };

@@ -24,8 +24,6 @@ import {
   EditWorkoutRouteComposition,
   preloadEditWorkoutRouteData,
 } from "./workout-route-composition";
-import { useNewWorkoutFormWorkflow } from "../hooks/use-new-workout-form-workflow";
-import { createWorkoutDraftStorage } from "@/lib/local-storage";
 
 vi.mock("@/stack", () => ({
   stackClientApp: {
@@ -39,8 +37,7 @@ vi.mock("@stackframe/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@stackframe/react")>()),
   useUser: () => null,
 }));
-const toastError = vi.hoisted(() => vi.fn());
-vi.mock("sonner", () => ({ toast: { error: toastError, success: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 const user = {
   id: "owner",
@@ -73,7 +70,6 @@ beforeEach(() => {
     queries: { retry: false, staleTime: Infinity },
   });
   serverSets = [row];
-  toastError.mockReset();
   vi.stubGlobal("AbortController", transferableAbortController().constructor);
   client.setConfig({
     fetch: async (input) => {
@@ -210,79 +206,4 @@ it("keeps Edit available after hover and opens the editor with fresh sets on cli
   } finally {
     releaseResponse();
   }
-});
-
-it("confirming a template preserves the current draft when another tab emptied its workout", async () => {
-  await warmWorkout();
-  const entries = new Map<string, string>();
-  const storage = createWorkoutDraftStorage({
-    getItem: (key) => entries.get(key) ?? null,
-    setItem: (key, value) => {
-      entries.set(key, value);
-    },
-    removeItem: (key) => {
-      entries.delete(key);
-    },
-  });
-  storage.save(
-    {
-      date: "2026-06-13T10:00:00Z",
-      exercises: [
-        { name: "Squat", sets: [{ reps: 5, weight: 50, setType: "working" }] },
-      ],
-    },
-    user.id,
-  );
-  function Form() {
-    const workflow = useNewWorkoutFormWorkflow({
-      user,
-      exercises: [],
-      newWorkoutContext: { focusTemplates: [] },
-      draftStorage: storage,
-    });
-    return (
-      <>
-        <p>
-          {workflow.form.state.values.exercises
-            .map((exercise) => exercise.name)
-            .join(", ")}
-        </p>
-        <button onClick={() => workflow.repeatWorkout(42)}>
-          Choose template
-        </button>
-        {workflow.pendingTemplateWorkoutId !== null && (
-          <button onClick={() => workflow.replaceDraftWithPendingTemplate()}>
-            Replace draft
-          </button>
-        )}
-      </>
-    );
-  }
-  const root = createRootRoute();
-  const route = createRoute({
-    getParentRoute: () => root,
-    path: "/workouts/new",
-    component: Form,
-  });
-  const router = createRouter({
-    routeTree: root.addChildren([route]),
-    history: createMemoryHistory({ initialEntries: ["/workouts/new"] }),
-  });
-  render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Choose template" }),
-  );
-  fireEvent.click(await screen.findByRole("button", { name: "Replace draft" }));
-  await waitFor(() =>
-    expect(toastError).toHaveBeenCalledWith(
-      "This workout has no exercises to repeat.",
-    ),
-  );
-  expect(screen.getByText("Squat")).toBeInTheDocument();
-  expect(screen.queryByText("Bench Press")).not.toBeInTheDocument();
-  expect(storage.load(user.id)?.exercises[0]?.name).toBe("Squat");
 });

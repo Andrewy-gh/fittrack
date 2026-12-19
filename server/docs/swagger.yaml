@@ -1129,22 +1129,6 @@ definitions:
     - name
     - sets
     type: object
-  workout.FocusTemplateResponse:
-    properties:
-      date:
-        example: "2023-01-01T15:04:05Z"
-        type: string
-      focus:
-        example: Upper Body
-        type: string
-      workoutId:
-        example: 1
-        type: integer
-    required:
-    - date
-    - focus
-    - workoutId
-    type: object
   workout.LatestWorkoutNoteResponse:
     properties:
       date:
@@ -1225,10 +1209,6 @@ definitions:
     type: object
   workout.NewWorkoutContextResponse:
     properties:
-      focusTemplates:
-        items:
-          $ref: '#/definitions/workout.FocusTemplateResponse'
-        type: array
       latestWorkoutNote:
         $ref: '#/definitions/workout.LatestWorkoutNoteResponse'
     type: object
@@ -3490,8 +3470,7 @@ paths:
     get:
       consumes:
       - application/json
-      description: Get the newest reusable workout per focus area plus the latest
-        workout note for the authenticated user.
+      description: Get the latest workout note for the authenticated user.
       produces:
       - application/json
       responses:

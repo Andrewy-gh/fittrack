@@ -80,12 +80,6 @@ vi.mock("@/lib/api/api", () => ({
   },
 }));
 
-vi.mock("@/features/workouts/api/workout-query-options", () => ({
-  getWorkoutByIdQueryOptions: (_user: unknown, workoutId: number) => ({
-    queryKey: ["workout", workoutId],
-  }),
-}));
-
 vi.mock("sonner", () => ({
   toast: {
     success: mockToastSuccess,
@@ -107,13 +101,6 @@ function createDraftStorage(
 
 const newWorkoutContext: WorkoutNewWorkoutContextResponse = {
   latestWorkoutNote: undefined,
-  focusTemplates: [
-    {
-      date: "2026-06-12",
-      focus: "Push",
-      workoutId: 42,
-    },
-  ],
 };
 
 describe("useNewWorkoutFormWorkflow", () => {
@@ -373,7 +360,7 @@ describe("useNewWorkoutFormWorkflow", () => {
     expect(result.current.getExerciseGoalSummary("Press")).toBeNull();
     localStorage.clear();
   });
-  it("records guidance without creating or overwriting actual sets and discards it on repeat", async () => {
+  it("records guidance without creating or overwriting actual sets", async () => {
     const draftStorage = createDraftStorage({
       date: "2026-09-11T12:00:00Z",
       exercises: [
@@ -419,20 +406,6 @@ describe("useNewWorkoutFormWorkflow", () => {
         }),
       }),
       expect.anything(),
-    );
-    mockFetchQuery.mockResolvedValue({ sets: [], recommendations: [] });
-    await act(async () => {
-      await result.current.repeatWorkout(42);
-    });
-    await act(async () => {
-      await result.current.replaceDraftWithPendingTemplate();
-    });
-    expect(result.current.form.state.values.recommendations).toMatchObject([
-      { recommendation: { readiness: "sluggish" } },
-    ]);
-    expect(result.current.form.state.values.exercises).toEqual(actualSets);
-    expect(mockToastError).toHaveBeenCalledWith(
-      "This workout has no exercises to repeat.",
     );
   });
   beforeEach(() => {
@@ -525,70 +498,6 @@ describe("useNewWorkoutFormWorkflow", () => {
       });
     },
   );
-
-  it("asks before replacing an existing draft with a focus-area template", async () => {
-    const draftStorage = createDraftStorage({
-      date: "2026-06-13T10:00:00.000Z",
-      notes: "Keep this",
-      exercises: [],
-      workoutFocus: "",
-    });
-    mockFetchQuery.mockResolvedValue({
-      recommendations: [],
-      sets: [
-        {
-          exercise_id: 1,
-          exercise_name: "Bench Press",
-          exercise_order: 0,
-          reps: 5,
-          set_id: 10,
-          set_order: 0,
-          set_type: "working",
-          volume: 500,
-          weight: 100,
-          workout_date: "2026-06-12",
-          workout_id: 42,
-          workout_notes: "",
-          workout_focus: "Push",
-        },
-      ],
-    });
-
-    const { result } = renderHook(() =>
-      useNewWorkoutFormWorkflow({
-        user: null,
-        exercises: [{ id: 1, name: "Bench Press" }],
-        newWorkoutContext,
-        draftStorage,
-      }),
-    );
-
-    await act(async () => {
-      await result.current.repeatWorkout(42);
-    });
-
-    expect(result.current.pendingTemplateWorkoutId).toBe(42);
-    expect(mockFetchQuery).not.toHaveBeenCalled();
-
-    await act(async () => {
-      await result.current.replaceDraftWithPendingTemplate();
-    });
-
-    expect(draftStorage.save).toHaveBeenCalledWith(
-      expect.objectContaining({
-        workoutFocus: "Push",
-        exercises: [
-          {
-            name: "Bench Press",
-            sets: [{ reps: 5, setType: "working", weight: 100 }],
-          },
-        ],
-      }),
-      undefined,
-    );
-    expect(mockNavigate).toHaveBeenCalledWith({ search: {} });
-    expect(mockToastSuccess).toHaveBeenCalledWith("Loaded workout structure");
-  });
 
   it("clears the current draft and closes the clear dialog", () => {
     const draftStorage = createDraftStorage();

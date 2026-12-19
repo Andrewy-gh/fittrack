@@ -3,7 +3,6 @@ import { Suspense, type ReactNode } from "react";
 import { Navigate } from "@tanstack/react-router";
 import { type WorkoutFocus } from "@/features/workouts/api/workouts";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { X } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import type { ApplicationUser } from "@/lib/application-user";
@@ -37,13 +36,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 
 import { AddExerciseScreen } from "@/features/workouts/components/form/add-exercise-screen";
 import {
@@ -52,7 +44,6 @@ import {
   ExerciseSets,
 } from "@/features/workouts/components/form/exercise-screen";
 import { RecentSets } from "@/features/workouts/components/form/recent-sets-display";
-import { shouldShowRecentFocusAreaCard } from "@/features/workouts/components/form/workout-form-helpers";
 import {
   WorkoutExerciseCards,
   type WorkoutExerciseArrayField,
@@ -180,8 +171,7 @@ export function NewWorkoutPage({
     draftStorage,
     lunaEditor,
   });
-  const { form, focusAreaTemplates, latestWorkoutNote, originalContext } =
-    workoutForm;
+  const { form, latestWorkoutNote, originalContext } = workoutForm;
 
   const renderExerciseGoalSummary = (exercise: { name: string }) => {
     const exerciseGoalSummary = workoutForm.getExerciseGoalSummary(
@@ -415,53 +405,6 @@ export function NewWorkoutPage({
                 )}
               </form.Subscribe>
             )}
-            <form.Subscribe
-              selector={(state) =>
-                shouldShowRecentFocusAreaCard({
-                  focusAreaTemplateCount: focusAreaTemplates.length,
-                  isDirty: state.isDirty,
-                  value: state.values,
-                })
-              }
-            >
-              {(showRecentFocusAreaCard) =>
-                !lunaEditor && showRecentFocusAreaCard ? (
-                  <Card className="mb-4 p-4">
-                    <div className="space-y-3">
-                      <div className="space-y-2">
-                        <p className="text-sm font-semibold text-card-foreground">
-                          Start from a recent focus area
-                        </p>
-                        <p className="text-sm text-muted-foreground">
-                          Load the most recent workout for the focus area you
-                          want to train today.
-                        </p>
-                      </div>
-                      <Select
-                        onValueChange={(value) =>
-                          workoutForm.repeatWorkout(Number(value))
-                        }
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder="Choose a focus area" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {focusAreaTemplates.map((template) => (
-                            <SelectItem
-                              key={template.focus}
-                              value={String(template.workoutId)}
-                            >
-                              {template.focus}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </Card>
-                ) : null
-              }
-            </form.Subscribe>
-
             {latestWorkoutNote && (
               <div className="mb-4">
                 <LastWorkoutNoteSection workoutNote={latestWorkoutNote} />
@@ -544,32 +487,6 @@ export function NewWorkoutPage({
               </AlertDialogCancel>
               <AlertDialogAction onClick={workoutForm.clearForm}>
                 {search.assistantCopy ? "Discard changes" : "Clear draft"}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-        <AlertDialog
-          open={workoutForm.pendingTemplateWorkoutId !== null}
-          onOpenChange={(open) => {
-            if (!open) {
-              workoutForm.setPendingTemplateWorkoutId(null);
-            }
-          }}
-        >
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Replace current draft?</AlertDialogTitle>
-              <AlertDialogDescription>
-                Loading this focus-area template will replace the workout draft
-                already in progress.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Keep current draft</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={workoutForm.replaceDraftWithPendingTemplate}
-              >
-                Replace draft
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

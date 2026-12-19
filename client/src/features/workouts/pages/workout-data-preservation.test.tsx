@@ -148,7 +148,7 @@ it("keeps the workout open without a stale goal while account refresh is paused"
       <NewWorkoutPage
         user={user}
         exercises={[{ id: 17, name: "Pushups" }]}
-        newWorkoutContext={{ focusTemplates: [] }}
+        newWorkoutContext={{}}
         workoutsFocus={[]}
         search={{}}
         draftStorage={draftStorage}
@@ -206,7 +206,7 @@ it.each(["new", "edit"] as const)(
           <NewWorkoutPage
             user={user}
             exercises={[]}
-            newWorkoutContext={{ focusTemplates: [] }}
+            newWorkoutContext={{}}
             workoutsFocus={[]}
             search={{}}
             draftStorage={draftStorage}
@@ -425,7 +425,7 @@ async function openParityWorkout(
     <NewWorkoutPage
       user={user}
       exercises={[]}
-      newWorkoutContext={{ focusTemplates: [] }}
+      newWorkoutContext={{}}
       workoutsFocus={[]}
       search={{}}
       draftStorage={draftStorage}
@@ -585,7 +585,7 @@ it("previews logged weights in workout order and only copies matching blanks on 
     <NewWorkoutPage
       user={user}
       exercises={[]}
-      newWorkoutContext={{ focusTemplates: [] }}
+      newWorkoutContext={{}}
       workoutsFocus={[]}
       search={{}}
       draftStorage={storage}
@@ -710,7 +710,7 @@ it("offers live set suggestions when the imported chat has no historical snapsho
       <NewWorkoutPage
         user={user}
         exercises={[{ id: 17, name: "Pushups" }]}
-        newWorkoutContext={{ focusTemplates: [] }}
+        newWorkoutContext={{}}
         workoutsFocus={[]}
         search={{ exerciseIndex: 0 }}
         draftStorage={storage}
@@ -815,7 +815,7 @@ it.each([
       const { form } = useNewWorkoutFormWorkflow({
         user,
         exercises: [],
-        newWorkoutContext: { focusTemplates: [] },
+        newWorkoutContext: {},
         draftStorage,
       });
       return (
@@ -906,7 +906,7 @@ it.each([true, false])(
           <NewWorkoutPage
             user={user}
             exercises={[]}
-            newWorkoutContext={{ focusTemplates: [] }}
+            newWorkoutContext={{}}
             workoutsFocus={[]}
             search={{}}
             lunaEditor={{ userId: user.id, draft }}
@@ -984,7 +984,7 @@ it("saves a catalog exercise selected before a draft reload", async () => {
     const workflow = useNewWorkoutFormWorkflow({
       user,
       exercises: [],
-      newWorkoutContext: { focusTemplates: [] },
+      newWorkoutContext: {},
       draftStorage: createWorkoutDraftStorage(storage),
     });
     return adding ? (
@@ -1071,7 +1071,7 @@ it("keeps a selected date across rerenders and starts fresh drafts on clear and 
     const workflow = useNewWorkoutFormWorkflow({
       user,
       exercises: [],
-      newWorkoutContext: { focusTemplates: [] },
+      newWorkoutContext: {},
       draftStorage,
     });
     return (
@@ -1148,7 +1148,7 @@ it("resumes a timed lift, excludes pauses, and records actual rest across exerci
       <NewWorkoutPage
         user={user}
         exercises={[]}
-        newWorkoutContext={{ focusTemplates: [] }}
+        newWorkoutContext={{}}
         workoutsFocus={[]}
         draftStorage={draftStorage}
         search={{ exerciseIndex: index }}
@@ -1257,7 +1257,7 @@ it("resumes a timed lift, excludes pauses, and records actual rest across exerci
       <NewWorkoutPage
         user={user}
         exercises={[]}
-        newWorkoutContext={{ focusTemplates: [] }}
+        newWorkoutContext={{}}
         workoutsFocus={[]}
         draftStorage={draftStorage}
         search={{}}
@@ -1305,7 +1305,7 @@ it.each(["pause", "completed set", "timer reset"])(
       const { form } = useNewWorkoutFormWorkflow({
         user,
         exercises: [],
-        newWorkoutContext: { focusTemplates: [] },
+        newWorkoutContext: {},
         draftStorage: storage,
       });
       return (
@@ -1391,7 +1391,7 @@ it("offers an extra set after finishing a Luna chat plan and reopening it", asyn
       <NewWorkoutPage
         user={user}
         exercises={[]}
-        newWorkoutContext={{ focusTemplates: [] }}
+        newWorkoutContext={{}}
         workoutsFocus={[]}
         search={{ exerciseIndex: 0 }}
         lunaEditor={{ userId: user.id, draft }}
@@ -1453,7 +1453,7 @@ it("times untimed MCP draft sets in order without appending an extra row", async
     <NewWorkoutPage
       user={user}
       exercises={[]}
-      newWorkoutContext={{ focusTemplates: [] }}
+      newWorkoutContext={{}}
       workoutsFocus={[]}
       draftStorage={storage}
       search={{
@@ -1540,7 +1540,7 @@ it("shows rest immediately before the next planned set across and within exercis
     <NewWorkoutPage
       user={user}
       exercises={[]}
-      newWorkoutContext={{ focusTemplates: [] }}
+      newWorkoutContext={{}}
       workoutsFocus={[]}
       draftStorage={draftStorage}
       search={{ exerciseIndex: 1 }}
@@ -1598,7 +1598,7 @@ it("keeps rest attached to the right set after deleting an earlier row and cance
     <NewWorkoutPage
       user={user}
       exercises={[]}
-      newWorkoutContext={{ focusTemplates: [] }}
+      newWorkoutContext={{}}
       workoutsFocus={[]}
       draftStorage={storage}
       search={{ exerciseIndex: 0 }}
@@ -1663,7 +1663,7 @@ it("reopens an assistant copy untimed after an accidental start at home", async 
       <NewWorkoutPage
         user={user}
         exercises={[]}
-        newWorkoutContext={{ focusTemplates: [] }}
+        newWorkoutContext={{}}
         workoutsFocus={[]}
         search={{ assistantCopy: copy.id }}
         draftStorage={assistantCopyStorage(user.id, copy.id)}
@@ -1717,7 +1717,7 @@ it("asks users to check history before resaving an unlinked assistant copy", asy
     <NewWorkoutPage
       user={user}
       exercises={[]}
-      newWorkoutContext={{ focusTemplates: [] }}
+      newWorkoutContext={{}}
       workoutsFocus={[]}
       search={{ assistantCopy: copy.id }}
       draftStorage={storage}
@@ -1747,7 +1747,7 @@ it.each([false, true])(
       <NewWorkoutPage
         user={user}
         exercises={[]}
-        newWorkoutContext={{ focusTemplates: [] }}
+        newWorkoutContext={{}}
         workoutsFocus={[]}
         search={{ assistantCopy: copy.id }}
         draftStorage={storage}
@@ -1850,7 +1850,7 @@ it("confirms zero time, keeps measurements across reload and starts a fresh cloc
       <NewWorkoutPage
         user={user}
         exercises={[]}
-        newWorkoutContext={{ focusTemplates: [] }}
+        newWorkoutContext={{}}
         workoutsFocus={[]}
         search={{}}
         draftStorage={storage}
