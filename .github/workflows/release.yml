@@ -1,0 +1,120 @@
+name: Release
+
+on:
+  schedule:
+    # Twice a month on the 1st and 15th at 14:00 UTC (9:00 AM EST / 10:00 AM EDT).
+    - cron: '0 14 1,15 * *'
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: SemVer component to bump
+        required: true
+        default: minor
+        type: choice
+        options:
+          - minor
+          - patch
+          - major
+      dry_run:
+        description: Print the planned release without creating a tag or release
+        required: false
+        default: false
+        type: boolean
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'Andrewy-gh/fittrack'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Cut GitHub release from latest deployed commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUMP: ${{ inputs.bump || 'minor' }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          set -euo pipefail
+
+          target_sha="$(gh api \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/fly-deploy.yml/runs?branch=main&event=push&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // empty')"
+
+          if [[ ! "$target_sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Could not find a successful Fly Deploy run on main." >&2
+            exit 1
+          fi
+
+          if ! git merge-base --is-ancestor "$target_sha" HEAD; then
+            echo "Deployed commit $target_sha is not an ancestor of main." >&2
+            exit 1
+          fi
+
+          last_tag="$(git tag --list 'v*.*.*' --sort=-v:refname | awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/ { if (!found) { print; found=1 } }')"
+
+          if [[ -n "$last_tag" ]]; then
+            if ! git merge-base --is-ancestor "$last_tag" "$target_sha"; then
+              echo "Latest deployed commit $target_sha does not contain $last_tag; skipping." >&2
+              exit 0
+            fi
+
+            commit_count="$(git rev-list --count "${last_tag}..${target_sha}")"
+            if [[ "$commit_count" -eq 0 ]]; then
+              echo "No new deployed commits since $last_tag; skipping release."
+              exit 0
+            fi
+          else
+            commit_count="$(git rev-list --count "$target_sha")"
+          fi
+
+          base_version="${last_tag#v}"
+          base_version="${base_version:-0.0.0}"
+          IFS='.' read -r major minor patch <<< "$base_version"
+
+          case "$BUMP" in
+            major) next_tag="v$((major + 1)).0.0" ;;
+            minor) next_tag="v${major}.$((minor + 1)).0" ;;
+            patch) next_tag="v${major}.${minor}.$((patch + 1))" ;;
+            *)
+              echo "Unsupported bump type: $BUMP" >&2
+              exit 1
+              ;;
+          esac
+
+          echo "Last tag: ${last_tag:-none}"
+          echo "Target deployed SHA: $target_sha ($commit_count commits ahead)"
+          echo "Next tag: $next_tag (bump=$BUMP)"
+
+          if [[ "$DRY_RUN" == "true" ]]; then
+            echo "Dry run enabled; not creating release."
+            exit 0
+          fi
+
+          args=(
+            release create "$next_tag"
+            --target "$target_sha"
+            --title "$next_tag"
+            --generate-notes
+          )
+          if [[ -n "$last_tag" ]]; then
+            args+=(--notes-start-tag "$last_tag")
+          fi
+
+          gh "${args[@]}"
