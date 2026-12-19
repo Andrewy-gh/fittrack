@@ -2867,7 +2867,7 @@
                         "StackAuth": []
                     }
                 ],
-                "description": "Get the newest reusable workout per focus area plus the latest workout note for the authenticated user.",
+                "description": "Get the latest workout note for the authenticated user.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4707,28 +4707,6 @@
                 }
             }
         },
-        "workout.FocusTemplateResponse": {
-            "type": "object",
-            "required": [
-                "date",
-                "focus",
-                "workoutId"
-            ],
-            "properties": {
-                "date": {
-                    "type": "string",
-                    "example": "2023-01-01T15:04:05Z"
-                },
-                "focus": {
-                    "type": "string",
-                    "example": "Upper Body"
-                },
-                "workoutId": {
-                    "type": "integer",
-                    "example": 1
-                }
-            }
-        },
         "workout.LatestWorkoutNoteResponse": {
             "type": "object",
             "required": [
@@ -4841,12 +4819,6 @@
         "workout.NewWorkoutContextResponse": {
             "type": "object",
             "properties": {
-                "focusTemplates": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/workout.FocusTemplateResponse"
-                    }
-                },
                 "latestWorkoutNote": {
                     "$ref": "#/definitions/workout.LatestWorkoutNoteResponse"
                 }

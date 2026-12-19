@@ -73,11 +73,6 @@ func (m *MockWorkoutRepository) ListWorkouts(ctx context.Context, userID string)
 	return args.Get(0).([]db.Workout), args.Error(1)
 }
 
-func (m *MockWorkoutRepository) ListWorkoutFocusTemplates(ctx context.Context, userID string) ([]db.ListWorkoutFocusTemplatesRow, error) {
-	args := m.Called(ctx, userID)
-	return args.Get(0).([]db.ListWorkoutFocusTemplatesRow), args.Error(1)
-}
-
 func (m *MockWorkoutRepository) GetLatestWorkoutNote(ctx context.Context, userID string) (db.GetLatestWorkoutNoteRow, error) {
 	args := m.Called(ctx, userID)
 	return args.Get(0).(db.GetLatestWorkoutNoteRow), args.Error(1)

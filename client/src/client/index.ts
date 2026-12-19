@@ -371,7 +371,6 @@ export {
   type WorkoutDateIntent,
   type WorkoutEvidencePeriod,
   type WorkoutExerciseInput,
-  type WorkoutFocusTemplateResponse,
   type WorkoutLatestWorkoutNoteResponse,
   type WorkoutMuscleContribution,
   type WorkoutMuscleContributions,

@@ -4,30 +4,6 @@ SELECT id, date, notes, workout_focus, created_at, updated_at, date_intent, cale
 -- name: ListWorkouts :many
 SELECT assistant_draft_id, id, date, notes, workout_focus, created_at, updated_at, date_intent, calendar_date, duration_seconds FROM workout WHERE user_id = $1 ORDER BY date DESC, id DESC;
 
--- name: ListWorkoutFocusTemplates :many
-WITH ranked_focus_workouts AS (
-    SELECT
-        id AS workout_id,
-        date,
-        BTRIM(workout_focus)::VARCHAR(256) AS workout_focus,
-        ROW_NUMBER() OVER (
-            PARTITION BY LOWER(BTRIM(workout_focus))
-            ORDER BY date DESC, id DESC
-        ) AS rank
-    FROM workout
-    WHERE workout.user_id = $1
-      AND workout_focus IS NOT NULL
-      AND BTRIM(workout_focus) <> ''
-      AND EXISTS (
-          SELECT 1 FROM "set" s
-          WHERE s.workout_id = workout.id AND s.user_id = workout.user_id
-      )
-)
-SELECT workout_id, date, workout_focus
-FROM ranked_focus_workouts
-WHERE rank = 1
-ORDER BY date DESC, workout_id DESC;
-
 -- name: GetLatestWorkoutNote :one
 SELECT id AS workout_id, date, notes, date_intent, calendar_date
 FROM workout

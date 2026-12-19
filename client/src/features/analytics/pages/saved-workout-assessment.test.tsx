@@ -195,7 +195,7 @@ async function mountSavedWorkout(
     const workflow = useNewWorkoutFormWorkflow({
       user,
       exercises: oldExercises,
-      newWorkoutContext: { focusTemplates: [] },
+      newWorkoutContext: {},
       draftStorage,
     });
     return (

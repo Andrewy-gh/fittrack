@@ -108,7 +108,7 @@ function responseFor(path: string) {
     return { days: [{ count: revision }] };
   if (path.endsWith("/focus-values")) return [`focus-${revision}`];
   if (path.endsWith("/new-workout-context"))
-    return { focusTemplates: [{ focus: `focus-${revision}` }] };
+    return { latestWorkoutNote: { note: `note-${revision}` } };
   if (path === "/api/workouts/42")
     return {
       sets: [{ workout_id: 42, workout_notes: `note-${revision}` }],
@@ -398,7 +398,11 @@ describe("training mutations followed by authoritative reads", () => {
     });
     await act(async () => {
       await demo.result.current.mutateAsync({
-        body: { ...body, workoutFocus: "Demo-only-focus" },
+        body: {
+          ...body,
+          date: new Date().toISOString(),
+          notes: "Demo-only-note",
+        },
       });
     });
     await preloadNewWorkoutRouteData({ queryClient, user: null });
@@ -406,10 +410,9 @@ describe("training mutations followed by authoritative reads", () => {
       demoBefore.length + 1,
     );
     expect(
-      (
-        await queryClient.query(getDemoNewWorkoutContextQueryOptions())
-      ).focusTemplates?.map((template) => template.focus),
-    ).toContain("Demo-only-focus");
+      (await queryClient.query(getDemoNewWorkoutContextQueryOptions()))
+        .latestWorkoutNote?.note,
+    ).toBe("Demo-only-note");
     expect(queryClient.getQueryData(workoutsQueryOptions().queryKey)).toEqual(
       apiBefore,
     );
@@ -619,7 +622,7 @@ describe("training mutations followed by authoritative reads", () => {
         queryClient.getQueryData(
           getNewWorkoutContextQueryOptions(user).queryKey,
         ),
-      ).toEqual({ focusTemplates: [{ focus: "focus-1" }] });
+      ).toEqual({ latestWorkoutNote: { note: "note-1" } });
     });
   });
 

@@ -1571,25 +1571,6 @@ export const workout_ExerciseInputSchema = {
   },
 } as const;
 
-export const workout_FocusTemplateResponseSchema = {
-  type: "object",
-  required: ["date", "focus", "workoutId"],
-  properties: {
-    date: {
-      type: "string",
-      example: "2023-01-01T15:04:05Z",
-    },
-    focus: {
-      type: "string",
-      example: "Upper Body",
-    },
-    workoutId: {
-      type: "integer",
-      example: 1,
-    },
-  },
-} as const;
-
 export const workout_LatestWorkoutNoteResponseSchema = {
   type: "object",
   required: ["date", "note", "workoutId"],
@@ -1701,12 +1682,6 @@ export const workout_MuscleContributionsSchema = {
 export const workout_NewWorkoutContextResponseSchema = {
   type: "object",
   properties: {
-    focusTemplates: {
-      type: "array",
-      items: {
-        $ref: "#/definitions/workout.FocusTemplateResponse",
-      },
-    },
     latestWorkoutNote: {
       $ref: "#/definitions/workout.LatestWorkoutNoteResponse",
     },

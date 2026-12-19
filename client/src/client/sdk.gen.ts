@@ -1321,7 +1321,7 @@ export const getWorkoutsFocusValues = <ThrowOnError extends boolean = false>(
 /**
  * Get new workout context
  *
- * Get the newest reusable workout per focus area plus the latest workout note for the authenticated user.
+ * Get the latest workout note for the authenticated user.
  */
 export const getWorkoutsNewWorkoutContext = <
   ThrowOnError extends boolean = false,

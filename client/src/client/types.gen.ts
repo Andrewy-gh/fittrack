@@ -508,12 +508,6 @@ export type WorkoutExerciseInput = {
   sets: Array<WorkoutSetInput>;
 };
 
-export type WorkoutFocusTemplateResponse = {
-  date: string;
-  focus: string;
-  workoutId: number;
-};
-
 export type WorkoutLatestWorkoutNoteResponse = {
   date: string;
   dateIntent?: WorkoutDateIntent;
@@ -544,7 +538,6 @@ export type WorkoutMuscleContributions = {
 };
 
 export type WorkoutNewWorkoutContextResponse = {
-  focusTemplates?: Array<WorkoutFocusTemplateResponse>;
   latestWorkoutNote?: WorkoutLatestWorkoutNoteResponse;
 };
 

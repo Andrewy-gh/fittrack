@@ -106,7 +106,7 @@ func (h *WorkoutHandler) ListWorkoutFocusValues(w http.ResponseWriter, r *http.R
 // MARK: GetNewWorkoutContext
 // GetNewWorkoutContext godoc
 // @Summary Get new workout context
-// @Description Get the newest reusable workout per focus area plus the latest workout note for the authenticated user.
+// @Description Get the latest workout note for the authenticated user.
 // @Tags workouts
 // @Accept json
 // @Produce json
