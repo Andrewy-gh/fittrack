@@ -57,17 +57,19 @@ export default function config({ mode }) {
         name: "fittrack-offline-shell",
         generateBundle(_, bundle) {
           const shell = new Set();
+          /** @param {string} file */
           function include(file) {
             const chunk = bundle[file];
             if (chunk?.type !== "chunk" || shell.has(file)) return;
             shell.add(file);
-            for (const css of chunk.viteMetadata.importedCss) shell.add(css);
+            for (const css of chunk.viteMetadata?.importedCss ?? [])
+              shell.add(css);
             for (const dependency of chunk.imports) include(dependency);
           }
           for (const chunk of Object.values(bundle)) {
             if (chunk.type !== "chunk") continue;
             const source = chunk.facadeModuleId?.split("?")[0];
-            if (chunk.isEntry || offlineModules.has(source))
+            if (chunk.isEntry || (source && offlineModules.has(source)))
               include(chunk.fileName);
           }
           // Workbox reads these patterns at closeBundle, after Vite hashes the files.
