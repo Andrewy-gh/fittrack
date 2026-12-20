@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ChatRouteComponent,
   conversationDetail,
@@ -111,6 +111,8 @@ describe("ChatRouteComponent billing usage", () => {
     await waitFor(() => {
       expect(mockRefetchBillingStatus).toHaveBeenCalledTimes(1);
     });
+    // Billing can refresh before the first reply renderer has loaded.
+    await act(() => vi.dynamicImportSettled());
     expect(await screen.findByText("Completed answer")).toBeInTheDocument();
   });
 });
