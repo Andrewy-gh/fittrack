@@ -52,7 +52,7 @@ import { getExerciseListQueryOptions } from "@/features/exercises/api/exercise-q
 import { muscleContributionsQueryOptions } from "@/features/analytics/api/muscle-contributions";
 import { saveLatestWorkoutDraft } from "@/features/chat/utils/chat-session-workout-draft";
 import type { AIChatConversation } from "@/features/chat/api/ai-chat";
-import type { ChatSessionState } from "@/features/chat/utils/chat-session-types";
+
 import {
   NewWorkoutRouteComposition,
   preloadEditWorkoutRouteData,
@@ -215,24 +215,6 @@ it("refuses an exercise delete captured under a different owner", async () => {
   expect(revision).toBe(0);
 });
 
-function chatState() {
-  let saved: AIChatConversation | null = conversation;
-  let saving = false;
-  const state: ChatSessionState = {
-    setConversation: (value) => {
-      saved = typeof value === "function" ? value(saved) : value;
-    },
-    setIsSavingWorkoutDraft: (value) => {
-      saving = typeof value === "function" ? value(saving) : value;
-    },
-    setMessages: () => {},
-    setPrompt: () => {},
-    setIsLoadingConversation: () => {},
-    setLoadError: () => {},
-    setLatestWorkoutDraftMessageId: () => {},
-  };
-  return { state, saved: () => saved, saving: () => saving };
-}
 const body = {
   date: "2026-01-01T12:00:00Z",
   exercises: [
@@ -253,8 +235,8 @@ type Operation = (typeof operations)[number];
 async function write(
   operation: Operation,
   hooks: ReturnType<typeof mountMutations>,
-  chat: ReturnType<typeof chatState>,
-) {
+): Promise<AIChatConversation | null> {
+  let saved: AIChatConversation | null = null;
   await act(async () => {
     if (operation === "create")
       await hooks.result.current.create.mutateAsync({ body });
@@ -267,12 +249,12 @@ async function write(
         path: { id: 7 },
       });
     else
-      await saveLatestWorkoutDraft({
+      saved = await saveLatestWorkoutDraft({
         conversation,
-        state: chat.state,
         userId: "owner",
       });
   });
+  return saved;
 }
 
 function dependents() {
@@ -302,7 +284,6 @@ describe("training mutations followed by authoritative reads", () => {
   for (const operation of operations) {
     it(`${operation} refreshes active data and every warmed inactive dependent, without fetching inactive/demo/other-user data eagerly`, async () => {
       const hooks = mountMutations();
-      const chat = chatState();
       const options = dependents();
       const old = await Promise.all(
         options.map((option) =>
@@ -324,7 +305,7 @@ describe("training mutations followed by authoritative reads", () => {
       );
       const stop = observer.subscribe(() => {});
       reads.length = 0;
-      await write(operation, hooks, chat);
+      const saved = await write(operation, hooks);
       expect(observer.getCurrentResult().data).toEqual({
         days: [{ count: 1 }],
       });
@@ -356,18 +337,18 @@ describe("training mutations followed by authoritative reads", () => {
       );
       expect(queryClient.getQueryData(["unrelated"])).toBe("unchanged");
       if (operation === "chat")
-        expect(chat.saved()?.latest_workout_draft_status?.is_saved).toBe(true);
+        expect(saved?.latest_workout_draft_status?.is_saved).toBe(true);
       stop();
     });
     it(`${operation} rejection leaves cached reads and saved status unchanged`, async () => {
       const hooks = mountMutations();
-      const chat = chatState();
       const before = await queryClient.query(workoutsQueryOptions());
       reads.length = 0;
       rejectWrite = true;
-      if (operation === "chat") await write(operation, hooks, chat);
+      if (operation === "chat")
+        expect(await write(operation, hooks)).toBeNull();
       else
-        await expect(write(operation, hooks, chat)).rejects.toMatchObject({
+        await expect(write(operation, hooks)).rejects.toMatchObject({
           message: "Write rejected",
         });
       expect(
@@ -377,10 +358,6 @@ describe("training mutations followed by authoritative reads", () => {
         }),
       ).toEqual(before);
       expect(reads).toEqual([]);
-      expect(chat.saved()?.latest_workout_draft_status?.is_saved).not.toBe(
-        true,
-      );
-      expect(chat.saving()).toBe(false);
     });
   }
 
@@ -469,7 +446,7 @@ describe("training mutations followed by authoritative reads", () => {
       await waitFor(() => expect(queryClient.isFetching()).toBe(0));
       expect(queryClient.getQueryData(destination.queryKey)).toBeDefined();
       await router.navigate({ to: "/" });
-      await write("chat", hooks, chatState());
+      await write("chat", hooks);
       await router.navigate({ href: destination.href });
       await waitFor(() =>
         expect(queryClient.getQueryData(destination.queryKey)).toEqual(
@@ -600,7 +577,7 @@ describe("training mutations followed by authoritative reads", () => {
       params: { workoutId: 42 },
     });
     await router.navigate({ to: "/" });
-    await write("update", hooks, chatState());
+    await write("update", hooks);
     await router.navigate({ to: "/workouts/new" });
     await router.navigate({
       to: "/workouts/$workoutId/edit",
@@ -762,7 +739,6 @@ describe("training mutations followed by authoritative reads", () => {
 
   it("a dependent read failure does not turn a persisted chat save into a failed save", async () => {
     const hooks = mountMutations();
-    const chat = chatState();
     await queryClient.query(contributionDataQueryOptions());
     const observer = new QueryObserver(
       queryClient,
@@ -770,9 +746,8 @@ describe("training mutations followed by authoritative reads", () => {
     );
     const stop = observer.subscribe(() => {});
     rejectRead = true;
-    await write("chat", hooks, chat);
-    expect(chat.saved()?.latest_workout_draft_status?.is_saved).toBe(true);
-    expect(chat.saving()).toBe(false);
+    const saved = await write("chat", hooks);
+    expect(saved?.latest_workout_draft_status?.is_saved).toBe(true);
     expect(observer.getCurrentResult().isError).toBe(true);
     rejectRead = false;
     expect(await queryClient.query(contributionDataQueryOptions())).toEqual({

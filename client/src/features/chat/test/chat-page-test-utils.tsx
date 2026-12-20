@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { vi } from "vitest";
 import type {
   AIWorkoutDraft,
@@ -85,11 +86,19 @@ export const {
   mockBillingCancellationQueryResult,
 } = mocks;
 
-vi.mock(import("@tanstack/react-query"), async (importOriginal) => ({
-  ...(await importOriginal()),
-  useMutation: mockUseMutation,
-  useQuery: mockUseQuery,
-}));
+vi.mock(import("@tanstack/react-query"), async (importOriginal) => {
+  const original = await importOriginal();
+  return {
+    ...original,
+    useMutation: mocks.mockUseMutation,
+    useQuery: (options: Parameters<typeof original.useQuery>[0]) => {
+      const [scope] = options.queryKey;
+      return scope === "billing" || scope === "feature-access"
+        ? mocks.mockUseQuery(options)
+        : original.useQuery(options);
+    },
+  };
+});
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mockNavigate,
@@ -171,18 +180,21 @@ export function ChatRouteComponent({
 }: {
   userId?: string;
 } = {}) {
+  const [client] = useState(() => new QueryClient());
   return (
-    <ChatDraftProvider key={userId ?? "signed-out"}>
-      <CaptureChatDraftStore />
-      <ChatPage
-        userId={userId}
-        conversationId={parseConversationId(mockSearch.conversationId)}
-        conversationIdSearch={mockSearch.conversationId}
-        createChat={mockSearch.createChat}
-        checkout={mockSearch.checkout}
-        billing={mockSearch.billing}
-      />
-    </ChatDraftProvider>
+    <QueryClientProvider client={client}>
+      <ChatDraftProvider key={userId ?? "signed-out"}>
+        <CaptureChatDraftStore />
+        <ChatPage
+          userId={userId}
+          conversationId={parseConversationId(mockSearch.conversationId)}
+          conversationIdSearch={mockSearch.conversationId}
+          createChat={mockSearch.createChat}
+          checkout={mockSearch.checkout}
+          billing={mockSearch.billing}
+        />
+      </ChatDraftProvider>
+    </QueryClientProvider>
   );
 }
 

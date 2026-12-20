@@ -108,12 +108,7 @@ export function ChatPage({
     },
     [navigate],
   );
-  const historyEntry = useChatHistoryEntry({
-    userId,
-    conversationId,
-    shouldOpenLatestConversation: false,
-    onOpenConversation: openConversation,
-  });
+  const historyEntry = useChatHistoryEntry(userId);
   const {
     conversation,
     messages,
@@ -460,14 +455,10 @@ export function ChatPage({
           data-testid="chat-main-pane"
           className="mx-auto w-full min-w-0 max-w-3xl"
         >
-          {historyEntry.entryState.status === "openingLatestChat" ? (
-            <div className="text-sm text-muted-foreground">
-              Opening latest chat...
-            </div>
-          ) : historyEntry.entryState.status === "historyLoadError" ? (
+          {conversationId === null && historyEntry.error ? (
             <div className="flex flex-col gap-4">
               <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-                {historyEntry.entryState.message}
+                {historyEntry.error}
               </div>
               {emptyState}
             </div>
