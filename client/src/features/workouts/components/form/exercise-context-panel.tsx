@@ -12,7 +12,7 @@ function ExerciseContextCard({ goalSummary }: { goalSummary: string | null }) {
         <div className="space-y-2">
           <Badge
             variant="outline"
-            className="border-primary/20 bg-primary/10 text-primary"
+            className="border-primary/20 bg-primary/10 text-primary dark:border-brand-accent/40 dark:bg-brand-accent/15 dark:text-foreground"
           >
             Goal
           </Badge>

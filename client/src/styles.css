@@ -4,15 +4,6 @@
 
 @custom-variant dark (&:is(.dark *));
 
-body {
-  @apply m-0;
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Oxygen", "Ubuntu",
-    "Cantarell", "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
 code {
   font-family:
     source-code-pro, Menlo, Monaco, Consolas, "Courier New", monospace;
@@ -25,19 +16,20 @@ code {
   --card-foreground: oklch(0.2316 0.0038 286.0989);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.2316 0.0038 286.0989);
-  --primary: oklch(0.6497 0.2383 17.8982);
+  --primary: oklch(0.54 0.22 14);
   --primary-foreground: oklch(1 0 0);
+  --brand-accent: oklch(0.6497 0.2383 17.8982);
   --secondary: oklch(0.9626 0.0066 286.2742);
   --secondary-foreground: oklch(0.2316 0.0038 286.0989);
   --muted: oklch(0.9626 0.0066 286.2742);
   --muted-foreground: oklch(0.5007 0.0047 286.2288);
   --accent: oklch(0.9626 0.0066 286.2742);
   --accent-foreground: oklch(0 0 0);
-  --destructive: oklch(0.6542 0.2321 28.6592);
+  --destructive: oklch(0.505 0.213 27.518);
   --destructive-foreground: oklch(1 0 0);
   --border: oklch(0.9233 0.0067 286.2674);
   --input: oklch(1 0 0);
-  --ring: oklch(0.6497 0.2383 17.8982);
+  --ring: oklch(0.54 0.22 14);
   --chart-1: oklch(0.6542 0.2321 28.6592);
   --chart-2: oklch(0.6028 0.2177 257.4239);
   --chart-3: oklch(0.7303 0.1944 147.4439);
@@ -45,32 +37,34 @@ code {
   --chart-5: oklch(0.6149 0.2129 312.4106);
   --sidebar: oklch(0.9821 0 0);
   --sidebar-foreground: oklch(0.2316 0.0038 286.0989);
-  --sidebar-primary: oklch(0.6497 0.2383 17.8982);
+  --sidebar-primary: oklch(0.54 0.22 14);
   --sidebar-primary-foreground: oklch(1 0 0);
   --sidebar-accent: oklch(0.9626 0.0066 286.2742);
   --sidebar-accent-foreground: oklch(0.2316 0.0038 286.0989);
   --sidebar-border: oklch(0.9233 0.0067 286.2674);
-  --sidebar-ring: oklch(0.6497 0.2383 17.8982);
-  --font-sans: Inter, sans-serif;
+  --sidebar-ring: oklch(0.54 0.22 14);
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, Oxygen, Ubuntu, Cantarell, "Fira Sans", "Droid Sans",
+    "Helvetica Neue", sans-serif;
   --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
   --font-mono: Menlo, Monaco, "Courier New", monospace;
   --radius: 0.75rem;
   /* Width of the expanded chat history rail; the chat page derives its centered
      gutter from this (see --spacing-chat-gutter below). */
   --chat-sidebar-w: 18rem;
-  --shadow-2xs: 0px 4px 16px -2px hsl(0 0% 0% / 0.03);
-  --shadow-xs: 0px 4px 16px -2px hsl(0 0% 0% / 0.03);
+  --shadow-2xs: 0 1px 1px 0 hsl(0 0% 0% / 0.03);
+  --shadow-xs: 0 1px 2px 0 hsl(0 0% 0% / 0.04);
   --shadow-sm:
-    0px 4px 16px -2px hsl(0 0% 0% / 0.05), 0px 1px 2px -3px hsl(0 0% 0% / 0.05);
-  --shadow:
-    0px 4px 16px -2px hsl(0 0% 0% / 0.05), 0px 1px 2px -3px hsl(0 0% 0% / 0.05);
+    0 1px 3px 0 hsl(0 0% 0% / 0.06), 0 1px 2px -1px hsl(0 0% 0% / 0.04);
+  --shadow: 0 1px 3px 0 hsl(0 0% 0% / 0.07), 0 1px 2px -1px hsl(0 0% 0% / 0.05);
   --shadow-md:
-    0px 4px 16px -2px hsl(0 0% 0% / 0.05), 0px 2px 4px -3px hsl(0 0% 0% / 0.05);
+    0 4px 8px -2px hsl(0 0% 0% / 0.07), 0 2px 4px -2px hsl(0 0% 0% / 0.05);
   --shadow-lg:
-    0px 4px 16px -2px hsl(0 0% 0% / 0.05), 0px 4px 6px -3px hsl(0 0% 0% / 0.05);
+    0 10px 18px -4px hsl(0 0% 0% / 0.09), 0 4px 6px -4px hsl(0 0% 0% / 0.05);
   --shadow-xl:
-    0px 4px 16px -2px hsl(0 0% 0% / 0.05), 0px 8px 10px -3px hsl(0 0% 0% / 0.05);
-  --shadow-2xl: 0px 4px 16px -2px hsl(0 0% 0% / 0.13);
+    0 20px 25px -5px hsl(0 0% 0% / 0.1), 0 8px 10px -6px hsl(0 0% 0% / 0.06);
+  --shadow-2xl: 0 25px 50px -12px hsl(0 0% 0% / 0.2);
   --tracking-normal: 0rem;
   --spacing: 0.25rem;
   --shadow-color: #000000;
@@ -83,14 +77,15 @@ code {
 }
 
 .dark {
-  --background: oklch(0 0 0);
+  --background: oklch(0.13 0 0);
   --foreground: oklch(0.9707 0.0027 286.3504);
   --card: oklch(0.1822 0 0);
   --card-foreground: oklch(0.9707 0.0027 286.3504);
   --popover: oklch(0.2273 0.0038 286.0916);
   --popover-foreground: oklch(0.9707 0.0027 286.3504);
-  --primary: oklch(0.6497 0.2383 17.8982);
+  --primary: oklch(0.54 0.22 14);
   --primary-foreground: oklch(1 0 0);
+  --brand-accent: oklch(0.6497 0.2383 17.8982);
   --secondary: oklch(0.2273 0.0038 286.0916);
   --secondary-foreground: oklch(0.9707 0.0027 286.3504);
   --muted: oklch(0.2273 0.0038 286.0916);
@@ -107,31 +102,33 @@ code {
   --chart-3: oklch(0.7303 0.1944 147.4439);
   --chart-4: oklch(0.7652 0.1752 62.5738);
   --chart-5: oklch(0.6149 0.2129 312.4106);
-  --sidebar: oklch(0 0 0);
+  --sidebar: oklch(0.13 0 0);
   --sidebar-foreground: oklch(0.9707 0.0027 286.3504);
-  --sidebar-primary: oklch(0.6497 0.2383 17.8982);
+  --sidebar-primary: oklch(0.54 0.22 14);
   --sidebar-primary-foreground: oklch(1 0 0);
   --sidebar-accent: oklch(0.2273 0.0038 286.0916);
   --sidebar-accent-foreground: oklch(0.9707 0.0027 286.3504);
   --sidebar-border: oklch(0.2686 0 0);
   --sidebar-ring: oklch(0.6497 0.2383 17.8982);
-  --font-sans: Inter, sans-serif;
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, Oxygen, Ubuntu, Cantarell, "Fira Sans", "Droid Sans",
+    "Helvetica Neue", sans-serif;
   --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
   --font-mono: Menlo, Monaco, "Courier New", monospace;
   --radius: 0.75rem;
-  --shadow-2xs: 0px 4px 16px -2px hsl(0 0% 0% / 0.05);
-  --shadow-xs: 0px 4px 16px -2px hsl(0 0% 0% / 0.05);
+  --shadow-2xs: 0 1px 1px 0 hsl(0 0% 0% / 0.12);
+  --shadow-xs: 0 1px 2px 0 hsl(0 0% 0% / 0.18);
   --shadow-sm:
-    0px 4px 16px -2px hsl(0 0% 0% / 0.1), 0px 1px 2px -3px hsl(0 0% 0% / 0.1);
-  --shadow:
-    0px 4px 16px -2px hsl(0 0% 0% / 0.1), 0px 1px 2px -3px hsl(0 0% 0% / 0.1);
+    0 1px 3px 0 hsl(0 0% 0% / 0.24), 0 1px 2px -1px hsl(0 0% 0% / 0.16);
+  --shadow: 0 1px 3px 0 hsl(0 0% 0% / 0.26), 0 1px 2px -1px hsl(0 0% 0% / 0.18);
   --shadow-md:
-    0px 4px 16px -2px hsl(0 0% 0% / 0.1), 0px 2px 4px -3px hsl(0 0% 0% / 0.1);
+    0 4px 8px -2px hsl(0 0% 0% / 0.28), 0 2px 4px -2px hsl(0 0% 0% / 0.2);
   --shadow-lg:
-    0px 4px 16px -2px hsl(0 0% 0% / 0.1), 0px 4px 6px -3px hsl(0 0% 0% / 0.1);
+    0 10px 18px -4px hsl(0 0% 0% / 0.34), 0 4px 6px -4px hsl(0 0% 0% / 0.22);
   --shadow-xl:
-    0px 4px 16px -2px hsl(0 0% 0% / 0.1), 0px 8px 10px -3px hsl(0 0% 0% / 0.1);
-  --shadow-2xl: 0px 4px 16px -2px hsl(0 0% 0% / 0.25);
+    0 20px 25px -5px hsl(0 0% 0% / 0.4), 0 8px 10px -6px hsl(0 0% 0% / 0.26);
+  --shadow-2xl: 0 25px 50px -12px hsl(0 0% 0% / 0.5);
   --shadow-color: #000000;
   --shadow-opacity: 0.1;
   --shadow-blur: 16px;
@@ -151,6 +148,7 @@ code {
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-brand-accent: var(--brand-accent);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -176,7 +174,7 @@ code {
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  --font-sans: Inter, sans-serif;
+  --font-sans: var(--font-sans);
   --font-mono: Menlo, Monaco, "Courier New", monospace;
   --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
 
@@ -216,10 +214,6 @@ code {
   --color-shadow-color: var(--shadow-color);
 }
 
-body {
-  letter-spacing: var(--tracking-normal);
-}
-
 @keyframes workout-card-wiggle {
   0% {
     transform: rotate(-0.85deg) translateY(0);
@@ -243,10 +237,13 @@ body {
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground m-0;
+    font-family: var(--font-sans);
     letter-spacing: var(--tracking-normal);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 }

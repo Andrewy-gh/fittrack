@@ -1,8 +1,8 @@
 import { ExerciseClassification } from "./exercise-classification";
 import { ExerciseDemonstration } from "./exercise-demonstration";
 import { featureFlags } from "@/lib/feature-flags";
-import { useMemo, useState } from "react";
-import { ArrowDownAz, ArrowUpAz } from "lucide-react";
+import { type MouseEvent, useMemo, useRef, useState } from "react";
+import { ArrowDownWideNarrow, ArrowUpNarrowWide } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Toggle } from "@/components/ui/toggle";
 import {
@@ -61,31 +61,63 @@ export function ExerciseDetail({
   onItemsPerPageChange,
   onPageChange,
 }: ExerciseDetailProps) {
-  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
-  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const editTriggerRef = useRef<HTMLButtonElement>(null);
+  const deleteTriggerRef = useRef<HTMLButtonElement>(null);
+  const [activeDialog, setActiveDialog] = useState<"edit" | "delete" | null>(
+    null,
+  );
 
-  const safeExerciseSets = Array.isArray(exerciseSets) ? exerciseSets : [];
+  const safeExerciseSets = useMemo(
+    () => (Array.isArray(exerciseSets) ? exerciseSets : []),
+    [exerciseSets],
+  );
 
-  const totalSets = safeExerciseSets.length;
-  const uniqueWorkouts = new Set(safeExerciseSets.map((set) => set.workout_id))
-    .size;
-  const weights = safeExerciseSets.map((set) => set.weight || 0);
-  const volumes = safeExerciseSets.map((set) => set.volume);
+  const {
+    totalSets,
+    uniqueWorkouts,
+    averageWeight,
+    maxWeight,
+    averageVolume,
+    maxVolume,
+  } = useMemo(() => {
+    const count = safeExerciseSets.length;
+    if (count === 0) {
+      return {
+        totalSets: 0,
+        uniqueWorkouts: 0,
+        averageWeight: 0,
+        maxWeight: 0,
+        averageVolume: 0,
+        maxVolume: 0,
+      };
+    }
+    const workoutIds = new Set<number>();
+    let sumWeight = 0;
+    let peakWeight = 0;
+    let sumVolume = 0;
+    let peakVolume = 0;
+    for (const set of safeExerciseSets) {
+      workoutIds.add(set.workout_id);
+      const weight = set.weight || 0;
+      sumWeight += weight;
+      if (weight > peakWeight) peakWeight = weight;
+      sumVolume += set.volume;
+      if (set.volume > peakVolume) peakVolume = set.volume;
+    }
+    return {
+      totalSets: count,
+      uniqueWorkouts: workoutIds.size,
+      averageWeight: sumWeight / count,
+      maxWeight: peakWeight,
+      averageVolume: Math.round(sumVolume / count),
+      maxVolume: peakVolume,
+    };
+  }, [safeExerciseSets]);
 
-  const averageWeight =
-    totalSets > 0
-      ? weights.reduce((sum, weight) => sum + weight, 0) / weights.length
-      : 0;
-  const maxWeight = totalSets > 0 ? Math.max(...weights) : 0;
-  const averageVolume =
-    totalSets > 0
-      ? Math.round(
-          volumes.reduce((sum, volume) => sum + volume, 0) / volumes.length,
-        )
-      : 0;
-  const maxVolume = totalSets > 0 ? Math.max(...volumes) : 0;
-
-  const sortedExerciseSets = sortByExerciseAndSetOrder(safeExerciseSets);
+  const sortedExerciseSets = useMemo(
+    () => sortByExerciseAndSetOrder(safeExerciseSets),
+    [safeExerciseSets],
+  );
 
   const workoutEntries = useMemo<ExerciseWorkoutEntry[]>(() => {
     const groups = new Map<
@@ -139,17 +171,19 @@ export function ExerciseDetail({
 
   const exerciseName = exercise.name;
 
-  const handleOpenEditDialog = () => {
-    setIsEditDialogOpen(true);
+  const handleOpenEditDialog = (event?: MouseEvent<HTMLButtonElement>) => {
+    editTriggerRef.current = event?.currentTarget ?? null;
+    setActiveDialog("edit");
   };
 
-  const handleOpenDeleteDialog = () => {
-    setIsDeleteDialogOpen(true);
+  const handleOpenDeleteDialog = (event?: MouseEvent<HTMLButtonElement>) => {
+    deleteTriggerRef.current = event?.currentTarget ?? null;
+    setActiveDialog("delete");
   };
 
   return (
-    <main>
-      <div className="max-w-lg mx-auto space-y-6 px-4 pb-8">
+    <main id="main-content">
+      <div className="max-w-2xl mx-auto space-y-6 px-4 pb-8">
         <ExerciseDetailHeader
           exerciseName={exerciseName}
           onEdit={handleOpenEditDialog}
@@ -211,7 +245,7 @@ export function ExerciseDetail({
           <h2 className="text-xl font-semibold">Workouts</h2>
           <div className="flex items-end justify-between gap-4 px-1">
             <div className="space-y-1.5">
-              <Label className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              <Label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Sort Order
               </Label>
               <Toggle
@@ -219,16 +253,16 @@ export function ExerciseDetail({
                 onPressedChange={(pressed) =>
                   onSortOrderChange(pressed ? "asc" : "desc")
                 }
-                aria-label="Toggle sort order"
+                aria-label={`Sort order: ${sortOrder === "asc" ? "Ascending" : "Descending"}`}
                 className="inline-flex items-center justify-center gap-2 px-3 py-1.5"
               >
                 <span className="text-sm">
                   {sortOrder === "asc" ? "Ascending" : "Descending"}
                 </span>
                 {sortOrder === "asc" ? (
-                  <ArrowUpAz className="w-4 h-4 opacity-70" />
+                  <ArrowUpNarrowWide className="w-4 h-4 opacity-70" />
                 ) : (
-                  <ArrowDownAz className="w-4 h-4 opacity-70" />
+                  <ArrowDownWideNarrow className="w-4 h-4 opacity-70" />
                 )}
               </Toggle>
             </div>
@@ -236,7 +270,7 @@ export function ExerciseDetail({
             <div className="space-y-1.5">
               <Label
                 htmlFor="items-per-page"
-                className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
+                className="text-xs font-medium uppercase tracking-wide text-muted-foreground"
               >
                 Show
               </Label>
@@ -273,16 +307,18 @@ export function ExerciseDetail({
           onPageChange={onPageChange}
         />
         <ExerciseEditDialog
-          isOpen={isEditDialogOpen}
-          onOpenChange={setIsEditDialogOpen}
+          triggerRef={editTriggerRef}
+          isOpen={activeDialog === "edit"}
+          onOpenChange={(open) => setActiveDialog(open ? "edit" : null)}
           exerciseId={exerciseId}
           exerciseName={exerciseName}
           isDemoMode={isDemoMode}
         />
         <ExerciseDeleteDialog
+          triggerRef={deleteTriggerRef}
           userId={exercise.user_id}
-          isOpen={isDeleteDialogOpen}
-          onOpenChange={setIsDeleteDialogOpen}
+          isOpen={activeDialog === "delete"}
+          onOpenChange={(open) => setActiveDialog(open ? "delete" : null)}
           exerciseId={exerciseId}
           isDemoMode={isDemoMode}
         />

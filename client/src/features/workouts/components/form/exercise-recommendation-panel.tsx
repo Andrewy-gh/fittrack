@@ -136,7 +136,7 @@ export function ExerciseRecommendationPanel({
                         setReadiness(value);
                       }}
                     />
-                    <span className="flex aspect-[16/7] items-center justify-center gap-2 rounded-md border text-sm text-muted-foreground transition-colors peer-checked:border-primary peer-checked:bg-primary/10 peer-checked:text-primary peer-focus-visible:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2">
+                    <span className="flex aspect-[16/7] items-center justify-center gap-2 rounded-md border text-sm text-muted-foreground transition-colors peer-checked:border-primary peer-checked:bg-primary/10 peer-checked:text-primary dark:peer-checked:text-brand-accent peer-focus-visible:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2">
                       <Icon
                         className="size-5"
                         aria-hidden="true"

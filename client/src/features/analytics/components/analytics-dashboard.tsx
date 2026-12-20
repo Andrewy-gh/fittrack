@@ -1,6 +1,6 @@
 import { TrainingAssessment } from "@/features/analytics/components/training-assessment";
 import { featureFlags } from "@/lib/feature-flags";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 
 import type {
   ExerciseExerciseResponse,
@@ -10,7 +10,7 @@ import type {
 import { ExerciseMetricCharts } from "@/features/exercises/components/exercise-metric-charts";
 import { GenericCombobox } from "@/components/generic-combobox";
 import { Card, CardContent } from "@/components/ui/card";
-import { Spinner } from "@/components/ui/spinner";
+import { Skeleton } from "@/components/ui/skeleton";
 import { WorkoutContributionGraph } from "@/features/workouts/components/workout-contribution-graph";
 import { getWorkoutSummary } from "@/features/analytics/utils/analytics-workouts";
 import { AnalyticsSummaryCards } from "@/features/analytics/components/analytics-summary-cards";
@@ -44,7 +44,10 @@ export function AnalyticsDashboard({
   workoutFocusValues = [],
 }: AnalyticsDashboardProps) {
   const pendingScrollPosition = useRef<{ x: number; y: number } | null>(null);
-  const summary = getWorkoutSummary(workoutContributionData?.days);
+  const summary = useMemo(
+    () => getWorkoutSummary(workoutContributionData?.days),
+    [workoutContributionData?.days],
+  );
 
   useLayoutEffect(() => {
     if (isLoadingDetails || !selectedExerciseId) return;
@@ -63,17 +66,35 @@ export function AnalyticsDashboard({
 
   if (isLoadingExercises) {
     return (
-      <main>
-        <div className="max-w-lg mx-auto space-y-8 px-4 pb-8">
+      <main id="main-content">
+        <div className="max-w-2xl mx-auto space-y-8 px-4 pb-8">
           <div className="pt-4">
             <h1 className="text-3xl font-bold tracking-tight">Analytics</h1>
           </div>
 
-          <Card>
-            <CardContent className="py-6 text-sm text-muted-foreground">
-              Loading analytics...
-            </CardContent>
-          </Card>
+          <div
+            role="status"
+            aria-label="Loading analytics"
+            className="space-y-6"
+          >
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <Card
+                  key={idx}
+                  className="gap-2 p-4"
+                >
+                  <Skeleton className="h-4 w-24" />
+                  <Skeleton className="h-8 w-16" />
+                </Card>
+              ))}
+            </div>
+            <Card>
+              <CardContent className="space-y-3 py-2">
+                <Skeleton className="h-5 w-40" />
+                <Skeleton className="h-[160px] w-full" />
+              </CardContent>
+            </Card>
+          </div>
         </div>
       </main>
     );
@@ -81,13 +102,10 @@ export function AnalyticsDashboard({
 
   if (exercises.length === 0) {
     return (
-      <main>
-        <div className="max-w-lg mx-auto space-y-8 px-4 pb-8">
-          <div className="space-y-2 pt-4">
+      <main id="main-content">
+        <div className="max-w-2xl mx-auto space-y-8 px-4 pb-8">
+          <div className="pt-4">
             <h1 className="text-3xl font-bold tracking-tight">Analytics</h1>
-            <p className="text-sm text-muted-foreground">
-              Review workout consistency and exercise progress in one place.
-            </p>
           </div>
 
           <Card>
@@ -105,13 +123,10 @@ export function AnalyticsDashboard({
     "";
 
   return (
-    <main>
-      <div className="max-w-lg mx-auto space-y-8 px-4 pb-8">
-        <div className="space-y-2 pt-4">
+    <main id="main-content">
+      <div className="max-w-2xl mx-auto space-y-8 px-4 pb-8">
+        <div className="pt-4">
           <h1 className="text-3xl font-bold tracking-tight">Analytics</h1>
-          <p className="text-sm text-muted-foreground">
-            Review workout consistency and exercise progress in one place.
-          </p>
         </div>
 
         <AnalyticsSummaryCards summary={summary} />
@@ -123,9 +138,13 @@ export function AnalyticsDashboard({
             variant="inline"
           />
         ) : (
-          <Card>
-            <CardContent className="py-6 text-sm text-muted-foreground">
-              Loading workout trends...
+          <Card
+            role="status"
+            aria-label="Loading workout trends"
+          >
+            <CardContent className="space-y-3 py-2">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-[160px] w-full" />
             </CardContent>
           </Card>
         )}
@@ -136,22 +155,25 @@ export function AnalyticsDashboard({
             focusValues={workoutFocusValues}
           />
         ) : (
-          <Card>
-            <CardContent className="py-6 text-sm text-muted-foreground">
-              Loading workout volume...
+          <Card
+            role="status"
+            aria-label="Loading workout volume"
+          >
+            <CardContent className="space-y-4 py-2">
+              <Skeleton className="h-6 w-44" />
+              <div className="flex justify-center">
+                <Skeleton className="h-9 w-56" />
+              </div>
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-[280px] w-full" />
             </CardContent>
           </Card>
         )}
 
         <section className="space-y-4">
-          <div className="space-y-2">
-            <h2 className="text-2xl font-semibold tracking-tight">
-              Exercise Progress
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Pick an exercise to inspect how session metrics move over time.
-            </p>
-          </div>
+          <h2 className="text-2xl font-semibold tracking-tight">
+            Exercise Progress
+          </h2>
 
           <div className="flex justify-center">
             <GenericCombobox
@@ -179,19 +201,31 @@ export function AnalyticsDashboard({
           <div
             role="status"
             aria-live="polite"
-            className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground"
+            aria-label="Loading exercise metrics"
+            className="space-y-4"
           >
-            <Spinner
-              size="small"
-              className="text-primary"
-            />
-            <span>Loading exercise metrics...</span>
+            <div className="flex justify-center">
+              <Skeleton className="h-9 w-56" />
+            </div>
+            <Card>
+              <CardContent className="space-y-3 py-2">
+                <Skeleton className="h-6 w-48" />
+                <Skeleton className="h-4 w-64" />
+                <Skeleton className="h-[280px] w-full" />
+              </CardContent>
+            </Card>
+            <div className="flex items-center justify-between">
+              <Skeleton className="h-9 w-24" />
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-9 w-24" />
+            </div>
           </div>
         ) : (
           <ExerciseMetricCharts
             exerciseId={selectedExerciseId}
             exerciseSets={exerciseSets}
             isDemoMode={isDemoMode}
+            hideHeading
           />
         )}
       </div>

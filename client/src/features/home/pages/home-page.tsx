@@ -19,87 +19,98 @@ export function HomePage({ user }: { user: ApplicationUser | null }) {
           : "min-h-screen"
       }
     >
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-md focus:ring-2 focus:ring-ring"
+      >
+        Skip to main content
+      </a>
       <LandingTopBar user={user} />
       {showPwaGuestBottomBar ? <AppBottomBar user={user} /> : null}
 
-      <section className="px-6 pb-16 pt-24">
-        <div className="@container mx-auto max-w-7xl">
-          <div className="space-y-6 text-center">
-            {/* Use the content width, excluding padding and visible scrollbars. */}
-            <h1 className="text-[length:clamp(1.5rem,calc(100cqw/10.2),4.5rem)] font-bold leading-snug tracking-wide text-foreground">
-              Track your workouts
-            </h1>
-            <p className="mx-auto max-w-3xl text-lg leading-relaxed text-muted-foreground">
-              Log sets and review your training history.
-            </p>
-            <div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
-              <Button
-                size="lg"
-                className="bg-primary px-8 py-4 text-primary-foreground hover:bg-primary/90"
-                asChild
-              >
-                <Link
-                  to="/workouts"
-                  preload={false}
+      <main id="main-content">
+        <section className="px-6 pb-16 pt-24">
+          <div className="@container mx-auto max-w-7xl">
+            <div className="space-y-6 text-center">
+              {/* Use the content width, excluding padding and visible scrollbars. */}
+              <h1 className="text-[length:clamp(1.5rem,calc(100cqw/10.2),4.5rem)] font-bold leading-snug tracking-wide text-foreground">
+                Track your workouts
+              </h1>
+              <p className="mx-auto max-w-3xl text-lg leading-relaxed text-muted-foreground">
+                Log sets and review your training history.
+              </p>
+              <div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
+                <Button
+                  size="lg"
+                  className="bg-primary px-8 py-4 text-primary-foreground hover:bg-primary/90"
+                  asChild
                 >
-                  {user ? "Open workouts" : "Try the workout demo"}
-                </Link>
-              </Button>
-              <Button
-                size="lg"
-                variant="outline"
-                className="border-border bg-transparent px-8 py-4 text-muted-foreground hover:bg-background/50"
-                asChild
-              >
-                <Link
-                  to="/exercises"
-                  preload={false}
+                  <Link
+                    to="/workouts"
+                    preload={false}
+                  >
+                    {user ? "Open workouts" : "Try the workout demo"}
+                  </Link>
+                </Button>
+                <Button
+                  size="lg"
+                  variant="outline"
+                  className="border-border bg-transparent px-8 py-4 text-muted-foreground hover:bg-background/50"
+                  asChild
                 >
-                  Browse exercise history
-                </Link>
-              </Button>
-            </div>
-            {user ? null : (
-              <p className="text-sm text-muted-foreground">
-                No account needed to try.
-              </p>
-            )}
-          </div>
-        </div>
-      </section>
-
-      <HowItWorks />
-
-      <section
-        aria-labelledby="also-in-fittrack-heading"
-        className="px-6 py-16"
-      >
-        <div className="mx-auto max-w-4xl">
-          <h2
-            id="also-in-fittrack-heading"
-            className="mb-8 text-center text-2xl font-semibold text-foreground"
-          >
-            Also in FitTrack
-          </h2>
-          <div className="grid gap-8 md:grid-cols-2">
-            <div>
-              <h3 className="text-lg font-semibold text-foreground">
-                Exercise goals
-              </h3>
-              <p className="mt-2 leading-7 text-muted-foreground">
-                Set a target weight, reps, or weekly frequency for any exercise.
-              </p>
-            </div>
-            <div>
-              <h3 className="text-lg font-semibold text-foreground">AI Chat</h3>
-              <p className="mt-2 leading-7 text-muted-foreground">
-                Ask about your training and get workout drafts you can save.
-                Requires sign-in; paid after a 7-day trial of 30 prompts.
-              </p>
+                  <Link
+                    to="/exercises"
+                    preload={false}
+                  >
+                    Browse exercise history
+                  </Link>
+                </Button>
+              </div>
+              {user ? null : (
+                <p className="text-sm text-muted-foreground">
+                  No account needed to try.
+                </p>
+              )}
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+
+        <HowItWorks />
+
+        <section
+          aria-labelledby="also-in-fittrack-heading"
+          className="px-6 py-16"
+        >
+          <div className="mx-auto max-w-4xl">
+            <h2
+              id="also-in-fittrack-heading"
+              className="mb-8 text-center text-2xl font-semibold text-foreground"
+            >
+              Also in FitTrack
+            </h2>
+            <div className="grid gap-8 md:grid-cols-2">
+              <div>
+                <h3 className="text-lg font-semibold text-foreground">
+                  Exercise goals
+                </h3>
+                <p className="mt-2 leading-7 text-muted-foreground">
+                  Set a target weight, reps, or weekly frequency for any
+                  exercise.
+                </p>
+              </div>
+              <div>
+                <h3 className="text-lg font-semibold text-foreground">
+                  AI Chat
+                </h3>
+                <p className="mt-2 leading-7 text-muted-foreground">
+                  Ask about your training and get workout drafts you can save.
+                  Requires sign-in; paid after a 7-day trial of 30 prompts.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
 
       <footer className="border-t border-border px-6 py-8">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
@@ -107,13 +118,13 @@ export function HomePage({ user }: { user: ApplicationUser | null }) {
           <div className="flex gap-4">
             <Link
               to="/privacy"
-              className="hover:text-foreground"
+              className="inline-flex min-h-6 items-center hover:text-foreground"
             >
               Privacy Policy
             </Link>
             <a
               href="mailto:support@fittrack.andrewy.me"
-              className="hover:text-foreground"
+              className="inline-flex min-h-6 items-center hover:text-foreground"
             >
               Support
             </a>

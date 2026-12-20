@@ -88,7 +88,7 @@ test("times a lift, carry and cardio on a phone, then saves the session", async 
   ).toBe(true);
   await expect(page.getByText(/50 lb\/hand · 40 m/)).toBeVisible();
   await expect(page.getByText(/6 mph ·/)).toBeVisible();
-  await expect(page.getByText("135 lbs", { exact: true })).toBeVisible();
+  await expect(page.getByText("135 lb", { exact: true })).toBeVisible();
 });
 
 test("advances through untimed rows on a phone and keeps the count on cancel", async ({

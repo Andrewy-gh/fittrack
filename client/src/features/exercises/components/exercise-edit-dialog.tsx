@@ -9,12 +9,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { validateWorkoutText } from "@/lib/workout-text";
-import { useState } from "react";
+import { type RefObject, useEffect, useState } from "react";
 import { useRenameExerciseMutation } from "@/features/exercises/api/exercises";
 import { isApiError, getErrorMessage } from "@/lib/errors";
 import { toast } from "sonner";
 
 interface ExerciseEditDialogProps {
+  triggerRef: RefObject<HTMLButtonElement | null>;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   exerciseId: number;
@@ -23,6 +24,7 @@ interface ExerciseEditDialogProps {
 }
 
 export function ExerciseEditDialog({
+  triggerRef,
   isOpen,
   onOpenChange,
   exerciseId,
@@ -30,11 +32,18 @@ export function ExerciseEditDialog({
   isDemoMode,
 }: ExerciseEditDialogProps) {
   const [name, setName] = useState(exerciseName);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setName(exerciseName);
+      setError(null);
+    }
+  }, [isOpen, exerciseName]);
 
   const nameError = validateWorkoutText(name.trim(), "Exercise name");
   const updateMutation = useRenameExerciseMutation(isDemoMode);
+  const isSubmitting = updateMutation.isPending;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,7 +62,6 @@ export function ExerciseEditDialog({
       return;
     }
 
-    setIsSubmitting(true);
     try {
       await updateMutation.mutateAsync({
         path: { id: exerciseId },
@@ -70,17 +78,12 @@ export function ExerciseEditDialog({
         // Show inline error for duplicate name so user can fix it
         setError(`You already have an exercise named '${trimmedName}'`);
       } else {
-        // For other errors (network, server errors, etc.), show toast
-        // The global mutation error handler will also show a toast,
-        // but we override it here to prevent double toasts
         const errorMessage = getErrorMessage(
           err,
           "Failed to update exercise. Please try again.",
         );
         toast.error(errorMessage);
       }
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
@@ -95,7 +98,12 @@ export function ExerciseEditDialog({
         }
       }}
     >
-      <DialogContent>
+      <DialogContent
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          triggerRef.current?.focus();
+        }}
+      >
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>Edit Exercise Name</DialogTitle>
@@ -111,7 +119,9 @@ export function ExerciseEditDialog({
               placeholder="Exercise name"
               aria-label="Exercise name"
               aria-invalid={Boolean(nameError || error)}
-              aria-describedby="exercise-name-error"
+              aria-describedby={
+                nameError || error ? "exercise-name-error" : undefined
+              }
               disabled={isSubmitting}
               autoFocus
             />

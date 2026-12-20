@@ -33,7 +33,7 @@ export function SetHistoryRow({
         ) : (
           <div className="flex flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <div className="flex items-center gap-2 font-medium">
-              <span>{formatWeight(weight ?? 0)} lbs</span>
+              <span>{formatWeight(weight ?? 0)} lb</span>
               <span>×</span>
               <span>{reps} reps</span>
             </div>

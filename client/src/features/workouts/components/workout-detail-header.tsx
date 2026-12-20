@@ -18,8 +18,8 @@ export function WorkoutDetailHeader({
   actions,
 }: WorkoutDetailHeaderProps) {
   return (
-    <div className="flex items-center justify-between pt-4">
-      <div>
+    <div className="flex flex-col gap-y-3 pt-4 sm:flex-row sm:items-start sm:justify-between sm:gap-x-4">
+      <div className="min-w-0">
         <div className="mb-2">
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight">
             {workoutDate ? formatWorkoutDay(workoutDate, dateIntent) : ""}
@@ -43,7 +43,7 @@ export function WorkoutDetailHeader({
         </div>
       </div>
       {actions && (
-        <div className="flex flex-col items-center gap-3 md:flex-row">
+        <div className="flex min-h-8 flex-wrap items-center gap-2 sm:shrink-0">
           {actions}
         </div>
       )}

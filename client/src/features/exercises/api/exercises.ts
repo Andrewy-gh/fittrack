@@ -111,6 +111,7 @@ export function useDeleteExerciseForModeMutation(
 export function useRenameExerciseMutation(isDemoMode: boolean) {
   const apiMutation = useMutation({
     ...patchExercisesByIdMutation(),
+    meta: { skipGlobalErrorHandler: true },
     onSuccess: (_, { path: { id } }) => {
       invalidateExerciseDetail(id);
     },
@@ -120,6 +121,7 @@ export function useRenameExerciseMutation(isDemoMode: boolean) {
   });
   const demoMutation = useMutation({
     ...patchDemoExercisesByIdMutation(),
+    meta: { skipGlobalErrorHandler: true },
     onError: () => {
       // The edit dialog owns the user-facing error message.
     },
@@ -131,6 +133,7 @@ export function useRenameExerciseMutation(isDemoMode: boolean) {
 export function useUpdateExerciseHistorical1RmMutation() {
   return useMutation({
     ...patchExercisesByIdHistorical1RmMutation(),
+    meta: { skipGlobalErrorHandler: true },
     onSuccess: (_, { path: { id } }) => {
       // GET /exercises/{id} now carries historical_1rm fields; keep it fresh.
       queryClient.invalidateQueries({
