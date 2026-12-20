@@ -109,15 +109,38 @@ test("keeps recent sets with their workout, in order, and links to the full hist
     ).toBeLessThanOrEqual(320);
   await checkWidth();
 
-  await recent.getByRole("link", { name: /12\/09/ }).click();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  const compact = recent.getByRole("table", {
+    name: "Sets on Wed 12/09/2026, workout 70",
+  });
+  await expect(
+    compact.getByRole("columnheader", { name: "Rest after" }),
+  ).toBeAttached();
+  await expect(
+    compact
+      .getByRole("row")
+      .filter({ has: page.getByRole("rowheader") })
+      .getByRole("cell", { name: "1:45 rest before next set" }),
+  ).toBeVisible();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "";
+  });
+
+  await recent
+    .getByRole("link", { name: "Wed 12/09/2026, workout 70" })
+    .click();
   await expect(
     page.getByRole("table", { name: "Bench Press sets" }),
   ).toContainText("125 lb");
   await checkWidth();
   await page.getByRole("link", { name: "Bench Press", exact: true }).click();
-  const history = page.getByRole("table", { name: "Sets on Tue 12/15/2026" });
+  const history = page.getByRole("table", {
+    name: "Sets on Tue 12/15/2026, workout 71",
+  });
   await expect(history.getByRole("cell", { name: "0:00 rest" })).toBeVisible();
   await checkWidth();
-  await page.getByRole("link", { name: "Tue 12/15/2026" }).click();
+  await page.getByRole("link", { name: "Tue 12/15/2026, workout 71" }).click();
   await expect(page).toHaveURL(/\/workouts\/71\/?$/);
 });

@@ -22,6 +22,7 @@ function DurationCell({
   const time = seconds == null ? null : formatTime(seconds);
   return (
     <td
+      role="cell"
       aria-label={time === null ? "Not recorded" : `${time} ${label}`}
       className={
         time === null || label === "work"
@@ -66,13 +67,19 @@ export function SetHistory({
   );
   return (
     <div className="@container">
+      {/* Keep table navigation in WebKit when rows stack with flex. */}
       <table
+        role="table"
         aria-label={label}
         className="w-full text-right text-sm tabular-nums @max-[16rem]:block @max-[16rem]:text-left"
       >
-        <thead className="text-xs text-muted-foreground [&_th]:font-medium [&_th]:pb-1.5 @max-[16rem]:sr-only">
-          <tr>
+        <thead
+          role="rowgroup"
+          className="text-xs text-muted-foreground [&_th]:font-medium [&_th]:pb-1.5 @max-[16rem]:sr-only"
+        >
+          <tr role="row">
             <th
+              role="columnheader"
               scope="col"
               className="text-left"
             >
@@ -80,6 +87,7 @@ export function SetHistory({
             </th>
             {hasActivities ? (
               <th
+                role="columnheader"
                 scope="col"
                 className="text-left pl-2"
               >
@@ -87,19 +95,31 @@ export function SetHistory({
               </th>
             ) : (
               <>
-                <th scope="col">Weight</th>
-                <th scope="col">Reps</th>
+                <th
+                  role="columnheader"
+                  scope="col"
+                >
+                  Weight
+                </th>
+                <th
+                  role="columnheader"
+                  scope="col"
+                >
+                  Reps
+                </th>
               </>
             )}
             {timed ? (
               <>
                 <th
+                  role="columnheader"
                   scope="col"
                   className="pl-2"
                 >
                   Work
                 </th>
                 <th
+                  role="columnheader"
                   scope="col"
                   className="pl-2 whitespace-nowrap"
                 >
@@ -107,21 +127,31 @@ export function SetHistory({
                 </th>
               </>
             ) : (
-              <th scope="col">Volume</th>
+              <th
+                role="columnheader"
+                scope="col"
+              >
+                Volume
+              </th>
             )}
           </tr>
         </thead>
-        <tbody className="@max-[16rem]:block @[16rem]:[&_td]:py-2 @[16rem]:[&_td]:pl-2">
+        <tbody
+          role="rowgroup"
+          className="@max-[16rem]:block @[16rem]:[&_td]:py-2 @[16rem]:[&_td]:pl-2"
+        >
           {sets.map((set, index) => {
             const { timing, weight, reps } = set;
             const volume = set.volume ?? (weight ?? 0) * reps;
             const activity = timing && timing.kind !== "lift";
             return (
               <tr
+                role="row"
                 key={set.set_id}
                 className="border-t border-border/70 @max-[16rem]:flex @max-[16rem]:flex-wrap @max-[16rem]:items-baseline @max-[16rem]:gap-x-3 @max-[16rem]:py-2"
               >
                 <th
+                  role="rowheader"
                   scope="row"
                   className="text-left font-normal text-muted-foreground @max-[16rem]:w-full"
                 >
@@ -134,6 +164,7 @@ export function SetHistory({
                   {set.set_order || index + 1}
                 </th>
                 <td
+                  role="cell"
                   className={
                     hasActivities
                       ? "text-left font-medium text-balance wrap-anywhere"
@@ -165,7 +196,10 @@ export function SetHistory({
                   )}
                 </td>
                 {!hasActivities && (
-                  <td className="font-semibold">
+                  <td
+                    role="cell"
+                    className="font-semibold"
+                  >
                     {reps}
                     <span
                       aria-hidden="true"
@@ -192,7 +226,10 @@ export function SetHistory({
                     />
                   </>
                 ) : (
-                  <td className="text-muted-foreground">
+                  <td
+                    role="cell"
+                    className="text-muted-foreground"
+                  >
                     {formatWeight(volume)} vol
                   </td>
                 )}

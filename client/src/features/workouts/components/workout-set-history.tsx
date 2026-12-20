@@ -20,20 +20,24 @@ export function WorkoutSetHistory(group: WorkoutGroup) {
   const first = group.sets[0];
   if (!first) return null;
   const date = formatWorkoutDay(first.workout_date, first.dateIntent);
+  const time =
+    !group.recent && first.dateIntent?.kind !== "calendar"
+      ? formatTime(first.workout_date)
+      : null;
+  const session = `${date}${time ? " " + time : ""}, workout ${first.workout_id}`;
   return (
     <section className="border-t first:border-0">
       <h3>
         <Link
           to="/workouts/$workoutId"
+          aria-label={session}
           params={{ workoutId: first.workout_id }}
           className="flex min-h-11 items-center justify-between gap-2 py-2 rounded-sm hover:text-primary dark:hover:text-brand-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="flex flex-wrap items-baseline gap-x-2">
             <span className="font-semibold">{date}</span>
-            {!group.recent && first.dateIntent?.kind !== "calendar" && (
-              <span className="text-xs text-muted-foreground">
-                {formatTime(first.workout_date)}
-              </span>
+            {time && (
+              <span className="text-xs text-muted-foreground">{time}</span>
             )}
           </span>
           <ChevronRight
@@ -54,7 +58,7 @@ export function WorkoutSetHistory(group: WorkoutGroup) {
       )}
       <SetHistory
         sets={group.sets}
-        label={`Sets on ${date}`}
+        label={`Sets on ${session}`}
       />
     </section>
   );
