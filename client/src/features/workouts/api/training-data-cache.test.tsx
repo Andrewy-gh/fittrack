@@ -531,7 +531,13 @@ describe("training mutations followed by authoritative reads", () => {
           <RouterProvider router={router} />
         </QueryClientProvider>,
       );
-      fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+      // The first render also loads the editor chunk on a cold route.
+      const save = await screen.findByRole(
+        "button",
+        { name: "Save" },
+        { timeout: 4000 },
+      );
+      fireEvent.click(save);
       await chatStarted;
       expect(lunaWorkoutDraftStorage.load(user.id)).toBeNull();
 

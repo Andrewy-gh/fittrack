@@ -199,7 +199,13 @@ it("keeps Edit available after hover and opens the editor with fresh sets on cli
     ).not.toBeInTheDocument();
 
     releaseResponse();
-    expect(await screen.findByRole("button", { name: "Save" })).toBeVisible();
+    // The first render also loads the editor chunk on a cold route.
+    const save = await screen.findByRole(
+      "button",
+      { name: "Save" },
+      { timeout: 4000 },
+    );
+    expect(save).toBeVisible();
     expect(
       screen.getByRole("button", { name: /bench press: 1 sets?, 800 volume/i }),
     ).toBeVisible();
