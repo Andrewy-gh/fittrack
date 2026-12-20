@@ -694,7 +694,14 @@ function MessageBubble({
     >
       <div className="text-sm leading-relaxed text-foreground">
         {submittedHere || startedStreaming || isStreaming ? (
-          <Suspense fallback={<ChatTypingIndicator />}>
+          <Suspense
+            fallback={
+              <PlainReply
+                content={message.content}
+                isStreaming={isStreaming}
+              />
+            }
+          >
             <ChatReplyMarkdown
               content={message.content}
               isStreaming={isStreaming}
