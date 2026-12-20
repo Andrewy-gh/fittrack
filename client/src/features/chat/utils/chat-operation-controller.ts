@@ -6,6 +6,7 @@ import {
   stopAIChatRun,
   type AIChatConversationDetail,
   type AIChatMessage,
+  type AIWorkoutDraftStatus,
   type AIChatStopResponse,
 } from "../api/ai-chat";
 import {
@@ -63,6 +64,12 @@ type ControllerOptions = {
   onConversationCreated: (conversationId: number) => Promise<void>;
   onPromptStarted: (conversationId: number) => void;
   onNewConversationCreated: (conversationId: number) => void;
+};
+
+type DraftSave = {
+  readonly request: symbol;
+  readonly sourceRunId: number | undefined;
+  savedStatus?: AIWorkoutDraftStatus;
 };
 
 type RouteLoad = {
@@ -149,6 +156,7 @@ export class ChatOperationController {
     null;
 
   private routeLoad: RouteLoad | null = null;
+  private readonly pendingDraftSaves = new Map<number, DraftSave>();
   private snapshot: ChatOperationSnapshot;
 
   private get operation(): ChatOperation | null {
@@ -246,31 +254,52 @@ export class ChatOperationController {
       this.setLoadError(null);
   }
 
-  private applyDetail = (
-    detail: AIChatConversationDetail,
-    draftMessage: "preserve" | "reset",
-  ) => {
-    this.updateSession((current) => {
+  private detailReceiver(id: number) {
+    // A reopened chat may finish loading on either side of its save. Keep the
+    // overlapping request's result only for the lifetime of this read.
+    const atStart = this.pendingDraftSaves.get(id);
+    return (
+      detail: AIChatConversationDetail,
+      draftMessage: "preserve" | "reset",
+    ) => {
       const { conversation, messages } = detail;
-      const sameDraft =
-        current.conversation?.id === conversation.id &&
-        current.conversation.latest_workout_draft_status?.source_run_id ===
-          conversation.latest_workout_draft_status?.source_run_id;
-      return {
-        ...current,
-        conversation,
-        messages,
-        latestWorkoutDraftMessageId:
-          draftMessage === "preserve"
-            ? current.latestWorkoutDraftMessageId
-            : null,
-        status:
-          sameDraft && current.status.kind === "saving"
-            ? { ...current.status, loadError: null }
+      const draft = conversation.latest_workout_draft_status;
+      const active = this.pendingDraftSaves.get(id);
+      const pending =
+        active &&
+        active.sourceRunId === draft?.source_run_id &&
+        conversation.latest_workout_draft &&
+        !draft?.is_saved
+          ? active
+          : null;
+      this.updateSession((current) => {
+        const saved =
+          atStart?.savedStatus ??
+          (current.conversation?.id === id
+            ? current.conversation.latest_workout_draft_status
+            : undefined);
+        const useSavedStatus =
+          saved?.is_saved &&
+          !draft?.is_saved &&
+          conversation.latest_workout_draft &&
+          saved.source_run_id === draft?.source_run_id;
+        return {
+          ...current,
+          conversation: useSavedStatus
+            ? { ...conversation, latest_workout_draft_status: saved }
+            : conversation,
+          messages,
+          latestWorkoutDraftMessageId:
+            draftMessage === "preserve"
+              ? current.latestWorkoutDraftMessageId
+              : null,
+          status: pending
+            ? { kind: "saving", request: pending.request, loadError: null }
             : { kind: "ready" },
-      };
-    });
-  };
+        };
+      });
+    };
+  }
 
   /** A save owns only its original draft; navigation or regeneration supersedes it. */
   readonly saveLatestWorkoutDraft = async (userId: string) => {
@@ -285,6 +314,11 @@ export class ChatOperationController {
       return;
 
     const request = Symbol();
+    const save: DraftSave = {
+      request,
+      sourceRunId: conversation.latest_workout_draft_status?.source_run_id,
+    };
+    this.pendingDraftSaves.set(conversation.id, save);
     this.updateSession((current) => ({
       ...current,
       status: {
@@ -294,13 +328,23 @@ export class ChatOperationController {
       },
     }));
     const saved = await saveLatestWorkoutDraft({ userId, conversation });
+    if (this.pendingDraftSaves.get(conversation.id) !== save) return;
+    this.pendingDraftSaves.delete(conversation.id);
+    if (saved?.latest_workout_draft_status)
+      save.savedStatus = saved.latest_workout_draft_status;
     this.updateSession((current) => {
       const { status } = current;
       if (status.kind !== "saving" || status.request !== request)
         return current;
       return {
         ...current,
-        conversation: saved ?? current.conversation,
+        conversation:
+          current.conversation && save.savedStatus
+            ? {
+                ...current.conversation,
+                latest_workout_draft_status: save.savedStatus,
+              }
+            : current.conversation,
         status:
           status.loadError === null
             ? { kind: "ready" }
@@ -808,7 +852,7 @@ export class ChatOperationController {
     try {
       const request = () =>
         loadConversationRequest(id, opts, {
-          applyDetail: this.applyDetail,
+          applyDetail: this.detailReceiver(id),
           setLoadError: this.setLoadError,
           signal: routeLoad.controller.signal,
           isCurrent,
@@ -845,7 +889,7 @@ export class ChatOperationController {
     if (!attempt) return { kind: "cancelled" };
     try {
       return await recoverConversationRequest(id, opts, {
-        applyDetail: this.applyDetail,
+        applyDetail: this.detailReceiver(id),
         setLoadError: this.setLoadError,
         signal: attempt.controller.signal,
         isCurrent: () => this.ownsAttempt(operation, attempt),

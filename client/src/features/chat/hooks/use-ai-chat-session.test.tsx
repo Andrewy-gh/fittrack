@@ -175,6 +175,74 @@ describe("useAIChatSession", () => {
     expect(result.current.conversation).toEqual(second);
   });
 
+  it.each(["detail first", "save first"] as const)(
+    "reconciles a pending workout save when returning to the original chat (%s)",
+    async (order) => {
+      const original = {
+        ...conversationDetail([]).conversation,
+        latest_workout_draft: {
+          date: "2026-03-26T17:00:00Z",
+          exercises: [
+            { name: "Row", sets: [{ reps: 10, setType: "working" }] },
+          ],
+        },
+        latest_workout_draft_status: { source_run_id: 91, is_saved: false },
+      };
+      const saved = {
+        ...original,
+        latest_workout_draft_status: {
+          source_run_id: 91,
+          is_saved: true,
+          saved_workout_id: 57,
+        },
+      };
+      const save = Promise.withResolvers<typeof saved>();
+      const reload =
+        Promise.withResolvers<ReturnType<typeof conversationDetail>>();
+      mockSaveLatestWorkoutDraft.mockReturnValueOnce(save.promise);
+      mockGetConversation
+        .mockResolvedValueOnce({ conversation: original, messages: [] })
+        .mockReturnValueOnce(reload.promise);
+
+      const { result, rerender } = renderSession();
+      await waitFor(() => expect(result.current.conversation?.id).toBe(41));
+      let saving: Promise<void> | undefined;
+      act(() => {
+        saving = result.current.saveLatestWorkoutDraft();
+      });
+      rerender({ id: null });
+      expect(result.current.conversation).toBeNull();
+      rerender({ id: 41 });
+      expect(result.current.isLoadingConversation).toBe(true);
+
+      const finishReload = () =>
+        act(async () => {
+          reload.resolve({ ...conversationDetail([]), conversation: original });
+          await reload.promise;
+        });
+      const finishSave = () =>
+        act(async () => {
+          save.resolve(saved);
+          await saving;
+        });
+
+      if (order === "detail first") {
+        await finishReload();
+        expect(result.current.isSavingWorkoutDraft).toBe(true);
+        await finishSave();
+      } else {
+        await finishSave();
+        expect(result.current.isLoadingConversation).toBe(true);
+        await finishReload();
+      }
+      expect(result.current.isSavingWorkoutDraft).toBe(false);
+      expect(
+        result.current.conversation?.latest_workout_draft_status
+          ?.saved_workout_id,
+      ).toBe(57);
+    },
+  );
+
   it("creates optimistic user and assistant messages, then completes from a done stream event", async () => {
     mockGetConversation
       .mockResolvedValueOnce(conversationDetail([]))
