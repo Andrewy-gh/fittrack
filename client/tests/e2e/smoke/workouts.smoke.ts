@@ -1,4 +1,18 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
+
+// Locator.press focuses even controls removed from the tab order. Traverse
+// instead, bounding the search without fixing the exact number of tab stops.
+async function activateByKeyboard(target: Locator) {
+  await expect(target).toBeVisible();
+  const keyboard = target.page().keyboard;
+  for (let step = 0; step < 30; step++) {
+    if (await target.evaluate((element) => element === document.activeElement))
+      break;
+    await keyboard.press("Tab");
+  }
+  await expect(target).toBeFocused();
+  await keyboard.press("Enter");
+}
 
 test("workout landmarks lead to a keyboard-editable Notes dialog with accessible error recovery", async ({
   page,
@@ -13,9 +27,9 @@ test("workout landmarks lead to a keyboard-editable Notes dialog with accessible
         - combobox "Focus Area"
   `);
 
-  await page.getByRole("link", { name: "New Workout" }).press("Enter");
+  await activateByKeyboard(page.getByRole("link", { name: "New Workout" }));
   const trigger = page.getByRole("button", { name: "Notes", exact: true });
-  await trigger.press("Enter");
+  await activateByKeyboard(trigger);
   const dialog = page.getByRole("dialog", { name: "Notes" });
   await expect(dialog).toMatchAriaSnapshot(`
     - dialog "Notes":

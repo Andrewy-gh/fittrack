@@ -108,6 +108,9 @@ test("holding and dragging a workout exercise changes the saved order", async ({
   await save.tap();
   await expect(page).toHaveURL(/\/workouts\/\d+$/);
   await page.reload();
-  const lifts = page.getByRole("link", { name: /^(Barbell Squat|Deadlift)$/ });
-  await expect(lifts).toHaveText(["Deadlift", "Barbell Squat"]);
+  const lifts = page
+    .getByRole("main")
+    .getByRole("link")
+    .and(page.locator('a[href^="/exercises/"]'));
+  await expect(lifts).toHaveText(["Deadlift", "Barbell Squat", "Pull-ups"]);
 });
