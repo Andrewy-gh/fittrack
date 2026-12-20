@@ -19,6 +19,7 @@
     "test:guardrails": "node --test tools/audit-guardrails.check.mjs",
     "test:pwa": "bun run build && node --test tools/pwa-build.check.mjs",
     "test:e2e": "bunx playwright test",
+    "test:e2e:smoke": "playwright test --config playwright.smoke.config.ts",
     "test:e2e:ci": "bun run build && CI=true bunx playwright test",
     "test:e2e:auth": "playwright test --config playwright.auth.config.ts",
     "test:e2e:ui": "bunx playwright test --ui",
