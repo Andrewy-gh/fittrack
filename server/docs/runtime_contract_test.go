@@ -34,8 +34,8 @@ func (contractExerciseRepository) GetOrCreateExercise(context.Context, string, s
 func (contractExerciseRepository) GetRecentSetsForExercise(context.Context, int32, string) ([]db.GetRecentSetsForExerciseRow, error) {
 	now := pgtype.Timestamptz{Time: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Valid: true}
 	rows := []db.GetRecentSetsForExerciseRow{}
-	for range 3 {
-		rows = append(rows, db.GetRecentSetsForExerciseRow{SetID: 1, WorkoutID: 2, WorkoutDate: now, CreatedAt: now, Reps: 10})
+	for _, kind := range []string{"working", "working", "warmup"} {
+		rows = append(rows, db.GetRecentSetsForExerciseRow{SetID: 1, WorkoutID: 2, WorkoutDate: now, CreatedAt: now, Reps: 10, SetType: kind})
 	}
 	for i, value := range []string{"", "0", "12.5"} {
 		if value != "" {
@@ -201,6 +201,12 @@ func TestExerciseHandlerResponsesMatchContract(t *testing.T) {
 			}
 			if err := document.check(document.Paths[tc.path][tc.method].Responses["200"].Schema, value); err != nil {
 				t.Fatal(err)
+			}
+			if strings.HasSuffix(tc.path, "/recent-sets") {
+				var sets []exercise.RecentSetsResponse
+				if err := json.Unmarshal(recorder.Body.Bytes(), &sets); err != nil || len(sets) != 3 || sets[2].SetType != "warmup" {
+					t.Fatalf("recent sets lost warmup: %s", recorder.Body.String())
+				}
 			}
 		})
 	}

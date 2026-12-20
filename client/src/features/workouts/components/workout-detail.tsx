@@ -83,9 +83,12 @@ function WorkoutDetailBase({
             (total, set) => total + (set.timing?.seconds ?? 0),
             0,
           )}
-          restSeconds={workout.reduce(
-            (total, set) => total + (set.timing?.restSeconds ?? 0),
-            0,
+          restSeconds={workout.reduce<number | undefined>(
+            (total, set) =>
+              set.timing?.restSeconds == null
+                ? total
+                : (total ?? 0) + set.timing.restSeconds,
+            undefined,
           )}
         />
         {workout.length > 0 ? (

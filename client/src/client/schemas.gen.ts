@@ -913,6 +913,7 @@ export const exercise_RecentSetsResponseSchema = {
     "reps",
     "set_id",
     "set_order",
+    "set_type",
     "weight",
     "workout_date",
     "workout_focus",
@@ -941,6 +942,10 @@ export const exercise_RecentSetsResponseSchema = {
     set_order: {
       type: "integer",
       example: 2,
+    },
+    set_type: {
+      type: "string",
+      example: "working",
     },
     timing: {
       $ref: "#/definitions/settiming.Timing",

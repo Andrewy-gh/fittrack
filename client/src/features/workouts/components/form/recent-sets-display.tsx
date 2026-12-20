@@ -1,11 +1,7 @@
-import { SetHistoryRow } from "@/features/workouts/components/set-history-row";
+import { WorkoutSetHistory } from "../workout-set-history";
 import { Suspense } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ChevronRight } from "lucide-react";
-import { Link } from "@tanstack/react-router";
 import type { ExerciseRecentSetsResponse } from "@/client";
-import { formatWorkoutDay } from "@/features/workouts/utils/workout-day";
 import { sortByExerciseAndSetOrder } from "@/lib/utils";
 import type { ApplicationUser } from "@/lib/application-user";
 import { getRecentExerciseSetsQueryOptions } from "@/features/exercises/api/exercise-query-options";
@@ -28,64 +24,29 @@ function RecentSetsDisplay({ exerciseId, user }: RecentSetsDisplayProps) {
     return null;
   }
 
-  const sortedRecentSets = sortByExerciseAndSetOrder(recentSets);
-
-  // Group sets by workout_date, preserving order
-  const groupedSets = sortedRecentSets.reduce<
-    Record<string, { date: string; sets: ExerciseRecentSetsResponse[] }>
-  >((acc, set) => {
-    const dateKey = `workout:${set.workout_id}`;
-    if (!acc[dateKey]) {
-      acc[dateKey] = {
-        date: set.workout_date,
-        sets: [],
-      };
-    }
-    acc[dateKey].sets.push(set);
-    return acc;
-  }, {});
+  // The API returns the latest three sets, newest workout first. Order sets
+  // within each workout so an older set #1 cannot jump ahead of today's #4.
+  const groups = new Map<number, ExerciseRecentSetsResponse[]>();
+  for (const set of recentSets) {
+    const group = groups.get(set.workout_id);
+    if (group) group.push(set);
+    else groups.set(set.workout_id, [set]);
+  }
 
   return (
-    <div className="space-y-4">
-      <h2 className="font-semibold text-xl tracking-tight text-foreground mb-4">
-        Recent Sets
-      </h2>
-      {Object.entries(groupedSets).map(([dateKey, group]) => {
-        return (
-          <Card
-            key={dateKey}
-            className="border-0 shadow-sm"
-          >
-            <CardHeader>
-              <CardTitle className="text-medium font-semibold">
-                <Link
-                  key={group.sets[0].workout_id}
-                  to="/workouts/$workoutId"
-                  params={{ workoutId: group.sets[0].workout_id }}
-                  className="flex cursor-pointer items-center justify-between"
-                >
-                  {formatWorkoutDay(group.date, group.sets[0].dateIntent)}
-                  <ChevronRight className="w-5 h-5 text-muted-foreground" />
-                </Link>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {group.sets.map((set, index) => (
-                <SetHistoryRow
-                  key={set.set_id}
-                  set={set}
-                  index={index}
-                  lastInGroup={index === group.sets.length - 1}
-                />
-              ))}
-            </CardContent>
-          </Card>
-        );
-      })}
-    </div>
+    <section aria-label="Recent Sets">
+      <h2 className="font-semibold text-lg">Recent Sets</h2>
+      <div className="space-y-2">
+        <WorkoutSetHistory
+          groups={Array.from(groups.values(), (sets) => ({
+            recent: true,
+            sets: sortByExerciseAndSetOrder(sets),
+          }))}
+        />
+      </div>
+    </section>
   );
 }
-
 // MARK: Recent Susp.
 // Helper component to wrap recent sets with proper error boundaries
 export function RecentSets({
@@ -103,9 +64,7 @@ export function RecentSets({
     <ErrorBoundary
       fallback={
         <div className="space-y-4">
-          <h2 className="font-semibold text-xl tracking-tight text-foreground mb-4">
-            Recent Sets
-          </h2>
+          <h2 className="font-semibold text-lg">Recent Sets</h2>
           <InlineErrorFallback message="Failed to load recent sets" />
         </div>
       }
@@ -113,10 +72,8 @@ export function RecentSets({
       <Suspense
         fallback={
           <div className="space-y-4">
-            <h2 className="font-semibold text-xl tracking-tight text-foreground mb-4">
-              Recent Sets
-            </h2>
-            <div className="text-center py-8">
+            <h2 className="font-semibold text-lg">Recent Sets</h2>
+            <div className="py-2">
               <p className="text-muted-foreground text-sm">
                 Loading recent sets...
               </p>

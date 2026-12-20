@@ -648,6 +648,7 @@ SELECT
     w.workout_focus AS workout_focus,
     s.weight,
     s.reps,
+    s.set_type,
     s.timing,
     s.exercise_order,
     s.set_order,
@@ -673,6 +674,7 @@ type GetRecentSetsForExerciseRow struct {
 	WorkoutFocus  pgtype.Text        `json:"workout_focus"`
 	Weight        pgtype.Numeric     `json:"weight"`
 	Reps          int32              `json:"reps"`
+	SetType       string             `json:"set_type"`
 	Timing        *settiming.Timing  `json:"timing"`
 	ExerciseOrder int32              `json:"exercise_order"`
 	SetOrder      int32              `json:"set_order"`
@@ -698,6 +700,7 @@ func (q *Queries) GetRecentSetsForExercise(ctx context.Context, arg GetRecentSet
 			&i.WorkoutFocus,
 			&i.Weight,
 			&i.Reps,
+			&i.SetType,
 			&i.Timing,
 			&i.ExerciseOrder,
 			&i.SetOrder,
