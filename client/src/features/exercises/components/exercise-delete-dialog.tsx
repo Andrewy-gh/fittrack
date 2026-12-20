@@ -8,13 +8,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { useState } from "react";
+import { type RefObject, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { useDeleteExerciseForModeMutation } from "@/features/exercises/api/exercises";
 import { showErrorToast } from "@/lib/errors";
 import { toast } from "sonner";
 
 interface ExerciseDeleteDialogProps {
+  triggerRef?: RefObject<HTMLButtonElement | null>;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   exerciseId: number;
@@ -23,6 +24,7 @@ interface ExerciseDeleteDialogProps {
 }
 
 export function ExerciseDeleteDialog({
+  triggerRef,
   isOpen,
   onOpenChange,
   exerciseId,
@@ -58,7 +60,13 @@ export function ExerciseDeleteDialog({
       open={isOpen}
       onOpenChange={onOpenChange}
     >
-      <AlertDialogContent>
+      <AlertDialogContent
+        onCloseAutoFocus={(event) => {
+          if (!triggerRef?.current) return;
+          event.preventDefault();
+          triggerRef.current.focus();
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
           <AlertDialogDescription>

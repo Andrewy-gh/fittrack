@@ -352,7 +352,7 @@ export const ExerciseSets = withForm({
                                 <span
                                   className={`px-3 py-1 rounded-full text-xs font-medium ${
                                     set.setType === "working"
-                                      ? "bg-primary/20 text-primary"
+                                      ? "bg-primary/20 text-primary dark:bg-primary/25 dark:text-foreground"
                                       : "bg-muted text-muted-foreground"
                                   }`}
                                 >

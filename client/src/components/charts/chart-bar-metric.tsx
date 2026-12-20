@@ -134,6 +134,7 @@ export function ChartBarMetric({
         style={{ gridTemplateColumns: `${yAxisWidth}px 1fr` }}
       >
         <div
+          aria-hidden="true"
           className="min-w-0"
           style={{ width: yAxisWidth, height: chartHeight }}
         >
@@ -141,6 +142,7 @@ export function ChartBarMetric({
             width="100%"
             height="100%"
           >
+            {/* Decorative pinned Y-axis copy only; the interactive plot BarChart below keeps Recharts' accessibilityLayer enabled. */}
             <BarChart
               accessibilityLayer={false}
               data={data}
@@ -177,7 +179,7 @@ export function ChartBarMetric({
           </ResponsiveContainer>
         </div>
 
-        <div className="min-w-0">
+        <div className="min-w-0 [&_.recharts-wrapper]:focus-visible:outline-none [&_.recharts-wrapper]:focus-visible:ring-2 [&_.recharts-wrapper]:focus-visible:ring-ring [&_.recharts-wrapper]:focus-visible:rounded-sm">
           <ScrollableChart
             dataLength={data.length}
             barWidth={barWidth}

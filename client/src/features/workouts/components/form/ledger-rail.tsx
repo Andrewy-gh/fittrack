@@ -740,7 +740,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
           }
         }}
       >
-        <span className="text-primary">
+        <span className="text-primary dark:text-brand-accent">
           {appending ? appendLabel : position + 1}
         </span>
         <span className="font-semibold flex-1">
@@ -750,7 +750,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
           )}
           <Pencil className="inline size-3 text-muted-foreground" />
         </span>
-        <span className="font-semibold text-xl text-primary">
+        <span className="font-semibold text-xl text-primary dark:text-brand-accent">
           {formatTime(countdown ? Math.ceil(-work) : work)}
         </span>
       </button>

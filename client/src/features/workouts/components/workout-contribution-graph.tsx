@@ -189,7 +189,7 @@ export function WorkoutContributionGraph({
               className={cn(
                 "data-[level='0']:fill-muted data-[level='1']:fill-brand-accent/20 data-[level='2']:fill-brand-accent/40 data-[level='3']:fill-brand-accent/60 data-[level='4']:fill-brand-accent/80",
                 isInteractiveDay
-                  ? "cursor-pointer focus-visible:outline-none focus-visible:stroke-ring focus-visible:stroke-2"
+                  ? "cursor-pointer stroke-primary dark:stroke-brand-accent stroke-[1px] focus-visible:outline-none focus-visible:stroke-foreground focus-visible:stroke-2"
                   : "cursor-default",
               )}
             />

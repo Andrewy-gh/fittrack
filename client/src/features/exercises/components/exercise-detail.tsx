@@ -62,6 +62,7 @@ export function ExerciseDetail({
   onPageChange,
 }: ExerciseDetailProps) {
   const editTriggerRef = useRef<HTMLButtonElement>(null);
+  const deleteTriggerRef = useRef<HTMLButtonElement>(null);
   const [activeDialog, setActiveDialog] = useState<"edit" | "delete" | null>(
     null,
   );
@@ -175,7 +176,8 @@ export function ExerciseDetail({
     setActiveDialog("edit");
   };
 
-  const handleOpenDeleteDialog = () => {
+  const handleOpenDeleteDialog = (event?: MouseEvent<HTMLButtonElement>) => {
+    deleteTriggerRef.current = event?.currentTarget ?? null;
     setActiveDialog("delete");
   };
 
@@ -313,6 +315,7 @@ export function ExerciseDetail({
           isDemoMode={isDemoMode}
         />
         <ExerciseDeleteDialog
+          triggerRef={deleteTriggerRef}
           userId={exercise.user_id}
           isOpen={activeDialog === "delete"}
           onOpenChange={(open) => setActiveDialog(open ? "delete" : null)}

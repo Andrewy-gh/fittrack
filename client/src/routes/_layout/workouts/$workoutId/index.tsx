@@ -36,15 +36,19 @@ function WorkoutDetailSkeleton() {
         aria-label="Loading workout"
         className="max-w-2xl mx-auto space-y-6 px-4 pb-8"
       >
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 pt-4">
-          <div className="space-y-2">
-            <Skeleton className="h-9 w-48" />
-            <Skeleton className="h-5 w-32" />
+        <div className="flex flex-col gap-y-3 pt-4 sm:flex-row sm:items-start sm:justify-between sm:gap-x-4">
+          <div className="min-w-0">
+            <div className="mb-2">
+              <Skeleton className="h-8 w-44 md:h-9 md:w-52" />
+            </div>
+            <div className="mt-1">
+              <Skeleton className="h-5 w-32 md:h-6" />
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Skeleton className="h-8 w-20" />
-            <Skeleton className="h-8 w-16" />
-            <Skeleton className="h-8 w-20" />
+          <div className="flex min-h-8 flex-wrap items-center gap-2 sm:shrink-0">
+            <Skeleton className="h-8 w-[68px] md:w-[92px]" />
+            <Skeleton className="h-8 w-[50px] md:w-[74px]" />
+            <Skeleton className="h-8 w-[66px] md:w-[90px]" />
           </div>
         </div>
         <div className="grid grid-cols-2 gap-4">

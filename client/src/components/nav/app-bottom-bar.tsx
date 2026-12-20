@@ -95,7 +95,7 @@ export function AppBottomBar({ user }: AppBottomBarProps) {
                 !keyboardVisible && (compact ? "h-11" : "h-12"),
                 active
                   ? keyboardVisible
-                    ? "border-primary text-primary"
+                    ? "border-primary text-primary dark:border-brand-accent dark:text-brand-accent"
                     : "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
