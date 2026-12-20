@@ -2,6 +2,7 @@ import {
   type ComponentProps,
   type KeyboardEvent,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import { Check, ChevronsUpDown } from "lucide-react";
@@ -159,8 +160,11 @@ function GenericList<T extends { name: string }>({
         value={query}
         onValueChange={(value: string) => setQuery(value)}
         onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
-          if (event.key === "Enter") {
-            // Avoid selecting what is displayed as a choice even if you press Enter for the conversion
+          // Enter confirming an IME conversion must not select the highlighted option.
+          if (
+            event.key === "Enter" &&
+            (event.nativeEvent.isComposing || event.keyCode === 229)
+          ) {
             event.preventDefault();
           }
         }}
@@ -218,7 +222,7 @@ function GenericList<T extends { name: string }>({
               }}
               {...touchActivationHandlers}
               className={cn(
-                "cursor-pointer",
+                "cursor-pointer focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring",
                 touchEnabled && "touch-manipulation",
               )}
             >
@@ -255,6 +259,7 @@ export function GenericCombobox<T extends { name: string }>({
   const [query, setQuery] = useState("");
   const [canCreate, setCanCreate] = useState(false);
   const isDesktop = useMediaQuery("(min-width: 768px)");
+  const sheetRef = useRef<HTMLDivElement>(null);
   const allowCreate = Boolean(onCreate);
   const createError = onCreate ? validateCreate?.(query) : undefined;
 
@@ -322,7 +327,14 @@ export function GenericCombobox<T extends { name: string }>({
       onOpenChange={setOpen}
     >
       <DrawerTrigger asChild>{triggerButton}</DrawerTrigger>
-      <DrawerContent>
+      <DrawerContent
+        ref={sheetRef}
+        onOpenAutoFocus={(event) => {
+          // Focus the sheet itself so touch users don't get the keyboard on open.
+          event.preventDefault();
+          sheetRef.current?.focus();
+        }}
+      >
         <DrawerTitle className="sr-only">
           {ariaLabel ?? placeholder ?? "Select an option"}
         </DrawerTitle>

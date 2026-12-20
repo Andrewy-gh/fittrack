@@ -85,40 +85,6 @@ export function PwaInstallPrompt({
   const userId = user?.id ?? null;
 
   useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-
-    const header = document.querySelector<HTMLElement>("[data-app-header]");
-    const updateHeaderHeight = () => {
-      if (!header) {
-        return;
-      }
-      const height = Math.ceil(header.getBoundingClientRect().height);
-      document.documentElement.style.setProperty(
-        "--app-header-height",
-        `${height}px`,
-      );
-    };
-
-    updateHeaderHeight();
-
-    let observer: ResizeObserver | null = null;
-    if ("ResizeObserver" in window && header) {
-      observer = new ResizeObserver(updateHeaderHeight);
-      observer.observe(header);
-    }
-    window.addEventListener("resize", updateHeaderHeight);
-
-    return () => {
-      if (observer) {
-        observer.disconnect();
-      }
-      window.removeEventListener("resize", updateHeaderHeight);
-    };
-  }, [displayMode, pathname]);
-
-  useEffect(() => {
     if (!userId) {
       setShownForUserId(null);
       setVisible(false);
@@ -167,22 +133,19 @@ export function PwaInstallPrompt({
 
   return (
     <div
-      className="fixed left-1/2 z-50 w-[min(94vw,520px)] -translate-x-1/2 rounded-xl border border-destructive/40 bg-destructive p-3 text-destructive-foreground shadow-lg top-[calc(env(safe-area-inset-top)+var(--app-header-height,0px)+0.75rem)]"
+      className="fixed left-1/2 z-50 w-[min(94vw,520px)] -translate-x-1/2 rounded-xl border bg-card p-3 text-card-foreground shadow-lg bottom-[calc(env(safe-area-inset-bottom)+1rem)]"
       role="status"
       aria-live="polite"
     >
       <div className="flex items-start gap-3">
         <div className="flex-1">
-          <p className="text-sm font-semibold text-destructive-foreground">
-            {title}
-          </p>
-          <p className="text-xs text-destructive-foreground/90">{body}</p>
+          <p className="text-sm font-semibold">{title}</p>
+          <p className="text-xs text-muted-foreground">{body}</p>
         </div>
         <Button
           variant="outline"
           size="sm"
           onClick={dismiss}
-          className="text-black dark:text-white"
         >
           Not now
         </Button>

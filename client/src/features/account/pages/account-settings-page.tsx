@@ -268,7 +268,10 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
       : null;
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6">
+    <main
+      id="main-content"
+      className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-6"
+    >
       <header className="space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight">
           Account settings
@@ -307,8 +310,8 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
               Training Profile
             </h2>
             <p className="text-sm text-muted-foreground">
-              Review and correct the durable workout preferences used by the AI
-              coach.
+              Check the goals, equipment and preferences the AI coach plans
+              around.
             </p>
           </div>
           <Button
@@ -328,12 +331,13 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
           <div className="space-y-2">
             <h2 className="text-lg font-semibold tracking-tight">Billing</h2>
             <p className="text-sm text-muted-foreground">
-              Open Stripe to manage your AI chat subscription, payment method,
-              invoices, or normal subscription cancellation.
+              Manage your AI chat subscription, payment method and invoices, or
+              cancel, in Stripe.
             </p>
           </div>
           <Button
             type="button"
+            variant="outline"
             onClick={handleManageBilling}
             disabled={isOpeningBilling}
           >
@@ -353,9 +357,8 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
               Data &amp; Privacy
             </h2>
             <p className="text-sm text-muted-foreground">
-              Permanently delete every AI chat conversation, message, chat
-              draft, run, and generated stream chunk in your account. You can do
-              this without an active AI chat subscription.
+              Permanently delete all your AI chat conversations, messages and
+              drafts. You don't need an active AI chat subscription to do this.
             </p>
             <p className="text-sm text-muted-foreground">
               This keeps your{" "}
@@ -374,7 +377,7 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
           <label className="flex items-start gap-3 text-sm">
             <input
               type="checkbox"
-              className="mt-1"
+              className="mt-0.5 size-[18px] shrink-0 cursor-pointer rounded accent-primary"
               checked={isChatHistoryDeletionConfirmed}
               disabled={isChatHistoryDeletionCheckboxDisabled}
               onChange={(event) => {
@@ -444,7 +447,7 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
           <label className="flex items-start gap-3 text-sm">
             <input
               type="checkbox"
-              className="mt-1"
+              className="mt-0.5 size-[18px] shrink-0 cursor-pointer rounded accent-primary"
               checked={isDeletionConfirmed}
               disabled={isDeletionCheckboxDisabled}
               onChange={(event) => {

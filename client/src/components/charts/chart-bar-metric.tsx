@@ -72,7 +72,7 @@ export function ChartBarMetric({
   bucket,
   data,
   unit,
-  barColorVar = "var(--color-primary)",
+  barColorVar = "var(--color-brand-accent)",
   onWorkoutClick,
 }: {
   title: string;
@@ -142,6 +142,7 @@ export function ChartBarMetric({
             height="100%"
           >
             <BarChart
+              accessibilityLayer={false}
               data={data}
               margin={axisMargins}
             >

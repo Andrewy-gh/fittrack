@@ -1,5 +1,5 @@
 import { validateWorkoutText } from "@/lib/workout-text";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useFieldContext } from "@/hooks/form";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { GenericCombobox } from "@/components/generic-combobox";
 import { Target, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import type { WorkoutFocus } from "@/features/workouts/api/workouts";
 
 export default function WorkoutFocusCombobox({
@@ -53,41 +54,64 @@ export default function WorkoutFocusCombobox({
     setSelectedWorkoutFocus(undefined);
   }
 
+  const valueId = useId();
+
   return (
     <Dialog
       open={open}
       onOpenChange={setOpen}
     >
-      <DialogTrigger asChild>
-        <Card
-          className="p-4 h-full flex flex-col justify-between min-h-32"
-          aria-label="Workout Focus"
-        >
-          <div className="flex items-center gap-2 mb-2">
-            <Target className="w-5 h-5 text-primary" />
-            <span className="font-semibold text-sm tracking-tight">
-              Workout Focus
-            </span>
-            {field.state.value && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="h-4 w-4 ml-auto text-muted-foreground hover:text-foreground"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleReset();
-                }}
-              >
-                <X className="h-3 w-3" />
-              </Button>
-            )}
-          </div>
-          <div className="text-card-foreground font-semibold text-xs [overflow-wrap:anywhere]">
-            {field.state.value || "What is your focus for today?"}
-          </div>
-        </Card>
-      </DialogTrigger>
+      <Card className="relative p-0 h-full min-h-32">
+        <DialogTrigger asChild>
+          <button
+            type="button"
+            aria-label="Workout Focus"
+            aria-describedby={valueId}
+            className="flex h-full w-full cursor-pointer flex-col justify-between rounded-xl p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          >
+            <div
+              className={cn(
+                "mb-2 flex items-center gap-2",
+                field.state.value && "pr-6",
+              )}
+            >
+              <Target
+                className="w-5 h-5 text-primary"
+                aria-hidden="true"
+              />
+              <span className="font-semibold text-sm tracking-tight">
+                Workout Focus
+              </span>
+            </div>
+            <div
+              id={valueId}
+              className={cn(
+                "text-xs font-semibold [overflow-wrap:anywhere]",
+                field.state.value
+                  ? "text-card-foreground"
+                  : "font-normal text-muted-foreground",
+              )}
+            >
+              {field.state.value || "What is your focus for today?"}
+            </div>
+          </button>
+        </DialogTrigger>
+        {field.state.value && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Clear workout focus"
+            className="absolute right-3 top-3 h-6 w-6 text-muted-foreground hover:text-foreground"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleReset();
+            }}
+          >
+            <X className="h-3.5 w-3.5" />
+          </Button>
+        )}
+      </Card>
       <DialogContent className="w-[90vw] max-w-md sm:max-w-lg mx-auto">
         <DialogHeader>
           <DialogTitle>Workout Focus</DialogTitle>
@@ -120,6 +144,7 @@ export default function WorkoutFocusCombobox({
               <Button
                 type="button"
                 variant="outline"
+                aria-label="Clear workout focus"
                 className="px-4 py-4 text-base font-semibold rounded-lg"
                 onClick={handleReset}
               >

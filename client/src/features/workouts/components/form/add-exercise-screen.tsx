@@ -59,8 +59,8 @@ export const AddExerciseScreen = withForm({
       );
 
     return (
-      <main>
-        <div className="max-w-lg mx-auto space-y-6 px-4 pb-8">
+      <main id="main-content">
+        <div className="max-w-2xl mx-auto space-y-6 px-4 pb-8">
           {/* Header */}
           <div className="flex items-center justify-between pt-4">
             <button

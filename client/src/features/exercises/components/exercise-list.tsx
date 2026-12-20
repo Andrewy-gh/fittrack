@@ -18,8 +18,8 @@ export function ExerciseList({ exercises }: ExerciseListProps) {
   );
 
   return (
-    <main>
-      <div className="max-w-lg mx-auto space-y-6 px-4 pb-8">
+    <main id="main-content">
+      <div className="max-w-2xl mx-auto space-y-6 px-4 pb-8">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
           <div>
@@ -35,9 +35,13 @@ export function ExerciseList({ exercises }: ExerciseListProps) {
 
         {/* MARK: Search */}
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
+          <Search
+            className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4"
+            aria-hidden="true"
+          />
           <Input
             autoFocus
+            aria-label="Search exercises"
             placeholder="Search/add exercises..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -59,11 +63,11 @@ export function ExerciseList({ exercises }: ExerciseListProps) {
                   params={{ exerciseId: exercise.id }}
                   key={exercise.id}
                   data-testid="exercise-card"
-                  className="flex min-w-0 items-center justify-between gap-3 p-4 hover:bg-gray-100/50 transition-colors cursor-pointer border-b border-border last:border-b-0"
+                  className="flex min-w-0 items-center justify-between gap-3 p-4 hover:bg-muted/50 focus-visible:outline-none focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring transition-colors cursor-pointer border-b border-border last:border-b-0"
                 >
-                  <h3 className="min-w-0 [overflow-wrap:anywhere] font-semibold">
+                  <h2 className="min-w-0 [overflow-wrap:anywhere] font-semibold">
                     {exercise.name}
-                  </h3>
+                  </h2>
                   <ChevronRight className="w-5 h-5 shrink-0 text-muted-foreground" />
                 </Link>
               ))

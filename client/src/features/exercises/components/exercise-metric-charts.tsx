@@ -20,7 +20,8 @@ import {
   ChartBarMetric,
   type MetricPoint,
 } from "@/components/charts/chart-bar-metric";
-import { Spinner } from "@/components/ui/spinner";
+import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 
 function hasWeightedMetrics(
   points: ExerciseExerciseMetricsHistoryPoint[],
@@ -39,10 +40,12 @@ export function ExerciseMetricCharts({
   exerciseId,
   exerciseSets,
   isDemoMode,
+  hideHeading = false,
 }: {
   exerciseId: number;
   exerciseSets: ExerciseExerciseWithSetsResponse[];
   isDemoMode: boolean;
+  hideHeading?: boolean;
 }) {
   const router = useRouter();
   const [selectedRange, setSelectedRange] = useState<RangeType>("M");
@@ -53,12 +56,9 @@ export function ExerciseMetricCharts({
   return (
     <section className="space-y-6">
       <div className="space-y-3">
-        <div>
-          <h2 className="text-xl font-semibold">Your Progress</h2>
-          <p className="text-sm text-muted-foreground">
-            Track your strength and training over time.
-          </p>
-        </div>
+        {!hideHeading && (
+          <h2 className="text-xl font-semibold tracking-tight">Progress</h2>
+        )}
 
         <div className="flex justify-center">
           <RangeSelector
@@ -85,6 +85,50 @@ export function ExerciseMetricCharts({
   );
 }
 
+const CHART_CONFIGS: ReadonlyArray<{
+  title: string;
+  description: string;
+  unit: "lb" | "%" | "vol";
+  aggregation: SessionMetricAggregation;
+  pick: (point: ExerciseExerciseMetricsHistoryPoint) => number;
+}> = [
+  {
+    title: "Best Strength Estimate",
+    description: "What you could lift once, in pounds.",
+    unit: "lb",
+    aggregation: "maximum",
+    pick: (p) => p.session_best_e1rm ?? 0,
+  },
+  {
+    title: "Average Strength Estimate",
+    description: "Your average across workouts, in pounds.",
+    unit: "lb",
+    aggregation: "average",
+    pick: (p) => p.session_avg_e1rm ?? 0,
+  },
+  {
+    title: "Average Weight vs. Max",
+    description: "Your workout average, as a percentage of your max.",
+    unit: "%",
+    aggregation: "average",
+    pick: (p) => p.session_avg_intensity ?? 0,
+  },
+  {
+    title: "Highest Percentage of Max",
+    description: "The highest percentage reached in one working set.",
+    unit: "%",
+    aggregation: "maximum",
+    pick: (p) => p.session_best_intensity ?? 0,
+  },
+  {
+    title: "Total Weight Moved",
+    description: "Weight × reps across your working sets.",
+    unit: "vol",
+    aggregation: "sum",
+    pick: (p) => p.total_volume_working ?? 0,
+  },
+];
+
 function MetricChartsBody({
   points,
   range,
@@ -97,70 +141,19 @@ function MetricChartsBody({
   statusMessage?: string;
 }) {
   const [activeChartIndex, setActiveChartIndex] = useState(0);
+  const safeIndex = Math.min(activeChartIndex, CHART_CONFIGS.length - 1);
+  const activeConfig = CHART_CONFIGS[safeIndex];
 
-  const buildChart = (
-    pick: (point: ExerciseExerciseMetricsHistoryPoint) => number,
-    aggregation: SessionMetricAggregation,
-  ) => buildSessionMetricChartData(points, range, pick, aggregation);
-
-  const best1rm = useMemo(
-    () => buildChart((p) => p.session_best_e1rm ?? 0, "maximum"),
-    [points, range],
+  const activeData: MetricPoint[] = useMemo(
+    () =>
+      buildSessionMetricChartData(
+        points,
+        range,
+        activeConfig.pick,
+        activeConfig.aggregation,
+      ),
+    [points, range, activeConfig],
   );
-  const avg1rm = useMemo(
-    () => buildChart((p) => p.session_avg_e1rm ?? 0, "average"),
-    [points, range],
-  );
-  const avgIntensity = useMemo(
-    () => buildChart((p) => p.session_avg_intensity ?? 0, "average"),
-    [points, range],
-  );
-  const bestIntensity = useMemo(
-    () => buildChart((p) => p.session_best_intensity ?? 0, "maximum"),
-    [points, range],
-  );
-  const volumeWorking = useMemo(
-    () => buildChart((p) => p.total_volume_working ?? 0, "sum"),
-    [points, range],
-  );
-
-  const charts: Array<{
-    title: string;
-    data: MetricPoint[];
-    unit: "lb" | "%" | "vol";
-    description: string;
-  }> = [
-    {
-      title: "Best Strength Estimate",
-      description: "What you could lift once, in pounds.",
-      data: best1rm,
-      unit: "lb",
-    },
-    {
-      title: "Average Strength Estimate",
-      description: "Your average across workouts, in pounds.",
-      data: avg1rm,
-      unit: "lb",
-    },
-    {
-      title: "Average Weight vs. Max",
-      description: "Your workout average, as a percentage of your max.",
-      data: avgIntensity,
-      unit: "%",
-    },
-    {
-      title: "Highest Percentage of Max",
-      description: "The highest percentage reached in one working set.",
-      data: bestIntensity,
-      unit: "%",
-    },
-    {
-      title: "Total Weight Moved",
-      description: "Weight × reps across your working sets.",
-      data: volumeWorking,
-      unit: "vol",
-    },
-  ] as const;
 
   if (points.length === 0) {
     return (
@@ -178,9 +171,6 @@ function MetricChartsBody({
     );
   }
 
-  const safeIndex = Math.min(activeChartIndex, charts.length - 1);
-  const activeChart = charts[safeIndex];
-
   return (
     <div className="space-y-4">
       {statusMessage ? (
@@ -194,12 +184,12 @@ function MetricChartsBody({
       ) : null}
 
       <ChartBarMetric
-        title={activeChart.title}
-        description={activeChart.description}
+        title={activeConfig.title}
+        description={activeConfig.description}
         range={range}
         bucket={getSessionMetricBucket(range)}
-        data={activeChart.data}
-        unit={activeChart.unit}
+        data={activeData}
+        unit={activeConfig.unit}
         onWorkoutClick={onWorkoutClick}
       />
 
@@ -207,25 +197,27 @@ function MetricChartsBody({
         <button
           type="button"
           aria-label="Previous graph"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-background text-foreground disabled:opacity-40"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-background text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
           onClick={() => setActiveChartIndex((prev) => Math.max(0, prev - 1))}
           disabled={safeIndex === 0}
         >
           <ChevronLeft className="h-5 w-5" />
         </button>
 
-        <p className="text-xs text-muted-foreground">
-          Graph {safeIndex + 1} of {charts.length}
+        <p className="min-w-24 text-center text-xs text-muted-foreground tabular-nums">
+          Graph {safeIndex + 1} of {CHART_CONFIGS.length}
         </p>
 
         <button
           type="button"
           aria-label="Next graph"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-background text-foreground disabled:opacity-40"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-background text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
           onClick={() =>
-            setActiveChartIndex((prev) => Math.min(charts.length - 1, prev + 1))
+            setActiveChartIndex((prev) =>
+              Math.min(CHART_CONFIGS.length - 1, prev + 1),
+            )
           }
-          disabled={safeIndex === charts.length - 1}
+          disabled={safeIndex === CHART_CONFIGS.length - 1}
         >
           <ChevronRight className="h-5 w-5" />
         </button>
@@ -255,13 +247,22 @@ function AuthedCharts({
       <div
         role="status"
         aria-live="polite"
-        className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground"
+        aria-label="Loading your progress"
+        className="space-y-4"
       >
-        <Spinner
-          size="small"
-          className="text-primary"
-        />
-        <span>Loading your progress...</span>
+        <div className="min-h-5" />
+        <Card>
+          <CardContent className="space-y-3 py-2">
+            <Skeleton className="h-6 w-48" />
+            <Skeleton className="h-4 w-64" />
+            <Skeleton className="h-[280px] w-full" />
+          </CardContent>
+        </Card>
+        <div className="flex items-center justify-center gap-4 pb-1">
+          <Skeleton className="h-9 w-9 rounded-full" />
+          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-9 w-9 rounded-full" />
+        </div>
       </div>
     );
   }

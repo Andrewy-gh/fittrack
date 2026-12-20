@@ -57,7 +57,7 @@ function PermissionChoices({
               className="flex cursor-pointer items-start gap-3"
             >
               <input
-                className="mt-1 size-4 shrink-0 accent-primary"
+                className="mt-0.5 size-[18px] shrink-0 cursor-pointer rounded accent-primary"
                 type="checkbox"
                 checked={selected.includes(scope)}
                 onChange={(e) =>
@@ -246,7 +246,10 @@ export function AssistantSettings({
     },
   });
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6">
+    <main
+      id="main-content"
+      className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 py-6"
+    >
       <h1 className="text-2xl font-semibold tracking-tight">
         Connected assistants
       </h1>
@@ -339,7 +342,7 @@ export function AssistantSettings({
               </p>
             </section>
           ) : (
-            <p>Assistant connections are not enabled on this server.</p>
+            <p>Connected assistants aren't available right now.</p>
           )}
           <h2 className="text-lg font-semibold">
             Connections for this account

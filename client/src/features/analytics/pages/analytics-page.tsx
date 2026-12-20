@@ -1,4 +1,8 @@
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQuery,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { ApplicationUser } from "@/lib/application-user";
 
@@ -38,6 +42,7 @@ export function AnalyticsPage({
   const exerciseDetailQuery = useQuery({
     ...getExerciseDetailQueryOptions(user, selectedExerciseId ?? 0),
     enabled: Boolean(selectedExerciseId),
+    placeholderData: keepPreviousData,
   });
 
   const workoutContributionQuery = useQuery(

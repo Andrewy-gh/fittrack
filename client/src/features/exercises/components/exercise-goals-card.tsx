@@ -8,6 +8,7 @@ import type { AssistantTarget } from "@/client/types.gen";
 import { Target } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
@@ -93,7 +94,25 @@ function GoalCard({ scope, exerciseId, exerciseName, sync }: Props) {
   const summary = sync?.target ? targetSummary(sync.target) : localSummary;
   const version = useRef(0);
   // Refreshes must not discard an open draft. Save checks the original version.
-  if (!edit && sync?.checking) return <p role="status">Loading goals…</p>;
+  if (!edit && sync?.checking) {
+    return (
+      <Card
+        role="status"
+        aria-label="Loading goals"
+      >
+        <CardContent>
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-2">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-8 w-36" />
+              <Skeleton className="h-4 w-56" />
+            </div>
+            <Skeleton className="h-8 w-14" />
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
   if (!edit && sync?.retry)
     return (
       <p role="alert">
@@ -159,13 +178,17 @@ function GoalCard({ scope, exerciseId, exerciseName, sync }: Props) {
   return (
     <>
       <Card>
-        <CardContent className="pt-6">
+        <CardContent>
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-1">
-              <div className="flex items-center gap-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                <Target className="h-4 w-4 text-primary" /> Simple Goals
+              <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                <Target
+                  className="h-4 w-4 text-muted-foreground"
+                  aria-hidden="true"
+                />{" "}
+                Simple Goals
               </div>
-              <div className="text-2xl font-semibold tracking-tight">
+              <div className="text-2xl font-semibold tracking-tight tabular-nums">
                 {summary ?? "No goal set"}
               </div>
               <p className="text-xs text-muted-foreground">
@@ -175,7 +198,7 @@ function GoalCard({ scope, exerciseId, exerciseName, sync }: Props) {
                     : localSummary
                       ? "On this device only. Review and save to sync this goal to your account."
                       : "New goals sync to your account."
-                  : "Goals stay on this device. Earlier goals cannot be safely associated with an account; recreate any targets you know."}
+                  : "Saved on this device only. Sign in to sync goals across devices."}
                 {sync?.target && localSummary && localSummary !== summary && (
                   <span className="block">
                     Earlier device goal: {localSummary}. Your account goal takes
@@ -223,185 +246,189 @@ function GoalCard({ scope, exerciseId, exerciseName, sync }: Props) {
                 : "Keep goals lightweight. Add only the targets you actually use."}
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="space-y-2">
-              <Label htmlFor="goal-unit">Weight unit</Label>
-              <select
-                id="goal-unit"
-                value={edit?.unit}
-                onChange={(event) => {
-                  const next = event.target.value === "kg" ? "kg" : "lb";
-                  if (
-                    !edit ||
-                    weight !== edit.weight ||
-                    reps !== edit.reps ||
-                    frequency !== edit.frequency
-                  ) {
-                    setMessage(
-                      "Save or discard your changes before switching units.",
-                    );
-                    return;
-                  }
-                  // Never replace an existing snapshot with a newer write from another editor.
-                  const snapshot = snapshotFor(next);
-                  if (
-                    !snapshot ||
-                    snapshot.key !== edit.key ||
-                    snapshot.raw !== edit.raw ||
-                    snapshot.epoch !== edit.epoch
-                  ) {
-                    setEdit(null);
-                    setMessage("This goal changed. Reopen the editor.");
-                    return;
-                  }
-                  setEdit(snapshot);
-                  setWeight(snapshot.weight);
-                  setMessage("");
-                }}
-              >
-                <option value="lb">lb</option>
-                <option value="kg">kg</option>
-              </select>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="exercise-goal-weight">
-                Target Weight ({edit?.unit})
-              </Label>
-              <Input
-                id="exercise-goal-weight"
-                inputMode="decimal"
-                aria-invalid={!!errors.weight}
-                aria-describedby={
-                  errors.weight ? "goal-weight-error" : undefined
-                }
-                value={weight}
-                onChange={(event) => setWeight(event.target.value)}
-              />
-              {errors.weight && (
-                <p
-                  id="goal-weight-error"
-                  role="alert"
-                >
-                  {errors.weight}
-                </p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="exercise-goal-reps">Target Reps</Label>
-              <Input
-                id="exercise-goal-reps"
-                inputMode="numeric"
-                aria-invalid={!!errors.reps}
-                aria-describedby={errors.reps ? "goal-reps-error" : undefined}
-                value={reps}
-                onChange={(event) => setReps(event.target.value)}
-              />
-              {errors.reps && (
-                <p
-                  id="goal-reps-error"
-                  role="alert"
-                >
-                  {errors.reps}
-                </p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="exercise-goal-frequency">Weekly Frequency</Label>
-              <Input
-                id="exercise-goal-frequency"
-                inputMode="numeric"
-                aria-invalid={!!errors.frequency}
-                aria-describedby={
-                  errors.frequency ? "goal-frequency-error" : undefined
-                }
-                value={frequency}
-                onChange={(event) => setFrequency(event.target.value)}
-              />
-              {errors.frequency && (
-                <p
-                  id="goal-frequency-error"
-                  role="alert"
-                >
-                  {errors.frequency}
-                </p>
-              )}
-            </div>
-            {message && (
-              <p
-                role="alert"
-                className="text-sm text-destructive"
-              >
-                {message}
-              </p>
-            )}
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setEdit(null)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              disabled={sync?.pending}
-              onClick={async () => {
-                if (!edit) return;
-                const nextErrors = validateExerciseGoalFields(
-                  { weight, reps, frequency },
-                  edit.unit,
-                );
-                setErrors(nextErrors);
-                if (sync) {
-                  if (Object.values(nextErrors).some(Boolean)) return;
-                  if (version.current !== (sync.target?.version ?? 0)) {
-                    setMessage(
-                      "This goal changed. Close and reopen the editor.",
-                    );
-                    return;
-                  }
-                  try {
-                    await sync.save({
-                      unit: edit.unit,
-                      weight: weight.trim() ? Number(weight) : undefined,
-                      reps: reps.trim() ? Number(reps) : undefined,
-                      frequency: frequency.trim()
-                        ? Number(frequency)
-                        : undefined,
-                      version: version.current,
-                    });
-                    setEdit(null);
-                    setMessage("");
-                  } catch {
-                    setMessage(
-                      "Couldn't save this version. Check your connection and reopen the editor if the goal changed.",
-                    );
-                  }
+          <form
+            onSubmit={async (event) => {
+              event.preventDefault();
+              if (!edit || sync?.pending) return;
+              const nextErrors = validateExerciseGoalFields(
+                { weight, reps, frequency },
+                edit.unit,
+              );
+              setErrors(nextErrors);
+              if (sync) {
+                if (Object.values(nextErrors).some(Boolean)) return;
+                if (version.current !== (sync.target?.version ?? 0)) {
+                  setMessage("This goal changed. Close and reopen the editor.");
                   return;
                 }
-                const result = saveExerciseGoalEdit(scope, lookup, edit, {
-                  weight,
-                  reps,
-                  frequency,
-                });
-                if (result === "ok") {
-                  setRevision((value) => value + 1);
+                try {
+                  await sync.save({
+                    unit: edit.unit,
+                    weight: weight.trim() ? Number(weight) : undefined,
+                    reps: reps.trim() ? Number(reps) : undefined,
+                    frequency: frequency.trim() ? Number(frequency) : undefined,
+                    version: version.current,
+                  });
                   setEdit(null);
                   setMessage("");
-                } else
+                } catch {
                   setMessage(
-                    result === "invalid"
-                      ? "Correct the highlighted fields."
-                      : result === "stale"
-                        ? "This goal changed. Close and reopen the editor."
-                        : "Could not save. Allow site storage or free device space, then retry; your draft is still here.",
+                    "Couldn't save this version. Check your connection and reopen the editor if the goal changed.",
                   );
-              }}
-            >
-              {sync ? (sync.pending ? "Saving…" : "Save to account") : "Save"}
-            </Button>
-          </DialogFooter>
+                }
+                return;
+              }
+              const result = saveExerciseGoalEdit(scope, lookup, edit, {
+                weight,
+                reps,
+                frequency,
+              });
+              if (result === "ok") {
+                setRevision((value) => value + 1);
+                setEdit(null);
+                setMessage("");
+              } else {
+                setMessage(
+                  result === "invalid"
+                    ? "Correct the highlighted fields."
+                    : result === "stale"
+                      ? "This goal changed. Close and reopen the editor."
+                      : "Could not save. Allow site storage or free device space, then retry; your draft is still here.",
+                );
+              }
+            }}
+          >
+            <div className="space-y-4 py-2">
+              <div className="space-y-2">
+                <Label htmlFor="goal-unit">Weight unit</Label>
+                <select
+                  id="goal-unit"
+                  className="flex h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  value={edit?.unit}
+                  onChange={(event) => {
+                    const next = event.target.value === "kg" ? "kg" : "lb";
+                    if (
+                      !edit ||
+                      weight !== edit.weight ||
+                      reps !== edit.reps ||
+                      frequency !== edit.frequency
+                    ) {
+                      setMessage(
+                        "Save or discard your changes before switching units.",
+                      );
+                      return;
+                    }
+                    // Never replace an existing snapshot with a newer write from another editor.
+                    const snapshot = snapshotFor(next);
+                    if (
+                      !snapshot ||
+                      snapshot.key !== edit.key ||
+                      snapshot.raw !== edit.raw ||
+                      snapshot.epoch !== edit.epoch
+                    ) {
+                      setEdit(null);
+                      setMessage("This goal changed. Reopen the editor.");
+                      return;
+                    }
+                    setEdit(snapshot);
+                    setWeight(snapshot.weight);
+                    setMessage("");
+                  }}
+                >
+                  <option value="lb">lb</option>
+                  <option value="kg">kg</option>
+                </select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="exercise-goal-weight">
+                  Target Weight ({edit?.unit})
+                </Label>
+                <Input
+                  id="exercise-goal-weight"
+                  inputMode="decimal"
+                  aria-invalid={!!errors.weight}
+                  aria-describedby={
+                    errors.weight ? "goal-weight-error" : undefined
+                  }
+                  value={weight}
+                  onChange={(event) => setWeight(event.target.value)}
+                />
+                {errors.weight && (
+                  <p
+                    id="goal-weight-error"
+                    role="alert"
+                  >
+                    {errors.weight}
+                  </p>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="exercise-goal-reps">Target Reps</Label>
+                <Input
+                  id="exercise-goal-reps"
+                  inputMode="numeric"
+                  aria-invalid={!!errors.reps}
+                  aria-describedby={errors.reps ? "goal-reps-error" : undefined}
+                  value={reps}
+                  onChange={(event) => setReps(event.target.value)}
+                />
+                {errors.reps && (
+                  <p
+                    id="goal-reps-error"
+                    role="alert"
+                  >
+                    {errors.reps}
+                  </p>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="exercise-goal-frequency">
+                  Weekly Frequency
+                </Label>
+                <Input
+                  id="exercise-goal-frequency"
+                  inputMode="numeric"
+                  aria-invalid={!!errors.frequency}
+                  aria-describedby={
+                    errors.frequency ? "goal-frequency-error" : undefined
+                  }
+                  value={frequency}
+                  onChange={(event) => setFrequency(event.target.value)}
+                />
+                {errors.frequency && (
+                  <p
+                    id="goal-frequency-error"
+                    role="alert"
+                  >
+                    {errors.frequency}
+                  </p>
+                )}
+              </div>
+              {message && (
+                <p
+                  role="alert"
+                  className="text-sm text-destructive"
+                >
+                  {message}
+                </p>
+              )}
+            </div>
+            <DialogFooter className="mt-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEdit(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={sync?.pending}
+              >
+                {sync ? (sync.pending ? "Saving…" : "Save to account") : "Save"}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </>

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { History } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SignedOutPage } from "@/components/signed-out-page";
 import {
   deleteAIChatConversation,
   type AIChatDeleteError,
@@ -62,6 +62,7 @@ export function ChatPage({
   billing,
 }: ChatPageProps) {
   const chatDraftStore = useChatDraftStore();
+  const mobileHistoryTriggerRef = useRef<HTMLButtonElement>(null);
   const navigate = useNavigate({ from: "/chat" });
   const draftDestination = useMemo<ChatDraftDestination>(
     () =>
@@ -171,16 +172,10 @@ export function ChatPage({
 
   if (!userId) {
     return (
-      <div className="mx-auto max-w-4xl p-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>AI Chat</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-muted-foreground">
-            Sign in to create a conversation and stream assistant responses.
-          </CardContent>
-        </Card>
-      </div>
+      <SignedOutPage
+        title="AI Chat"
+        description="Sign in to ask about your training and get workout drafts you can save."
+      />
     );
   }
   const currentUserId = userId;
@@ -374,6 +369,7 @@ export function ChatPage({
 
   const openHistoryButton = (
     <Button
+      ref={mobileHistoryTriggerRef}
       type="button"
       variant="outline"
       aria-label="Open chat history"
@@ -386,7 +382,10 @@ export function ChatPage({
   );
 
   return (
-    <div className="flex flex-col gap-4 pb-10">
+    <main
+      id="main-content"
+      className="flex flex-col gap-4 pb-10"
+    >
       {showBillingAccessPanel ? (
         <div className="mx-auto w-full max-w-6xl px-4 pt-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -454,6 +453,7 @@ export function ChatPage({
           }
           onNewChat={handleNewChat}
           isNewChatDisabled={billingAccess.isCheckingAccess || !hasChatAccess}
+          mobileTriggerRef={mobileHistoryTriggerRef}
         />
 
         <div
@@ -537,7 +537,7 @@ export function ChatPage({
           )}
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 

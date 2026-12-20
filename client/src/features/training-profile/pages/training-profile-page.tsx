@@ -103,21 +103,21 @@ export function TrainingProfilePage({ userId }: { userId: string }) {
   );
   const [errors, setErrors] = useState<FieldErrors>({});
 
+  const payload = useMemo(() => payloadFromForm(form), [form]);
+  const isDirty = useMemo(
+    () => JSON.stringify(form) !== JSON.stringify(savedForm),
+    [form, savedForm],
+  );
+
   useEffect(() => {
-    if (!profileQuery.data) {
+    if (!profileQuery.data || isDirty) {
       return;
     }
     const next = formStateFromProfile(profileQuery.data);
     setForm(next);
     setSavedForm(next);
     setErrors({});
-  }, [profileQuery.data]);
-
-  const payload = useMemo(() => payloadFromForm(form), [form]);
-  const isDirty = useMemo(
-    () => JSON.stringify(form) !== JSON.stringify(savedForm),
-    [form, savedForm],
-  );
+  }, [profileQuery.data, isDirty]);
 
   function updateForm(patch: Partial<FormState>) {
     setForm((current) => ({ ...current, ...patch }));
@@ -166,7 +166,10 @@ export function TrainingProfilePage({ userId }: { userId: string }) {
 
   if (profileQuery.isLoading) {
     return (
-      <main className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6">
+      <main
+        id="main-content"
+        className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-6"
+      >
         <h1 className="text-2xl font-semibold tracking-tight">
           Training Profile
         </h1>
@@ -179,10 +182,13 @@ export function TrainingProfilePage({ userId }: { userId: string }) {
 
   if (profileQuery.isError) {
     return (
-      <main className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6">
+      <main
+        id="main-content"
+        className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-6"
+      >
         <Link
           to="/settings"
-          className="text-sm text-muted-foreground hover:text-foreground"
+          className="inline-flex min-h-6 items-center self-start text-sm text-muted-foreground hover:text-foreground"
         >
           Back to settings
         </Link>
@@ -200,11 +206,14 @@ export function TrainingProfilePage({ userId }: { userId: string }) {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6">
+    <main
+      id="main-content"
+      className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-6"
+    >
       <header className="space-y-2">
         <Link
           to="/settings"
-          className="text-sm text-muted-foreground hover:text-foreground"
+          className="inline-flex min-h-6 items-center self-start text-sm text-muted-foreground hover:text-foreground"
         >
           Back to settings
         </Link>
@@ -233,6 +242,7 @@ export function TrainingProfilePage({ userId }: { userId: string }) {
                 >
                   <input
                     type="checkbox"
+                    className="size-[18px] shrink-0 cursor-pointer rounded accent-primary"
                     checked={form.goals.includes(option.value)}
                     onChange={(event) =>
                       updateForm({

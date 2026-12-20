@@ -15,27 +15,23 @@ export function AnalyticsSummaryCards({ summary }: AnalyticsSummaryCardsProps) {
           label: "Workouts (30d)",
           value: summary.totalWorkouts30d,
           icon: Calendar,
-          helperText: "Last 30 days",
         },
         {
           label: "Avg / Week",
           value: summary.avgWorkoutsPerWeek,
           icon: BarChart3,
-          helperText: "30-day pace",
         },
         {
           label: "Current Streak",
           value: summary.currentStreak,
           icon: Activity,
           valueSuffix: "d",
-          helperText: "Consecutive days",
         },
         {
           label: "Longest Streak",
           value: summary.longestStreak,
           icon: TrendingUp,
           valueSuffix: "d",
-          helperText: "Best run so far",
         },
       ]}
     />

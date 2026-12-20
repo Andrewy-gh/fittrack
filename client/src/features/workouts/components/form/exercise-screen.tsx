@@ -7,7 +7,7 @@ import {
   workLabel,
 } from "../../utils/timing";
 import { RestDivider } from "../rest-divider";
-import { useState } from "react";
+import { type MouseEvent, useLayoutEffect, useRef, useState } from "react";
 import { AddSetDialog } from "@/features/workouts/components/form/add-set-dialog";
 import { ChevronLeft, Pencil, Plus, Repeat } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,11 @@ export const ExerciseHeader = withForm({
   // supplied by every ExerciseHeader caller, so it is only a type witness for the generic.
   props: {} as ExerciseScreenProps,
   render: function Render({ form, exerciseIndex, onBack }) {
+    const titleRef = useRef<HTMLHeadingElement>(null);
+    useLayoutEffect(() => {
+      titleRef.current?.focus();
+    }, [exerciseIndex]);
+
     return (
       <div className="flex items-center gap-4 pt-6 pb-2">
         <button
@@ -52,7 +57,11 @@ export const ExerciseHeader = withForm({
         <form.AppField
           name={`exercises[${exerciseIndex}].name`}
           children={(field) => (
-            <h1 className="min-w-0 text-2xl font-bold tracking-tight text-foreground [overflow-wrap:anywhere]">
+            <h1
+              ref={titleRef}
+              tabIndex={-1}
+              className="min-w-0 text-2xl font-bold tracking-tight text-foreground outline-none [overflow-wrap:anywhere]"
+            >
               {field.state.value}
             </h1>
           )}
@@ -80,6 +89,22 @@ export const ExerciseSets = withForm({
   }) {
     const [dialogState, setDialogState] = useState<SetDialogState | null>(null);
     const [addingTimed, setAddingTimed] = useState(false);
+    const restoreTimedFocus = useRef<(() => void) | null>(null);
+    const restoreSetFocus = useRef<(() => void) | null>(null);
+    const setListRef = useRef<HTMLDivElement>(null);
+    const addSetRef = useRef<HTMLButtonElement>(null);
+
+    useLayoutEffect(() => {
+      if (dialogState !== null) return;
+      restoreSetFocus.current?.();
+      restoreSetFocus.current = null;
+    }, [dialogState]);
+
+    const restoreTimedEditorFocus = (event: Event) => {
+      event.preventDefault();
+      restoreTimedFocus.current?.();
+      restoreTimedFocus.current = null;
+    };
 
     return (
       <form.AppField
@@ -105,8 +130,14 @@ export const ExerciseSets = withForm({
           const preferTimed = next.kind !== "lift";
           const timedLabel = interval ? "Add Interval" : "Add Timed Set";
 
-          const addTimedSet = () => setAddingTimed(true);
-          const addSet = () => {
+          const addTimedSet = (event: MouseEvent<HTMLButtonElement>) => {
+            const trigger = event.currentTarget;
+            restoreTimedFocus.current = () => trigger.focus();
+            setAddingTimed(true);
+          };
+          const addSet = (event: MouseEvent<HTMLButtonElement>) => {
+            const trigger = event.currentTarget;
+            restoreSetFocus.current = () => trigger.focus();
             const setIndex = sets.length;
             setsField.pushValue({ weight: 0, reps: 0, setType: "working" });
             setDialogState({ kind: "new", setIndex });
@@ -171,13 +202,17 @@ export const ExerciseSets = withForm({
                         timer={timer}
                         exercises={exercises}
                         index={exerciseIndex}
-                        editSet={(i) =>
+                        editSet={(i, restoreFocus) => {
+                          const set = exercises[exerciseIndex].sets[i];
+                          if (set.timing)
+                            restoreTimedFocus.current = restoreFocus;
+                          else restoreSetFocus.current = restoreFocus;
                           setDialogState({
                             kind: "existing",
                             setIndex: i,
-                            initialSet: { ...exercises[exerciseIndex].sets[i] },
-                          })
-                        }
+                            initialSet: { ...set },
+                          });
+                        }}
                       />
                     )
                   }
@@ -206,11 +241,15 @@ export const ExerciseSets = withForm({
                     setAddingTimed(false);
                   }}
                   onClose={() => setAddingTimed(false)}
+                  onCloseAutoFocus={restoreTimedEditorFocus}
                 />
               )}
               {/* Sets List */}
               <div>
-                <div className="space-y-3">
+                <div
+                  className="space-y-3"
+                  ref={setListRef}
+                >
                   {sets.map((set, setIndex) => {
                     // MARK: Dialog
                     const isDialogOpen = dialogState?.setIndex === setIndex;
@@ -242,6 +281,7 @@ export const ExerciseSets = withForm({
                               : () => removeSet(setIndex)
                           }
                           onClose={() => setDialogState(null)}
+                          onCloseAutoFocus={restoreTimedEditorFocus}
                         />
                       );
                     }
@@ -275,8 +315,23 @@ export const ExerciseSets = withForm({
                           type="button"
                           aria-label={`Edit set ${setIndex + 1}`}
                           data-testid="exercise-card"
+                          data-set-row
                           className="w-full py-4 text-left hover:bg-muted/50 active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                           onClick={() => {
+                            const restoreFocus = () => {
+                              const rows =
+                                setListRef.current?.querySelectorAll<HTMLButtonElement>(
+                                  "[data-set-row]",
+                                );
+                              (
+                                rows?.[setIndex] ??
+                                rows?.[setIndex - 1] ??
+                                addSetRef.current
+                              )?.focus();
+                            };
+                            if (set.timing)
+                              restoreTimedFocus.current = restoreFocus;
+                            else restoreSetFocus.current = restoreFocus;
                             setDialogState({
                               kind: "existing",
                               setIndex,
@@ -309,7 +364,7 @@ export const ExerciseSets = withForm({
                               <div className="text-card-foreground font-bold text-lg">
                                 {set.setType !== "timed" && (
                                   <>
-                                    {formatWeight(set.weight)}lb &#215;{" "}
+                                    {formatWeight(set.weight)} lb &#215;{" "}
                                     {set.reps}
                                   </>
                                 )}
@@ -346,6 +401,7 @@ export const ExerciseSets = withForm({
                   <Button
                     type="button"
                     className="flex-1 py-4 text-base font-semibold"
+                    ref={addSetRef}
                     onClick={preferTimed ? addTimedSet : addSet}
                   >
                     <Plus className="w-5 h-5 mr-2" />
@@ -402,7 +458,7 @@ export function ExerciseScreen({
   return (
     <div className="min-h-screen">
       <div className="px-4 pb-8">
-        <div className="max-w-md mx-auto space-y-6">
+        <div className="max-w-2xl mx-auto space-y-6">
           {header}
           {sets}
           {contextPanel}

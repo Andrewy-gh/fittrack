@@ -49,6 +49,7 @@ import {
   type WorkoutExerciseArrayField,
   type WorkoutExerciseCard,
   WorkoutFormActions,
+  useFormScreenReturnFocus,
   type WorkoutFormSectionApi,
   WorkoutMetadataFields,
 } from "@/features/workouts/components/form/workout-form-sections";
@@ -158,6 +159,7 @@ export function NewWorkoutPage({
   draftStorage?: WorkoutDraftStorage;
 }) {
   const { addExercise, exerciseIndex, newExercise } = search;
+  useFormScreenReturnFocus(exerciseIndex ?? (addExercise ? "add" : null));
   const targets = useExerciseTargets(user?.id);
   const workoutForm = useNewWorkoutFormWorkflow({
     assistantCopy: search.assistantCopy,
@@ -193,7 +195,7 @@ export function NewWorkoutPage({
   if (workoutForm.savedLunaWorkout) {
     const { isReturning, returnToChat } = workoutForm.savedLunaWorkout;
     return (
-      <div className="max-w-md mx-auto space-y-4 px-4 py-6">
+      <div className="max-w-2xl mx-auto space-y-4 px-4 py-6">
         <h1 className="text-2xl font-bold">Luna workout saved</h1>
         <Button
           type="button"
@@ -353,7 +355,10 @@ export function NewWorkoutPage({
           </div>
         }
       >
-        <div className="max-w-md mx-auto space-y-6 px-4 pb-8">
+        <main
+          id="main-content"
+          className="max-w-2xl mx-auto space-y-6 px-4 pb-8"
+        >
           <div className="flex items-center justify-between pt-6 pb-2">
             <div>
               <h1 className="font-bold text-2xl tracking-tight text-foreground">
@@ -463,7 +468,7 @@ export function NewWorkoutPage({
               </p>
             )}
           </form>
-        </div>
+        </main>
         <AlertDialog
           open={workoutForm.isClearDialogOpen}
           onOpenChange={workoutForm.setIsClearDialogOpen}

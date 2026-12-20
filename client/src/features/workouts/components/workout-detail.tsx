@@ -1,5 +1,6 @@
 import { Link, useNavigate, useRouteContext } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
+import { AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Copy, Edit, Trash } from "lucide-react";
@@ -34,7 +35,6 @@ type WorkoutDetailProps = {
 
 type WorkoutDetailBaseProps = WorkoutDetailProps & {
   headerActions?: ReactNode;
-  dialogSlot?: ReactNode;
 };
 
 function WorkoutDetailBase({
@@ -44,7 +44,6 @@ function WorkoutDetailBase({
   summary,
   durationSeconds,
   headerActions,
-  dialogSlot,
 }: WorkoutDetailBaseProps) {
   const uniqueExercises = new Set(workout.map((w) => w.exercise_id)).size;
   const totalSets = workout.length;
@@ -56,8 +55,8 @@ function WorkoutDetailBase({
   const workoutNotes = workout[0]?.workout_notes ?? summary?.notes;
 
   return (
-    <main>
-      <div className="max-w-lg mx-auto space-y-6 px-4 pb-8">
+    <main id="main-content">
+      <div className="max-w-2xl mx-auto space-y-6 px-4 pb-8">
         <WorkoutDetailHeader
           workoutDate={workoutDate}
           dateIntent={dateIntent}
@@ -101,7 +100,6 @@ function WorkoutDetailBase({
         {featureFlags.trainingGuidance && (
           <SavedRecommendations recommendations={recommendations} />
         )}
-        {dialogSlot}
       </div>
     </main>
   );
@@ -120,13 +118,8 @@ export function WorkoutDetailEditable({
   workoutId: number;
   draftStorage?: WorkoutDraftStorage;
 }) {
-  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const navigate = useNavigate();
   const { user } = useRouteContext({ from: "/_layout/workouts/$workoutId/" });
-
-  const handleOpenDeleteDialog = () => {
-    setIsDeleteDialogOpen(true);
-  };
 
   const handleRepeatAsNew = () => {
     const hasDraft = draftStorage.load(user?.id) !== null;
@@ -144,59 +137,56 @@ export function WorkoutDetailEditable({
   };
 
   return (
-    <WorkoutDetailBase
-      workout={workout}
-      recommendations={recommendations}
-      dateIntent={dateIntent}
-      summary={summary}
-      durationSeconds={durationSeconds}
-      headerActions={
-        <>
-          {workout.length > 0 && (
-            <>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleRepeatAsNew}
-              >
-                <Copy className="mr-2 hidden h-4 w-4 md:block" />
-                Repeat
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                asChild
-              >
-                {/* The edit loader refreshes the query that gates this link.
-                    Wait for activation so a hover cannot unmount the click target. */}
-                <Link
-                  to="/workouts/$workoutId/edit"
-                  params={{ workoutId }}
-                  preload={false}
+    <DeleteDialog workoutId={workoutId}>
+      <WorkoutDetailBase
+        workout={workout}
+        recommendations={recommendations}
+        dateIntent={dateIntent}
+        summary={summary}
+        durationSeconds={durationSeconds}
+        headerActions={
+          <>
+            {workout.length > 0 && (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleRepeatAsNew}
                 >
-                  <Edit className="mr-2 hidden h-4 w-4 md:block" />
-                  Edit
-                </Link>
+                  <Copy className="mr-2 hidden h-4 w-4 md:block" />
+                  Repeat
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  asChild
+                >
+                  {/* The edit loader refreshes the query that gates this link.
+                    Wait for activation so a hover cannot unmount the click target. */}
+                  <Link
+                    to="/workouts/$workoutId/edit"
+                    params={{ workoutId }}
+                    preload={false}
+                  >
+                    <Edit className="mr-2 hidden h-4 w-4 md:block" />
+                    Edit
+                  </Link>
+                </Button>
+              </>
+            )}
+            <AlertDialogTrigger asChild>
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-destructive hover:text-destructive"
+              >
+                <Trash className="mr-2 hidden h-4 w-4 md:block" />
+                Delete
               </Button>
-            </>
-          )}
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={handleOpenDeleteDialog}
-          >
-            <Trash className="mr-2 hidden h-4 w-4 md:block" />
-            Delete
-          </Button>
-        </>
-      }
-      dialogSlot={
-        <DeleteDialog
-          isOpen={isDeleteDialogOpen}
-          onOpenChange={setIsDeleteDialogOpen}
-          workoutId={workoutId}
-        />
-      }
-    />
+            </AlertDialogTrigger>
+          </>
+        }
+      />
+    </DeleteDialog>
   );
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type RefObject, useState } from "react";
 import {
   History,
   MessageSquare,
@@ -68,6 +68,7 @@ type ChatHistoryEntryProps = {
   onDeleteConversation?: (conversationId: number) => Promise<void>;
   onNewChat: () => void;
   isNewChatDisabled?: boolean;
+  mobileTriggerRef?: RefObject<HTMLButtonElement | null>;
 };
 
 export function getChatHistoryListState({
@@ -106,6 +107,7 @@ export function ChatHistoryEntry({
   onDeleteConversation,
   onNewChat,
   isNewChatDisabled,
+  mobileTriggerRef,
 }: ChatHistoryEntryProps) {
   const [deleteCandidate, setDeleteCandidate] =
     useState<AIChatConversationSummary | null>(null);
@@ -153,7 +155,15 @@ export function ChatHistoryEntry({
         open={isMobileOpen}
         onOpenChange={onMobileOpenChange}
       >
-        <DrawerContent className="lg:hidden">
+        <DrawerContent
+          className="lg:hidden"
+          onCloseAutoFocus={(event) => {
+            if (mobileTriggerRef?.current) {
+              event.preventDefault();
+              mobileTriggerRef.current.focus();
+            }
+          }}
+        >
           <DrawerHeader className="text-left">
             <DrawerTitle>Chat history</DrawerTitle>
             <DrawerDescription>

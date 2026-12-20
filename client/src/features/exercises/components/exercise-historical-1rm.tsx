@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
 
@@ -13,6 +13,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 
 import type {
@@ -117,15 +118,23 @@ export function ExerciseHistorical1RmCard({
   const primaryValue = stored ?? computed ?? null;
 
   return (
-    <>
+    <ExerciseHistorical1RmDialog
+      isOpen={isOpen}
+      onOpenChange={setIsOpen}
+      exerciseId={exerciseId}
+      isDemoMode={isDemoMode}
+      stored={stored ?? null}
+      computed={computed ?? null}
+      computedWorkoutId={computedWorkoutId ?? null}
+    >
       <Card>
-        <CardContent className="pt-6">
+        <CardContent>
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-1">
-              <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
+              <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                 Historical 1RM
               </div>
-              <div className="text-2xl font-semibold tracking-tight">
+              <div className="text-2xl font-semibold tracking-tight tabular-nums">
                 {fmtLb(primaryValue)}
               </div>
               <MetaLine
@@ -137,28 +146,19 @@ export function ExerciseHistorical1RmCard({
               />
             </div>
 
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setIsOpen(true)}
-              title="Set historical 1RM"
-            >
-              Set
-            </Button>
+            <DialogTrigger asChild>
+              <Button
+                size="sm"
+                variant="outline"
+                title="Set historical 1RM"
+              >
+                Set
+              </Button>
+            </DialogTrigger>
           </div>
         </CardContent>
       </Card>
-
-      <ExerciseHistorical1RmDialog
-        isOpen={isOpen}
-        onOpenChange={setIsOpen}
-        exerciseId={exerciseId}
-        isDemoMode={isDemoMode}
-        stored={stored ?? null}
-        computed={computed ?? null}
-        computedWorkoutId={computedWorkoutId ?? null}
-      />
-    </>
+    </ExerciseHistorical1RmDialog>
   );
 }
 
@@ -195,7 +195,7 @@ function MetaLine({
             •{" "}
             <button
               type="button"
-              className="underline underline-offset-2"
+              className="inline-flex min-h-6 items-center rounded-sm px-1 py-1 -mx-1 -my-1 underline underline-offset-2 transition-colors hover:text-foreground"
               onClick={() => onWorkoutClick(storedSourceWorkoutId)}
             >
               Workout {storedSourceWorkoutId}
@@ -218,7 +218,7 @@ function MetaLine({
             •{" "}
             <button
               type="button"
-              className="underline underline-offset-2"
+              className="inline-flex min-h-6 items-center rounded-sm px-1 py-1 -mx-1 -my-1 underline underline-offset-2 transition-colors hover:text-foreground"
               onClick={() => onWorkoutClick(computedWorkoutId)}
             >
               Workout {computedWorkoutId}
@@ -233,6 +233,7 @@ function MetaLine({
 }
 
 function ExerciseHistorical1RmDialog({
+  children,
   isOpen,
   onOpenChange,
   exerciseId,
@@ -241,6 +242,7 @@ function ExerciseHistorical1RmDialog({
   computed,
   computedWorkoutId,
 }: {
+  children: ReactNode;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   exerciseId: number;
@@ -323,6 +325,7 @@ function ExerciseHistorical1RmDialog({
       open={isOpen}
       onOpenChange={handleClose}
     >
+      {children}
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Historical 1RM</DialogTitle>
@@ -331,53 +334,59 @@ function ExerciseHistorical1RmDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-3 py-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="historical-1rm-input">Manual 1RM (lb)</Label>
-            <Input
-              id="historical-1rm-input"
-              type="number"
-              inputMode="decimal"
-              step="0.1"
-              placeholder={defaultValue || "e.g. 315"}
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              disabled={isSubmitting}
-            />
-            <div className="text-xs text-muted-foreground">
-              Stored: {fmtLb(stored)} • Best e1RM: {fmtLb(computed)}
-              {computedWorkoutId != null
-                ? ` (workout ${computedWorkoutId})`
-                : ""}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submitManual();
+          }}
+        >
+          <div className="space-y-3 py-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="historical-1rm-input">Manual 1RM (lb)</Label>
+              <Input
+                id="historical-1rm-input"
+                type="number"
+                inputMode="decimal"
+                step="0.1"
+                placeholder={defaultValue || "e.g. 315"}
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                disabled={isSubmitting}
+              />
+              <div className="text-xs text-muted-foreground">
+                Stored: {fmtLb(stored)} • Best e1RM: {fmtLb(computed)}
+                {computedWorkoutId != null
+                  ? ` (workout ${computedWorkoutId})`
+                  : ""}
+              </div>
             </div>
           </div>
-        </div>
 
-        <DialogFooter className="flex gap-2 sm:gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => handleClose(false)}
-            disabled={isSubmitting}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={submitRecompute}
-            disabled={isSubmitting}
-          >
-            Use Best
-          </Button>
-          <Button
-            type="button"
-            onClick={submitManual}
-            disabled={isSubmitting}
-          >
-            Save
-          </Button>
-        </DialogFooter>
+          <DialogFooter className="mt-4 flex gap-2 sm:gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => handleClose(false)}
+              disabled={isSubmitting}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={submitRecompute}
+              disabled={isSubmitting}
+            >
+              Use Best
+            </Button>
+            <Button
+              type="submit"
+              disabled={isSubmitting}
+            >
+              Save
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

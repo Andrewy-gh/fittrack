@@ -59,7 +59,7 @@ describe("ExerciseSets repeat button", () => {
 
     const cards = screen.getAllByTestId("exercise-card");
     expect(cards).toHaveLength(3);
-    expect(cards[2]).toHaveTextContent("135lb × 5");
+    expect(cards[2]).toHaveTextContent("135 lb × 5");
     expect(cards[2]).toHaveTextContent("working");
   });
 
@@ -87,7 +87,7 @@ describe("ExerciseSets repeat button", () => {
     await user.click(screen.getByRole("button", { name: "Repeat last set" }));
 
     const cards = screen.getAllByTestId("exercise-card");
-    expect(cards[cards.length - 1]).toHaveTextContent("185lb × 3");
+    expect(cards[cards.length - 1]).toHaveTextContent("185 lb × 3");
   });
 });
 
@@ -147,7 +147,7 @@ describe("ExerciseSets in an existing workout", () => {
 
     expect(
       screen.getByRole("button", { name: "Edit set 1" }),
-    ).toHaveTextContent("135lb × 5");
+    ).toHaveTextContent("135 lb × 5");
   });
 
   it("discards valid edits when an existing set dialog is dismissed", async () => {
@@ -170,7 +170,7 @@ describe("ExerciseSets in an existing workout", () => {
 
     expect(
       screen.getByRole("button", { name: "Edit set 1" }),
-    ).toHaveTextContent("135lb × 5");
+    ).toHaveTextContent("135 lb × 5");
   });
 
   it("removes only a newly added invalid set when dismissed", async () => {
@@ -194,7 +194,7 @@ describe("ExerciseSets in an existing workout", () => {
     expect(screen.getAllByRole("button", { name: /Edit set/ })).toHaveLength(1);
     expect(
       screen.getByRole("button", { name: "Edit set 1" }),
-    ).toHaveTextContent("135lb × 5");
+    ).toHaveTextContent("135 lb × 5");
   });
 
   it("removes a newly added valid set when dismissed", async () => {

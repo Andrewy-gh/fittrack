@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { SignedOutPage } from "@/components/signed-out-page";
 import { AccountSettingsPage } from "@/features/account/pages/account-settings-page";
 
 export const Route = createFileRoute("/_layout/settings/")({
@@ -10,14 +11,10 @@ function SettingsRoute() {
 
   if (!user) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-6">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Account settings
-        </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Sign in to manage your account settings.
-        </p>
-      </main>
+      <SignedOutPage
+        title="Account settings"
+        description="Sign in to manage your account settings."
+      />
     );
   }
 

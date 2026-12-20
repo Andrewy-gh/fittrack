@@ -76,13 +76,13 @@ test.describe("Demo Mode - Workout Create", () => {
     const bench = page.getByTestId("workout-detail-exercise-card").filter({
       has: page.getByRole("link", { name: "Bench Press", exact: true }),
     });
-    await expect(bench.getByText("135 lbs", { exact: true })).toBeVisible();
-    await expect(bench.getByText("155 lbs", { exact: true })).toBeVisible();
+    await expect(bench.getByText("135 lb", { exact: true })).toBeVisible();
+    await expect(bench.getByText("155 lb", { exact: true })).toBeVisible();
 
     const squat = page.getByTestId("workout-detail-exercise-card").filter({
       has: page.getByRole("link", { name: "Barbell Squat", exact: true }),
     });
-    await expect(squat.getByText("185 lbs", { exact: true })).toBeVisible();
+    await expect(squat.getByText("185 lb", { exact: true })).toBeVisible();
   });
 
   test("should add workout with notes and focus", async ({ page }) => {

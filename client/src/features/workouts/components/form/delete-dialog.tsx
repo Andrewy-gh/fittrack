@@ -8,23 +8,18 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useRouter, useRouteContext } from "@tanstack/react-router";
 import { useDeleteWorkoutForUserMutation } from "@/features/workouts/api/workouts";
 import { getErrorMessage } from "@/lib/errors";
 import { toast } from "sonner";
 
 interface DeleteDialogProps {
-  isOpen: boolean;
-  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
   workoutId: number;
 }
 
-export function DeleteDialog({
-  isOpen,
-  onOpenChange,
-  workoutId,
-}: DeleteDialogProps) {
+export function DeleteDialog({ children, workoutId }: DeleteDialogProps) {
   const [isDeleting, setIsDeleting] = useState(false);
   const router = useRouter();
   const { user } = useRouteContext({ from: "/_layout/workouts/$workoutId/" });
@@ -55,10 +50,8 @@ export function DeleteDialog({
   };
 
   return (
-    <AlertDialog
-      open={isOpen}
-      onOpenChange={onOpenChange}
-    >
+    <AlertDialog>
+      {children}
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
