@@ -1,12 +1,4 @@
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
 import { History } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
@@ -33,7 +25,6 @@ import {
   getChatHistoryListState,
 } from "../components/chat-history-entry";
 import { ChatMessageActions } from "../components/chat-message-actions";
-import { Skeleton } from "@/components/ui/skeleton";
 import { ChatTypingIndicator } from "../components/chat-typing-indicator";
 import {
   ChatWorkoutDraftCard,
@@ -115,12 +106,7 @@ export function ChatPage({
     (value: string) => chatDraftStore.setDraft(draftDestination, value),
     [draftDestination],
   );
-  // Start and completion may arrive in one React batch, before a bubble mounts.
-  const [submittedConversation, setSubmittedConversation] = useState<
-    number | null
-  >(null);
   const handlePromptStarted = useCallback((startedConversationId: number) => {
-    setSubmittedConversation(startedConversationId);
     chatDraftStore.setDraft(
       { type: "conversation", conversationId: startedConversationId },
       "",
@@ -515,82 +501,66 @@ export function ChatPage({
           ) : showEmptyState ? (
             emptyState
           ) : (
-            <Suspense
-              fallback={
-                <div
-                  className="space-y-6 pt-4"
-                  aria-hidden="true"
-                >
-                  <Skeleton className="ml-auto h-11 w-2/3 rounded-2xl" />
-                  <Skeleton className="h-24" />
-                  <Skeleton className="h-16" />
-                </div>
-              }
+            <div
+              data-testid="chat-conversation-body"
+              className="flex flex-col gap-6 pt-4"
             >
-              <div
-                data-testid="chat-conversation-body"
-                className="flex flex-col gap-6 pt-4"
-              >
-                {loadError ? (
-                  <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-                    {loadError}
-                  </div>
-                ) : null}
-                {loadError &&
-                conversation?.id !==
-                  conversationId ? null : isLoadingConversation &&
-                  messages.length === 0 ? (
-                  <div className="text-sm text-muted-foreground">
-                    Loading conversation...
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-6">
-                    {messages.map((message) => (
-                      <MessageBubble
-                        key={message.id}
-                        message={message}
-                        submittedHere={
-                          message.conversation_id === submittedConversation
-                        }
-                        isLastAssistant={message.id === lastAssistantMessageId}
-                        onRetry={handleRetry}
-                        workoutDraft={
-                          message.id === latestWorkoutDraftMessageId
-                            ? conversation?.latest_workout_draft
-                            : undefined
-                        }
-                        onEditWorkoutDraft={() => {
-                          if (conversation?.latest_workout_draft) {
-                            handleEditInWorkoutForm(
-                              conversation.latest_workout_draft,
-                            );
-                          }
-                        }}
-                        onSaveWorkoutDraft={() => {
-                          if (latestWorkoutDraft) {
-                            void handleSaveWorkoutDraft();
-                          }
-                        }}
-                        workoutDraftSaveState={workoutDraftSaveState}
-                      />
-                    ))}
-                  </div>
-                )}
-
-                {latestWorkoutDraft && latestWorkoutDraftMessageId === null ? (
-                  <ChatWorkoutDraftCard
-                    draft={latestWorkoutDraft}
-                    saveState={workoutDraftSaveState}
-                    onSave={() => void handleSaveWorkoutDraft()}
-                    onEdit={() => handleEditInWorkoutForm(latestWorkoutDraft)}
-                  />
-                ) : null}
-
-                <div className="bg-background pt-2 md:sticky md:bottom-4">
-                  {composer}
+              {loadError ? (
+                <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+                  {loadError}
                 </div>
+              ) : null}
+              {loadError &&
+              conversation?.id !==
+                conversationId ? null : isLoadingConversation &&
+                messages.length === 0 ? (
+                <div className="text-sm text-muted-foreground">
+                  Loading conversation...
+                </div>
+              ) : (
+                <div className="flex flex-col gap-6">
+                  {messages.map((message) => (
+                    <MessageBubble
+                      key={message.id}
+                      message={message}
+                      isLastAssistant={message.id === lastAssistantMessageId}
+                      onRetry={handleRetry}
+                      workoutDraft={
+                        message.id === latestWorkoutDraftMessageId
+                          ? conversation?.latest_workout_draft
+                          : undefined
+                      }
+                      onEditWorkoutDraft={() => {
+                        if (conversation?.latest_workout_draft) {
+                          handleEditInWorkoutForm(
+                            conversation.latest_workout_draft,
+                          );
+                        }
+                      }}
+                      onSaveWorkoutDraft={() => {
+                        if (latestWorkoutDraft) {
+                          void handleSaveWorkoutDraft();
+                        }
+                      }}
+                      workoutDraftSaveState={workoutDraftSaveState}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {latestWorkoutDraft && latestWorkoutDraftMessageId === null ? (
+                <ChatWorkoutDraftCard
+                  draft={latestWorkoutDraft}
+                  saveState={workoutDraftSaveState}
+                  onSave={() => void handleSaveWorkoutDraft()}
+                  onEdit={() => handleEditInWorkoutForm(latestWorkoutDraft)}
+                />
+              ) : null}
+
+              <div className="bg-background pt-2 md:sticky md:bottom-4">
+                {composer}
               </div>
-            </Suspense>
+            </div>
           )}
         </div>
       </div>
@@ -648,7 +618,6 @@ function BillingReturnNotice({ billing }: { billing: ChatBillingSearch }) {
 
 function MessageBubble({
   message,
-  submittedHere,
   isLastAssistant,
   onRetry,
   workoutDraft,
@@ -657,7 +626,6 @@ function MessageBubble({
   onEditWorkoutDraft,
 }: {
   message: AIChatMessage;
-  submittedHere: boolean;
   isLastAssistant?: boolean;
   onRetry?: () => void;
   workoutDraft?: AIWorkoutDraft;
@@ -665,8 +633,6 @@ function MessageBubble({
   onSaveWorkoutDraft?: () => void;
   onEditWorkoutDraft?: () => void;
 }) {
-  // Resumed streams also need a local boundary after their final token.
-  const [startedStreaming] = useState(message.status === "streaming");
   const isUser = message.role === "user";
 
   if (isUser) {
@@ -694,7 +660,7 @@ function MessageBubble({
       className="flex flex-col gap-2"
     >
       <div className="text-sm leading-relaxed text-foreground">
-        {submittedHere || startedStreaming || isStreaming ? (
+        {message.content || isStreaming ? (
           <Suspense
             fallback={
               <PlainReply
@@ -708,12 +674,6 @@ function MessageBubble({
               isStreaming={isStreaming}
             />
           </Suspense>
-        ) : message.content ? (
-          // Saved replies and their controls appear together to avoid layout shifts.
-          <ChatReplyMarkdown
-            content={message.content}
-            isStreaming={false}
-          />
         ) : null}
       </div>
 
