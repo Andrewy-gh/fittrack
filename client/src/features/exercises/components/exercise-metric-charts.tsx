@@ -16,10 +16,8 @@ import {
 } from "@/features/exercises/utils/session-metric-buckets";
 import { RangeSelector } from "@/components/charts/chart-bar-vol.components";
 import type { RangeType } from "@/components/charts/chart-bar-vol.utils";
-import {
-  ChartBarMetric,
-  type MetricPoint,
-} from "@/components/charts/chart-bar-metric";
+import type { MetricPoint } from "@/components/charts/chart-bar-metric";
+import { LazyMetricChart } from "@/components/charts/lazy-metric-chart";
 import { Spinner } from "@/components/ui/spinner";
 
 function hasWeightedMetrics(
@@ -193,7 +191,7 @@ function MetricChartsBody({
         </p>
       ) : null}
 
-      <ChartBarMetric
+      <LazyMetricChart
         title={activeChart.title}
         description={activeChart.description}
         range={range}

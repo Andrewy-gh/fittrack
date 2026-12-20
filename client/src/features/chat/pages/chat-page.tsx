@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo } from "react";
 import { History } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,8 @@ import {
   getChatHistoryListState,
 } from "../components/chat-history-entry";
 import { ChatMessageActions } from "../components/chat-message-actions";
-import { ChatReplyMarkdown } from "../components/chat-reply-markdown";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ChatTypingIndicator } from "../components/chat-typing-indicator";
 import {
   ChatWorkoutDraftCard,
   type ChatWorkoutDraftSaveState,
@@ -35,6 +36,11 @@ import { useAIChatSession } from "../hooks/use-ai-chat-session";
 import { useChatHistoryEntry } from "../hooks/use-chat-history-entry";
 import { useChatDraftStore } from "../utils/chat-draft-context";
 import { type ChatDraftDestination } from "../utils/chat-draft-store";
+
+const ChatReplyMarkdown = lazy(async () => ({
+  default: (await import("../components/chat-reply-markdown"))
+    .ChatReplyMarkdown,
+}));
 
 type ChatCheckoutSearch = "success" | "cancelled";
 type ChatBillingSearch = "cancelled" | "portal-return";
@@ -633,10 +639,25 @@ function MessageBubble({
       className="flex flex-col gap-2"
     >
       <div className="text-sm leading-relaxed text-foreground">
-        <ChatReplyMarkdown
-          content={message.content}
-          isStreaming={isStreaming}
-        />
+        {message.content ? (
+          <Suspense
+            fallback={
+              <Skeleton
+                aria-hidden="true"
+                className="min-h-[1lh] whitespace-pre-line text-transparent [overflow-wrap:anywhere]"
+              >
+                {message.content}
+              </Skeleton>
+            }
+          >
+            <ChatReplyMarkdown
+              content={message.content}
+              isStreaming={isStreaming}
+            />
+          </Suspense>
+        ) : isStreaming ? (
+          <ChatTypingIndicator />
+        ) : null}
       </div>
 
       {message.error_message ? (

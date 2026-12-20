@@ -1,6 +1,7 @@
 import { useSuspenseQuery, type QueryClient } from "@tanstack/react-query";
 import { Navigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   assistantCopyStorage,
   lunaDraftId,
@@ -20,12 +21,34 @@ import {
   getWorkoutsFocusQueryOptions,
 } from "@/features/workouts/api/workout-query-options";
 import { initializeDemoData } from "@/lib/demo-data/storage";
-import { EditWorkoutPage } from "@/features/workouts/pages/edit-workout-page";
-import {
-  NewWorkoutPage,
-  type NewWorkoutFormSearch,
-  type WorkoutFormSearch,
-} from "@/features/workouts/pages/new-workout-page";
+import type {
+  NewWorkoutFormSearch,
+  WorkoutFormSearch,
+} from "./new-workout-page";
+
+const NewWorkoutPage = lazy(async () => ({
+  default: (await import("./new-workout-page")).NewWorkoutPage,
+}));
+const EditWorkoutPage = lazy(async () => ({
+  default: (await import("./edit-workout-page")).EditWorkoutPage,
+}));
+
+function WorkoutEditorSkeleton() {
+  return (
+    <div
+      className="mx-auto max-w-md space-y-6 px-4 pb-8"
+      aria-hidden="true"
+    >
+      <div className="flex items-center justify-between pt-6 pb-2">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-9 w-16" />
+      </div>
+      <Skeleton className="h-16" />
+      <Skeleton className="h-16" />
+      <Skeleton className="h-48" />
+    </div>
+  );
+}
 
 type WorkoutRouteUser = ApplicationUser | null;
 
@@ -147,17 +170,19 @@ function NewWorkoutRouteSession({ user, search }: NewWorkoutRouteProps) {
   }
 
   return (
-    <NewWorkoutPage
-      draftStorage={copy}
-      lunaEditor={
-        user && lunaDraft ? { userId: user.id, draft: lunaDraft } : undefined
-      }
-      user={user}
-      exercises={exercises}
-      newWorkoutContext={newWorkoutContext}
-      workoutsFocus={toWorkoutFocus(workoutsFocusValues)}
-      search={search}
-    />
+    <Suspense fallback={<WorkoutEditorSkeleton />}>
+      <NewWorkoutPage
+        draftStorage={copy}
+        lunaEditor={
+          user && lunaDraft ? { userId: user.id, draft: lunaDraft } : undefined
+        }
+        user={user}
+        exercises={exercises}
+        newWorkoutContext={newWorkoutContext}
+        workoutsFocus={toWorkoutFocus(workoutsFocusValues)}
+        search={search}
+      />
+    </Suspense>
   );
 }
 
@@ -198,13 +223,15 @@ export function EditWorkoutRouteComposition({
   workoutFormValues.durationSeconds = workout.durationSeconds;
 
   return (
-    <EditWorkoutPage
-      user={user}
-      exercises={exercises}
-      workout={workoutFormValues}
-      workoutId={workoutId}
-      workoutsFocus={toWorkoutFocus(workoutsFocusValues)}
-      search={search}
-    />
+    <Suspense fallback={<WorkoutEditorSkeleton />}>
+      <EditWorkoutPage
+        user={user}
+        exercises={exercises}
+        workout={workoutFormValues}
+        workoutId={workoutId}
+        workoutsFocus={toWorkoutFocus(workoutsFocusValues)}
+        search={search}
+      />
+    </Suspense>
   );
 }

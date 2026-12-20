@@ -2,15 +2,22 @@ import type { ApplicationUser } from "@/lib/application-user";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { AccountSlot } from "@/components/nav/account-slot";
 import { isActivePath } from "@/components/nav/use-active-path";
-import { NavSideDrawer } from "@/components/nav/nav-side-drawer";
+import { lazy, Suspense } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { navItems } from "@/components/nav/nav-items";
 import { cn } from "@/lib/utils";
+
+const NavSideDrawer = lazy(async () => ({
+  default: (await import("./nav-side-drawer")).NavSideDrawer,
+}));
 
 interface AppTopBarProps {
   user: ApplicationUser | null;
 }
 
 export function AppTopBar({ user }: AppTopBarProps) {
+  const isMobile = useMediaQuery("(width < 48rem)");
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   });
@@ -54,8 +61,12 @@ export function AppTopBar({ user }: AppTopBarProps) {
       </nav>
 
       <div className="ml-auto flex items-center gap-2">
-        <div className="md:hidden">
-          <NavSideDrawer user={user} />
+        <div className="size-9 md:hidden">
+          {isMobile && (
+            <Suspense fallback={<Skeleton className="size-9" />}>
+              <NavSideDrawer user={user} />
+            </Suspense>
+          )}
         </div>
         <AccountSlot user={user} />
       </div>
