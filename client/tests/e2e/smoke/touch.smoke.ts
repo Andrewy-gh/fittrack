@@ -51,7 +51,9 @@ test("swiping the navigation drawer left dismisses it without following a link",
   page,
 }) => {
   await page.goto("/workouts");
-  await page.getByRole("button", { name: "Open navigation menu" }).tap();
+  const trigger = page.getByRole("button", { name: "Open navigation menu" });
+  await expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+  await trigger.tap();
   const drawer = page.getByRole("dialog", { name: "FitTrack" });
   await drawer.tap({ trial: true });
   const start = await center(drawer);

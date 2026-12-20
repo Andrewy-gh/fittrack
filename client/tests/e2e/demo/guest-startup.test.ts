@@ -95,6 +95,33 @@ test("an offline exercise detail keeps its progress usable when the chart first 
   ).toBeVisible();
 });
 
+test("an open mobile menu stays usable when the drawer finishes loading", async ({
+  page,
+}) => {
+  const drawer = /\/nav-side-drawer-[^/]+\.js$/;
+  const download = Promise.withResolvers<void>();
+  await page.route(drawer, async (route) => {
+    await download.promise;
+    await route.continue();
+  });
+  await page.goto("/workouts");
+  const trigger = page.getByRole("button", { name: "Open navigation menu" });
+  await trigger.press("Enter");
+  const exercises = page.getByRole("menuitem", {
+    name: "Exercises",
+    exact: true,
+  });
+  await exercises.focus();
+  const response = page.waitForResponse(drawer);
+  download.resolve();
+  await (await response).finished();
+  await expect(exercises).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+});
+
 test("after first use under worker control the full chart and drawer reopen offline", async ({
   context,
   page,
@@ -111,7 +138,9 @@ test("after first use under worker control the full chart and drawer reopen offl
       await context.setOffline(true);
       await page.reload();
     }
-    await page.getByRole("button", { name: "Open navigation menu" }).click();
+    const trigger = page.getByRole("button", { name: "Open navigation menu" });
+    await expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+    await trigger.click();
     await page.getByRole("button", { name: "Close navigation menu" }).click();
     await page
       .getByRole("heading", { name: "Best Strength Estimate" })

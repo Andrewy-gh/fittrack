@@ -2,36 +2,56 @@ import type { ApplicationUser } from "@/lib/application-user";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { AccountSlot } from "@/components/nav/account-slot";
 import { isActivePath } from "@/components/nav/use-active-path";
-import { lazy, Suspense } from "react";
+import { useEffect, useState } from "react";
 import { Menu } from "lucide-react";
-import { ErrorBoundary } from "@/components/error-boundary";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { navItems } from "@/components/nav/nav-items";
 import { cn } from "@/lib/utils";
 
-const NavSideDrawer = lazy(async () => ({
-  default: (await import("./nav-side-drawer")).NavSideDrawer,
-}));
+type DrawerModule = typeof import("./nav-side-drawer");
 
-// The first mobile visit can load the drawer before the worker controls
-// the page. The account menu primitives are already in the offline shell.
-function NavigationMenu({ pathname }: { pathname: string }) {
+function MobileNavigation({
+  pathname,
+  user,
+}: AppTopBarProps & { pathname: string }) {
+  const [drawer, setDrawer] = useState<DrawerModule | "failed" | null>(null);
+  const [menuActive, setMenuActive] = useState(false);
+  const [triggerFocused, setTriggerFocused] = useState(false);
+
+  useEffect(() => {
+    void import("./nav-side-drawer").then(setDrawer, () => setDrawer("failed"));
+  }, []);
+
+  // Don't replace a focused trigger or an open menu during the upgrade.
+  // Keep the trigger mounted through Radix's close and focus restoration.
+  if (drawer && drawer !== "failed" && !menuActive && !triggerFocused) {
+    return <drawer.NavSideDrawer user={user} />;
+  }
+
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        if (open) setMenuActive(true);
+      }}
+    >
       <DropdownMenuTrigger
+        onFocus={() => setTriggerFocused(true)}
+        onBlur={() => setTriggerFocused(false)}
         aria-label="Open navigation menu"
         className="grid size-9 place-items-center"
       >
         <Menu className="size-5" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent
+        align="end"
+        onCloseAutoFocus={() => setMenuActive(false)}
+      >
         {navItems.map(({ to, label, search }) => (
           <DropdownMenuItem
             key={to}
@@ -46,9 +66,11 @@ function NavigationMenu({ pathname }: { pathname: string }) {
             </Link>
           </DropdownMenuItem>
         ))}
-        <DropdownMenuItem onSelect={() => window.location.reload()}>
-          Reload page for the full menu
-        </DropdownMenuItem>
+        {drawer === "failed" && (
+          <DropdownMenuItem onSelect={() => window.location.reload()}>
+            Reload page for the full menu
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -102,11 +124,10 @@ export function AppTopBar({ user }: AppTopBarProps) {
       <div className="ml-auto flex items-center gap-2">
         <div className="size-9 md:hidden">
           {isMobile && (
-            <ErrorBoundary fallback={<NavigationMenu pathname={pathname} />}>
-              <Suspense fallback={<Skeleton className="size-9" />}>
-                <NavSideDrawer user={user} />
-              </Suspense>
-            </ErrorBoundary>
+            <MobileNavigation
+              pathname={pathname}
+              user={user}
+            />
           )}
         </div>
         <AccountSlot user={user} />
