@@ -1,4 +1,4 @@
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, normalizePath } from "vite";
 import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
@@ -10,6 +10,33 @@ import { resolveViteServerConfig } from "./scripts/local-server-config.ts";
 // https://vitejs.dev/config/
 /** @param {import("vite").ConfigEnv} env */
 export default function config({ mode }) {
+  const offlineDemos =
+    loadEnv(mode, process.cwd(), "VITE_ENABLE_EXERCISE_ANIMATIONS")
+      .VITE_ENABLE_EXERCISE_ANIMATIONS === "true";
+  const staticAssets = [
+    "*.{js,html,ico,png,svg}",
+    ...(offlineDemos ? ["assets/*.eae"] : []),
+  ];
+
+  const globPatterns = [...staticAssets];
+
+  // A first visit isn't controlled by the new worker. Keep guest workout
+  // browsing and the opt-in offline demo available before any runtime hits.
+  const offlineModules = new Set(
+    [
+      "routes/index.tsx",
+      "routes/_layout.tsx",
+      "routes/_layout/workouts/index.tsx",
+      "routes/_layout/workouts/$workoutId/index.tsx",
+      ...(offlineDemos
+        ? [
+            "routes/_layout/exercises/$exerciseId.tsx",
+            "vendor/eae-player/index.js",
+          ]
+        : []),
+    ].map((path) => normalizePath(resolve(import.meta.dirname, "src", path))),
+  );
+
   return defineConfig({
     plugins: [
       TanStackRouterVite({
@@ -26,6 +53,27 @@ export default function config({ mode }) {
       }),
       viteReact(),
       tailwindcss(),
+      {
+        name: "fittrack-offline-shell",
+        generateBundle(_, bundle) {
+          const shell = new Set();
+          function include(file) {
+            const chunk = bundle[file];
+            if (chunk?.type !== "chunk" || shell.has(file)) return;
+            shell.add(file);
+            for (const css of chunk.viteMetadata.importedCss) shell.add(css);
+            for (const dependency of chunk.imports) include(dependency);
+          }
+          for (const chunk of Object.values(bundle)) {
+            if (chunk.type !== "chunk") continue;
+            const source = chunk.facadeModuleId?.split("?")[0];
+            if (chunk.isEntry || offlineModules.has(source))
+              include(chunk.fileName);
+          }
+          // Workbox reads these patterns at closeBundle, after Vite hashes the files.
+          globPatterns.splice(staticAssets.length, Infinity, ...shell);
+        },
+      },
       VitePWA({
         registerType: "prompt",
         manifestFilename: "manifest.json",
@@ -91,15 +139,7 @@ export default function config({ mode }) {
             /^\/api\//,
             /^\/telemetry\//,
           ],
-          globPatterns: [
-            "**/*.{js,css,html,ico,png,svg}",
-            ...(loadEnv(mode, process.cwd(), "VITE_ENABLE_EXERCISE_ANIMATIONS")
-              .VITE_ENABLE_EXERCISE_ANIMATIONS === "true"
-              ? ["assets/*.eae"]
-              : []),
-          ],
-          // Auth is fetched on demand. Cache it on first use for subsequent offline starts.
-          globIgnores: ["assets/stack-runtime-*.js", "assets/rrweb-*.js"],
+          globPatterns,
           runtimeCaching: [
             {
               urlPattern: ({ sameOrigin, url }) =>
@@ -111,6 +151,17 @@ export default function config({ mode }) {
               options: {
                 cacheName: "fittrack-auth-assets",
                 expiration: { maxEntries: 8 },
+              },
+            },
+            // Workbox checks precached URLs and the dedicated auth cache first.
+            {
+              urlPattern: ({ sameOrigin, url }) =>
+                sameOrigin &&
+                /^\/assets\/[^/]+-[\w-]{8}\.(?:js|css)$/.test(url.pathname),
+              handler: "CacheFirst",
+              options: {
+                cacheName: "fittrack-feature-assets",
+                expiration: { maxEntries: 128 },
               },
             },
           ],
