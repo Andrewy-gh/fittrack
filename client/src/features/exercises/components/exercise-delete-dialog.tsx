@@ -71,7 +71,7 @@ export function ExerciseDeleteDialog({
           <AlertDialogAction
             onClick={handleDelete}
             disabled={isDeleting}
-            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90 dark:bg-destructive/60 dark:hover:bg-destructive/55"
           >
             {isDeleting ? "Deleting..." : "Delete Exercise"}
           </AlertDialogAction>

@@ -61,8 +61,15 @@ export function AnalyticsPage({
           resetScroll: false,
         })
       }
-      isLoadingDetails={exerciseDetailQuery.isLoading}
-      exerciseSets={exerciseDetailQuery.data?.sets}
+      isLoadingDetails={
+        exerciseDetailQuery.isLoading ||
+        (isDemoMode && exerciseDetailQuery.isPlaceholderData)
+      }
+      exerciseSets={
+        exerciseDetailQuery.isPlaceholderData
+          ? undefined
+          : exerciseDetailQuery.data?.sets
+      }
       isDemoMode={isDemoMode}
       userId={user?.id}
       assessmentWeek={assessmentWeek}

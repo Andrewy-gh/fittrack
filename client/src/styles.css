@@ -45,7 +45,8 @@ code {
   --sidebar-ring: oklch(0.54 0.22 14);
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
-    Roboto, sans-serif;
+    Roboto, Oxygen, Ubuntu, Cantarell, "Fira Sans", "Droid Sans",
+    "Helvetica Neue", sans-serif;
   --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
   --font-mono: Menlo, Monaco, "Courier New", monospace;
   --radius: 0.75rem;
@@ -91,7 +92,7 @@ code {
   --muted-foreground: oklch(0.6483 0.0073 286.193);
   --accent: oklch(0.3211 0 0);
   --accent-foreground: oklch(0.9707 0.0027 286.3504);
-  --destructive: oklch(0.505 0.213 27.518);
+  --destructive: oklch(0.6633 0.2236 28.2919);
   --destructive-foreground: oklch(1 0 0);
   --border: oklch(0.2686 0 0);
   --input: oklch(0.2273 0.0038 286.0916);
@@ -111,7 +112,8 @@ code {
   --sidebar-ring: oklch(0.6497 0.2383 17.8982);
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
-    Roboto, sans-serif;
+    Roboto, Oxygen, Ubuntu, Cantarell, "Fira Sans", "Droid Sans",
+    "Helvetica Neue", sans-serif;
   --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
   --font-mono: Menlo, Monaco, "Courier New", monospace;
   --radius: 0.75rem;

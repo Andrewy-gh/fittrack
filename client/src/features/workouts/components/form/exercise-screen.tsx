@@ -456,7 +456,10 @@ export function ExerciseScreen({
   sets: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen">
+    <main
+      id="main-content"
+      className="min-h-screen"
+    >
       <div className="px-4 pb-8">
         <div className="max-w-2xl mx-auto space-y-6">
           {header}
@@ -465,6 +468,6 @@ export function ExerciseScreen({
           {recentSets}
         </div>
       </div>
-    </div>
+    </main>
   );
 }

@@ -1,7 +1,6 @@
 import {
   type ComponentProps,
   type KeyboardEvent,
-  useEffect,
   useRef,
   useState,
 } from "react";
@@ -177,16 +176,10 @@ function GenericList<T extends { name: string }>({
           {createError}
         </p>
       )}
-      <CommandEmpty className="flex pl-1 py-1 w-full">
-        {query && canCreate && (
-          <CommandAddItem
-            query={query}
-            onCreate={handleCreate}
-            touchEnabled={touchEnabled}
-          />
-        )}
-      </CommandEmpty>
       <CommandList>
+        <CommandEmpty className="py-3 text-center text-sm text-muted-foreground">
+          No matching options available
+        </CommandEmpty>
         <CommandGroup className="p-1">
           {/* No options and no query */}
           {options.length === 0 && !query && (
@@ -199,8 +192,8 @@ function GenericList<T extends { name: string }>({
               )}
             </div>
           )}
-          {/* Create option - shown when there are existing options but query doesn't match */}
-          {options.length > 0 && allowCreate && canCreate && (
+          {/* Create option - registered in cmdk so Arrow keys and Enter from search work */}
+          {allowCreate && canCreate && query && (
             <CommandAddItem
               query={query}
               onCreate={handleCreate}
@@ -257,17 +250,12 @@ export function GenericCombobox<T extends { name: string }>({
 }: ComboboxProps<T>) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [canCreate, setCanCreate] = useState(false);
   const isDesktop = useMediaQuery("(min-width: 768px)");
   const sheetRef = useRef<HTMLDivElement>(null);
   const allowCreate = Boolean(onCreate);
   const createError = onCreate ? validateCreate?.(query) : undefined;
-
-  useEffect(() => {
-    // Cannot create a new query if it is empty or has already been created
-    const queryExists = options.some((option) => option.name === query);
-    setCanCreate(Boolean(onCreate) && !!(query && !queryExists));
-  }, [onCreate, query, options]);
+  const queryExists = options.some((option) => option.name === query);
+  const canCreate = Boolean(onCreate && query && !queryExists && !createError);
 
   const triggerButton = (
     <Button
@@ -306,7 +294,7 @@ export function GenericCombobox<T extends { name: string }>({
             selected={selected}
             query={query}
             setQuery={setQuery}
-            canCreate={canCreate && !createError}
+            canCreate={canCreate}
             createError={createError}
             allowCreate={allowCreate}
             setOpen={setOpen}
@@ -347,7 +335,7 @@ export function GenericCombobox<T extends { name: string }>({
             selected={selected}
             query={query}
             setQuery={setQuery}
-            canCreate={canCreate && !createError}
+            canCreate={canCreate}
             createError={createError}
             allowCreate={allowCreate}
             setOpen={setOpen}

@@ -22,8 +22,10 @@ export function ExerciseList({ exercises }: ExerciseListProps) {
       <div className="max-w-2xl mx-auto space-y-6 px-4 pb-8">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">Exercises</h1>
+          <div className="min-w-0">
+            <h1 className="text-3xl font-bold tracking-tight [overflow-wrap:anywhere]">
+              Exercises
+            </h1>
           </div>
           {filteredExercises.length === 0 && (
             <Button size="sm">

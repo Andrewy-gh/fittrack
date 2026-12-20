@@ -125,7 +125,7 @@ export const AddSetDialog = withForm({
             >
               <Suspense
                 fallback={
-                  <div className="space-y-2">
+                  <div className="space-y-4">
                     <Label>Set Type</Label>
                     <Skeleton className="h-9 w-full" />
                   </div>

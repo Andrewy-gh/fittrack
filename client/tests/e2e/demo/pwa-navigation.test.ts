@@ -72,6 +72,8 @@ test("PWA navigation shrinks scrolling down and expands scrolling up", async ({
   const nav = page.getByRole("navigation", { name: "PWA navigation" });
   const tab = nav.getByRole("link", { name: "Workouts" });
   const expanded = (await tab.boundingBox())!;
+  // Keep this check independent of how many workouts the demo seeds.
+  await page.addStyleTag({ content: "body { min-height: 200vh; }" });
   await page.evaluate(() => window.scrollTo(0, 300));
   await expect.poll(async () => (await tab.boundingBox())!.height).toBe(44);
   const compact = (await tab.boundingBox())!;

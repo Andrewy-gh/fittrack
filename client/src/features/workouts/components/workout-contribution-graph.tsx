@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type KeyboardEvent, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { format, parseISO, subDays } from "date-fns";
@@ -146,6 +146,8 @@ export function WorkoutContributionGraph({
           const workoutIds = workoutIdsByDate.get(activity.date) || [];
           const hasSingleWorkout = workoutIds.length === 1;
           const hasMultipleWorkouts = workoutIds.length > 1;
+          const isInteractiveDay =
+            isLinkingEnabled && (hasSingleWorkout || hasMultipleWorkouts);
 
           const handleClick = () => {
             if (!isLinkingEnabled) return;
@@ -157,15 +159,38 @@ export function WorkoutContributionGraph({
             }
           };
 
+          const handleKeyDown = (event: KeyboardEvent<SVGRectElement>) => {
+            if (!isInteractiveDay) return;
+            if (event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            if (hasSingleWorkout) {
+              handleClick();
+            } else if (hasMultipleWorkouts) {
+              setOpenPopover((prev) =>
+                prev === activity.date ? null : activity.date,
+              );
+            }
+          };
+
           const block = (
             <ContributionGraphBlock
               activity={activity}
               dayIndex={dayIndex}
               weekIndex={weekIndex}
               onClick={handleClick}
+              onKeyDown={isInteractiveDay ? handleKeyDown : undefined}
+              tabIndex={isInteractiveDay ? 0 : undefined}
+              role={isInteractiveDay ? "button" : undefined}
+              aria-label={
+                isInteractiveDay
+                  ? `${formattedDate}: ${workingSetsText}`
+                  : undefined
+              }
               className={cn(
                 "data-[level='0']:fill-muted data-[level='1']:fill-brand-accent/20 data-[level='2']:fill-brand-accent/40 data-[level='3']:fill-brand-accent/60 data-[level='4']:fill-brand-accent/80",
-                isLinkingEnabled ? "cursor-pointer" : "cursor-default",
+                isInteractiveDay
+                  ? "cursor-pointer focus-visible:outline-none focus-visible:stroke-ring focus-visible:stroke-2"
+                  : "cursor-default",
               )}
             />
           );
@@ -203,13 +228,14 @@ export function WorkoutContributionGraph({
                       return (
                         <button
                           key={workoutId}
+                          type="button"
                           onClick={() => {
                             navigate({
                               to: "/workouts/$workoutId",
                               params: { workoutId },
                             });
                           }}
-                          className="w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted transition-colors"
+                          className="w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
                         >
                           <div className="font-medium">{time}</div>
                           {workout.focus && (

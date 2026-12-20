@@ -195,7 +195,10 @@ export function NewWorkoutPage({
   if (workoutForm.savedLunaWorkout) {
     const { isReturning, returnToChat } = workoutForm.savedLunaWorkout;
     return (
-      <div className="max-w-2xl mx-auto space-y-4 px-4 py-6">
+      <main
+        id="main-content"
+        className="max-w-2xl mx-auto space-y-4 px-4 py-6"
+      >
         <h1 className="text-2xl font-bold">Luna workout saved</h1>
         <Button
           type="button"
@@ -204,7 +207,7 @@ export function NewWorkoutPage({
         >
           {isReturning ? "Returning to chat…" : "Return to chat"}
         </Button>
-      </div>
+      </main>
     );
   }
 

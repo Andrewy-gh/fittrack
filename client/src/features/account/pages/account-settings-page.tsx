@@ -358,7 +358,7 @@ export function AccountSettingsPage({ user }: AccountSettingsPageProps) {
             </h2>
             <p className="text-sm text-muted-foreground">
               Permanently delete all your AI chat conversations, messages and
-              drafts. You don't need an active AI chat subscription to do this.
+              drafts. You can do this without an active AI chat subscription.
             </p>
             <p className="text-sm text-muted-foreground">
               This keeps your{" "}

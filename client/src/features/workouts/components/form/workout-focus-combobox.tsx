@@ -1,5 +1,5 @@
 import { validateWorkoutText } from "@/lib/workout-text";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useFieldContext } from "@/hooks/form";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -55,6 +55,8 @@ export default function WorkoutFocusCombobox({
   }
 
   const valueId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   return (
     <Dialog
@@ -64,6 +66,7 @@ export default function WorkoutFocusCombobox({
       <Card className="relative p-0 h-full min-h-32">
         <DialogTrigger asChild>
           <button
+            ref={triggerRef}
             type="button"
             aria-label="Workout Focus"
             aria-describedby={valueId}
@@ -106,6 +109,7 @@ export default function WorkoutFocusCombobox({
             onClick={(e) => {
               e.stopPropagation();
               handleReset();
+              triggerRef.current?.focus();
             }}
           >
             <X className="h-3.5 w-3.5" />
@@ -146,7 +150,10 @@ export default function WorkoutFocusCombobox({
                 variant="outline"
                 aria-label="Clear workout focus"
                 className="px-4 py-4 text-base font-semibold rounded-lg"
-                onClick={handleReset}
+                onClick={() => {
+                  handleReset();
+                  closeButtonRef.current?.focus();
+                }}
               >
                 <X className="h-4 w-4" />
               </Button>
@@ -156,6 +163,7 @@ export default function WorkoutFocusCombobox({
         <DialogFooter className="sm:justify-start">
           <DialogClose asChild>
             <Button
+              ref={closeButtonRef}
               type="button"
               variant="outline"
             >

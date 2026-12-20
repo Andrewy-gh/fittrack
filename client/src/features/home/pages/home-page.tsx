@@ -19,10 +19,16 @@ export function HomePage({ user }: { user: ApplicationUser | null }) {
           : "min-h-screen"
       }
     >
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-md focus:ring-2 focus:ring-ring"
+      >
+        Skip to main content
+      </a>
       <LandingTopBar user={user} />
       {showPwaGuestBottomBar ? <AppBottomBar user={user} /> : null}
 
-      <main>
+      <main id="main-content">
         <section className="px-6 pb-16 pt-24">
           <div className="@container mx-auto max-w-7xl">
             <div className="space-y-6 text-center">
