@@ -139,7 +139,9 @@ func openDatabase(ctx context.Context, cfg *config.Config, logger *slog.Logger) 
 	poolConfig.PrepareConn = func(ctx context.Context, conn *pgx.Conn) (bool, error) {
 		userID, _ := user.Current(ctx)
 		if _, err := conn.Exec(ctx, "SELECT set_config('app.current_user_id', $1, false)", userID); err != nil {
-			return true, fmt.Errorf("set RLS user context: %w", err)
+			// Returning true would release a closed connection, or one holding a
+			// stale user context, back to the idle pool. false destroys it.
+			return false, fmt.Errorf("set RLS user context: %w", err)
 		}
 		return true, nil
 	}

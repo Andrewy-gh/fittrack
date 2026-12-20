@@ -11,6 +11,7 @@ import (
 
 	"github.com/Andrewy-gh/fittrack/server/internal/config"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -69,6 +70,56 @@ func TestOpenDatabaseSetsRLSContextForEveryAcquisition(t *testing.T) {
 	}
 	if cleared != "" {
 		t.Fatalf("unauthenticated acquisition retained user %q", cleared)
+	}
+}
+
+func TestOpenDatabaseDiscardsConnectionWhenRLSContextFails(t *testing.T) {
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("DATABASE_URL is required for database integration test")
+	}
+
+	ctx := context.Background()
+	cfg := databaseTestConfig(databaseURL)
+	cfg.DBMaxConns = 1
+	pool, err := openDatabase(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer pool.Close()
+
+	var brokenPID uint32
+	if err := pool.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&brokenPID); err != nil {
+		t.Fatalf("read pooled backend pid: %v", err)
+	}
+
+	admin, err := pgx.Connect(ctx, databaseURL)
+	if err != nil {
+		t.Fatalf("open admin connection: %v", err)
+	}
+	defer admin.Close(ctx)
+	var terminated bool
+	if err := admin.QueryRow(ctx, "SELECT pg_terminate_backend($1, 5000)", brokenPID).Scan(&terminated); err != nil || !terminated {
+		t.Fatalf("terminate pooled backend %d: terminated=%v err=%v", brokenPID, terminated, err)
+	}
+
+	// The idle connection is now closed server-side, so set_config fails in
+	// PrepareConn. The request fails, but the connection must be destroyed
+	// instead of going back to the idle pool to fail the next request too.
+	if _, err := pool.Exec(user.WithContext(ctx, "rls-context-user"), "SELECT 1"); err == nil || !strings.Contains(err.Error(), "set RLS user context") {
+		t.Fatalf("expected RLS context failure on terminated connection, got %v", err)
+	}
+	// pgxpool destroys asynchronously, but a released connection is idle at once.
+	if idle := pool.Stat().IdleConns(); idle != 0 {
+		t.Fatalf("pool returned %d connection(s) to idle after RLS context failure, want 0", idle)
+	}
+
+	var freshPID uint32
+	if err := pool.QueryRow(user.WithContext(ctx, "rls-context-user"), "SELECT pg_backend_pid()").Scan(&freshPID); err != nil {
+		t.Fatalf("next acquisition after RLS context failure: %v", err)
+	}
+	if freshPID == brokenPID {
+		t.Fatalf("next acquisition reused terminated backend %d", brokenPID)
 	}
 }
 
