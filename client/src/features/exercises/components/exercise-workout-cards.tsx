@@ -26,13 +26,7 @@ export function ExerciseWorkoutCards({ workouts }: ExerciseWorkoutCardsProps) {
 
   return (
     <div className="space-y-3">
-      {workouts.map((workout) => (
-        <WorkoutSetHistory
-          key={workout.workoutId}
-          sets={workout.sets}
-          notes={workout.notes}
-        />
-      ))}
+      <WorkoutSetHistory groups={workouts} />
     </div>
   );
 }

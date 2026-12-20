@@ -37,13 +37,12 @@ function RecentSetsDisplay({ exerciseId, user }: RecentSetsDisplayProps) {
     <section aria-label="Recent Sets">
       <h2 className="font-semibold text-lg">Recent Sets</h2>
       <div className="space-y-2">
-        {Array.from(groups, ([workoutId, sets]) => (
-          <WorkoutSetHistory
-            key={workoutId}
-            recent
-            sets={sortByExerciseAndSetOrder(sets)}
-          />
-        ))}
+        <WorkoutSetHistory
+          groups={Array.from(groups.values(), (sets) => ({
+            recent: true,
+            sets: sortByExerciseAndSetOrder(sets),
+          }))}
+        />
       </div>
     </section>
   );

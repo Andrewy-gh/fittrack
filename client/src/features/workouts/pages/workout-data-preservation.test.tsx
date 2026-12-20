@@ -2037,25 +2037,30 @@ it("shows work and logged rest for a cardio session without strength totals", ()
   expect(screen.queryByText(/reps|volume|\blbs?\b/i)).toBeNull();
 });
 
-it("keeps missing rest distinct from zero in a timed workout summary", () => {
-  const summary = {
-    uniqueExercises: 1,
-    totalSets: 1,
-    totalReps: 0,
-    totalVolume: 0,
-    workSeconds: 45,
-  };
-  const { rerender } = render(<WorkoutDetailSummaryCards {...summary} />);
-  expect(screen.getByText("Logged rest")).toBeVisible();
-  expect(screen.getByText("—")).toBeVisible();
-  rerender(
-    <WorkoutDetailSummaryCards
-      {...summary}
-      restSeconds={0}
-    />,
-  );
-  expect(screen.getByText("0:00")).toBeVisible();
-});
+it.each([0, 8])(
+  "keeps missing rest distinct from zero in a timed workout summary with %i reps",
+  (totalReps) => {
+    const summary = {
+      uniqueExercises: 1,
+      totalSets: 1,
+      totalReps,
+      totalVolume: totalReps * 135,
+      workSeconds: 45,
+    };
+    const { rerender } = render(<WorkoutDetailSummaryCards {...summary} />);
+    expect(screen.getByText("Logged rest")).toBeVisible();
+    expect(screen.getByText("—")).toBeVisible();
+    expect(screen.getByText("0:45")).toBeVisible();
+    if (totalReps) expect(screen.getByText("1,080")).toBeVisible();
+    rerender(
+      <WorkoutDetailSummaryCards
+        {...summary}
+        restSeconds={0}
+      />,
+    );
+    expect(screen.getByText("0:00")).toBeVisible();
+  },
+);
 
 it("keeps units and reps when the same exercise mixes lifts and timed sets", () => {
   render(

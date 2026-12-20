@@ -30,6 +30,12 @@ test("keeps recent sets with their workout, in order, and links to the full hist
         date: "2026-12-09T15:00:00Z",
         dateIntent: { kind: "calendar", date: "2026-12-09" },
       },
+      {
+        ...common,
+        id: 69,
+        date: "2026-12-09T08:00:00Z",
+        dateIntent: { kind: "calendar", date: "2026-12-09" },
+      },
     ]);
     const set = {
       ...common,
@@ -67,6 +73,7 @@ test("keeps recent sets with their workout, in order, and links to the full hist
         weight: 155,
         timing: { ...timing, restSeconds: 105 },
       },
+      { ...set, id: 5, workout_id: 69, set_order: 0, weight: 100 },
     ]);
     save("workout-entry-form-data", {
       date: new Date().toISOString(),
@@ -136,6 +143,11 @@ test("keeps recent sets with their workout, in order, and links to the full hist
   ).toContainText("125 lb");
   await checkWidth();
   await page.getByRole("link", { name: "Bench Press", exact: true }).click();
+  for (const id of [69, 70]) {
+    await expect(
+      page.getByRole("link", { name: `Wed 12/09/2026, workout ${id}` }),
+    ).toContainText(`Workout ${id}`);
+  }
   const history = page.getByRole("table", {
     name: "Sets on Tue 12/15/2026, workout 71",
   });
