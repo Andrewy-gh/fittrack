@@ -1,4 +1,11 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { History } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
@@ -37,10 +44,32 @@ import { useChatHistoryEntry } from "../hooks/use-chat-history-entry";
 import { useChatDraftStore } from "../utils/chat-draft-context";
 import { type ChatDraftDestination } from "../utils/chat-draft-store";
 
-const ChatReplyMarkdown = lazy(async () => ({
-  default: (await import("../components/chat-reply-markdown"))
-    .ChatReplyMarkdown,
-}));
+const ChatReplyMarkdown = lazy(async () => {
+  try {
+    return {
+      default: (await import("../components/chat-reply-markdown"))
+        .ChatReplyMarkdown,
+    };
+  } catch {
+    // A failed formatter download must not take the conversation down with it.
+    return { default: PlainReply };
+  }
+});
+
+function PlainReply({
+  content,
+  isStreaming,
+}: {
+  content: string;
+  isStreaming: boolean;
+}) {
+  return (
+    <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+      {content}
+      {isStreaming && <ChatTypingIndicator />}
+    </div>
+  );
+}
 
 type ChatCheckoutSearch = "success" | "cancelled";
 type ChatBillingSearch = "cancelled" | "portal-return";
@@ -625,6 +654,9 @@ function MessageBubble({
   onSaveWorkoutDraft?: () => void;
   onEditWorkoutDraft?: () => void;
 }) {
+  // Message IDs stay stable through completion. Keep a stream's local
+  // boundary until the formatter resolves, even if the final token wins.
+  const [startedStreaming] = useState(message.status === "streaming");
   const isUser = message.role === "user";
 
   if (isUser) {
@@ -652,17 +684,15 @@ function MessageBubble({
       className="flex flex-col gap-2"
     >
       <div className="text-sm leading-relaxed text-foreground">
-        {isStreaming ? (
-          // Keep the active composer mounted while the first tokens arrive.
+        {startedStreaming || isStreaming ? (
           <Suspense fallback={<ChatTypingIndicator />}>
             <ChatReplyMarkdown
               content={message.content}
-              isStreaming
+              isStreaming={isStreaming}
             />
           </Suspense>
         ) : message.content ? (
-          // Reveal saved replies, their actions and the composer together:
-          // raw Markdown cannot predict the rendered height of lists and links.
+          // Saved replies and their controls appear together to avoid layout shifts.
           <ChatReplyMarkdown
             content={message.content}
             isStreaming={false}

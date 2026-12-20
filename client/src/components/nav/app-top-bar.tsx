@@ -46,6 +46,9 @@ function NavigationMenu({ pathname }: { pathname: string }) {
             </Link>
           </DropdownMenuItem>
         ))}
+        <DropdownMenuItem onSelect={() => window.location.reload()}>
+          Reload page for the full menu
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

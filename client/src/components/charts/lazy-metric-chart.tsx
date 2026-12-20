@@ -31,7 +31,14 @@ function MetricTable({
           <p className="text-sm text-muted-foreground">{description}</p>
         )}
       </div>
-      <div className="max-h-[280px] overflow-auto">
+      <div className="h-[280px] overflow-auto">
+        <button
+          type="button"
+          className="py-2 text-sm underline"
+          onClick={() => window.location.reload()}
+        >
+          Reload page for the full chart
+        </button>
         <table
           aria-label={title}
           className="w-full text-sm tabular-nums"

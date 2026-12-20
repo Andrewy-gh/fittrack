@@ -60,7 +60,10 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
                 if (window.location.pathname.startsWith("/handler/")) {
                   window.location.reload();
                 } else {
-                  window.location.href = `${window.location.pathname}?v=${Date.now()}`;
+                  // Editor links can identify an unsaved assistant or Luna draft.
+                  const target = new URL(window.location.href);
+                  target.searchParams.set("v", String(Date.now()));
+                  window.location.replace(target);
                 }
                 return;
               }
