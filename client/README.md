@@ -157,8 +157,11 @@ build and uploads `playwright-report-smoke` and `test-results-smoke` in the
 Playwright artifact. Open a failed test's trace with `bunx playwright show-trace PATH_TO_TRACE_ZIP`.
 
 - **Desktop Chromium, Firefox and WebKit:** navigate from Workouts to the Notes
-  dialog by keyboard. Partial ARIA snapshots check landmark hierarchy and named
-  controls. The test checks focus, a dynamic validation alert, the textbox's
+  dialog by keyboard. Tab must reach New Workout and Notes. Windows WebKit
+  skips native links, so there the test checks New Workout's tab index and
+  starts focus on that link before using Enter and tabbing to Notes.
+  Partial ARIA snapshots check landmark hierarchy and named controls.
+  The test checks focus, a dynamic validation alert, the textbox's
   accessible error description and recovery on correction and Escape. These are
   screen-reader-facing semantics, **not** actual speech, timing, virtual cursor
   behavior or VoiceOver/NVDA/TalkBack integration.

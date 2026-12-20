@@ -16,6 +16,7 @@ async function activateByKeyboard(target: Locator) {
 
 test("workout landmarks lead to a keyboard-editable Notes dialog with accessible error recovery", async ({
   page,
+  browserName,
 }) => {
   await page.goto("/workouts");
   await expect(page.getByRole("main")).toMatchAriaSnapshot(`
@@ -27,7 +28,14 @@ test("workout landmarks lead to a keyboard-editable Notes dialog with accessible
         - combobox "Focus Area"
   `);
 
-  await activateByKeyboard(page.getByRole("link", { name: "New Workout" }));
+  const create = page.getByRole("link", { name: "New Workout" });
+  // Windows WebKit skips native links even on a bare page. Check that the
+  // app hasn't excluded this link, then start keyboard navigation from it.
+  if (browserName === "webkit" && process.platform === "win32") {
+    await expect(create).toHaveJSProperty("tabIndex", 0);
+    await create.focus();
+  }
+  await activateByKeyboard(create);
   const trigger = page.getByRole("button", { name: "Notes", exact: true });
   await activateByKeyboard(trigger);
   const dialog = page.getByRole("dialog", { name: "Notes" });
