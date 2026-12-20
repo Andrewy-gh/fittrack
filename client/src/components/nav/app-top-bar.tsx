@@ -3,6 +3,14 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { AccountSlot } from "@/components/nav/account-slot";
 import { isActivePath } from "@/components/nav/use-active-path";
 import { lazy, Suspense } from "react";
+import { Menu } from "lucide-react";
+import { ErrorBoundary } from "@/components/error-boundary";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { navItems } from "@/components/nav/nav-items";
@@ -11,6 +19,37 @@ import { cn } from "@/lib/utils";
 const NavSideDrawer = lazy(async () => ({
   default: (await import("./nav-side-drawer")).NavSideDrawer,
 }));
+
+// The first mobile visit can load the drawer before the worker controls
+// the page. The account menu primitives are already in the offline shell.
+function NavigationMenu({ pathname }: { pathname: string }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label="Open navigation menu"
+        className="grid size-9 place-items-center"
+      >
+        <Menu className="size-5" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {navItems.map(({ to, label, search }) => (
+          <DropdownMenuItem
+            key={to}
+            asChild
+          >
+            <Link
+              to={to}
+              search={search}
+              aria-current={isActivePath(pathname, to) ? "page" : undefined}
+            >
+              {label}
+            </Link>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 interface AppTopBarProps {
   user: ApplicationUser | null;
@@ -63,9 +102,11 @@ export function AppTopBar({ user }: AppTopBarProps) {
       <div className="ml-auto flex items-center gap-2">
         <div className="size-9 md:hidden">
           {isMobile && (
-            <Suspense fallback={<Skeleton className="size-9" />}>
-              <NavSideDrawer user={user} />
-            </Suspense>
+            <ErrorBoundary fallback={<NavigationMenu pathname={pathname} />}>
+              <Suspense fallback={<Skeleton className="size-9" />}>
+                <NavSideDrawer user={user} />
+              </Suspense>
+            </ErrorBoundary>
           )}
         </div>
         <AccountSlot user={user} />

@@ -20,20 +20,17 @@ export default function config({ mode }) {
 
   const globPatterns = [...staticAssets];
 
-  // A first visit isn't controlled by the new worker. Keep guest workout
-  // browsing and the opt-in offline demo available before any runtime hits.
+  // A first visit isn't controlled by the new worker. Keep guest workout and
+  // exercise browsing available even before any runtime cache hits.
   const offlineModules = new Set(
     [
       "routes/index.tsx",
       "routes/_layout.tsx",
       "routes/_layout/workouts/index.tsx",
       "routes/_layout/workouts/$workoutId/index.tsx",
-      ...(offlineDemos
-        ? [
-            "routes/_layout/exercises/$exerciseId.tsx",
-            "vendor/eae-player/index.js",
-          ]
-        : []),
+      "routes/_layout/exercises/index.tsx",
+      "routes/_layout/exercises/$exerciseId.tsx",
+      ...(offlineDemos ? ["vendor/eae-player/index.js"] : []),
     ].map((path) => normalizePath(resolve(import.meta.dirname, "src", path))),
   );
 
