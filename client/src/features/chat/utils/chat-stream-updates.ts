@@ -12,7 +12,9 @@ import type { ChatSessionState } from "./chat-session-types";
 
 type StreamUpdateContext = {
   conversationId: number;
-  state: ChatSessionState;
+  updateSession: (
+    update: (session: ChatSessionState) => ChatSessionState,
+  ) => void;
   ownsAttempt: () => boolean;
   getMessageId: () => number;
   getRunId: (event: AIChatStreamDeltaEvent) => number;
@@ -25,7 +27,7 @@ type StreamUpdateContext = {
  */
 export function createChatStreamUpdates({
   conversationId,
-  state,
+  updateSession,
   ownsAttempt,
   getMessageId,
   getRunId,
@@ -34,9 +36,14 @@ export function createChatStreamUpdates({
     onDelta(event: AIChatStreamDeltaEvent) {
       if (!ownsAttempt()) return;
       const targetId = getMessageId();
-      state.setMessages((current) =>
-        updateStreamingMessageWithDelta(current, targetId, event.delta ?? ""),
-      );
+      updateSession((current) => ({
+        ...current,
+        messages: updateStreamingMessageWithDelta(
+          current.messages,
+          targetId,
+          event.delta ?? "",
+        ),
+      }));
       if (event.sequence !== undefined) {
         saveResumeCursor(conversationId, {
           runId: getRunId(event),
@@ -48,24 +55,29 @@ export function createChatStreamUpdates({
     onDone(event: AIChatStreamDoneEvent) {
       if (!ownsAttempt()) return;
       const targetId = getMessageId();
-      state.setMessages((current) =>
-        updateStreamingMessageWithDone(current, targetId, event),
-      );
-      if (event.workout_draft) {
-        state.setConversation((current) =>
-          current
-            ? {
-                ...current,
-                latest_workout_draft: event.workout_draft,
-                latest_workout_draft_status: {
-                  is_saved: false,
-                  source_run_id: event.run_id,
-                },
-              }
-            : current,
+      updateSession((current) => {
+        const messages = updateStreamingMessageWithDone(
+          current.messages,
+          targetId,
+          event,
         );
-        state.setLatestWorkoutDraftMessageId(event.message_id ?? targetId);
-      }
+        if (!event.workout_draft || !current.conversation)
+          return { ...current, messages };
+        return {
+          ...current,
+          messages,
+          conversation: {
+            ...current.conversation,
+            latest_workout_draft: event.workout_draft,
+            latest_workout_draft_status: {
+              is_saved: false,
+              source_run_id: event.run_id,
+            },
+          },
+          latestWorkoutDraftMessageId: event.message_id ?? targetId,
+          status: { kind: "ready" },
+        };
+      });
       clearResumeCursor(conversationId);
     },
   };

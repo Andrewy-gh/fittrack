@@ -5,6 +5,7 @@ import {
   reportAIChatTelemetry,
   stopAIChatRun,
   type AIChatConversationDetail,
+  type AIChatMessage,
   type AIChatStopResponse,
 } from "../api/ai-chat";
 import {
@@ -20,6 +21,7 @@ import {
   recoverConversation as recoverConversationRequest,
   resumeConversation as resumeConversationRequest,
 } from "./chat-session-recovery";
+import { saveLatestWorkoutDraft } from "./chat-session-workout-draft";
 import { createChatStreamUpdates } from "./chat-stream-updates";
 import type {
   ChatSessionState,
@@ -53,10 +55,11 @@ export type ChatOperationSnapshot = Readonly<{
   conversationId: number | null;
   runId: number | null;
   assistantMessageId: number | null;
+  session: ChatSessionState;
 }>;
 
 type ControllerOptions = {
-  state: ChatSessionState;
+  initialPrompt?: string;
   onConversationCreated: (conversationId: number) => Promise<void>;
   onPromptStarted: (conversationId: number) => void;
   onNewConversationCreated: (conversationId: number) => void;
@@ -68,7 +71,17 @@ type RouteLoad = {
   readonly silent: boolean;
 };
 
-const idleSnapshot: ChatOperationSnapshot = Object.freeze({
+function emptySession(prompt: string): ChatSessionState {
+  return {
+    prompt,
+    conversation: null,
+    messages: [],
+    latestWorkoutDraftMessageId: null,
+    status: { kind: "ready" },
+  };
+}
+
+const idleSnapshot = Object.freeze({
   phase: "idle",
   conversationId: null,
   runId: null,
@@ -121,8 +134,6 @@ function boundRequest<T>(
 
 /** Owns the browser-side lifecycle of the chat operation shown by one chat screen. */
 export class ChatOperationController {
-  /** UI state sinks owned by this screen. */
-  private readonly state: ChatSessionState;
   private readonly onConversationCreatedCallback: (
     conversationId: number,
   ) => Promise<void>;
@@ -138,7 +149,7 @@ export class ChatOperationController {
     null;
 
   private routeLoad: RouteLoad | null = null;
-  private snapshot: ChatOperationSnapshot = idleSnapshot;
+  private snapshot: ChatOperationSnapshot;
 
   private get operation(): ChatOperation | null {
     return this.operationState.phase === "idle"
@@ -171,12 +182,12 @@ export class ChatOperationController {
 
   /** Bind the lifecycle owner to one screen and its navigation callbacks. */
   constructor({
-    state,
+    initialPrompt = "",
     onConversationCreated,
     onPromptStarted,
     onNewConversationCreated,
   }: ControllerOptions) {
-    this.state = state;
+    this.snapshot = { ...idleSnapshot, session: emptySession(initialPrompt) };
     this.onConversationCreatedCallback = onConversationCreated;
     this.onPromptStartedCallback = onPromptStarted;
     this.onNewConversationCreatedCallback = onNewConversationCreated;
@@ -190,6 +201,113 @@ export class ChatOperationController {
 
   /** Return a cached snapshot suitable for useSyncExternalStore. */
   readonly getSnapshot = () => this.snapshot;
+
+  private publish(next: ChatOperationSnapshot) {
+    this.snapshot = Object.freeze(next);
+    for (const listener of this.listeners) listener();
+  }
+
+  private updateSession = (
+    update: (session: ChatSessionState) => ChatSessionState,
+  ) => {
+    const session = update(this.snapshot.session);
+    if (session !== this.snapshot.session)
+      this.publish({ ...this.snapshot, session });
+  };
+
+  /** Change the composer without notifying the draft store about internal resets. */
+  readonly setPrompt = (prompt: string) => {
+    this.updateSession((current) => ({ ...current, prompt }));
+  };
+
+  private setMessages = (
+    update: (current: AIChatMessage[]) => AIChatMessage[],
+  ) => {
+    this.updateSession((current) => ({
+      ...current,
+      messages: update(current.messages),
+    }));
+  };
+
+  private setLoadError = (message: string | null) => {
+    this.updateSession((current) => ({
+      ...current,
+      status:
+        current.status.kind === "saving"
+          ? { ...current.status, loadError: message }
+          : message === null
+            ? { kind: "ready" }
+            : { kind: "error", message },
+    }));
+  };
+
+  private finishLoading() {
+    if (this.snapshot.session.status.kind === "loading")
+      this.setLoadError(null);
+  }
+
+  private applyDetail = (
+    detail: AIChatConversationDetail,
+    draftMessage: "preserve" | "reset",
+  ) => {
+    this.updateSession((current) => {
+      const { conversation, messages } = detail;
+      const sameDraft =
+        current.conversation?.id === conversation.id &&
+        current.conversation.latest_workout_draft_status?.source_run_id ===
+          conversation.latest_workout_draft_status?.source_run_id;
+      return {
+        ...current,
+        conversation,
+        messages,
+        latestWorkoutDraftMessageId:
+          draftMessage === "preserve"
+            ? current.latestWorkoutDraftMessageId
+            : null,
+        status:
+          sameDraft && current.status.kind === "saving"
+            ? { ...current.status, loadError: null }
+            : { kind: "ready" },
+      };
+    });
+  };
+
+  /** A save owns only its original draft; navigation or regeneration supersedes it. */
+  readonly saveLatestWorkoutDraft = async (userId: string) => {
+    const { conversation, status } = this.snapshot.session;
+    if (
+      !this.isAttached() ||
+      !conversation?.latest_workout_draft ||
+      conversation.latest_workout_draft_status?.is_saved ||
+      status.kind === "loading" ||
+      status.kind === "saving"
+    )
+      return;
+
+    const request = Symbol();
+    this.updateSession((current) => ({
+      ...current,
+      status: {
+        kind: "saving",
+        request,
+        loadError: status.kind === "error" ? status.message : null,
+      },
+    }));
+    const saved = await saveLatestWorkoutDraft({ userId, conversation });
+    this.updateSession((current) => {
+      const { status } = current;
+      if (status.kind !== "saving" || status.request !== request)
+        return current;
+      return {
+        ...current,
+        conversation: saved ?? current.conversation,
+        status:
+          status.loadError === null
+            ? { kind: "ready" }
+            : { kind: "error", message: status.loadError },
+      };
+    });
+  };
 
   /** Start an attachment generation, invalidating work from earlier mounts. */
   attach(): ChatControllerAttachment {
@@ -349,14 +467,13 @@ export class ChatOperationController {
     conversationId: number | null;
     prompt: string;
   }): Promise<void> => {
-    const state = this.state;
     const nextPrompt = prompt.trim();
     if (!nextPrompt) return;
 
     const operation = this.beginOperation(conversationId);
     if (!operation) return;
     this.abortRouteLoad();
-    state.setPrompt("");
+    this.setPrompt("");
     let activeConversationId = conversationId;
 
     try {
@@ -366,20 +483,23 @@ export class ChatOperationController {
         activeConversationId = createdConversation.id;
         this.adoptConversation(operation, activeConversationId);
         this.onNewConversationCreatedCallback(activeConversationId);
-        state.setConversation(createdConversation);
+        this.updateSession((current) => ({
+          ...current,
+          conversation: createdConversation,
+        }));
         await this.onConversationCreatedCallback(activeConversationId);
         if (!this.ownsOperation(operation)) return;
       }
     } catch (error) {
       if (!this.ownsOperation(operation)) return;
-      state.setPrompt(nextPrompt);
+      this.setPrompt(nextPrompt);
       this.finishOperation(operation);
       showErrorToast(error, "Failed to create chat conversation");
       return;
     }
 
     if (!activeConversationId) {
-      state.setPrompt(nextPrompt);
+      this.setPrompt(nextPrompt);
       this.finishOperation(operation);
       return;
     }
@@ -394,7 +514,7 @@ export class ChatOperationController {
     this.setAssistantMessage(operation, attempt, tempAssistantId);
     clearResumeCursor(activeConversationId);
 
-    state.setMessages((current) => [
+    this.setMessages((current) => [
       ...current,
       {
         id: tempUserId,
@@ -433,7 +553,7 @@ export class ChatOperationController {
               event.run_id ?? null,
               assistantMessageId,
             );
-            state.setMessages((current) =>
+            this.setMessages((current) =>
               current.map((message) =>
                 message.id === tempAssistantId
                   ? { ...message, id: assistantMessageId }
@@ -448,7 +568,7 @@ export class ChatOperationController {
           },
           ...createChatStreamUpdates({
             conversationId: activeConversationId,
-            state,
+            updateSession: this.updateSession,
             ownsAttempt: () => this.ownsAttempt(operation, attempt),
             getMessageId: () =>
               this.getSnapshot().assistantMessageId ?? tempAssistantId,
@@ -458,7 +578,7 @@ export class ChatOperationController {
           // An error frame does not prove that the server persisted failure.
           onErrorEvent: (event) => {
             if (!this.ownsAttempt(operation, attempt)) return;
-            state.setLoadError(event.message);
+            this.setLoadError(event.message);
             showErrorToast(
               { message: event.message },
               "AI chat streaming failed",
@@ -483,8 +603,13 @@ export class ChatOperationController {
     } catch (error) {
       if (!this.ownsAttempt(operation, attempt)) return;
       if (!streamStarted && isPreflightAPIError(error)) {
-        removeOptimisticMessages(state, tempUserId, tempAssistantId);
-        state.setPrompt(nextPrompt);
+        this.setMessages((current) =>
+          current.filter(
+            (message) =>
+              message.id !== tempUserId && message.id !== tempAssistantId,
+          ),
+        );
+        this.setPrompt(nextPrompt);
         this.recordTelemetry(
           { category: "stream", outcome: "server_error", stage: "pre_start" },
           { category: "ux", outcome: "failure_toast_shown" },
@@ -537,7 +662,6 @@ export class ChatOperationController {
     operation: ChatOperation;
     streamAttempt: ChatOperationAttempt;
   }) {
-    const state = this.state;
     if (!this.ownsAttempt(operation, streamAttempt)) return;
     const recovery = await this.recoverConversation(
       activeConversationId,
@@ -562,13 +686,24 @@ export class ChatOperationController {
       // A disconnected stream and failed recovery reveal no persisted outcome.
       // Only a pre-start optimistic placeholder can be locally marked failed.
       if (streamStarted) {
-        state.setLoadError(getErrorMessage(submitFailure));
+        this.setLoadError(getErrorMessage(submitFailure));
         this.retainUnresolvedSubmittedRun(operation, activeConversationId);
-      } else markAssistantMessageFailed(state, tempAssistantId, submitFailure);
+      } else
+        this.setMessages((current) =>
+          current.map((message) =>
+            message.id === tempAssistantId
+              ? {
+                  ...message,
+                  status: "failed",
+                  error_message: getErrorMessage(submitFailure),
+                }
+              : message,
+          ),
+        );
     }
 
     if (recoveryOutcome !== "recovered_completed") {
-      if (!streamStarted) state.setPrompt(nextPrompt);
+      if (!streamStarted) this.setPrompt(nextPrompt);
       this.recordTelemetry({ category: "ux", outcome: "failure_toast_shown" });
       showErrorToast(submitFailure, "Failed to stream AI chat response");
       return;
@@ -597,7 +732,7 @@ export class ChatOperationController {
       this.resetConversation(prompt);
       return;
     }
-    this.state.setPrompt(prompt);
+    this.setPrompt(prompt);
     void this.loadRouteConversation(conversationId);
   };
 
@@ -605,12 +740,7 @@ export class ChatOperationController {
   resetConversation = (prompt = ""): void => {
     this.abortRouteLoad();
     this.detachOperation();
-    this.state.setConversation(null);
-    this.state.setMessages([]);
-    this.state.setPrompt(prompt);
-    this.state.setLatestWorkoutDraftMessageId(null);
-    this.state.setLoadError(null);
-    this.state.setIsLoadingConversation(false);
+    this.updateSession(() => emptySession(prompt));
   };
 
   /** Load a route and recover any observed server work under fresh ownership. */
@@ -662,7 +792,12 @@ export class ChatOperationController {
     };
     this.routeLoad = routeLoad;
     if (!opts?.silent) {
-      this.state.setIsLoadingConversation(true);
+      this.updateSession((current) => ({
+        ...(current.conversation?.id === id
+          ? current
+          : emptySession(current.prompt)),
+        status: { kind: "loading" },
+      }));
     }
     const isCurrent = () =>
       this.routeLoad === routeLoad &&
@@ -673,7 +808,8 @@ export class ChatOperationController {
     try {
       const request = () =>
         loadConversationRequest(id, opts, {
-          state: this.state,
+          applyDetail: this.applyDetail,
+          setLoadError: this.setLoadError,
           signal: routeLoad.controller.signal,
           isCurrent,
         });
@@ -687,13 +823,13 @@ export class ChatOperationController {
       );
       if (bounded.kind === "completed") return bounded.value;
       if (!isCurrent()) return { kind: "cancelled" };
-      this.state.setLoadError(bounded.error.message);
+      this.setLoadError(bounded.error.message);
       return { kind: "failed", error: bounded.error };
     } finally {
       if (this.routeLoad === routeLoad) {
         this.routeLoad = null;
         if (!opts?.silent) {
-          this.state.setIsLoadingConversation(false);
+          this.finishLoading();
         }
       }
     }
@@ -709,7 +845,8 @@ export class ChatOperationController {
     if (!attempt) return { kind: "cancelled" };
     try {
       return await recoverConversationRequest(id, opts, {
-        state: this.state,
+        applyDetail: this.applyDetail,
+        setLoadError: this.setLoadError,
         signal: attempt.controller.signal,
         isCurrent: () => this.ownsAttempt(operation, attempt),
       });
@@ -758,7 +895,7 @@ export class ChatOperationController {
     }
     clearResumeCursor(conversationId);
     if (outcome.result.status === "stopped" && request.kind === "initial") {
-      this.state.setLoadError(null);
+      this.setLoadError(null);
       this.applyStopResult(outcome.result);
       this.releaseOperation(request.operation);
       return;
@@ -776,7 +913,7 @@ export class ChatOperationController {
 
   private markAssistantPresentationStopped(messageId: number | null): void {
     if (messageId === null) return;
-    this.state.setMessages((current) =>
+    this.setMessages((current) =>
       current.map((message) =>
         message.id === messageId && message.status === "streaming"
           ? {
@@ -793,7 +930,7 @@ export class ChatOperationController {
     messageId: number | null,
   ): void {
     if (messageId === null) return;
-    this.state.setMessages((current) =>
+    this.setMessages((current) =>
       current.map((message) =>
         message.id === messageId && message.status === "stopped"
           ? {
@@ -807,7 +944,7 @@ export class ChatOperationController {
   }
 
   private applyStopResult(result: AIChatStopResponse): void {
-    this.state.setMessages((current) =>
+    this.setMessages((current) =>
       current.map((message) =>
         message.id === result.message_id
           ? {
@@ -1105,7 +1242,7 @@ export class ChatOperationController {
           },
           ...createChatStreamUpdates({
             conversationId: detail.conversation.id,
-            state: this.state,
+            updateSession: this.updateSession,
             ownsAttempt,
             getMessageId: () =>
               this.getSnapshot().assistantMessageId ??
@@ -1115,7 +1252,7 @@ export class ChatOperationController {
           // Replay/read errors do not establish persisted failure. Keep the
           // partial message and cursor until a reload or terminal event resolves it.
           onErrorEvent: (event) => {
-            if (ownsAttempt()) this.state.setLoadError(event.message);
+            if (ownsAttempt()) this.setLoadError(event.message);
           },
         },
         () =>
@@ -1244,7 +1381,7 @@ export class ChatOperationController {
           : new Error("Failed to recover AI chat conversation");
       this.recordTelemetry({ category: "ux", outcome: "failure_toast_shown" });
       if (recoveryResult.kind !== "loaded") {
-        this.state.setLoadError(
+        this.setLoadError(
           getErrorMessage(
             recoveryError,
             "Failed to recover AI chat conversation",
@@ -1294,13 +1431,13 @@ export class ChatOperationController {
     routeLoad.controller.abort();
     this.routeLoad = null;
     if (!routeLoad.silent) {
-      this.state.setIsLoadingConversation(false);
+      this.finishLoading();
     }
   }
 
   private publishOperation(): void {
     const current = this.operationState;
-    const next: ChatOperationSnapshot =
+    const next =
       current.phase === "idle"
         ? idleSnapshot
         : {
@@ -1322,39 +1459,8 @@ export class ChatOperationController {
       next.assistantMessageId === this.snapshot.assistantMessageId
     )
       return;
-    this.snapshot = Object.freeze(next);
-    for (const listener of this.listeners) listener();
+    this.publish({ ...next, session: this.snapshot.session });
   }
-}
-
-function removeOptimisticMessages(
-  state: ChatSessionState,
-  tempUserId: number,
-  tempAssistantId: number,
-) {
-  state.setMessages((current) =>
-    current.filter(
-      (message) => message.id !== tempUserId && message.id !== tempAssistantId,
-    ),
-  );
-}
-
-function markAssistantMessageFailed(
-  state: ChatSessionState,
-  messageId: number,
-  error: unknown,
-) {
-  state.setMessages((current) =>
-    current.map((message) =>
-      message.id === messageId
-        ? {
-            ...message,
-            status: "failed",
-            error_message: getErrorMessage(error),
-          }
-        : message,
-    ),
-  );
 }
 
 function isPreflightAPIError(error: unknown): error is { message: string } {

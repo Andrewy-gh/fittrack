@@ -5,7 +5,6 @@ import type {
   resumeAIChatMessageStream,
   streamAIChatMessage,
 } from "../api/ai-chat";
-import type { ChatSessionState } from "./chat-session-types";
 
 const {
   mockStream,
@@ -39,22 +38,12 @@ vi.mock(import("@/features/chat/api/ai-chat"), async (importOriginal) => ({
 import { ChatOperationController } from "./chat-operation-controller";
 
 function createController() {
-  const state: ChatSessionState = {
-    setConversation: vi.fn(),
-    setMessages: vi.fn(),
-    setPrompt: vi.fn(),
-    setIsLoadingConversation: vi.fn(),
-    setLoadError: vi.fn(),
-    setIsSavingWorkoutDraft: vi.fn(),
-    setLatestWorkoutDraftMessageId: vi.fn(),
-  };
   const controller = new ChatOperationController({
-    state,
     onConversationCreated: vi.fn().mockResolvedValue(undefined),
     onPromptStarted: vi.fn(),
     onNewConversationCreated: vi.fn(),
   });
-  return { controller, state };
+  return { controller };
 }
 
 function latestStream() {
@@ -102,7 +91,7 @@ describe("ChatOperationController", () => {
     const idle = controller.getSnapshot();
     expect(controller.getSnapshot()).toBe(idle);
     void controller.submitPrompt({ conversationId: null, prompt: "hello" });
-    expect(controller.getSnapshot()).toEqual({
+    expect(controller.getSnapshot()).toMatchObject({
       phase: "starting",
       conversationId: null,
       runId: null,
@@ -112,7 +101,7 @@ describe("ChatOperationController", () => {
 
     await vi.waitFor(() => expect(mockStream).toHaveBeenCalled());
     latestStream().start(91, 61);
-    expect(controller.getSnapshot()).toEqual({
+    expect(controller.getSnapshot()).toMatchObject({
       phase: "streaming",
       conversationId: 41,
       runId: 91,
@@ -124,7 +113,7 @@ describe("ChatOperationController", () => {
   it("ignores synchronous late starts when recovery replaces the stream", async () => {
     mockStream.mockRejectedValueOnce(new Error("disconnected"));
     mockRecovery.mockReturnValue(new Promise(() => undefined));
-    const { controller, state } = createController();
+    const { controller } = createController();
     controller.attach();
     void controller.submitPrompt({ conversationId: 41, prompt: "hello" });
     const stream = latestStream();
@@ -137,7 +126,9 @@ describe("ChatOperationController", () => {
       conversationId: 41,
       runId: null,
     });
-    expect(state.setMessages).toHaveBeenCalledTimes(1);
+    expect(controller.getSnapshot().session.messages.at(-1)?.id).toBeLessThan(
+      0,
+    );
   });
 
   it("keeps same-run replay active when the original submission settles after a failed Stop", async () => {
@@ -180,11 +171,7 @@ describe("ChatOperationController", () => {
         conversation: { id: 41 },
         messages: [{ ...assistant, status: "completed" }],
       });
-    const { controller, state } = createController();
-    let messages: AIChatMessage[] = [];
-    vi.mocked(state.setMessages).mockImplementation((update) => {
-      messages = typeof update === "function" ? update(messages) : update;
-    });
+    const { controller } = createController();
     controller.attach();
     const submission = startStream(controller);
     const stopping = controller.stopRun();
@@ -198,7 +185,9 @@ describe("ChatOperationController", () => {
       delta: " replayed",
       sequence: 3,
     });
-    expect(messages).toEqual([{ ...assistant, content: "Partial replayed" }]);
+    expect(controller.getSnapshot().session.messages).toEqual([
+      { ...assistant, content: "Partial replayed" },
+    ]);
     finishReplay({
       endedWithError: false,
       doneEvent: {
@@ -253,7 +242,7 @@ describe("ChatOperationController", () => {
     previous.start(91, 61);
     rejectPrevious(new Error("detached"));
     await previousSubmission;
-    expect(controller.getSnapshot()).toEqual({
+    expect(controller.getSnapshot()).toMatchObject({
       phase: "streaming",
       conversationId: 42,
       runId: 92,
@@ -276,7 +265,7 @@ describe("ChatOperationController", () => {
         resolveStop = resolve;
       }),
     );
-    const { controller, state } = createController();
+    const { controller } = createController();
     const firstAttachment = controller.attach();
     void startStream(controller, 41, 91, 61);
 
@@ -285,7 +274,7 @@ describe("ChatOperationController", () => {
     controller.attach();
     void startStream(controller, 42, 92, 82);
 
-    vi.mocked(state.setMessages).mockClear();
+    const currentMessages = controller.getSnapshot().session.messages;
     resolveStop({
       conversation_id: 41,
       run_id: 91,
@@ -296,13 +285,13 @@ describe("ChatOperationController", () => {
     });
     await stopPromise;
 
-    expect(controller.getSnapshot()).toEqual({
+    expect(controller.getSnapshot()).toMatchObject({
       phase: "streaming",
       conversationId: 42,
       runId: 92,
       assistantMessageId: 82,
     });
-    expect(state.setMessages).not.toHaveBeenCalled();
+    expect(controller.getSnapshot().session.messages).toEqual(currentMessages);
   });
 
   it("moves a hung Stop request to retryable recovery after its deadline", async () => {
@@ -318,7 +307,7 @@ describe("ChatOperationController", () => {
       await vi.advanceTimersByTimeAsync(15_000);
       await stopPromise;
 
-      expect(controller.getSnapshot()).toEqual({
+      expect(controller.getSnapshot()).toMatchObject({
         phase: "recovering",
         conversationId: 41,
         runId: 91,
@@ -382,7 +371,7 @@ describe("ChatOperationController", () => {
         resolveStop = resolve;
       }),
     );
-    const { controller, state } = createController();
+    const { controller } = createController();
     controller.attach();
     let rejectStream!: (reason: Error) => void;
     mockStream.mockImplementationOnce(
@@ -393,7 +382,6 @@ describe("ChatOperationController", () => {
     );
     const pending = startStream(controller);
     const { signal } = latestStream();
-    vi.mocked(state.setMessages).mockClear();
 
     const stopPromise = controller.stopRun();
     expect(mockStopRun).toHaveBeenCalledWith(41, 91);
@@ -402,7 +390,9 @@ describe("ChatOperationController", () => {
     rejectStream(new Error("aborted"));
     await pending;
     expect(controller.getSnapshot().phase).toBe("stopping");
-    expect(state.setMessages).toHaveBeenCalledTimes(1);
+    expect(controller.getSnapshot().session.messages.at(-1)?.status).toBe(
+      "stopped",
+    );
 
     await controller.stopRun();
     expect(mockStopRun).toHaveBeenCalledTimes(1);
@@ -418,6 +408,9 @@ describe("ChatOperationController", () => {
     await stopPromise;
 
     expect(controller.getSnapshot().phase).toBe("idle");
-    expect(state.setMessages).toHaveBeenCalledTimes(2);
+    expect(controller.getSnapshot().session.messages.at(-1)).toMatchObject({
+      status: "stopped",
+      content: "partial response",
+    });
   });
 });

@@ -124,6 +124,57 @@ describe("useAIChatSession", () => {
     });
   });
 
+  it("keeps a late workout save from replacing a different conversation or ending its save", async () => {
+    const draft = {
+      date: "2026-03-26T17:00:00Z",
+      exercises: [{ name: "Row", sets: [{ reps: 10, setType: "working" }] }],
+    };
+    const first = {
+      ...conversationDetail([]).conversation,
+      latest_workout_draft: draft,
+    };
+    const second = { ...first, id: 42 };
+    mockGetConversation
+      .mockResolvedValueOnce({ conversation: first, messages: [] })
+      .mockResolvedValueOnce({ conversation: second, messages: [] });
+    const firstSave = Promise.withResolvers<typeof first>();
+    const secondSave = Promise.withResolvers<typeof second>();
+    mockSaveLatestWorkoutDraft
+      .mockReturnValueOnce(firstSave.promise)
+      .mockReturnValueOnce(secondSave.promise);
+
+    const { result, rerender } = renderSession();
+    await waitFor(() => expect(result.current.conversation?.id).toBe(41));
+    let savingFirst: Promise<void> | undefined;
+    act(() => {
+      savingFirst = result.current.saveLatestWorkoutDraft();
+    });
+    expect(result.current.isSavingWorkoutDraft).toBe(true);
+
+    rerender({ id: 42 });
+    await waitFor(() => expect(result.current.conversation?.id).toBe(42));
+    expect(result.current.isSavingWorkoutDraft).toBe(false);
+    let savingSecond: Promise<void> | undefined;
+    act(() => {
+      savingSecond = result.current.saveLatestWorkoutDraft();
+    });
+
+    await act(async () => {
+      firstSave.resolve(first);
+      await savingFirst;
+    });
+    expect(result.current.conversation?.id).toBe(42);
+    expect(result.current.isSavingWorkoutDraft).toBe(true);
+
+    await act(async () => {
+      secondSave.reject(new Error("Could not save"));
+      await savingSecond;
+    });
+    expect(result.current.isSavingWorkoutDraft).toBe(false);
+    expect(result.current.loadError).toBeNull();
+    expect(result.current.conversation).toEqual(second);
+  });
+
   it("creates optimistic user and assistant messages, then completes from a done stream event", async () => {
     mockGetConversation
       .mockResolvedValueOnce(conversationDetail([]))
