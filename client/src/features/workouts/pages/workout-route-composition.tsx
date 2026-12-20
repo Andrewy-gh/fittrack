@@ -35,18 +35,29 @@ const EditWorkoutPage = lazy(async () => ({
 
 function WorkoutEditorSkeleton() {
   return (
-    <div
-      className="mx-auto max-w-md space-y-6 px-4 pb-8"
-      aria-hidden="true"
+    <main
+      id="main-content"
+      className="mx-auto max-w-2xl px-4 pb-8"
     >
-      <div className="flex items-center justify-between pt-6 pb-2">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-9 w-16" />
+      <span
+        role="status"
+        className="sr-only"
+      >
+        Loading workout editor…
+      </span>
+      <div
+        className="space-y-6"
+        aria-hidden="true"
+      >
+        <div className="flex items-center justify-between pt-6 pb-2">
+          <Skeleton className="h-8 w-48" />
+          <Skeleton className="h-9 w-16" />
+        </div>
+        <Skeleton className="h-16" />
+        <Skeleton className="h-16" />
+        <Skeleton className="h-48" />
       </div>
-      <Skeleton className="h-16" />
-      <Skeleton className="h-16" />
-      <Skeleton className="h-48" />
-    </div>
+    </main>
   );
 }
 
