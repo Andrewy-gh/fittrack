@@ -68,7 +68,7 @@ export function WorkoutDetailExercises({
                     {exerciseReps > 0 && (
                       <>
                         <span>{exerciseReps} reps</span>
-                        <span className="text-primary">
+                        <span className="text-primary dark:text-brand-accent">
                           {formatWeight(exerciseVolume)} vol
                         </span>
                       </>

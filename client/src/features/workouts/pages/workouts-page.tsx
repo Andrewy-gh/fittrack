@@ -14,14 +14,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { PaginationControl } from "@/components/ui/pagination-control";
-import { ArrowDownAz, ArrowUpAz, Plus } from "lucide-react";
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Plus } from "lucide-react";
 import { getWorkoutListQueryOptions } from "@/features/workouts/api/workout-query-options";
 import { useWorkoutDraftStatus } from "@/lib/local-storage";
 import { WorkoutResumeBar } from "../components/workout-resume-bar";
 import { AssistantDrafts } from "@/features/workouts/components/assistant-drafts";
 import { WorkoutSummaryCards } from "@/features/workouts/components/workout-summary-cards";
 import { RecentWorkoutsList } from "@/features/workouts/components/recent-workouts-list";
-import { WorkoutDistributionCard } from "@/features/workouts/components/workout-distribution-card";
 import {
   filterWorkoutsByFocus,
   getFocusAreas,
@@ -86,6 +85,7 @@ export function WorkoutsPage({
     );
   return (
     <main
+      id="main-content"
       data-resumable={sessions.length ? true : undefined}
       className={sessions.length ? "flex min-h-0 flex-1 flex-col" : undefined}
     >
@@ -93,8 +93,8 @@ export function WorkoutsPage({
         data-page-scroll={sessions.length ? true : undefined}
         className={
           sessions.length
-            ? "min-h-0 flex-1 overflow-y-auto space-y-6 px-[max(1rem,calc(50%-15rem))] pb-8"
-            : "max-w-lg mx-auto space-y-6 px-4 pb-8"
+            ? "min-h-0 flex-1 overflow-y-auto space-y-6 px-[max(1rem,calc(50%-21rem))] pb-8"
+            : "max-w-2xl mx-auto space-y-6 px-4 pb-8"
         }
       >
         <div className="flex items-center justify-between pt-4">
@@ -143,7 +143,7 @@ export function WorkoutsPage({
             <div className="space-y-1.5">
               <Label
                 htmlFor="focus-area-compact"
-                className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide"
+                className="text-xs font-medium text-muted-foreground uppercase tracking-wide"
               >
                 Focus Area
               </Label>
@@ -180,7 +180,7 @@ export function WorkoutsPage({
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
+              <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                 Sort Order
               </Label>
               <Toggle
@@ -194,73 +194,74 @@ export function WorkoutsPage({
                     }),
                   })
                 }
-                aria-label="Toggle sort order"
+                aria-label={`Sort order: ${normalizedSortOrder === "asc" ? "Ascending" : "Descending"}`}
                 className="w-full px-3 py-1.5 inline-flex items-center justify-start gap-2"
               >
                 <span className="text-sm">
                   {normalizedSortOrder === "asc" ? "Ascending" : "Descending"}
                 </span>
                 {normalizedSortOrder === "asc" ? (
-                  <ArrowUpAz className="w-4 h-4 opacity-70" />
+                  <ArrowUpNarrowWide className="w-4 h-4 opacity-70" />
                 ) : (
-                  <ArrowDownAz className="w-4 h-4 opacity-70" />
+                  <ArrowDownWideNarrow className="w-4 h-4 opacity-70" />
                 )}
               </Toggle>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 justify-center">
-            <Label
-              htmlFor="items-per-page"
-              className="text-xs whitespace-nowrap"
-            >
-              Show
-            </Label>
-            <Select
-              value={String(normalizedItemsPerPage)}
-              onValueChange={(value) =>
+          <RecentWorkoutsList workouts={pagedWorkouts} />
+
+          <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-between">
+            <div className="flex shrink-0 items-center gap-2">
+              <Label
+                htmlFor="items-per-page"
+                className="text-xs whitespace-nowrap text-muted-foreground"
+              >
+                Show
+              </Label>
+              <Select
+                value={String(normalizedItemsPerPage)}
+                onValueChange={(value) =>
+                  navigate({
+                    search: (prev) => ({
+                      ...prev,
+                      itemsPerPage: Number(value),
+                      page: 1,
+                    }),
+                  })
+                }
+              >
+                <SelectTrigger
+                  id="items-per-page"
+                  className="h-8 w-[70px]"
+                >
+                  <SelectValue placeholder="10" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="10">10</SelectItem>
+                  <SelectItem value="20">20</SelectItem>
+                  <SelectItem value="50">50</SelectItem>
+                </SelectContent>
+              </Select>
+              <span className="text-xs whitespace-nowrap text-muted-foreground">
+                per page
+              </span>
+            </div>
+
+            <PaginationControl
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={(nextPage) =>
                 navigate({
                   search: (prev) => ({
                     ...prev,
-                    itemsPerPage: Number(value),
-                    page: 1,
+                    page: nextPage,
                   }),
                 })
               }
-            >
-              <SelectTrigger
-                id="items-per-page"
-                className="h-8 w-[70px]"
-              >
-                <SelectValue placeholder="10" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="10">10</SelectItem>
-                <SelectItem value="20">20</SelectItem>
-                <SelectItem value="50">50</SelectItem>
-              </SelectContent>
-            </Select>
-            <span className="text-xs text-muted-foreground">per page</span>
+            />
           </div>
-
-          <RecentWorkoutsList workouts={pagedWorkouts} />
-
-          <PaginationControl
-            currentPage={currentPage}
-            totalPages={totalPages}
-            onPageChange={(nextPage) =>
-              navigate({
-                search: (prev) => ({
-                  ...prev,
-                  page: nextPage,
-                }),
-              })
-            }
-          />
         </section>
-
-        {/* Workout Distribution */}
-        <WorkoutDistributionCard workouts={workouts} />
       </div>
       <WorkoutResumeBar
         key={user?.id}

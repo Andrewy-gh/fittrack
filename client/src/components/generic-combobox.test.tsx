@@ -219,4 +219,34 @@ describe("GenericCombobox", () => {
 
     expect(onCreate).toHaveBeenCalledTimes(1);
   });
+
+  it("creates an option via Enter from the search input when no existing option matches", async () => {
+    const { onCreate } = await renderGenericCombobox();
+
+    const searchInput = screen.getByPlaceholderText("Search options...");
+    fireEvent.change(searchInput, { target: { value: "Bench" } });
+
+    await screen.findByRole("option", { name: 'Create "Bench"' });
+    fireEvent.keyDown(searchInput, { key: "Enter" });
+
+    expect(onCreate).toHaveBeenCalledTimes(1);
+    expect(onCreate).toHaveBeenCalledWith("Bench");
+  });
+
+  it("navigates between Create and matching options with ArrowDown and Enter", async () => {
+    const { onChange, onCreate } = await renderGenericCombobox();
+
+    const searchInput = screen.getByPlaceholderText("Search options...");
+    fireEvent.change(searchInput, { target: { value: "Sq" } });
+
+    await screen.findByRole("option", { name: 'Create "Sq"' });
+    await screen.findByRole("option", { name: "Squat" });
+
+    fireEvent.keyDown(searchInput, { key: "ArrowDown" });
+    fireEvent.keyDown(searchInput, { key: "Enter" });
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith({ name: "Squat" });
+    expect(onCreate).not.toHaveBeenCalled();
+  });
 });

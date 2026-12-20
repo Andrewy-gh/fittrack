@@ -65,10 +65,7 @@ export function AppTopBar({ user }: AppTopBarProps) {
   });
 
   return (
-    <header
-      className="flex flex-wrap items-center gap-3 border-b bg-background px-4 py-2"
-      data-app-header
-    >
+    <header className="flex flex-wrap items-center gap-3 border-b bg-background px-4 py-2">
       <Link
         to="/"
         className="text-base font-bold"

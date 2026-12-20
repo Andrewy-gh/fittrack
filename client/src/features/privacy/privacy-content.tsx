@@ -78,7 +78,7 @@ export function PolicyLink({
   return (
     <a
       href={href}
-      className="font-medium text-primary underline-offset-4 hover:underline"
+      className="font-medium text-primary dark:text-brand-accent underline-offset-4 hover:underline"
     >
       {children}
     </a>

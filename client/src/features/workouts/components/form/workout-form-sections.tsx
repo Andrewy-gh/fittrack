@@ -1,10 +1,12 @@
 import { formatTime } from "../../utils/timing";
 import { workoutTextError } from "@/lib/workout-text";
-import type {
-  CSSProperties,
-  LazyExoticComponent,
-  ReactElement,
-  ReactNode,
+import {
+  type CSSProperties,
+  type LazyExoticComponent,
+  type ReactElement,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
 } from "react";
 import { Link, useRouter } from "@tanstack/react-router";
 import type { AppFieldExtendedReactFormApi } from "@tanstack/react-form";
@@ -191,6 +193,29 @@ export function WorkoutMetadataFields<
   );
 }
 
+/**
+ * The workout form remounts when you come back from an exercise or the
+ * exercise picker, so keyboard focus would fall to the page. Send it to the
+ * card you left, or to "Add Exercise" when that card no longer exists.
+ */
+export function useFormScreenReturnFocus(screen: number | "add" | null) {
+  const previous = useRef(screen);
+  useLayoutEffect(() => {
+    const left = previous.current;
+    previous.current = screen;
+    if (screen !== null || left === null) return;
+    const card =
+      typeof left === "number"
+        ? document.querySelectorAll<HTMLElement>("[data-exercise-primary]")[
+            left
+          ]
+        : undefined;
+    (
+      card ?? document.querySelector<HTMLElement>("[data-add-exercise]")
+    )?.focus();
+  }, [screen]);
+}
+
 export function WorkoutExerciseCards({
   exercises,
   dataTestId,
@@ -206,6 +231,34 @@ export function WorkoutExerciseCards({
   renderNameSupplement,
 }: WorkoutExerciseCardsProps) {
   const router = useRouter();
+  const exerciseListRef = useRef<HTMLDivElement>(null);
+  const editOrderRef = useRef<HTMLButtonElement>(null);
+  const previousReorderMode = useRef(isReorderMode);
+
+  useLayoutEffect(() => {
+    if (previousReorderMode.current === isReorderMode) return;
+    previousReorderMode.current = isReorderMode;
+    if (isReorderMode) {
+      exerciseListRef.current
+        ?.querySelector<HTMLButtonElement>("[data-reorder-handle]")
+        ?.focus();
+    } else {
+      editOrderRef.current?.focus();
+    }
+  }, [isReorderMode]);
+
+  const removeExercise = (index: number) => {
+    const list = exerciseListRef.current;
+    const controls = list?.querySelectorAll<HTMLButtonElement>(
+      "[data-exercise-primary]",
+    );
+    const nextControl =
+      controls?.[index + 1] ??
+      controls?.[index - 1] ??
+      list?.closest("form")?.querySelector<HTMLElement>("[data-add-exercise]");
+    nextControl?.focus();
+    onRemoveExercise?.(index);
+  };
   const sensors = useSensors(
     useSensor(MouseSensor, {
       activationConstraint: { distance: 4 },
@@ -229,7 +282,10 @@ export function WorkoutExerciseCards({
   };
 
   const exerciseList = (
-    <div className="space-y-3">
+    <div
+      className="space-y-3"
+      ref={exerciseListRef}
+    >
       {exercises.map(({ exercise, id }, exerciseIndex) => {
         if (isReorderMode) {
           return (
@@ -259,7 +315,7 @@ export function WorkoutExerciseCards({
                 state: { fromWorkoutOverview: true },
               });
             }}
-            onRemoveExercise={onRemoveExercise}
+            onRemoveExercise={onRemoveExercise ? removeExercise : undefined}
             renderNameSupplement={renderNameSupplement}
           />
         );
@@ -305,6 +361,7 @@ export function WorkoutExerciseCards({
             type="button"
             variant="outline"
             size="sm"
+            ref={editOrderRef}
             onClick={onEditOrder}
             disabled={!canEditOrder}
             data-testid="edit-exercise-order"
@@ -400,6 +457,7 @@ function WorkoutExerciseCardContent({
                 type="button"
                 aria-label={`Edit ${exercise.name}`}
                 data-testid={dataTestId}
+                data-exercise-primary
                 className="mb-2 flex min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 onClick={onOpenExercise}
               >
@@ -413,6 +471,7 @@ function WorkoutExerciseCardContent({
               <button
                 type="button"
                 ref={sortableHandleRef}
+                data-reorder-handle
                 className="flex h-10 w-10 shrink-0 cursor-grab items-center justify-center rounded-full border border-border/70 bg-background/90 text-muted-foreground transition hover:border-primary/40 hover:text-primary active:cursor-grabbing"
                 aria-label={`Reorder ${exercise.name}`}
                 {...sortableAttributes}
@@ -581,6 +640,7 @@ export function WorkoutFormActions<
             <Link
               to="."
               search={(prev) => ({ ...prev, addExercise: true })}
+              data-add-exercise
               state={{ fromWorkoutOverview: true }}
             >
               <Plus className="mr-2 h-5 w-5" />

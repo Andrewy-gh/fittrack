@@ -41,7 +41,9 @@ export function WorkoutResumeBar({
             <p className="truncate text-sm font-semibold">{first.title}</p>
             <p className="text-xs text-muted-foreground">In progress</p>
           </div>
-          <span className="text-sm font-semibold text-primary">Resume</span>
+          <span className="text-sm font-semibold text-primary dark:text-brand-accent">
+            Resume
+          </span>
         </Link>
         {sessions.length > 1 && (
           <Dialog>

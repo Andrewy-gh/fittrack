@@ -1,4 +1,8 @@
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQuery,
+  useSuspenseQuery,
+} from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { ApplicationUser } from "@/lib/application-user";
 
@@ -38,6 +42,7 @@ export function AnalyticsPage({
   const exerciseDetailQuery = useQuery({
     ...getExerciseDetailQueryOptions(user, selectedExerciseId ?? 0),
     enabled: Boolean(selectedExerciseId),
+    placeholderData: keepPreviousData,
   });
 
   const workoutContributionQuery = useQuery(
@@ -56,8 +61,15 @@ export function AnalyticsPage({
           resetScroll: false,
         })
       }
-      isLoadingDetails={exerciseDetailQuery.isLoading}
-      exerciseSets={exerciseDetailQuery.data?.sets}
+      isLoadingDetails={
+        exerciseDetailQuery.isLoading ||
+        (isDemoMode && exerciseDetailQuery.isPlaceholderData)
+      }
+      exerciseSets={
+        exerciseDetailQuery.isPlaceholderData
+          ? undefined
+          : exerciseDetailQuery.data?.sets
+      }
       isDemoMode={isDemoMode}
       userId={user?.id}
       assessmentWeek={assessmentWeek}

@@ -762,9 +762,7 @@ it("submits explicit empty notes and focus from the edit form", async () => {
       selector: "button",
     }),
   );
-  fireEvent.click(
-    within(screen.getByLabelText("Workout Focus")).getByRole("button"),
-  );
+  fireEvent.click(screen.getByRole("button", { name: "Clear workout focus" }));
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(update).toHaveBeenCalled());
   expect(update.mock.calls[0]?.[0].body).toMatchObject({
@@ -1957,7 +1955,7 @@ it("keeps recorded rest outside editable set buttons after a rep change", async 
   fireEvent.change(screen.getByLabelText("Reps"), { target: { value: "9" } });
   fireEvent.click(screen.getByRole("button", { name: "Update set" }));
   expect(screen.getByRole("button", { name: "Edit set 1" })).toHaveTextContent(
-    "135lb × 9",
+    "135 lb × 9",
   );
   expect(screen.getByText("1:15 rest")).toAppearBefore(
     screen.getByRole("button", { name: "Edit set 2" }),
@@ -2028,5 +2026,5 @@ it("shows work and logged rest for a cardio session without strength totals", ()
   expect(screen.getByText("0:42")).toBeVisible();
   expect(screen.getByText("6 mph · 0% grade · 5:00 work")).toBeVisible();
   expect(screen.getByText("0:42 rest")).toBeVisible();
-  expect(screen.queryByText(/reps|volume|lbs/i)).toBeNull();
+  expect(screen.queryByText(/reps|volume|\blbs?\b/i)).toBeNull();
 });

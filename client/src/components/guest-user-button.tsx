@@ -13,7 +13,7 @@ import React from "react";
 import { stackClientApp } from "@/stack";
 import { toast } from "sonner";
 
-function showAuthError() {
+export function showAuthError() {
   toast.error("Could not open sign-in. Check your connection and try again.");
 }
 
@@ -37,7 +37,7 @@ export function GuestUserButton() {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="Guest user menu"
-        className="outline-none"
+        className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       >
         <Avatar className="h-8.5 w-8.5">
           <AvatarFallback>

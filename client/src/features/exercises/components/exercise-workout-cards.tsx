@@ -63,7 +63,7 @@ export function ExerciseWorkoutCards({ workouts }: ExerciseWorkoutCardsProps) {
                   {exerciseReps > 0 && (
                     <>
                       <span>{exerciseReps} reps</span>
-                      <span className="text-primary">
+                      <span className="text-primary dark:text-brand-accent">
                         {exerciseVolume.toLocaleString()} vol
                       </span>
                     </>

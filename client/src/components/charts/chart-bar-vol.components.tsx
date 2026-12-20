@@ -41,13 +41,15 @@ export function RangeSelector({
         <button
           key={value}
           type="button"
+          aria-pressed={selectedRange === value}
           onClick={() => onRangeChange(value)}
           className={`
             ${buttonPadding} rounded-[var(--radius-sm)] border-0 font-medium
-            transition-all duration-200 ease-in-out cursor-pointer
+            transition-colors duration-200 ease-in-out cursor-pointer
+            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring
             ${
               selectedRange === value
-                ? "bg-[var(--color-primary)] text-[var(--color-primary-foreground)] font-semibold"
+                ? "bg-[var(--color-primary)] text-[var(--color-primary-foreground)]"
                 : "bg-transparent text-[var(--color-foreground)]"
             }
           `}
@@ -72,6 +74,13 @@ function getMaxScrollLeft(minChartWidth: number, clientWidth: number): number {
   return Math.max(0, minChartWidth - clientWidth);
 }
 
+function scrollEdgeMask(fadeLeft: boolean, fadeRight: boolean) {
+  if (!fadeLeft && !fadeRight) return undefined;
+  const left = fadeLeft ? "transparent, black 32px" : "black";
+  const right = fadeRight ? "black calc(100% - 32px), transparent" : "black";
+  return `linear-gradient(to right, ${left}, ${right})`;
+}
+
 export function ScrollableChart({
   children,
   dataLength,
@@ -82,6 +91,7 @@ export function ScrollableChart({
 }: ScrollableChartProps) {
   const breakpoint = useBreakpoint();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollCheckTimeoutRef = useRef<number | null>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
   const [isTouchDevice, setIsTouchDevice] = useState(false);
@@ -230,6 +240,14 @@ export function ScrollableChart({
     };
   }, [dataLength, effectiveBarWidth, minChartWidth, visibleBarCount]);
 
+  useEffect(() => {
+    return () => {
+      if (scrollCheckTimeoutRef.current !== null) {
+        window.clearTimeout(scrollCheckTimeoutRef.current);
+      }
+    };
+  }, []);
+
   const scroll = (direction: "left" | "right") => {
     const element = scrollRef.current;
     if (!element) return;
@@ -240,7 +258,10 @@ export function ScrollableChart({
       behavior: "smooth",
     });
 
-    setTimeout(checkScrollPosition, 300);
+    if (scrollCheckTimeoutRef.current !== null) {
+      window.clearTimeout(scrollCheckTimeoutRef.current);
+    }
+    scrollCheckTimeoutRef.current = window.setTimeout(checkScrollPosition, 300);
   };
 
   return (
@@ -249,7 +270,11 @@ export function ScrollableChart({
         ref={scrollRef}
         onScroll={checkScrollPosition}
         className="overflow-x-auto overflow-y-hidden touch-pan-x"
-        style={{ height: `${height}px` }}
+        style={{
+          height: `${height}px`,
+          // Fade the clipped edge so partial axis labels read as "more this way".
+          maskImage: scrollEdgeMask(canScrollLeft, canScrollRight),
+        }}
       >
         <div style={{ width: `${chartWidth}px`, height: "100%" }}>
           {children}
@@ -260,7 +285,7 @@ export function ScrollableChart({
         <button
           type="button"
           onClick={() => scroll("left")}
-          className={`absolute ${breakpoint === "mobile" ? "left-1" : "left-2"} top-1/2 -translate-y-1/2 bg-[var(--color-background)] border border-[var(--color-border)] rounded-full ${buttonConfig.padding} shadow-lg hover:bg-[var(--color-muted)] transition-colors`}
+          className={`absolute ${breakpoint === "mobile" ? "left-1" : "left-2"} top-1/2 -translate-y-1/2 inline-flex min-h-6 min-w-6 items-center justify-center bg-[var(--color-background)] border border-[var(--color-border)] rounded-full ${buttonConfig.padding} shadow-lg hover:bg-[var(--color-muted)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
           aria-label="Scroll left"
         >
           <svg
@@ -282,7 +307,7 @@ export function ScrollableChart({
         <button
           type="button"
           onClick={() => scroll("right")}
-          className={`absolute ${breakpoint === "mobile" ? "right-1" : "right-2"} top-1/2 -translate-y-1/2 bg-[var(--color-background)] border border-[var(--color-border)] rounded-full ${buttonConfig.padding} shadow-lg hover:bg-[var(--color-muted)] transition-colors`}
+          className={`absolute ${breakpoint === "mobile" ? "right-1" : "right-2"} top-1/2 -translate-y-1/2 inline-flex min-h-6 min-w-6 items-center justify-center bg-[var(--color-background)] border border-[var(--color-border)] rounded-full ${buttonConfig.padding} shadow-lg hover:bg-[var(--color-muted)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
           aria-label="Scroll right"
         >
           <svg

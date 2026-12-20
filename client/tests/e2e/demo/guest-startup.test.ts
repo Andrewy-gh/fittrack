@@ -139,6 +139,8 @@ test("late cookie discovery without Cookie Store leaves an open guest menu intac
   await context.addCookies([
     { name: "stack-access", value: "stale", url: page.url() },
   ]);
+  // Without a callback signal, a guest checks for cookies when focus returns.
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   const response = await loaded;
   expect(response.ok()).toBe(true);
   await response.finished();

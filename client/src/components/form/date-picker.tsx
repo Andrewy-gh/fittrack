@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { WorkoutDateIntent } from "@/client";
 import { useFieldContext } from "@/hooks/form";
 import { format } from "date-fns";
@@ -88,6 +88,8 @@ export default function DatePicker({
 
   const hasErrors = field.state.meta.errors.length > 0;
 
+  const valueId = useId();
+
   return (
     <div className="space-y-2 h-full">
       <Popover
@@ -95,17 +97,40 @@ export default function DatePicker({
         onOpenChange={setOpen}
       >
         <PopoverTrigger asChild>
-          <Card className="p-4 h-full flex flex-col justify-between min-h-32">
-            <div className="flex items-center gap-2 mb-2">
-              <CalendarIcon className="w-5 h-5 text-primary" />
-              <span className="font-semibold text-sm tracking-tight">Date</span>
-            </div>
-            <div className="text-card-foreground font-semibold">
-              {selectedDate ? format(selectedDate, "PPP") : "Pick a date"}
-            </div>
+          <Card
+            asChild
+            className="p-4 h-full flex flex-col justify-between min-h-32"
+          >
+            <button
+              type="button"
+              aria-label="Date"
+              aria-describedby={valueId}
+              className="w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              <div className="flex items-center gap-2 mb-2">
+                <CalendarIcon
+                  className="w-5 h-5 text-primary"
+                  aria-hidden="true"
+                />
+                <span className="font-semibold text-sm tracking-tight">
+                  Date
+                </span>
+              </div>
+              <div
+                id={valueId}
+                className="text-card-foreground font-semibold"
+              >
+                {selectedDate ? format(selectedDate, "PPP") : "Pick a date"}
+              </div>
+            </button>
           </Card>
         </PopoverTrigger>
-        <PopoverContent className="w-auto p-0">
+        <PopoverContent
+          aria-label="Choose workout date"
+          align="start"
+          collisionPadding={16}
+          className="w-auto p-0"
+        >
           <Calendar
             mode="single"
             required

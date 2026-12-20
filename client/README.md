@@ -30,6 +30,7 @@ bun run fmt           # Format client files with oxfmt
 bun run fmt:check     # Check client formatting with oxfmt
 bun run test          # Run unit tests (Vitest)
 bun run test:e2e      # Run end-to-end tests (Playwright)
+bun run test:e2e:smoke # Guest browser, ARIA and touch checks (setup below)
 bun run test:e2e:ci   # Build then run E2E tests (CI mode)
 bun run lint          # Lint with oxlint
 bun run knip          # Check for unused files and dependency drift
@@ -132,6 +133,72 @@ File-based routing via TanStack Router. Routes live in `src/routes/`. The router
 - **E2E tests**: Playwright (Chrome) - `bun run test:e2e`
 - **Project hygiene**: oxlint and knip - `bun run lint` and `bun run knip`
 - E2E tests live in `tests/e2e/`
+
+### Guest browser, accessibility and touch smoke
+
+From `client/`, use the locked Playwright version. No backend, Stack credentials,
+stored login or database is needed. In a linked checkout, [allocate and check
+ports](../docs/worktrees.md) first (`node ../scripts/worktree.ts init`, then
+`check` and `status`). Export that checkout's `E2E_PORT` (`e2eFrontend`) and
+`API_PROXY_TARGET` (`http://127.0.0.1:<e2eApi>`); leave `E2E_BASE_URL` and
+`E2E_REUSE_EXISTING_SERVER` unset. Don't run another suite on the same port.
+
+```bash
+bun install --frozen-lockfile
+bunx playwright install chromium firefox webkit # add --with-deps on Linux
+bun run test:e2e:smoke
+```
+
+For CI parity, build first (`bun run build`) and set `E2E_FRONTEND_MODE=preview`
+for the test command. Playwright starts and stops Vite. To diagnose a failure,
+append `--project=webkit`, `--project=firefox`, `--project=chromium` or
+`--project=mobile-touch`. The frontend CI job runs the suite against the production
+build and uploads `playwright-report-smoke` and `test-results-smoke` in the
+Playwright artifact. Open a failed test's trace with `bunx playwright show-trace PATH_TO_TRACE_ZIP`.
+
+- **Desktop Chromium, Firefox and WebKit:** navigate from Workouts to the Notes
+  dialog by keyboard. Tab must reach New Workout and Notes. Windows WebKit
+  skips native links, so there the test checks New Workout's tab index and
+  starts focus on that link before using Enter and tabbing to Notes.
+  Partial ARIA snapshots check landmark hierarchy and named controls.
+  The test checks focus, a dynamic validation alert, the textbox's
+  accessible error description and recovery on correction and Escape. These are
+  screen-reader-facing semantics, **not** actual speech, timing, virtual cursor
+  behavior or VoiceOver/NVDA/TalkBack integration.
+- **Mobile Chromium:** Pixel 5 emulation uses touch taps for workout focus and
+  Chromium's touch input protocol for drawer dismissal and press-hold reorder
+  through save and reload. This exercises browser gesture handling, not physical
+  touch hardware. Desktop WebKit is not shipping Safari or iOS.
+
+`playwright.smoke.config.ts` selects `tests/e2e/smoke/*.smoke.ts` separately so
+neither the ordinary Chromium run nor required authenticated E2E expands to all
+engines. Do not use this guest check as evidence of authenticated coverage.
+
+#### Optional Android emulator check (outside CI)
+
+Use a dedicated, unlocked Android Studio Google Play AVD with Chrome's first-run
+prompts completed, Android SDK Platform Tools on PATH and no signed-in FitTrack
+session. Build as above, then run `bun run serve:test` on your assigned `E2E_PORT`.
+In another Bash terminal with the same port, use the serial from `adb devices`:
+
+```bash
+serial=emulator-5554 # replace with the dedicated AVD's serial
+adb -s "$serial" reverse --no-rebind tcp:$E2E_PORT tcp:$E2E_PORT
+adb -s "$serial" shell am start -a android.intent.action.VIEW \
+  -d "http://127.0.0.1:$E2E_PORT/workouts" com.android.chrome
+adb -s "$serial" exec-out screencap -p > ../.worktree/android-workouts.png
+```
+
+Use current screenshot coordinates (device pixels) with `adb -s "$serial" shell
+input tap X Y`. Open the navigation menu, then `input swipe X Y 5 Y 300` from
+inside it; expect Workouts to remain visible and the drawer to close. Open a
+Lower Body workout → Edit → Edit order. Use `input draganddrop X1 Y1 X2 Y2 500`
+from the squat handle to the deadlift handle; save the order, save the workout
+and reload to verify Deadlift comes first. Capture before/after screenshots and
+record the AVD and Chrome versions. Remove only the mapping you created with
+`adb -s "$serial" reverse --remove tcp:$E2E_PORT` and stop Vite. This checks
+Android Chrome, not an installed standalone PWA, iOS Safari, OS assistive
+technology or a physical device; report those separately as unverified.
 
 ### Local Structured Chat E2E
 

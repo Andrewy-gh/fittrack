@@ -67,12 +67,13 @@ export function ChatComposer({
       <div
         className={cn(
           "flex items-end gap-2 rounded-[1.75rem] border bg-muted/40 px-4 py-3 shadow-sm",
-          "transition-colors focus-within:border-ring focus-within:bg-background",
+          "transition-colors focus-within:border-ring focus-within:bg-background focus-within:ring-[3px] focus-within:ring-ring/50",
           disabled && "opacity-70",
         )}
       >
         <textarea
           ref={textareaRef}
+          aria-label="Message"
           value={value}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={handleKeyDown}

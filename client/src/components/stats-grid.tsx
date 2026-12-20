@@ -39,32 +39,35 @@ export function StatsGrid({ items, columns = 2 }: StatsGridProps) {
           : defaultFormatter(item.value);
         return (
           <Card
-            className="p-4"
+            className="gap-1.5 p-4"
             key={item.label}
           >
-            <div className="flex items-center gap-2 mb-2">
-              <Icon className="w-5 h-5 text-primary" />
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <Icon
+                className="h-4 w-4 shrink-0"
+                aria-hidden="true"
+              />
               {item.hideLabelOnMobile ? (
                 <>
-                  <span className="text-sm font-semibold hidden md:inline">
+                  <span className="text-xs font-medium hidden md:inline">
                     {item.label}
                   </span>
                   {item.labelShort && (
-                    <span className="text-sm font-semibold md:hidden">
+                    <span className="text-xs font-medium md:hidden">
                       {item.labelShort}
                     </span>
                   )}
                 </>
               ) : (
-                <span className="text-sm font-semibold">{item.label}</span>
+                <span className="text-xs font-medium">{item.label}</span>
               )}
             </div>
-            <div className="text-2xl text-card-foreground font-bold">
+            <div className="text-2xl text-card-foreground font-bold tabular-nums tracking-tight">
               {formattedValue}
               {item.valueSuffix ? ` ${item.valueSuffix}` : ""}
             </div>
             {item.helperText && (
-              <div className="mt-1 text-xs text-muted-foreground">
+              <div className="text-xs text-muted-foreground">
                 {item.helperText}
               </div>
             )}
