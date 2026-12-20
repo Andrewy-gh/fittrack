@@ -46,9 +46,9 @@ function WorkoutDetailSkeleton() {
             </div>
           </div>
           <div className="flex min-h-8 flex-wrap items-center gap-2 sm:shrink-0">
-            <Skeleton className="h-8 w-[68px] md:w-[92px]" />
-            <Skeleton className="h-8 w-[50px] md:w-[74px]" />
-            <Skeleton className="h-8 w-[66px] md:w-[90px]" />
+            <Skeleton className="h-8 w-[4.25rem] md:w-[5.75rem]" />
+            <Skeleton className="h-8 w-[3.125rem] md:w-[4.625rem]" />
+            <Skeleton className="h-8 w-[4.125rem] md:w-[5.625rem]" />
           </div>
         </div>
         <div className="grid grid-cols-2 gap-4">

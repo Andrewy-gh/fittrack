@@ -179,7 +179,7 @@ export function ChartBarMetric({
           </ResponsiveContainer>
         </div>
 
-        <div className="min-w-0 [&_.recharts-wrapper]:focus-visible:outline-none [&_.recharts-wrapper]:focus-visible:ring-2 [&_.recharts-wrapper]:focus-visible:ring-ring [&_.recharts-wrapper]:focus-visible:rounded-sm">
+        <div className="min-w-0 rounded-sm has-[.recharts-wrapper:focus-visible]:ring-2 has-[.recharts-wrapper:focus-visible]:ring-ring [&_.recharts-wrapper]:focus-visible:outline-none">
           <ScrollableChart
             dataLength={data.length}
             barWidth={barWidth}

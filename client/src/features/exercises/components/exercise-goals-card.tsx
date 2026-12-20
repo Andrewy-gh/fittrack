@@ -102,7 +102,7 @@ function GoalCard({ scope, exerciseId, exerciseName, sync }: Props) {
       >
         <CardContent>
           <div className="flex items-start justify-between gap-4">
-            <div className="space-y-2">
+            <div className="space-y-1">
               <Skeleton className="h-4 w-24" />
               <Skeleton className="h-8 w-36" />
               <Skeleton className="h-4 w-56" />
