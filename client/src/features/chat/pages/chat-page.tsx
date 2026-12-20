@@ -113,7 +113,12 @@ export function ChatPage({
     (value: string) => chatDraftStore.setDraft(draftDestination, value),
     [draftDestination],
   );
+  // Start and completion may arrive in one React batch, before a bubble mounts.
+  const [submittedConversation, setSubmittedConversation] = useState<
+    number | null
+  >(null);
   const handlePromptStarted = useCallback((startedConversationId: number) => {
+    setSubmittedConversation(startedConversationId);
     chatDraftStore.setDraft(
       { type: "conversation", conversationId: startedConversationId },
       "",
@@ -543,6 +548,9 @@ export function ChatPage({
                       <MessageBubble
                         key={message.id}
                         message={message}
+                        submittedHere={
+                          message.conversation_id === submittedConversation
+                        }
                         isLastAssistant={message.id === lastAssistantMessageId}
                         onRetry={handleRetry}
                         workoutDraft={
@@ -639,6 +647,7 @@ function BillingReturnNotice({ billing }: { billing: ChatBillingSearch }) {
 
 function MessageBubble({
   message,
+  submittedHere,
   isLastAssistant,
   onRetry,
   workoutDraft,
@@ -647,6 +656,7 @@ function MessageBubble({
   onEditWorkoutDraft,
 }: {
   message: AIChatMessage;
+  submittedHere: boolean;
   isLastAssistant?: boolean;
   onRetry?: () => void;
   workoutDraft?: AIWorkoutDraft;
@@ -654,8 +664,7 @@ function MessageBubble({
   onSaveWorkoutDraft?: () => void;
   onEditWorkoutDraft?: () => void;
 }) {
-  // Message IDs stay stable through completion. Keep a stream's local
-  // boundary until the formatter resolves, even if the final token wins.
+  // Resumed streams also need a local boundary after their final token.
   const [startedStreaming] = useState(message.status === "streaming");
   const isUser = message.role === "user";
 
@@ -684,7 +693,7 @@ function MessageBubble({
       className="flex flex-col gap-2"
     >
       <div className="text-sm leading-relaxed text-foreground">
-        {startedStreaming || isStreaming ? (
+        {submittedHere || startedStreaming || isStreaming ? (
           <Suspense fallback={<ChatTypingIndicator />}>
             <ChatReplyMarkdown
               content={message.content}
