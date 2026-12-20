@@ -79,15 +79,19 @@ test("times a lift, carry and cardio on a phone, then saves the session", async 
     .first()
     .click();
   await expect(page.getByText(/Workout time ·/)).toBeVisible();
-  await expect(page.getByText(/rest before next set$/)).toHaveCount(2);
-  await expect(page.getByText(/\d+:\d{2} work$/)).toHaveCount(3);
+  await expect(
+    page.getByRole("cell", { name: /rest before next set$/ }),
+  ).toHaveCount(2);
+  await expect(page.getByRole("cell", { name: /\d+:\d{2} work$/ })).toHaveCount(
+    3,
+  );
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
   await expect(page.getByText(/50 lb\/hand · 40 m/)).toBeVisible();
-  await expect(page.getByText(/6 mph ·/)).toBeVisible();
+  await expect(page.getByRole("cell", { name: "6 mph" })).toBeVisible();
   await expect(page.getByText("135 lb", { exact: true })).toBeVisible();
 });
 

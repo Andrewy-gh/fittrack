@@ -28,7 +28,7 @@ import { queryClient } from "@/lib/api/api";
 import { getExerciseCatalogQueryOptions } from "@/client/@tanstack/react-query.gen";
 import { AddExerciseScreen } from "../components/form/add-exercise-screen";
 import { WorkoutDetailSummaryCards } from "../components/workout-detail-summary-cards";
-import { SetHistoryRow } from "../components/set-history-row";
+import { SetHistory } from "../components/set-history";
 import { EditWorkoutPage } from "./edit-workout-page";
 import { NewWorkoutPage } from "./new-workout-page";
 import { useNewWorkoutFormWorkflow } from "../hooks/use-new-workout-form-workflow";
@@ -1962,35 +1962,36 @@ it("keeps recorded rest outside editable set buttons after a rep change", async 
   );
 });
 
-it("distinguishes immediate, trailing and unrecorded rest in set history", () => {
+it("keeps measured rest with its set and distinguishes zero, missing and trailing rest", () => {
   const timing = { kind: "lift" as const, seconds: 35, restTargetSeconds: 120 };
-  const lift = { weight: 135, reps: 8 };
+  const lift = { weight: 135, reps: 8, set_type: "working" };
   render(
-    <>
-      <SetHistoryRow
-        index={0}
-        set={{ ...lift, timing: { ...timing, restSeconds: 0 } }}
-      />
-      <SetHistoryRow
-        index={1}
-        set={{ ...lift, timing }}
-      />
-      <SetHistoryRow
-        index={2}
-        set={lift}
-      />
-      <SetHistoryRow
-        index={3}
-        lastInGroup
-        set={{ ...lift, timing: { ...timing, restSeconds: 155 } }}
-      />
-    </>,
+    <SetHistory
+      label="Bench press sets"
+      sets={[
+        {
+          ...lift,
+          set_id: 1,
+          set_type: "warmup",
+          timing: { ...timing, restSeconds: 0 },
+        },
+        { ...lift, set_id: 2, timing },
+        { ...lift, set_id: 3 },
+        { ...lift, set_id: 4, timing: { ...timing, restSeconds: 155 } },
+      ]}
+    />,
   );
-  expect(screen.getAllByText("0:35 work")).toHaveLength(3);
-  expect(screen.getByText("0:00 rest")).toBeVisible();
-  expect(screen.getByText("2:35 rest before next set")).toBeVisible();
-  expect(screen.getAllByText(/rest/)).toHaveLength(2);
-  expect(screen.getByText(/vol$/)).toBeVisible();
+  const table = within(screen.getByRole("table", { name: "Bench press sets" }));
+  expect(table.getByRole("columnheader", { name: "Rest after" })).toBeVisible();
+  expect(table.getAllByRole("cell", { name: "0:35 work" })).toHaveLength(3);
+  const warmup = within(table.getByRole("row", { name: /Warmup/ }));
+  expect(warmup.getByRole("cell", { name: "0:00 rest" })).toBeVisible();
+  expect(
+    table.getByRole("cell", { name: "2:35 rest before next set" }),
+  ).toBeVisible();
+  expect(table.getAllByRole("cell", { name: "Not recorded" })).toHaveLength(3);
+  expect(table.getByText("1,080 vol")).toBeVisible();
+  expect(table.queryByRole("button")).toBeNull();
 });
 
 it("shows work and logged rest for a cardio session without strength totals", () => {
@@ -2004,27 +2005,83 @@ it("shows work and logged rest for a cardio session without strength totals", ()
         workSeconds={600}
         restSeconds={42}
       />
-      <SetHistoryRow
-        index={0}
-        set={{
-          reps: 0,
-          timing: {
-            kind: "cardio",
-            seconds: 300,
-            restTargetSeconds: 60,
-            restSeconds: 42,
-            speedMph: 6,
-            gradePercent: 0,
+      <SetHistory
+        label="Intervals"
+        sets={[
+          {
+            set_id: 1,
+            set_type: "timed",
+            reps: 0,
+            timing: {
+              kind: "cardio",
+              seconds: 300,
+              restTargetSeconds: 60,
+              restSeconds: 42,
+              speedMph: 6,
+              gradePercent: 0,
+            },
           },
-        }}
+        ]}
       />
     </>,
   );
   expect(screen.getByText("Work time")).toBeVisible();
   expect(screen.getByText("10:00")).toBeVisible();
   expect(screen.getByText("Logged rest")).toBeVisible();
-  expect(screen.getByText("0:42")).toBeVisible();
-  expect(screen.getByText("6 mph · 0% grade · 5:00 work")).toBeVisible();
-  expect(screen.getByText("0:42 rest")).toBeVisible();
+  expect(screen.getAllByText("0:42")).toHaveLength(2);
+  expect(screen.getByText("6 mph · 0% grade")).toBeVisible();
+  expect(screen.getByRole("cell", { name: "5:00 work" })).toBeVisible();
+  expect(
+    screen.getByRole("cell", { name: "0:42 rest before next set" }),
+  ).toBeVisible();
   expect(screen.queryByText(/reps|volume|\blbs?\b/i)).toBeNull();
+});
+
+it("keeps missing rest distinct from zero in a timed workout summary", () => {
+  const summary = {
+    uniqueExercises: 1,
+    totalSets: 1,
+    totalReps: 0,
+    totalVolume: 0,
+    workSeconds: 45,
+  };
+  const { rerender } = render(<WorkoutDetailSummaryCards {...summary} />);
+  expect(screen.getByText("Logged rest")).toBeVisible();
+  expect(screen.getByText("—")).toBeVisible();
+  rerender(
+    <WorkoutDetailSummaryCards
+      {...summary}
+      restSeconds={0}
+    />,
+  );
+  expect(screen.getByText("0:00")).toBeVisible();
+});
+
+it("keeps units and reps when the same exercise mixes lifts and timed sets", () => {
+  render(
+    <SetHistory
+      label="Mixed sets"
+      sets={[
+        { set_id: 4, set_type: "working", weight: 0, reps: 1 },
+        {
+          set_id: 5,
+          set_type: "timed",
+          reps: 0,
+          timing: {
+            kind: "carry",
+            seconds: 45,
+            restTargetSeconds: 90,
+            poundsPerHand: 42.5,
+            distanceMeters: 50,
+          },
+        },
+      ]}
+    />,
+  );
+  expect(screen.getByRole("row", { name: /0 lb × 1 rep/ })).toBeVisible();
+  expect(
+    screen.getByRole("cell", { name: "42.5 lb/hand · 50 m" }),
+  ).toBeVisible();
+  expect(screen.getByRole("cell", { name: "0:45 work" })).toBeVisible();
+  expect(screen.queryByText("0:00")).toBeNull();
 });

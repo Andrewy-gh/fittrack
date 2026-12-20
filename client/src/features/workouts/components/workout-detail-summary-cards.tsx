@@ -24,7 +24,7 @@ export function WorkoutDetailSummaryCards({
   totalReps,
   totalVolume,
   workSeconds = 0,
-  restSeconds = 0,
+  restSeconds,
 }: WorkoutDetailSummaryCardsProps) {
   const timedOnly = workSeconds > 0 && totalReps === 0;
   return (
@@ -50,7 +50,7 @@ export function WorkoutDetailSummaryCards({
         timedOnly
           ? {
               label: "Logged rest",
-              value: formatTime(restSeconds),
+              value: restSeconds == null ? "—" : formatTime(restSeconds),
               icon: Hourglass,
             }
           : {
