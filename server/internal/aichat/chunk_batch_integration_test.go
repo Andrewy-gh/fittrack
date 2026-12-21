@@ -22,20 +22,68 @@ func (r scriptedChunkRuntime) StreamChat(_ context.Context, _ string, _ []Runtim
 	return r.script(append)
 }
 
+// Only the batch timer should use virtual time. Run PostgreSQL operations on
+// a goroutine started before synctest.Test so repository timeouts still fire
+// during a stalled socket read. The unbuffered channels also keep virtual time
+// frozen until the worker acknowledges each call.
+type wallClockChunkRepo struct {
+	Repository
+	call func(func())
+}
+
+func (r wallClockChunkRepo) AppendStreamChunk(ctx context.Context, p *PreparedMessageStream, delta, full string, now time.Time) (seq int32, err error) {
+	r.call(func() { seq, err = r.Repository.AppendStreamChunk(ctx, p, delta, full, now) })
+	return
+}
+
+func (r wallClockChunkRepo) CompleteRun(ctx context.Context, p *PreparedMessageStream, text, tail string, draft *workout.CreateWorkoutRequest, now time.Time) (msg *ChatMessage, run *ChatRun, err error) {
+	r.call(func() { msg, run, err = r.Repository.CompleteRun(ctx, p, text, tail, draft, now) })
+	return
+}
+
+func (r wallClockChunkRepo) FailRun(ctx context.Context, p *PreparedMessageStream, text string, failure error, now time.Time) (err error) {
+	r.call(func() { err = r.Repository.FailRun(ctx, p, text, failure, now) })
+	return
+}
+
 func TestChunkBatchDurability(t *testing.T) {
 	for _, ending := range []string{"complete", "fail", "stop", "recovery interruption"} {
 		t.Run(ending, func(t *testing.T) {
 			r, p := pollFixture(t)
-			// Open the pool outside the fake clock. Database I/O blocks in real
-			// time without advancing the batch deadline.
+			ctx := context.Background()
+			now := time.Now()
+			require.NoError(t, r.ClaimRunGeneration(ctx, p.Run, newAPIRunOwner(), now))
+
+			calls := make(chan func())
+			done := make(chan struct{})
+			go func() {
+				for call := range calls {
+					call()
+					done <- struct{}{}
+				}
+			}()
+			defer close(calls)
+			db := wallClockChunkRepo{r, func(call func()) {
+				calls <- call
+				<-done
+			}}
+
 			synctest.Test(t, func(t *testing.T) {
-				ctx := context.Background()
-				now := time.Now()
-				require.NoError(t, r.ClaimRunGeneration(ctx, p.Run, newAPIRunOwner(), now))
 				chunks := func() []StreamChunk {
-					_, cs, err := r.PollStream(ctx, p.Conversation.ID, p.Run.ID, p.Run.UserID, 0)
+					var cs []StreamChunk
+					var err error
+					db.call(func() {
+						_, cs, err = r.PollStream(ctx, p.Conversation.ID, p.Run.ID, p.Run.UserID, 0)
+					})
 					require.NoError(t, err)
 					return cs
+				}
+				recoverRun := func() *PreparedMessageStream {
+					var snapshot *PreparedMessageStream
+					var err error
+					db.call(func() { snapshot, err = r.LoadPreparedRunForRecovery(ctx, p.Run.ID, p.Run.UserID) })
+					require.NoError(t, err)
+					return snapshot
 				}
 				big := strings.Repeat("é", 2047)
 				tail := " tail "
@@ -59,22 +107,23 @@ func TestChunkBatchDurability(t *testing.T) {
 					require.Len(t, chunks(), 3)
 					require.NoError(t, write(tail))
 					require.Len(t, chunks(), 3)
-					snapshot, e := r.LoadPreparedRunForRecovery(ctx, p.Run.ID, p.Run.UserID)
-					require.NoError(t, e)
+					snapshot := recoverRun()
 					require.Equal(t, " first "+big+"éxy", snapshot.AssistantMessage.Content)
 					require.Equal(t, int32(3), snapshot.LastSequence)
+					var err error
 					switch ending {
 					case "fail":
 						return nil, providerErr
 					case "stop":
-						_, e := r.StopRun(ctx, p.Conversation.ID, p.Run.ID, p.Run.UserID, now)
-						require.NoError(t, e)
+						db.call(func() { _, err = r.StopRun(ctx, p.Conversation.ID, p.Run.ID, p.Run.UserID, now) })
+						require.NoError(t, err)
 					case "recovery interruption":
-						require.NoError(t, r.InterruptRun(ctx, p, "", interruptionReasonStalePartial, now))
+						db.call(func() { err = r.InterruptRun(ctx, p, "", interruptionReasonStalePartial, now) })
+						require.NoError(t, err)
 					}
 					return &StreamDone{}, nil
 				}}
-				_, err := NewService(slog.Default(), nil, rt, r, nil).StreamMessage(ctx, p, nil)
+				_, err := NewService(slog.Default(), nil, rt, db, nil).StreamMessage(ctx, p, nil)
 				expected := []string{" first ", big + "é", "xy"}
 				switch ending {
 				case "complete":
@@ -92,8 +141,7 @@ func TestChunkBatchDurability(t *testing.T) {
 					require.Equal(t, int32(i+1), c.Sequence)
 					require.Equal(t, expected[i], c.Delta)
 				}
-				snapshot, e := r.LoadPreparedRunForRecovery(ctx, p.Run.ID, p.Run.UserID)
-				require.NoError(t, e)
+				snapshot := recoverRun()
 				require.Equal(t, strings.Join(expected, ""), snapshot.AssistantMessage.Content)
 				require.Equal(t, int32(len(cs)), snapshot.LastSequence)
 			})
