@@ -193,6 +193,67 @@ describe("Dialog visual viewport keyboard handling", () => {
     expect(dialog.style.getPropertyValue("--dialog-viewport-bottom")).toBe("");
   });
 
+  it("preserves active keyboard positioning during pinch-zoom and recomputes when zoom ends", () => {
+    const viewport = installMockViewport(852, 852);
+
+    render(
+      <Dialog open>
+        <DialogContent>
+          <DialogTitle>Add Set</DialogTitle>
+          <DialogDescription>Enter load and reps.</DialogDescription>
+        </DialogContent>
+      </Dialog>,
+    );
+
+    const dialog = screen.getByRole("dialog");
+
+    // Keyboard opens -> positions dialog within the 500px visual viewport
+    act(() => {
+      viewport.update({ height: 500, offsetTop: 0, scale: 1 });
+      viewport.dispatchEvent(new Event("resize"));
+    });
+
+    expect(dialog).toHaveAttribute("data-dialog-viewport-active", "true");
+    expect(dialog.style.getPropertyValue("--dialog-viewport-top")).toBe("0px");
+    expect(dialog.style.getPropertyValue("--dialog-viewport-bottom")).toBe(
+      "500px",
+    );
+
+    // User pinch-zooms while keyboard is open -> preserve active keyboard bounds
+    act(() => {
+      viewport.update({ height: 250, offsetTop: 80, scale: 2 });
+      viewport.dispatchEvent(new Event("resize"));
+    });
+
+    expect(dialog).toHaveAttribute("data-dialog-viewport-active", "true");
+    expect(dialog.style.getPropertyValue("--dialog-viewport-top")).toBe("0px");
+    expect(dialog.style.getPropertyValue("--dialog-viewport-bottom")).toBe(
+      "500px",
+    );
+
+    // Zoom ends while keyboard is still open -> recomputes to current keyboard viewport
+    act(() => {
+      viewport.update({ height: 480, offsetTop: 20, scale: 1 });
+      viewport.dispatchEvent(new Event("resize"));
+    });
+
+    expect(dialog).toHaveAttribute("data-dialog-viewport-active", "true");
+    expect(dialog.style.getPropertyValue("--dialog-viewport-top")).toBe("20px");
+    expect(dialog.style.getPropertyValue("--dialog-viewport-bottom")).toBe(
+      "500px",
+    );
+
+    // Keyboard closes -> clears active viewport positioning
+    act(() => {
+      viewport.update({ height: 852, offsetTop: 0, scale: 1 });
+      viewport.dispatchEvent(new Event("resize"));
+    });
+
+    expect(dialog).not.toHaveAttribute("data-dialog-viewport-active");
+    expect(dialog.style.getPropertyValue("--dialog-viewport-top")).toBe("");
+    expect(dialog.style.getPropertyValue("--dialog-viewport-bottom")).toBe("");
+  });
+
   it("applies viewport bounds immediately when opened while the keyboard is already visible", () => {
     installMockViewport(852, 480);
 

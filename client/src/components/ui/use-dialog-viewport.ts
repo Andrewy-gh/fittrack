@@ -18,14 +18,10 @@ interface DialogViewportProps {
 const PINCH_ZOOM_THRESHOLD = 1.01;
 const VIEWPORT_EPSILON = 1;
 
-function readVisualViewportBounds(): DialogViewportBounds | null {
-  if (typeof window === "undefined") return null;
-
-  const viewport = window.visualViewport;
-  if (!viewport || viewport.height <= 0) return null;
-
-  // Ignore pinch-zoom so zooming into a dialog does not shrink or jump it.
-  if ((viewport.scale ?? 1) > PINCH_ZOOM_THRESHOLD) return null;
+function readVisualViewportBounds(
+  viewport: VisualViewport,
+): DialogViewportBounds | null {
+  if (viewport.height <= 0) return null;
 
   const layoutHeight =
     document.documentElement.clientHeight || window.innerHeight;
@@ -56,7 +52,11 @@ export function useDialogViewportProps(
     if (!viewport) return;
 
     const update = () => {
-      const next = readVisualViewportBounds();
+      // Ignore pinch-zoom so zooming into a dialog neither shrinks an
+      // unconstrained dialog nor clears active keyboard positioning.
+      if ((viewport.scale ?? 1) > PINCH_ZOOM_THRESHOLD) return;
+
+      const next = readVisualViewportBounds(viewport);
       setBounds((prev) => {
         if (prev === next) return prev;
         if (
