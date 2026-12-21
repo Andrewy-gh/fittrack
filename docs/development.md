@@ -129,7 +129,7 @@ state untouched. For concurrent worktrees, use the isolated E2E setup in
 
 The [landing media guide](../scripts/landing-media/README.md) covers the isolated renderer setup, prerequisites and recovery. From `client/`, run `bun run media:generate` to build and capture all three guest flows in both themes. Open `../.worktree/landing-media/review.html`, then run `bun run media:publish` to copy the reviewed clips and posters into `public/media/how-it-works/`. For a subset, pass the same scene names to both commands (for example, `log repeat`).
 
-To refresh the optional README screenshots and GIF separately, rebuild the client after publishing, start the production preview and run `bun run media:readme` in another terminal with `CAPTURE_BASE_URL` pointing to that preview.
+The README uses two static [PWA images](../scripts/landing-media/README.md#readme-images), separate from the landing clips. Publishing clips does not change the README.
 
 ## Available Commands
 

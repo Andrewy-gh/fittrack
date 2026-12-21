@@ -30,4 +30,9 @@ The standalone review includes both themes and starts on the posters. Check tap 
 - **Timing or motion only:** edit the shot times in `render.mjs` or gestures in `scene.html`, then run `bun run media:render log` to reuse cached captures. Review and publish as above. Times are source-video seconds; tap coordinates and scroll destinations come from the UI, not the timeline.
 - **Backup cleanup warning:** the command reports the installed group and the leftover backup path. Verify the installed files, then remove the backup before replacing that group again.
 - **Interrupted run:** only one generator may use this worktree at once. Before removing a stale `../.worktree/landing-media/running` lock, confirm no media command is running. Look beside it for `previous-how-it-works` or `previous-captures`. If the corresponding `public/media/how-it-works` or `../.worktree/landing-media/captures` directory is missing, move the backup back into place. If both exist, verify the replacement before removing the old backup. Then remove the stale lock and regenerate.
-- **Optional README images and GIF:** use `bun run media:readme` with `CAPTURE_BASE_URL` pointing to the local production preview as described in `scripts/capture-landing-media.mjs`. This is separate from publishing the landing media.
+
+## README images
+
+The README selects `docs/media/fittrack-pwa-{light,dark}.webp` by theme. To refresh them, capture the same guest session in both themes with standalone navigation enabled, a 396 × 760 CSS pixel viewport and 2× scale. Seed a year of varied demo workouts so the activity calendar fills the phone. Use the Workouts list, Bench Press during rest and Analytics, in that order. Keep the floating navigation visible on each screen.
+
+The phone frames and status bars are presentation artwork, not part of the app. Use the same framing in both themes and check the full image at narrow GitHub widths. The optional `bun run media:readme` command exports the legacy landing poster strips and GIF, not these PWA images.
