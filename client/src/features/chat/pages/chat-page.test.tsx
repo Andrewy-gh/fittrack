@@ -1,7 +1,7 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ChatRouteComponent,
   conversationDetail,
@@ -65,7 +65,11 @@ describe("ChatRouteComponent", () => {
       ]),
     );
 
-    render(<ChatRouteComponent />);
+    // Flush the saved conversation and its lazy renderer before checking markup.
+    await act(async () => {
+      render(<ChatRouteComponent />);
+    });
+    await act(() => vi.dynamicImportSettled());
 
     expect(
       await screen.findByText("Compare **recent sessions**"),

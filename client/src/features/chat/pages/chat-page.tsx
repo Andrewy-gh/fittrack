@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
 import { History } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,7 @@ import {
   getChatHistoryListState,
 } from "../components/chat-history-entry";
 import { ChatMessageActions } from "../components/chat-message-actions";
-import { ChatReplyMarkdown } from "../components/chat-reply-markdown";
+import { ChatTypingIndicator } from "../components/chat-typing-indicator";
 import {
   ChatWorkoutDraftCard,
   type ChatWorkoutDraftSaveState,
@@ -35,6 +35,33 @@ import { useAIChatSession } from "../hooks/use-ai-chat-session";
 import { useChatHistoryEntry } from "../hooks/use-chat-history-entry";
 import { useChatDraftStore } from "../utils/chat-draft-context";
 import { type ChatDraftDestination } from "../utils/chat-draft-store";
+
+const ChatReplyMarkdown = lazy(async () => {
+  try {
+    return {
+      default: (await import("../components/chat-reply-markdown"))
+        .ChatReplyMarkdown,
+    };
+  } catch {
+    // A failed formatter download must not take the conversation down with it.
+    return { default: PlainReply };
+  }
+});
+
+function PlainReply({
+  content,
+  isStreaming,
+}: {
+  content: string;
+  isStreaming: boolean;
+}) {
+  return (
+    <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+      {content}
+      {isStreaming && <ChatTypingIndicator />}
+    </div>
+  );
+}
 
 type ChatCheckoutSearch = "success" | "cancelled";
 type ChatBillingSearch = "cancelled" | "portal-return";
@@ -624,10 +651,21 @@ function MessageBubble({
       className="flex flex-col gap-2"
     >
       <div className="text-sm leading-relaxed text-foreground">
-        <ChatReplyMarkdown
-          content={message.content}
-          isStreaming={isStreaming}
-        />
+        {message.content || isStreaming ? (
+          <Suspense
+            fallback={
+              <PlainReply
+                content={message.content}
+                isStreaming={isStreaming}
+              />
+            }
+          >
+            <ChatReplyMarkdown
+              content={message.content}
+              isStreaming={isStreaming}
+            />
+          </Suspense>
+        ) : null}
       </div>
 
       {message.error_message ? (

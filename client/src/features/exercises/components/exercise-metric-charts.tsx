@@ -16,10 +16,8 @@ import {
 } from "@/features/exercises/utils/session-metric-buckets";
 import { RangeSelector } from "@/components/charts/chart-bar-vol.components";
 import type { RangeType } from "@/components/charts/chart-bar-vol.utils";
-import {
-  ChartBarMetric,
-  type MetricPoint,
-} from "@/components/charts/chart-bar-metric";
+import type { MetricPoint } from "@/components/charts/chart-bar-metric";
+import { LazyMetricChart } from "@/components/charts/lazy-metric-chart";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -183,7 +181,7 @@ function MetricChartsBody({
         </p>
       ) : null}
 
-      <ChartBarMetric
+      <LazyMetricChart
         title={activeConfig.title}
         description={activeConfig.description}
         range={range}

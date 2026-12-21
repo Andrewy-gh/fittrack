@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { WorkoutContributionDataResponse } from "@/client";
-import { ChartBarMetric } from "@/components/charts/chart-bar-metric";
+import { LazyMetricChart } from "@/components/charts/lazy-metric-chart";
 import { RangeSelector } from "@/components/charts/chart-bar-vol.components";
 import type { RangeType } from "@/components/charts/chart-bar-vol.utils";
 import {
@@ -86,7 +86,7 @@ export function WorkoutVolumeChart({
           No workout volume for the selected focus in this range yet.
         </p>
       ) : (
-        <ChartBarMetric
+        <LazyMetricChart
           title={title}
           description={description}
           range={selectedRange}
