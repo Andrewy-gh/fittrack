@@ -325,6 +325,7 @@ export type ExerciseRecentSetsResponse = {
   reps: number;
   set_id: number;
   set_order: number;
+  set_type: string;
   timing?: SettimingTiming;
   weight: number | null;
   workout_date: string;

@@ -15,13 +15,14 @@ export default function SetTypeSelect({ className }: { className?: string }) {
   const field = useFieldContext<string>();
   return (
     <div className="space-y-4">
-      <Label>Set Type</Label>
+      <Label htmlFor={field.name}>Set Type</Label>
       <div>
         <Select
           value={field.state.value}
           onValueChange={field.handleChange}
         >
           <SelectTrigger
+            id={field.name}
             className={cn(
               "text-sm h-9 w-full",
               "focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]",

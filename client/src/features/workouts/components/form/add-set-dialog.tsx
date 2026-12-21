@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { withForm } from "@/hooks/form";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
@@ -74,7 +76,20 @@ export const AddSetDialog = withForm({
               Enter the load, reps, and set type for this exercise set.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-6">
+          <form
+            className="space-y-6"
+            onSubmit={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (
+                form.state.canSubmit &&
+                form.state.isValid &&
+                !shouldDiscardSet(form.state.values)
+              ) {
+                onSaveSet();
+              }
+            }}
+          >
             <form.AppField
               name={`exercises[${exerciseIndex}].sets[${setIndex}].weight`}
               children={(field) => (
@@ -108,7 +123,14 @@ export const AddSetDialog = withForm({
                 <InlineErrorFallback message="Failed to load set type selector" />
               }
             >
-              <Suspense fallback={<div>Loading...</div>}>
+              <Suspense
+                fallback={
+                  <div className="space-y-4">
+                    <Label>Set Type</Label>
+                    <Skeleton className="h-9 w-full" />
+                  </div>
+                }
+              >
                 <form.AppField
                   name={`exercises[${exerciseIndex}].sets[${setIndex}].setType`}
                   children={(field) => <field.SetTypeSelect />}
@@ -124,8 +146,8 @@ export const AddSetDialog = withForm({
               children={(isDisabled) => {
                 return (
                   <Button
+                    type="submit"
                     className="w-full mt-6 text-base font-semibold rounded-lg"
-                    onClick={onSaveSet}
                     disabled={isDisabled}
                   >
                     Save Set
@@ -137,6 +159,7 @@ export const AddSetDialog = withForm({
               selector={(state) => shouldDiscardSet(state.values)}
               children={(shouldDiscard) => (
                 <Button
+                  type="button"
                   variant="outline"
                   className="w-full mt-6 text-base font-semibold rounded-lg"
                   onClick={shouldDiscard ? onDiscardInvalidSet : onRemoveSet}
@@ -145,7 +168,7 @@ export const AddSetDialog = withForm({
                 </Button>
               )}
             />
-          </div>
+          </form>
         </DialogContent>
       </Dialog>
     );

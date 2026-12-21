@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { WorkoutContributionDataResponse } from "@/client";
-import { ChartBarMetric } from "@/components/charts/chart-bar-metric";
+import { LazyMetricChart } from "@/components/charts/lazy-metric-chart";
 import { RangeSelector } from "@/components/charts/chart-bar-vol.components";
 import type { RangeType } from "@/components/charts/chart-bar-vol.utils";
 import {
@@ -44,13 +44,9 @@ export function WorkoutVolumeChart({
   return (
     <section className="space-y-6">
       <div className="space-y-3">
-        <div>
-          <h2 className="text-2xl font-semibold">Workout Volume</h2>
-          <p className="text-sm text-muted-foreground">
-            Separate from exercise metrics: this tracks total working-set volume
-            by time range and focus.
-          </p>
-        </div>
+        <h2 className="text-2xl font-semibold tracking-tight">
+          Workout Volume
+        </h2>
 
         <div className="flex flex-col gap-3">
           <div className="flex justify-center">
@@ -83,8 +79,6 @@ export function WorkoutVolumeChart({
             </SelectContent>
           </Select>
         </div>
-
-        <p className="text-xs text-muted-foreground">{bucketLabel}</p>
       </div>
 
       {chartData.every((point) => point.value === 0) ? (
@@ -92,7 +86,7 @@ export function WorkoutVolumeChart({
           No workout volume for the selected focus in this range yet.
         </p>
       ) : (
-        <ChartBarMetric
+        <LazyMetricChart
           title={title}
           description={description}
           range={selectedRange}

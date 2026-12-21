@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
 import { History } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SignedOutPage } from "@/components/signed-out-page";
 import {
   deleteAIChatConversation,
   type AIChatDeleteError,
@@ -25,7 +25,7 @@ import {
   getChatHistoryListState,
 } from "../components/chat-history-entry";
 import { ChatMessageActions } from "../components/chat-message-actions";
-import { ChatReplyMarkdown } from "../components/chat-reply-markdown";
+import { ChatTypingIndicator } from "../components/chat-typing-indicator";
 import {
   ChatWorkoutDraftCard,
   type ChatWorkoutDraftSaveState,
@@ -35,6 +35,33 @@ import { useAIChatSession } from "../hooks/use-ai-chat-session";
 import { useChatHistoryEntry } from "../hooks/use-chat-history-entry";
 import { useChatDraftStore } from "../utils/chat-draft-context";
 import { type ChatDraftDestination } from "../utils/chat-draft-store";
+
+const ChatReplyMarkdown = lazy(async () => {
+  try {
+    return {
+      default: (await import("../components/chat-reply-markdown"))
+        .ChatReplyMarkdown,
+    };
+  } catch {
+    // A failed formatter download must not take the conversation down with it.
+    return { default: PlainReply };
+  }
+});
+
+function PlainReply({
+  content,
+  isStreaming,
+}: {
+  content: string;
+  isStreaming: boolean;
+}) {
+  return (
+    <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+      {content}
+      {isStreaming && <ChatTypingIndicator />}
+    </div>
+  );
+}
 
 type ChatCheckoutSearch = "success" | "cancelled";
 type ChatBillingSearch = "cancelled" | "portal-return";
@@ -62,6 +89,7 @@ export function ChatPage({
   billing,
 }: ChatPageProps) {
   const chatDraftStore = useChatDraftStore();
+  const mobileHistoryTriggerRef = useRef<HTMLButtonElement>(null);
   const navigate = useNavigate({ from: "/chat" });
   const draftDestination = useMemo<ChatDraftDestination>(
     () =>
@@ -107,12 +135,7 @@ export function ChatPage({
     },
     [navigate],
   );
-  const historyEntry = useChatHistoryEntry({
-    userId,
-    conversationId,
-    shouldOpenLatestConversation: false,
-    onOpenConversation: openConversation,
-  });
+  const historyEntry = useChatHistoryEntry(userId);
   const {
     conversation,
     messages,
@@ -171,16 +194,10 @@ export function ChatPage({
 
   if (!userId) {
     return (
-      <div className="mx-auto max-w-4xl p-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>AI Chat</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-muted-foreground">
-            Sign in to create a conversation and stream assistant responses.
-          </CardContent>
-        </Card>
-      </div>
+      <SignedOutPage
+        title="AI Chat"
+        description="Sign in to ask about your training and get workout drafts you can save."
+      />
     );
   }
   const currentUserId = userId;
@@ -374,6 +391,7 @@ export function ChatPage({
 
   const openHistoryButton = (
     <Button
+      ref={mobileHistoryTriggerRef}
       type="button"
       variant="outline"
       aria-label="Open chat history"
@@ -386,7 +404,10 @@ export function ChatPage({
   );
 
   return (
-    <div className="flex flex-col gap-4 pb-10">
+    <main
+      id="main-content"
+      className="flex flex-col gap-4 pb-10"
+    >
       {showBillingAccessPanel ? (
         <div className="mx-auto w-full max-w-6xl px-4 pt-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -454,20 +475,17 @@ export function ChatPage({
           }
           onNewChat={handleNewChat}
           isNewChatDisabled={billingAccess.isCheckingAccess || !hasChatAccess}
+          mobileTriggerRef={mobileHistoryTriggerRef}
         />
 
         <div
           data-testid="chat-main-pane"
           className="mx-auto w-full min-w-0 max-w-3xl"
         >
-          {historyEntry.entryState.status === "openingLatestChat" ? (
-            <div className="text-sm text-muted-foreground">
-              Opening latest chat...
-            </div>
-          ) : historyEntry.entryState.status === "historyLoadError" ? (
+          {conversationId === null && historyEntry.error ? (
             <div className="flex flex-col gap-4">
               <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-                {historyEntry.entryState.message}
+                {historyEntry.error}
               </div>
               {emptyState}
             </div>
@@ -537,7 +555,7 @@ export function ChatPage({
           )}
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -633,10 +651,21 @@ function MessageBubble({
       className="flex flex-col gap-2"
     >
       <div className="text-sm leading-relaxed text-foreground">
-        <ChatReplyMarkdown
-          content={message.content}
-          isStreaming={isStreaming}
-        />
+        {message.content || isStreaming ? (
+          <Suspense
+            fallback={
+              <PlainReply
+                content={message.content}
+                isStreaming={isStreaming}
+              />
+            }
+          >
+            <ChatReplyMarkdown
+              content={message.content}
+              isStreaming={isStreaming}
+            />
+          </Suspense>
+        ) : null}
       </div>
 
       {message.error_message ? (

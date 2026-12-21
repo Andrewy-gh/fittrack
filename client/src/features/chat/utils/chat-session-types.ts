@@ -1,4 +1,3 @@
-import type { Dispatch, SetStateAction } from "react";
 import { getErrorMessage } from "@/lib/errors";
 import type {
   AIChatConversation,
@@ -53,16 +52,22 @@ export type ConversationRequestOptions = {
   timeoutMs?: number;
 };
 
-/** React state owned by useAIChatSession and updated by chat workflows. */
-export type ChatSessionState = {
-  setConversation: Dispatch<SetStateAction<AIChatConversation | null>>;
-  setMessages: Dispatch<SetStateAction<AIChatMessage[]>>;
-  setPrompt: Dispatch<SetStateAction<string>>;
-  setIsLoadingConversation: Dispatch<SetStateAction<boolean>>;
-  setLoadError: Dispatch<SetStateAction<string | null>>;
-  setIsSavingWorkoutDraft: Dispatch<SetStateAction<boolean>>;
-  setLatestWorkoutDraftMessageId: Dispatch<SetStateAction<number | null>>;
-};
+/** One presentation state, independent of whether a stream is still running. */
+export type ChatSessionState = Readonly<{
+  conversation: AIChatConversation | null;
+  messages: AIChatMessage[];
+  prompt: string;
+  latestWorkoutDraftMessageId: number | null;
+  status:
+    | { readonly kind: "ready" }
+    | { readonly kind: "loading" }
+    | { readonly kind: "error"; readonly message: string }
+    | {
+        readonly kind: "saving";
+        readonly request: symbol;
+        readonly loadError: string | null;
+      };
+}>;
 
 /** Existing telemetry boundary shared by the controller's workflows. */
 export type RecordChatTelemetry = (

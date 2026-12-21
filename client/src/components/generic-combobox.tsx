@@ -1,7 +1,7 @@
 import {
   type ComponentProps,
   type KeyboardEvent,
-  useEffect,
+  useRef,
   useState,
 } from "react";
 import { Check, ChevronsUpDown } from "lucide-react";
@@ -159,8 +159,11 @@ function GenericList<T extends { name: string }>({
         value={query}
         onValueChange={(value: string) => setQuery(value)}
         onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
-          if (event.key === "Enter") {
-            // Avoid selecting what is displayed as a choice even if you press Enter for the conversion
+          // Enter confirming an IME conversion must not select the highlighted option.
+          if (
+            event.key === "Enter" &&
+            (event.nativeEvent.isComposing || event.keyCode === 229)
+          ) {
             event.preventDefault();
           }
         }}
@@ -173,16 +176,10 @@ function GenericList<T extends { name: string }>({
           {createError}
         </p>
       )}
-      <CommandEmpty className="flex pl-1 py-1 w-full">
-        {query && canCreate && (
-          <CommandAddItem
-            query={query}
-            onCreate={handleCreate}
-            touchEnabled={touchEnabled}
-          />
-        )}
-      </CommandEmpty>
       <CommandList>
+        <CommandEmpty className="py-3 text-center text-sm text-muted-foreground">
+          No matching options available
+        </CommandEmpty>
         <CommandGroup className="p-1">
           {/* No options and no query */}
           {options.length === 0 && !query && (
@@ -195,8 +192,8 @@ function GenericList<T extends { name: string }>({
               )}
             </div>
           )}
-          {/* Create option - shown when there are existing options but query doesn't match */}
-          {options.length > 0 && allowCreate && canCreate && (
+          {/* Create option - registered in cmdk so Arrow keys and Enter from search work */}
+          {allowCreate && canCreate && query && (
             <CommandAddItem
               query={query}
               onCreate={handleCreate}
@@ -218,7 +215,7 @@ function GenericList<T extends { name: string }>({
               }}
               {...touchActivationHandlers}
               className={cn(
-                "cursor-pointer",
+                "cursor-pointer focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring",
                 touchEnabled && "touch-manipulation",
               )}
             >
@@ -253,16 +250,12 @@ export function GenericCombobox<T extends { name: string }>({
 }: ComboboxProps<T>) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [canCreate, setCanCreate] = useState(false);
   const isDesktop = useMediaQuery("(min-width: 768px)");
+  const sheetRef = useRef<HTMLDivElement>(null);
   const allowCreate = Boolean(onCreate);
   const createError = onCreate ? validateCreate?.(query) : undefined;
-
-  useEffect(() => {
-    // Cannot create a new query if it is empty or has already been created
-    const queryExists = options.some((option) => option.name === query);
-    setCanCreate(Boolean(onCreate) && !!(query && !queryExists));
-  }, [onCreate, query, options]);
+  const queryExists = options.some((option) => option.name === query);
+  const canCreate = Boolean(onCreate && query && !queryExists && !createError);
 
   const triggerButton = (
     <Button
@@ -301,7 +294,7 @@ export function GenericCombobox<T extends { name: string }>({
             selected={selected}
             query={query}
             setQuery={setQuery}
-            canCreate={canCreate && !createError}
+            canCreate={canCreate}
             createError={createError}
             allowCreate={allowCreate}
             setOpen={setOpen}
@@ -322,7 +315,14 @@ export function GenericCombobox<T extends { name: string }>({
       onOpenChange={setOpen}
     >
       <DrawerTrigger asChild>{triggerButton}</DrawerTrigger>
-      <DrawerContent>
+      <DrawerContent
+        ref={sheetRef}
+        onOpenAutoFocus={(event) => {
+          // Focus the sheet itself so touch users don't get the keyboard on open.
+          event.preventDefault();
+          sheetRef.current?.focus();
+        }}
+      >
         <DrawerTitle className="sr-only">
           {ariaLabel ?? placeholder ?? "Select an option"}
         </DrawerTitle>
@@ -335,7 +335,7 @@ export function GenericCombobox<T extends { name: string }>({
             selected={selected}
             query={query}
             setQuery={setQuery}
-            canCreate={canCreate && !createError}
+            canCreate={canCreate}
             createError={createError}
             allowCreate={allowCreate}
             setOpen={setOpen}

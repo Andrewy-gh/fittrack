@@ -42,14 +42,14 @@ export function ExerciseSummaryCards({
           label: "Average Weight",
           value: averageWeight,
           icon: Weight,
-          valueSuffix: "lbs",
+          valueSuffix: "lb",
           valueFormatter: weightFormatter,
         },
         {
           label: "Max Weight",
           value: maxWeight,
           icon: TrendingUp,
-          valueSuffix: "lbs",
+          valueSuffix: "lb",
           valueFormatter: weightFormatter,
         },
         {

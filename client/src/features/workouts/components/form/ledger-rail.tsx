@@ -1,5 +1,5 @@
 import { RestDivider } from "../rest-divider";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Bell,
   BellOff,
@@ -119,6 +119,14 @@ export function WorkoutTimer({
 }) {
   const { clock, change } = timer;
   const seconds = useSeconds(clock);
+  const pauseButtonRef = useRef<HTMLButtonElement>(null);
+  const focusPauseOnStart = useRef(false);
+  useLayoutEffect(() => {
+    if (clock && !timer.saving && focusPauseOnStart.current) {
+      focusPauseOnStart.current = false;
+      pauseButtonRef.current?.focus();
+    }
+  }, [clock, timer.saving]);
   const [dialog, setDialog] = useState<"edit" | "reset" | null>(null);
   function reset() {
     setDialog(null);
@@ -134,7 +142,10 @@ export function WorkoutTimer({
         type="button"
         variant="outline"
         disabled={timer.saving}
-        onClick={() => change({ origin: Date.now(), phase: { type: "ready" } })}
+        onClick={() => {
+          focusPauseOnStart.current = true;
+          change({ origin: Date.now(), phase: { type: "ready" } });
+        }}
       >
         <Timer />
         Start timer
@@ -149,6 +160,7 @@ export function WorkoutTimer({
         type="button"
         variant="secondary"
         size="icon"
+        ref={pauseButtonRef}
         aria-label={paused ? "Resume workout" : "Pause workout"}
         disabled={timer.saving}
         onClick={() => change(pauseOrResume(clock, Date.now()))}
@@ -310,6 +322,7 @@ export function EffortEditor({
   onSave,
   onClose,
   onRemove,
+  onCloseAutoFocus,
   submit = "Update set",
   title = "Next set",
 }: {
@@ -318,6 +331,7 @@ export function EffortEditor({
   onSave: (value: Effort, seconds: number) => void;
   onClose: () => void;
   onRemove?: () => void;
+  onCloseAutoFocus: (event: Event) => void;
   submit?: string;
   title?: string;
 }) {
@@ -356,6 +370,7 @@ export function EffortEditor({
     >
       <DialogContent
         className="max-w-sm max-h-[90dvh] overflow-y-auto"
+        onCloseAutoFocus={onCloseAutoFocus}
         onOpenAutoFocus={(event) => {
           // Focusing the Tracking select opens the native picker on iOS.
           event.preventDefault();
@@ -363,6 +378,7 @@ export function EffortEditor({
         }}
       >
         <DialogTitle
+          className="outline-none"
           ref={titleRef}
           tabIndex={-1}
         >
@@ -540,13 +556,21 @@ type RailProps = {
   timer: ClockControl;
   exercises: WorkoutExerciseInput[];
   index: number;
-  editSet: (i: number) => void;
+  editSet: (i: number, restoreFocus: () => void) => void;
 };
 export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
   const { clock, change, alerts } = timer;
   const { name, sets } = exercises[index];
   const [next, setNext] = useState<Effort>();
   const [editing, setEditing] = useState<"next" | "start" | null>(null);
+  const editorTriggerRef = useRef<HTMLButtonElement>(null);
+  const currentSetButtonRef = useRef<HTMLButtonElement>(null);
+
+  const openSet = (position: number, trigger: HTMLButtonElement) => {
+    editSet(position, () => {
+      (trigger.isConnected ? trigger : currentSetButtonRef.current)?.focus();
+    });
+  };
   const [lead, setLead] = useState(true);
   const last = sets.at(-1);
   const [rest, setRest] = useState(
@@ -706,11 +730,17 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
               ? "Edit set " + (position + 1)
               : "Edit " + appendLabel.toLowerCase()
         }
-        onClick={() =>
-          planned && !active ? editSet(position) : setEditing("next")
-        }
+        ref={currentSetButtonRef}
+        onClick={(event) => {
+          if (planned && !active) {
+            openSet(position, event.currentTarget);
+          } else {
+            editorTriggerRef.current = event.currentTarget;
+            setEditing("next");
+          }
+        }}
       >
-        <span className="text-primary">
+        <span className="text-primary dark:text-brand-accent">
           {appending ? appendLabel : position + 1}
         </span>
         <span className="font-semibold flex-1">
@@ -720,7 +750,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
           )}
           <Pencil className="inline size-3 text-muted-foreground" />
         </span>
-        <span className="font-semibold text-xl text-primary">
+        <span className="font-semibold text-xl text-primary dark:text-brand-accent">
           {formatTime(countdown ? Math.ceil(-work) : work)}
         </span>
       </button>
@@ -736,7 +766,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
           className="min-w-36 h-12 text-base"
           disabled={timer.saving || paused || time > maxSeconds}
           variant={active ? "secondary" : "default"}
-          onClick={() => {
+          onClick={(event) => {
             if (countdown) {
               cancelSet(timer);
               return;
@@ -746,6 +776,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
               return;
             }
             if (!valid(current)) {
+              editorTriggerRef.current = event.currentTarget;
               setEditing("start");
               return;
             }
@@ -857,7 +888,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
                   className="flex flex-1 items-center gap-3 py-3 text-left"
                   aria-label={"Edit set " + (i + 1)}
                   disabled={phase?.type === "active" && !set.timing}
-                  onClick={() => editSet(i)}
+                  onClick={(event) => openSet(i, event.currentTarget)}
                 >
                   <span className="text-sm text-muted-foreground">{i + 1}</span>
                   <span className="font-medium flex-1">
@@ -905,7 +936,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
       </div>
       <div className="flex items-center justify-between border-t pt-3 text-sm text-muted-foreground">
         <span>
-          {sets.length} sets ·{" "}
+          {sets.length} {sets.length === 1 ? "set" : "sets"} ·{" "}
           {formatTime(
             sets.reduce((sum, s) => sum + (s.timing?.seconds ?? 0), 0),
           )}{" "}
@@ -913,10 +944,10 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
         </span>
         <label className="flex items-center gap-1">
           <Clock3 size={15} />
-          Rest
+          Rest target
           <select
             className="bg-background p-1"
-            aria-label="Rest after set"
+            aria-label="Rest target"
             value={active?.target ?? rest}
             onChange={(e) => {
               const target = Number(e.target.value);
@@ -942,6 +973,14 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
           title={appending ? appendLabel : undefined}
           submit={editing === "start" ? "Start timer" : "Update set"}
           onClose={() => setEditing(null)}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const trigger = editorTriggerRef.current;
+            (trigger?.isConnected && !trigger.disabled
+              ? trigger
+              : currentSetButtonRef.current
+            )?.focus();
+          }}
           onSave={(e) => {
             if (editing === "start") start(e);
             else if (clock && active)

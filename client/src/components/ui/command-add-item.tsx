@@ -1,5 +1,6 @@
-import { type HTMLAttributes, type KeyboardEvent } from "react";
+import { type ComponentProps, type KeyboardEvent } from "react";
 import { CirclePlus } from "lucide-react";
+import { CommandItem } from "@/components/ui/command";
 import {
   activateTouchTap,
   beginTouchTapTracking,
@@ -7,9 +8,10 @@ import {
   shouldSuppressTouchClick,
   updateTouchTapTracking,
 } from "@/lib/touch-activation";
+import { cn } from "@/lib/utils";
 
 type TouchActivationHandlers = Pick<
-  HTMLAttributes<HTMLDivElement>,
+  ComponentProps<typeof CommandItem>,
   | "onClickCapture"
   | "onTouchCancel"
   | "onTouchEnd"
@@ -52,21 +54,25 @@ export function CommandAddItem({
     : {};
 
   return (
-    <div
-      role="option"
-      aria-label={`Create "${query}"`}
+    <CommandItem
+      value={`Create "${query}"`}
       tabIndex={0}
-      onClick={onCreate}
-      {...touchActivationHandlers}
+      aria-label={`Create "${query}"`}
+      onSelect={onCreate}
       onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
-        if (event.key === "Enter") {
-          onCreate();
-        }
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        event.stopPropagation();
+        onCreate();
       }}
-      className={`flex w-full cursor-pointer items-center rounded-sm px-2 py-1.5 focus:outline-none${touchEnabled ? " touch-manipulation" : ""}`}
+      {...touchActivationHandlers}
+      className={cn(
+        "cursor-pointer focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring",
+        touchEnabled && "touch-manipulation",
+      )}
     >
       <CirclePlus className="mr-2 h-4 w-4" />
       Create "{query}"
-    </div>
+    </CommandItem>
   );
 }

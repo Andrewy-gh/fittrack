@@ -147,7 +147,7 @@ test("catalog keeps full names and controls apart at 320px with enlarged text", 
   const layout = await page
     .getByRole("link", { name: names[1], exact: true })
     .evaluate((link) => {
-      const heading = link.querySelector("h3");
+      const heading = link.querySelector("h2");
       const icon = link.querySelector("svg");
       if (!heading || !icon)
         throw new Error("Missing exercise label or control");

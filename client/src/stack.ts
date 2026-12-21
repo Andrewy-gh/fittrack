@@ -38,6 +38,17 @@ let active =
     (typeof window !== "undefined" &&
       /^\/handler(?:\/|$)/.test(window.location.pathname)));
 const listeners = new Set<() => void>();
+const sessionChannelName = "fittrack.stack-session";
+const sessionChanged = "session-changed";
+
+function openSessionChannel() {
+  try {
+    return new window.BroadcastChannel(sessionChannelName);
+  } catch {
+    // An unavailable or blocked channel still leaves focus and visibility checks.
+    return undefined;
+  }
+}
 
 export function isStackAuthActivated() {
   return active;
@@ -49,30 +60,44 @@ export function activateStackAuth() {
   for (const listener of listeners) listener();
 }
 
+/** Notify the guest shell when a browser event reveals a Stack session hint. */
 export function subscribeStackAuthActivation(listener: () => void) {
   if (!stackConfig || active) return () => {};
-  let timer: number | undefined;
+  const cookieStore = window.cookieStore;
   const check = () => {
-    window.clearTimeout(timer);
     if (active || document.visibilityState === "hidden") return;
-    if (hasSessionHint()) {
-      activateStackAuth();
-    } else if (!window.cookieStore) {
-      // A different tab may finish signing in after this one regains focus.
-      timer = window.setTimeout(check, 1000);
-    }
+    if (hasSessionHint()) activateStackAuth();
   };
+  const channel = cookieStore ? undefined : openSessionChannel();
+  channel?.addEventListener("message", (event: MessageEvent<unknown>) => {
+    if (event.data === sessionChanged) check();
+  });
   listeners.add(listener);
   window.addEventListener("focus", check);
   document.addEventListener("visibilitychange", check);
-  window.cookieStore?.addEventListener("change", check);
+  cookieStore?.addEventListener("change", check);
   check();
   return () => {
-    window.clearTimeout(timer);
     listeners.delete(listener);
     window.removeEventListener("focus", check);
     document.removeEventListener("visibilitychange", check);
-    window.cookieStore?.removeEventListener("change", check);
+    cookieStore?.removeEventListener("change", check);
+    channel?.close();
+  };
+}
+
+/** Wake other tabs when the OAuth callback leaves after saving session cookies. */
+export function watchStackOAuthCallbackExit() {
+  if (window.cookieStore) return;
+  const channel = openSessionChannel();
+  if (!channel) return;
+  const notify = () => {
+    if (hasSessionHint()) channel.postMessage(sessionChanged);
+  };
+  window.addEventListener("pagehide", notify);
+  return () => {
+    window.removeEventListener("pagehide", notify);
+    channel.close();
   };
 }
 

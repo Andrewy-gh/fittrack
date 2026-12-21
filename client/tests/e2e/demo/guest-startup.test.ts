@@ -25,7 +25,12 @@ test("a cached workout list opens offline even with a stale session hint and no 
   await page.goto("/workouts");
   const workout = page.getByRole("link", { name: /lower body/i }).first();
   await expect(workout).toBeVisible();
+  const menu = page.getByRole("button", { name: "Open navigation menu" });
+  await expect(menu).toBeVisible();
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(
+    false,
+  );
   expect(authRequests).toEqual([]);
 
   // Another tab left a hint after this shell was installed. No account data
@@ -52,6 +57,99 @@ test("a cached workout list opens offline even with a stale session hint and no 
       localStorage.getItem("fittrack.timer.existing-account"),
     ),
   ).toBe("background");
+  await menu.click();
+  await page
+    .getByRole("link", { name: "Exercises", exact: true })
+    .or(page.getByRole("menuitem", { name: "Exercises", exact: true }))
+    .click();
+  await page.getByText("Deadlift", { exact: true }).first().click();
+  await expect(
+    page.getByRole("heading", { name: "Deadlift", exact: true }),
+  ).toBeVisible();
+});
+
+test("an offline exercise detail keeps its progress usable when the chart first scrolls into view", async ({
+  context,
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/exercises/3");
+  const strength = page.getByRole("heading", {
+    name: "Best Strength Estimate",
+  });
+  await expect(strength).toBeVisible();
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await context.setOffline(true);
+  await page.reload();
+  await strength.scrollIntoViewIfNeeded();
+  const progress = page.getByRole("table", { name: "Best Strength Estimate" });
+  await expect(
+    progress.getByRole("cell", { name: /[1-9].* lb$/ }).first(),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Next graph" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Average Strength Estimate" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Deadlift", exact: true }),
+  ).toBeVisible();
+});
+
+test("an open mobile menu stays usable when the drawer finishes loading", async ({
+  page,
+}) => {
+  const drawer = /\/nav-side-drawer-[^/]+\.js$/;
+  const download = Promise.withResolvers<void>();
+  await page.route(drawer, async (route) => {
+    await download.promise;
+    await route.continue();
+  });
+  await page.goto("/workouts");
+  const trigger = page.getByRole("button", { name: "Open navigation menu" });
+  await trigger.press("Enter");
+  const exercises = page.getByRole("menuitem", {
+    name: "Exercises",
+    exact: true,
+  });
+  await exercises.focus();
+  const response = page.waitForResponse(drawer);
+  download.resolve();
+  await (await response).finished();
+  await expect(exercises).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+});
+
+test("after first use under worker control the full chart and drawer reopen offline", async ({
+  context,
+  page,
+}) => {
+  await page.goto("/");
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await page.goto("/exercises/3");
+  await expect
+    .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller))
+    .toBe(true);
+
+  for (const offline of [false, true]) {
+    if (offline) {
+      await context.setOffline(true);
+      await page.reload();
+    }
+    const trigger = page.getByRole("button", { name: "Open navigation menu" });
+    await expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+    await trigger.click();
+    await page.getByRole("button", { name: "Close navigation menu" }).click();
+    await page
+      .getByRole("heading", { name: "Best Strength Estimate" })
+      .scrollIntoViewIfNeeded();
+    await page.getByRole("button", { name: "Scroll left" }).click();
+    await expect(
+      page.getByRole("button", { name: "Scroll right" }),
+    ).toBeVisible();
+  }
 });
 
 test("late cookie discovery without Cookie Store leaves an open guest menu intact", async ({
@@ -70,6 +168,8 @@ test("late cookie discovery without Cookie Store leaves an open guest menu intac
   await context.addCookies([
     { name: "stack-access", value: "stale", url: page.url() },
   ]);
+  // Without a callback signal, a guest checks for cookies when focus returns.
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   const response = await loaded;
   expect(response.ok()).toBe(true);
   await response.finished();

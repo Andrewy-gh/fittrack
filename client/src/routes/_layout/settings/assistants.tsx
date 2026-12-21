@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { SignedOutPage } from "@/components/signed-out-page";
 import { AssistantSettings } from "@/features/account/pages/assistant-settings";
 
 export const Route = createFileRoute("/_layout/settings/assistants")({
@@ -12,10 +13,10 @@ function AssistantsRoute() {
   const { mcp } = Route.useSearch();
   if (!user)
     return (
-      <main className="p-6">
-        Sign in to manage connected assistants. Then reopen the connection from
-        your assistant.
-      </main>
+      <SignedOutPage
+        title="Connected assistants"
+        description="Sign in to manage connected assistants. Then reopen the connection from your assistant."
+      />
     );
   return (
     <AssistantSettings

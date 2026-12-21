@@ -312,6 +312,7 @@ SELECT
     w.workout_focus AS workout_focus,
     s.weight,
     s.reps,
+    s.set_type,
     s.timing,
     s.exercise_order,
     s.set_order,

@@ -44,11 +44,9 @@ export function CustomUserButton({ user }: { user: ApplicationUser }) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        className="outline-none"
-        aria-label="Open account menu"
-      >
-        {/* Button shows only the avatar */}
+      <DropdownMenuTrigger className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+        {/* Button shows only the avatar; its name comes from this text. */}
+        <span className="sr-only">Open account menu</span>
         <Avatar className="h-8.5 w-8.5">
           {user.profileImageUrl && (
             <AvatarImage
@@ -56,7 +54,8 @@ export function CustomUserButton({ user }: { user: ApplicationUser }) {
               alt={user.displayName || "User"}
             />
           )}
-          <AvatarFallback>
+          {/* Initials are decoration; the name is the sr-only text above. */}
+          <AvatarFallback aria-hidden="true">
             {user.displayName
               ?.split(" ")
               .map((name) => name.charAt(0))

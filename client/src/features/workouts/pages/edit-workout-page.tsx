@@ -43,6 +43,7 @@ import {
   type WorkoutExerciseArrayField,
   type WorkoutExerciseCard,
   WorkoutFormActions,
+  useFormScreenReturnFocus,
   type WorkoutFormSectionApi,
   WorkoutMetadataFields,
 } from "@/features/workouts/components/form/workout-form-sections";
@@ -106,6 +107,7 @@ export function EditWorkoutPage({
   };
 }) {
   const { addExercise, exerciseIndex, newExercise } = search;
+  useFormScreenReturnFocus(exerciseIndex ?? (addExercise ? "add" : null));
   const navigate = useNavigate({ from: "/workouts/$workoutId/edit" });
   const [exerciseSectionVersion, setExerciseSectionVersion] = useState(0);
 
@@ -272,7 +274,10 @@ export function EditWorkoutPage({
           </div>
         }
       >
-        <div className="max-w-md mx-auto space-y-6 px-4 pb-8">
+        <main
+          id="main-content"
+          className="max-w-2xl mx-auto space-y-6 px-4 pb-8"
+        >
           <div className="flex items-center justify-between pt-6 pb-2">
             <div>
               <h1 className="font-bold text-2xl tracking-tight text-foreground">
@@ -340,7 +345,7 @@ export function EditWorkoutPage({
 
             {/* MARK: Buttons */}
           </form>
-        </div>
+        </main>
       </Suspense>
     </ErrorBoundary>
   );

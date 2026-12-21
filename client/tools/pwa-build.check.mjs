@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { runInNewContext } from "node:vm";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
@@ -156,6 +156,80 @@ test("production worker always displays a private timer notification", async () 
     ["FitTrack", "Open FitTrack", "workout-timer"],
     ["FitTrack", "Open FitTrack", "workout-timer"],
   ]);
+});
+
+test("the worker precaches a bounded shell and caches split assets on first use", async () => {
+  const worker = await readFile(resolve(buildDirectory, "sw.js"), "utf8");
+  const precached = new Set();
+  const routes = [];
+  // Exercise the serialized matchers against the actual hashed output, not
+  // chunk names or regular expressions copied from the build config.
+  class CacheFirst {}
+  const self = {
+    addEventListener() {},
+    importScripts() {},
+    define(_, install) {
+      install({
+        CacheFirst,
+        ExpirationPlugin: class {},
+        NavigationRoute: class {},
+        createHandlerBoundToURL() {},
+        cleanupOutdatedCaches() {},
+        precacheAndRoute(entries) {
+          for (const { url } of entries) precached.add(url);
+        },
+        registerRoute(match, strategy) {
+          if (typeof match === "function") routes.push({ match, strategy });
+        },
+      });
+    },
+  };
+  runInNewContext(worker, { ...self, self });
+
+  const html = await readFile(resolve(buildDirectory, "index.html"), "utf8");
+  const { document } = new JSDOM(html).window;
+  assert.ok(precached.has("index.html"));
+  for (const tag of document.querySelectorAll(
+    'script[src], link[rel="modulepreload"], link[rel="stylesheet"]',
+  )) {
+    const url = new URL(tag.src || tag.href, origin);
+    if (url.origin === origin)
+      assert.ok(
+        precached.has(url.pathname.slice(1)),
+        "Missing shell asset " + url,
+      );
+  }
+  document.defaultView.close();
+
+  let scriptBytes = 0;
+  for (const name of await readdir(resolve(buildDirectory, "assets"))) {
+    if (!/\.(js|css)$/.test(name)) continue;
+    const path = "assets/" + name;
+    if (precached.has(path)) {
+      if (name.endsWith(".js"))
+        scriptBytes += (await stat(resolve(buildDirectory, path))).size;
+      continue;
+    }
+    const url = new URL(path, origin);
+    const route = routes.find(({ match }) => match({ url, sameOrigin: true }));
+    assert.ok(
+      route?.strategy instanceof CacheFirst,
+      "No first-use cache for " + path,
+    );
+    assert.ok(
+      !route.match({
+        url: new URL(path, "https://other.example"),
+        sameOrigin: false,
+      }),
+    );
+  }
+  // Offline demonstrations additionally need the exercise detail charts and player.
+  const demos = [...precached].some((path) => path.endsWith(".eae"));
+  const budget = (demos ? 1.5 : 1) * 1024 * 1024;
+  assert.ok(
+    scriptBytes <= budget,
+    `Precached ${scriptBytes} JS bytes, budget ${budget}`,
+  );
 });
 
 test("the guest install defers Stripe until auth is requested", async () => {

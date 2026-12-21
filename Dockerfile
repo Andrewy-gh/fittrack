@@ -1,4 +1,4 @@
-FROM oven/bun:1.4.2-slim AS client-build
+FROM oven/bun:1.4.5-slim AS client-build
 WORKDIR /app
 ENV NODE_ENV=production
 

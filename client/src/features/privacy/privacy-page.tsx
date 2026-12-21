@@ -14,6 +14,7 @@ export function PrivacyPage({ user }: PrivacyPageProps) {
 
   return (
     <main
+      id="main-content"
       className={
         displayMode === "pwa"
           ? "min-h-screen bg-background pt-[env(safe-area-inset-top)] pb-[calc(5rem+env(safe-area-inset-bottom))]"

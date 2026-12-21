@@ -61,7 +61,12 @@ test.describe("Demo Mode - Workout Edit", () => {
     await saveWorkout(page).click();
     await expect(page).toHaveURL(detailUrl);
     await page.reload();
-    await expect(page.getByText(/6 mph · 1% grade · 5:00/)).toBeVisible();
+    const interval = page
+      .getByRole("table", { name: "Treadmill Test sets" })
+      .getByRole("row", { name: /6 mph · 1% grade/ });
+    await expect(
+      interval.getByRole("cell", { name: "5:00 work" }),
+    ).toBeVisible();
 
     await page.getByRole("link", { name: /edit/i }).click();
     await page.getByRole("button", { name: "Edit Treadmill Test" }).click();

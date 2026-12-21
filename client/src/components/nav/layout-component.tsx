@@ -25,6 +25,12 @@ export function LayoutComponent({ user }: LayoutComponentProps) {
           "pt-[env(safe-area-inset-top)] pb-[calc(5rem+env(safe-area-inset-bottom))]",
       )}
     >
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-md focus:ring-2 focus:ring-ring"
+      >
+        Skip to main content
+      </a>
       <AppShell user={user} />
       <PwaInstallPrompt
         displayMode={displayMode}

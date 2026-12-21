@@ -8,7 +8,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { useLayoutEffect } from "react";
 import type { ApplicationUser } from "./lib/application-user";
-import { stackConfig } from "./stack";
+import { stackConfig, watchStackOAuthCallbackExit } from "./stack";
 
 // The facade and handler guard missing config before importing this module.
 // A failed constructor follows the same recovery path as a failed import.
@@ -45,7 +45,14 @@ export default function StackSession({
   return null;
 }
 
+/** Render a Stack handler without taking over its redirects. */
 export function StackRouteHandler({ location }: { location: string }) {
+  useLayoutEffect(() => {
+    if (location !== "/handler/oauth-callback") return;
+    // Stack saves the cookies before starting its full-page redirect.
+    return watchStackOAuthCallbackExit();
+  }, [location]);
+
   return (
     <StackProvider app={app}>
       <StackTheme>
