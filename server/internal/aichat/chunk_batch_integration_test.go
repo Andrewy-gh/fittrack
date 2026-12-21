@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Andrewy-gh/fittrack/server/internal/workout"
@@ -25,69 +26,77 @@ func TestChunkBatchDurability(t *testing.T) {
 	for _, ending := range []string{"complete", "fail", "stop", "recovery interruption"} {
 		t.Run(ending, func(t *testing.T) {
 			r, p := pollFixture(t)
-			ctx := context.Background()
-			now := time.Now()
-			require.NoError(t, r.ClaimRunGeneration(ctx, p.Run, newAPIRunOwner(), now))
-			chunks := func() []StreamChunk {
-				_, cs, err := r.PollStream(ctx, p.Conversation.ID, p.Run.ID, p.Run.UserID, 0)
-				require.NoError(t, err)
-				return cs
-			}
-			big := strings.Repeat("é", 2047)
-			tail := " tail "
-			providerErr := errors.New("provider failed")
-			rt := scriptedChunkRuntime{script: func(write func(string) error) (*StreamDone, error) {
-				require.NoError(t, write(""))
-				start := time.Now()
-				require.NoError(t, write(" first "))
-				require.Less(t, time.Since(start), 200*time.Millisecond)
-				require.Len(t, chunks(), 1)
-				require.NoError(t, write(big))
-				require.Len(t, chunks(), 1)
-				require.NoError(t, write("é"))
-				require.Len(t, chunks(), 2)
-				require.NoError(t, write("x"))
-				time.Sleep(100 * time.Millisecond)
-				require.NoError(t, write("y"))
-				require.Eventually(t, func() bool { return len(chunks()) == 3 }, 170*time.Millisecond, 5*time.Millisecond)
-				require.NoError(t, write(tail))
-				require.Len(t, chunks(), 3)
+			// Open the pool outside the fake clock. Database I/O blocks in real
+			// time without advancing the batch deadline.
+			synctest.Test(t, func(t *testing.T) {
+				ctx := context.Background()
+				now := time.Now()
+				require.NoError(t, r.ClaimRunGeneration(ctx, p.Run, newAPIRunOwner(), now))
+				chunks := func() []StreamChunk {
+					_, cs, err := r.PollStream(ctx, p.Conversation.ID, p.Run.ID, p.Run.UserID, 0)
+					require.NoError(t, err)
+					return cs
+				}
+				big := strings.Repeat("é", 2047)
+				tail := " tail "
+				providerErr := errors.New("provider failed")
+				rt := scriptedChunkRuntime{script: func(write func(string) error) (*StreamDone, error) {
+					require.NoError(t, write(""))
+					start := time.Now()
+					require.NoError(t, write(" first "))
+					require.Less(t, time.Since(start), 200*time.Millisecond)
+					require.Len(t, chunks(), 1)
+					require.NoError(t, write(big))
+					require.Len(t, chunks(), 1)
+					require.NoError(t, write("é"))
+					require.Len(t, chunks(), 2)
+					require.NoError(t, write("x"))
+					time.Sleep(100 * time.Millisecond)
+					require.NoError(t, write("y"))
+					// The 200 ms budget starts at x, not at the most recent delta.
+					time.Sleep(100 * time.Millisecond)
+					synctest.Wait()
+					require.Len(t, chunks(), 3)
+					require.NoError(t, write(tail))
+					require.Len(t, chunks(), 3)
+					snapshot, e := r.LoadPreparedRunForRecovery(ctx, p.Run.ID, p.Run.UserID)
+					require.NoError(t, e)
+					require.Equal(t, " first "+big+"éxy", snapshot.AssistantMessage.Content)
+					require.Equal(t, int32(3), snapshot.LastSequence)
+					switch ending {
+					case "fail":
+						return nil, providerErr
+					case "stop":
+						_, e := r.StopRun(ctx, p.Conversation.ID, p.Run.ID, p.Run.UserID, now)
+						require.NoError(t, e)
+					case "recovery interruption":
+						require.NoError(t, r.InterruptRun(ctx, p, "", interruptionReasonStalePartial, now))
+					}
+					return &StreamDone{}, nil
+				}}
+				_, err := NewService(slog.Default(), nil, rt, r, nil).StreamMessage(ctx, p, nil)
+				expected := []string{" first ", big + "é", "xy"}
+				switch ending {
+				case "complete":
+					require.NoError(t, err)
+					expected = append(expected, tail)
+				case "fail":
+					require.ErrorIs(t, err, providerErr)
+					expected = append(expected, tail)
+				default:
+					require.ErrorIs(t, err, context.Canceled)
+				}
+				cs := chunks()
+				require.Len(t, cs, len(expected))
+				for i, c := range cs {
+					require.Equal(t, int32(i+1), c.Sequence)
+					require.Equal(t, expected[i], c.Delta)
+				}
 				snapshot, e := r.LoadPreparedRunForRecovery(ctx, p.Run.ID, p.Run.UserID)
 				require.NoError(t, e)
-				require.NotContains(t, snapshot.AssistantMessage.Content, tail)
-				switch ending {
-				case "fail":
-					return nil, providerErr
-				case "stop":
-					_, e := r.StopRun(ctx, p.Conversation.ID, p.Run.ID, p.Run.UserID, now)
-					require.NoError(t, e)
-				case "recovery interruption":
-					require.NoError(t, r.InterruptRun(ctx, p, "", interruptionReasonStalePartial, now))
-				}
-				return &StreamDone{}, nil
-			}}
-			_, err := NewService(slog.Default(), nil, rt, r, nil).StreamMessage(ctx, p, nil)
-			expected := []string{" first ", big + "é", "xy"}
-			switch ending {
-			case "complete":
-				require.NoError(t, err)
-				expected = append(expected, tail)
-			case "fail":
-				require.ErrorIs(t, err, providerErr)
-				expected = append(expected, tail)
-			default:
-				require.ErrorIs(t, err, context.Canceled)
-			}
-			cs := chunks()
-			require.Len(t, cs, len(expected))
-			for i, c := range cs {
-				require.Equal(t, int32(i+1), c.Sequence)
-				require.Equal(t, expected[i], c.Delta)
-			}
-			snapshot, e := r.LoadPreparedRunForRecovery(ctx, p.Run.ID, p.Run.UserID)
-			require.NoError(t, e)
-			require.Equal(t, strings.Join(expected, ""), snapshot.AssistantMessage.Content)
-			require.Equal(t, int32(len(cs)), snapshot.LastSequence)
+				require.Equal(t, strings.Join(expected, ""), snapshot.AssistantMessage.Content)
+				require.Equal(t, int32(len(cs)), snapshot.LastSequence)
+			})
 		})
 	}
 }
