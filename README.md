@@ -2,14 +2,14 @@
 
 A full-stack fitness tracking application with a Go backend and React frontend.
 
-<p align="center">
-  <img src="docs/media/how-it-works.gif" alt="The FitTrack landing page's How it works section: as the page scrolls, a pinned phone plays real app clips of logging sets, repeating a past workout, and reviewing analytics." width="900">
-</p>
-
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/app-screens-dark.png">
-  <img src="docs/media/app-screens-light.png" alt="FitTrack on a phone: three Bench Press sets logged today, a repeated upper-body workout loaded as a new draft, and the analytics page with workout pace and an activity map.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/fittrack-pwa-dark.webp">
+  <img src="docs/media/fittrack-pwa-light.webp" alt="FitTrack on mobile: browse recent workouts, log a bench press set with a rest timer, and review training frequency on the activity calendar.">
 </picture>
+
+<p align="center">
+  <a href="https://fittrack.fly.dev/#how-it-works-heading">See how FitTrack works →</a>
+</p>
 
 ## Connect an assistant
 
