@@ -65,6 +65,7 @@ type CreateExerciseResponse = ExerciseResponse
 
 // RecentSetsResponse represents recent sets response for swagger documentation
 type RecentSetsResponse struct {
+	SetType       string             `json:"set_type" validate:"required" example:"working"`
 	Timing        *settiming.Timing  `json:"timing,omitempty"`
 	DateIntent    *workoutday.Intent `json:"dateIntent,omitempty"`
 	WorkoutFocus  *string            `json:"workout_focus" validate:"required" extensions:"x-nullable"`

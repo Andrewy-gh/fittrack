@@ -1,7 +1,6 @@
-import { SetHistoryRow } from "@/features/workouts/components/set-history-row";
+import { SetHistory, SetTotals } from "./set-history";
 import { Link } from "@tanstack/react-router";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatWeight, sortByExerciseAndSetOrder } from "@/lib/utils";
+import { sortByExerciseAndSetOrder } from "@/lib/utils";
 import type { WorkoutWorkoutWithSetsResponse } from "@/client";
 
 export interface WorkoutDetailExercisesProps {
@@ -38,57 +37,28 @@ export function WorkoutDetailExercises({
       <h2 className="text-2xl font-semibold">Exercises</h2>
       {Object.entries(exerciseGroups)
         .sort(([, a], [, b]) => a.order - b.order)
-        .map(([exerciseId, exercise]) => {
-          const exerciseReps = exercise.sets.reduce(
-            (sum, set) => sum + (set.reps || 0),
-            0,
-          );
-          const exerciseVolume = exercise.sets.reduce(
-            (sum, set) => sum + (set.volume || 0),
-            0,
-          );
-
-          return (
-            <Card
-              key={exerciseId}
-              className="border-0 shadow-sm"
-              data-testid="workout-detail-exercise-card"
-            >
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-lg font-semibold">
-                    <Link
-                      to="/exercises/$exerciseId"
-                      params={{ exerciseId: Number(exerciseId) }}
-                    >
-                      {exercise.name}
-                    </Link>
-                  </CardTitle>
-                  <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                    {exerciseReps > 0 && (
-                      <>
-                        <span>{exerciseReps} reps</span>
-                        <span className="text-primary dark:text-brand-accent">
-                          {formatWeight(exerciseVolume)} vol
-                        </span>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {exercise.sets.map((set, index) => (
-                  <SetHistoryRow
-                    key={set.set_id}
-                    set={set}
-                    index={index}
-                    lastInGroup={index === exercise.sets.length - 1}
-                  />
-                ))}
-              </CardContent>
-            </Card>
-          );
-        })}
+        .map(([exerciseId, exercise]) => (
+          <section
+            key={exerciseId}
+            className="border-t pt-2"
+            data-testid="workout-detail-exercise-card"
+          >
+            <h3 className="text-lg font-semibold">
+              <Link
+                to="/exercises/$exerciseId"
+                params={{ exerciseId: Number(exerciseId) }}
+                className="inline-flex min-h-11 items-center rounded-sm hover:text-primary dark:hover:text-brand-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [overflow-wrap:anywhere]"
+              >
+                {exercise.name}
+              </Link>
+            </h3>
+            <SetTotals sets={exercise.sets} />
+            <SetHistory
+              sets={exercise.sets}
+              label={exercise.name + " sets"}
+            />
+          </section>
+        ))}
     </div>
   );
 }

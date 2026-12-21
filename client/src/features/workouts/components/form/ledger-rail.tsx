@@ -936,7 +936,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
       </div>
       <div className="flex items-center justify-between border-t pt-3 text-sm text-muted-foreground">
         <span>
-          {sets.length} sets ·{" "}
+          {sets.length} {sets.length === 1 ? "set" : "sets"} ·{" "}
           {formatTime(
             sets.reduce((sum, s) => sum + (s.timing?.seconds ?? 0), 0),
           )}{" "}
@@ -944,10 +944,10 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
         </span>
         <label className="flex items-center gap-1">
           <Clock3 size={15} />
-          Rest
+          Rest target
           <select
             className="bg-background p-1"
-            aria-label="Rest after set"
+            aria-label="Rest target"
             value={active?.target ?? rest}
             onChange={(e) => {
               const target = Number(e.target.value);

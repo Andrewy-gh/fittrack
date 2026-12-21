@@ -158,7 +158,7 @@ func (es *ExerciseService) GetRecentSetsForExercise(ctx context.Context, id int3
 		if row.WorkoutFocus.Valid {
 			focus = &row.WorkoutFocus.String
 		}
-		out = append(out, RecentSetsResponse{Timing: row.Timing, SetID: row.SetID, WorkoutID: row.WorkoutID, WorkoutDate: row.WorkoutDate.Time, DateIntent: workoutday.FromStorage(row.DateIntent, row.CalendarDate), WorkoutFocus: focus, Weight: weight, Reps: row.Reps, ExerciseOrder: &row.ExerciseOrder, SetOrder: &row.SetOrder, CreatedAt: row.CreatedAt.Time})
+		out = append(out, RecentSetsResponse{SetType: row.SetType, Timing: row.Timing, SetID: row.SetID, WorkoutID: row.WorkoutID, WorkoutDate: row.WorkoutDate.Time, DateIntent: workoutday.FromStorage(row.DateIntent, row.CalendarDate), WorkoutFocus: focus, Weight: weight, Reps: row.Reps, ExerciseOrder: &row.ExerciseOrder, SetOrder: &row.SetOrder, CreatedAt: row.CreatedAt.Time})
 	}
 	return out, nil
 }

@@ -464,6 +464,7 @@ export function getExerciseRecentSets(
       dateIntent: workout.dateIntent ?? undefined,
       workout_focus: workout.workout_focus ?? null,
       reps: set.reps,
+      set_type: set.set_type,
       timing: set.timing,
       weight: set.weight ?? null,
       ...toApiSetOrder(set),

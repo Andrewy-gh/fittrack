@@ -89,11 +89,16 @@ async function review(page, shot) {
   const heading = (name) => page.getByRole("heading", { name, exact: true });
   await page.getByRole("img", { name: "Contribution Graph" }).waitFor();
   await heading("Daily Volume").waitFor();
+  // The pinned Y-axis is decorative. Wait for data in the interactive plot instead.
   await page
+    .locator("section")
+    .filter({ has: heading("Workout Volume") })
     .getByRole("application")
-    .filter({ hasText: /[0-9],/ })
+    .locator(".recharts-bar-rectangle path:visible")
     .first()
     .waitFor();
+  // The final scroll also reveals the top of Exercise Progress.
+  await page.getByRole("status", { name: "Loading exercise metrics" }).waitFor({ state: "hidden" });
   await shot("analytics", undefined, [heading("Activity"), heading("Workout Volume")]);
 }
 

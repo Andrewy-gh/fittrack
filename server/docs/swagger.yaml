@@ -651,6 +651,9 @@ definitions:
       set_order:
         example: 2
         type: integer
+      set_type:
+        example: working
+        type: string
       timing:
         $ref: '#/definitions/settiming.Timing'
       weight:
@@ -672,6 +675,7 @@ definitions:
     - reps
     - set_id
     - set_order
+    - set_type
     - weight
     - workout_date
     - workout_focus

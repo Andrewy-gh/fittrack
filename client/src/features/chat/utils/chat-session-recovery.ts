@@ -9,7 +9,6 @@ import { isAbortError } from "@/features/chat/utils/ai-chat-observability";
 import { getErrorMessage } from "@/lib/errors";
 import { clearResumeCursor, getResumeAfterSequence } from "./chat-resume";
 import type {
-  ChatSessionState,
   ConversationRequestOptions,
   ConversationRequestResult,
   ConversationResumeResult,
@@ -17,7 +16,11 @@ import type {
 import { ChatRequestFailure } from "./chat-session-types";
 
 type RequestContext = {
-  state: ChatSessionState;
+  applyDetail: (
+    detail: AIChatConversationDetail,
+    draftMessage: "preserve" | "reset",
+  ) => void;
+  setLoadError: (message: string) => void;
   signal: AbortSignal;
   isCurrent: () => boolean;
 };
@@ -30,28 +33,23 @@ type RecoveryRequestFailure = {
 export async function loadConversation(
   id: number,
   opts: ConversationRequestOptions | undefined,
-  { state, signal, isCurrent }: RequestContext,
+  { applyDetail, setLoadError, signal, isCurrent }: RequestContext,
 ): Promise<ConversationRequestResult> {
   try {
     const detail = await getAIChatConversation(id, { signal });
     if (signal.aborted || !isCurrent()) {
       return { kind: "cancelled" };
     }
-    state.setConversation(detail.conversation);
-    state.setMessages(detail.messages);
-    if (!opts?.silent) {
-      state.setLatestWorkoutDraftMessageId(null);
-    }
+    applyDetail(detail, opts?.silent ? "preserve" : "reset");
     if (!detail.active_run) {
       clearResumeCursor(id);
     }
-    state.setLoadError(null);
     return { kind: "loaded", detail };
   } catch (error) {
     if (signal.aborted || !isCurrent() || isAbortError(error)) {
       return { kind: "cancelled" };
     }
-    state.setLoadError(getErrorMessage(error));
+    setLoadError(getErrorMessage(error));
     return { kind: "failed", error: new ChatRequestFailure("load", error) };
   }
 }
@@ -60,7 +58,7 @@ export async function loadConversation(
 export async function recoverConversation(
   id: number,
   opts: ConversationRequestOptions | undefined,
-  { state, signal, isCurrent }: RequestContext,
+  { applyDetail, setLoadError, signal, isCurrent }: RequestContext,
 ): Promise<ConversationRequestResult> {
   let recoveryRequestError: RecoveryRequestFailure | null = null;
   let shouldRetryRecovery = false;
@@ -87,10 +85,7 @@ export async function recoverConversation(
     if (signal.aborted || !isCurrent()) {
       return { kind: "cancelled" };
     }
-    state.setConversation(detail.conversation);
-    state.setMessages(detail.messages);
-    state.setLatestWorkoutDraftMessageId(null);
-    state.setLoadError(null);
+    applyDetail(detail, "reset");
     return { kind: "loaded", detail };
   } catch (error) {
     if (signal.aborted || !isCurrent() || isAbortError(error)) {
@@ -100,7 +95,7 @@ export async function recoverConversation(
       cause: undefined,
     };
     if (!opts?.silent) {
-      state.setLoadError(getErrorMessage(recoveryFailure.cause ?? error));
+      setLoadError(getErrorMessage(recoveryFailure.cause ?? error));
     }
     return {
       kind: "failed",

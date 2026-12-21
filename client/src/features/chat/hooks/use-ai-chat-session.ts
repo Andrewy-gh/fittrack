@@ -1,20 +1,11 @@
 import {
   useCallback,
-  useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import type {
-  AIChatConversation,
-  AIChatMessage,
-} from "@/features/chat/api/ai-chat";
 import { ChatOperationController } from "../utils/chat-operation-controller";
-import type { ChatSessionState } from "../utils/chat-session-types";
-import { saveLatestWorkoutDraft as saveLatestWorkoutDraftRequest } from "../utils/chat-session-workout-draft";
-
 type UseAIChatSessionOptions = {
   userId?: string;
   conversationId: number | null;
@@ -25,6 +16,7 @@ type UseAIChatSessionOptions = {
   onConversationCreated: (conversationId: number) => Promise<void>;
 };
 
+/** Project one controller snapshot to the composer, conversation and workout controls. */
 export function useAIChatSession({
   userId = "",
   conversationId,
@@ -34,40 +26,12 @@ export function useAIChatSession({
   onNewConversationCreated,
   onConversationCreated,
 }: UseAIChatSessionOptions) {
-  const [conversation, setConversation] = useState<AIChatConversation | null>(
-    null,
-  );
-  const [messages, setMessages] = useState<AIChatMessage[]>([]);
-  const [prompt, setPromptState] = useState(initialPrompt);
-  const [isLoadingConversation, setIsLoadingConversation] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [isSavingWorkoutDraft, setIsSavingWorkoutDraft] = useState(false);
-  const [latestWorkoutDraftMessageId, setLatestWorkoutDraftMessageId] =
-    useState<number | null>(null);
   const callbacksRef = useRef({
     onPromptChange,
     onPromptStarted,
     onNewConversationCreated,
     onConversationCreated,
   });
-
-  const setPrompt = useCallback((value: string) => {
-    setPromptState(value);
-    callbacksRef.current.onPromptChange(value);
-  }, []);
-
-  const state = useMemo<ChatSessionState>(
-    () => ({
-      setConversation,
-      setMessages,
-      setPrompt: setPromptState,
-      setIsLoadingConversation,
-      setLoadError,
-      setIsSavingWorkoutDraft,
-      setLatestWorkoutDraftMessageId,
-    }),
-    [],
-  );
 
   useLayoutEffect(() => {
     callbacksRef.current = {
@@ -83,10 +47,10 @@ export function useAIChatSession({
     onPromptStarted,
   ]);
 
-  const controller = useMemo(
+  const [controller] = useState(
     () =>
       new ChatOperationController({
-        state,
+        initialPrompt,
         onConversationCreated: (createdConversationId) =>
           callbacksRef.current.onConversationCreated(createdConversationId),
         onPromptStarted: (startedConversationId) =>
@@ -94,7 +58,6 @@ export function useAIChatSession({
         onNewConversationCreated: (createdConversationId) =>
           callbacksRef.current.onNewConversationCreated(createdConversationId),
       }),
-    [state],
   );
 
   const operationSnapshot = useSyncExternalStore(
@@ -108,7 +71,22 @@ export function useAIChatSession({
     return () => controller.detach(attachment);
   }, [controller]);
 
-  useEffect(() => {
+  const {
+    conversation,
+    messages,
+    prompt,
+    latestWorkoutDraftMessageId,
+    status,
+  } = operationSnapshot.session;
+  const setPrompt = useCallback(
+    (value: string) => {
+      controller.setPrompt(value);
+      callbacksRef.current.onPromptChange(value);
+    },
+    [controller],
+  );
+
+  useLayoutEffect(() => {
     controller.handleRoute(conversationId, initialPrompt);
   }, [conversationId, controller, initialPrompt]);
 
@@ -124,13 +102,8 @@ export function useAIChatSession({
   );
 
   const saveLatestWorkoutDraft = useCallback(
-    () =>
-      saveLatestWorkoutDraftRequest({
-        userId,
-        conversation,
-        state,
-      }),
-    [conversation, state, userId],
+    () => controller.saveLatestWorkoutDraft(userId),
+    [controller, userId],
   );
 
   const isSubmitting = operationSnapshot.phase !== "idle";
@@ -144,10 +117,15 @@ export function useAIChatSession({
     messages,
     prompt,
     setPrompt,
-    isLoadingConversation,
+    isLoadingConversation: status.kind === "loading",
     isSubmitting,
-    loadError,
-    isSavingWorkoutDraft,
+    loadError:
+      status.kind === "error"
+        ? status.message
+        : status.kind === "saving"
+          ? status.loadError
+          : null,
+    isSavingWorkoutDraft: status.kind === "saving",
     latestWorkoutDraftMessageId,
     resetConversation: controller.resetConversation,
     submitPrompt,
