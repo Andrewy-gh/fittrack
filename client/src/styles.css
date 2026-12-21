@@ -235,6 +235,21 @@ code {
   }
 }
 
+/* Keep fixed dialogs centered and bounded within the visual viewport when the
+   mobile on-screen keyboard opens (unlayered so it overrides Tailwind utilities
+   such as top-[50%] and consumer max-h-[85dvh] / max-h-[90dvh] overrides). */
+[data-dialog-viewport-active="true"] {
+  --dialog-safe-top: max(
+    var(--dialog-viewport-top, 0px),
+    env(safe-area-inset-top, 0px)
+  );
+  top: calc((var(--dialog-safe-top) + var(--dialog-viewport-bottom)) / 2);
+  max-height: max(
+    0px,
+    calc(var(--dialog-viewport-bottom) - var(--dialog-safe-top) - 2rem)
+  );
+}
+
 @layer base {
   * {
     @apply border-border outline-ring;
