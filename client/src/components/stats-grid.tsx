@@ -19,11 +19,16 @@ export type StatsCardItem = {
 export interface StatsGridProps {
   items: StatsCardItem[];
   columns?: 2 | 3 | 4;
+  cardClassName?: string;
 }
 
 const defaultFormatter = (value: StatsValue) => String(value);
 
-export function StatsGrid({ items, columns = 2 }: StatsGridProps) {
+export function StatsGrid({
+  items,
+  columns = 2,
+  cardClassName,
+}: StatsGridProps) {
   const columnClass =
     columns === 3
       ? "grid-cols-1 sm:grid-cols-3"
@@ -40,7 +45,7 @@ export function StatsGrid({ items, columns = 2 }: StatsGridProps) {
           : defaultFormatter(item.value);
         return (
           <Card
-            className="gap-1.5 p-4"
+            className={`gap-1.5 p-4 ${cardClassName ?? ""}`}
             key={item.label}
           >
             <div className="flex items-center gap-2 text-muted-foreground">

@@ -19,6 +19,7 @@ export function AnalyticsSummaryCards({ summary }: AnalyticsSummaryCardsProps) {
   return (
     <StatsGrid
       columns={4}
+      cardClassName="xl:px-3"
       items={[
         {
           label: "Workouts (30d)",
