@@ -13,6 +13,7 @@ function contributionDays(
 
 describe("analytics workout helpers", () => {
   it("builds workout volume buckets for focus-filtered chart ranges", () => {
+    const today = new Date(2026, 2, 23, 12); // March 23 at local noon.
     const days = contributionDays([
       {
         date: "2026-03-21",
@@ -55,14 +56,7 @@ describe("analytics workout helpers", () => {
       },
     ]);
 
-    expect(
-      buildWorkoutVolumeChartData(
-        days,
-        "W",
-        "Push",
-        new Date("2026-03-23T12:00:00.000Z"),
-      ),
-    ).toEqual([
+    expect(buildWorkoutVolumeChartData(days, "W", "Push", today)).toEqual([
       {
         x: "2026-03-17",
         date: "2026-03-17",
@@ -108,12 +102,9 @@ describe("analytics workout helpers", () => {
     ]);
 
     expect(
-      buildWorkoutVolumeChartData(
-        days,
-        "M",
-        "Push",
-        new Date("2026-03-23T12:00:00.000Z"),
-      ).every((point) => point.focusType === undefined),
+      buildWorkoutVolumeChartData(days, "M", "Push", today).every(
+        (point) => point.focusType === undefined,
+      ),
     ).toBe(true);
   });
 
