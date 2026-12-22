@@ -29,7 +29,10 @@ export function WorkoutVolumeChart({
   const [selectedFocus, setSelectedFocus] = useState(ALL_FOCUS_VALUE);
 
   const activeFocus =
-    selectedFocus === ALL_FOCUS_VALUE ? undefined : selectedFocus;
+    selectedFocus !== ALL_FOCUS_VALUE &&
+    focusValues.includes(selectedFocus.slice(1))
+      ? selectedFocus.slice(1)
+      : undefined;
   const chartData = buildWorkoutVolumeChartData(
     data.days,
     selectedRange,
@@ -57,7 +60,7 @@ export function WorkoutVolumeChart({
           </div>
 
           <Select
-            value={selectedFocus}
+            value={activeFocus ? selectedFocus : ALL_FOCUS_VALUE}
             onValueChange={setSelectedFocus}
           >
             <SelectTrigger
@@ -71,7 +74,7 @@ export function WorkoutVolumeChart({
               {focusValues.map((focus) => (
                 <SelectItem
                   key={focus}
-                  value={focus}
+                  value={`:${focus}`}
                 >
                   {focus}
                 </SelectItem>

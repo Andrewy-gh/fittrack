@@ -1,5 +1,5 @@
 import { transferableAbortController } from "node:util";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -19,7 +19,14 @@ import { client } from "@/client/client.gen";
 import { queryClient } from "@/lib/api/api";
 import "../test/preload-workout-fields";
 import { createAppRouter } from "@/router";
-import { getWorkoutByIdQueryOptions } from "../api/workout-query-options";
+import userEvent from "@testing-library/user-event";
+import { WorkoutsPage } from "./workouts-page";
+import { workoutsSearchValidator } from "@/lib/route-search-validation";
+import {
+  getWorkoutsFocusQueryOptions,
+  getWorkoutContributionQueryOptions,
+  getWorkoutByIdQueryOptions,
+} from "../api/workout-query-options";
 import {
   EditWorkoutRouteComposition,
   preloadEditWorkoutRouteData,
@@ -65,6 +72,12 @@ let serverSets = [row];
 const originalConfig = client.getConfig();
 
 beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  vi.stubGlobal("scrollTo", () => {});
   queryClient.clear();
   queryClient.setDefaultOptions({
     queries: { retry: false, staleTime: Infinity },
@@ -87,6 +100,112 @@ afterEach(() => {
   queryClient.clear();
   client.setConfig(originalConfig);
   vi.unstubAllGlobals();
+});
+
+it("previews all matching workouts, cancels locally, then refreshes the active filter, picker and analytics after a merge", async () => {
+  const actor = userEvent.setup();
+  const writes: unknown[] = [];
+  let names = [...Array<string>(11).fill("Push"), "all", "Other"];
+  client.setConfig({
+    fetch: async (req) => {
+      if (!(req instanceof Request)) throw new Error("Expected Request");
+      switch (new URL(req.url).pathname) {
+        case "/api/assistant-drafts":
+          return Response.json([]);
+        case "/api/workouts":
+          return Response.json(
+            names.map((workout_focus, id) => ({
+              id: id + 1,
+              workout_focus,
+              date: row.workout_date,
+              created_at: row.workout_date,
+              user_id: user.id,
+            })),
+          );
+        case "/api/workouts/focus-values":
+          return Response.json([...new Set(names)]);
+        case "/api/workouts/contribution-data":
+          return Response.json({ days: [{ workouts: [{ focus: names[0] }] }] });
+        case "/api/workouts/focus-values/rename":
+          writes.push(await req.json());
+          names = names.map((name) => (name === "Push" ? "all" : name));
+          return new Response(null, { status: 204 });
+        default:
+          throw new Error("Unexpected request");
+      }
+    },
+  });
+  const suggestions = () =>
+    queryClient.fetchQuery(getWorkoutsFocusQueryOptions(user));
+  const analytics = () =>
+    queryClient.fetchQuery(getWorkoutContributionQueryOptions(user));
+  expect(await suggestions()).toContain("Push");
+  expect(await analytics()).toMatchObject({
+    days: [{ workouts: [{ focus: "Push" }] }],
+  });
+  const root = createRootRoute();
+  const list = createRoute({
+    getParentRoute: () => root,
+    path: "/workouts/",
+    validateSearch: workoutsSearchValidator,
+    component: () => (
+      <WorkoutsPage
+        user={user}
+        search={list.useSearch()}
+      />
+    ),
+  });
+  const router = createRouter({
+    routeTree: root.addChildren([list]),
+    history: createMemoryHistory({
+      initialEntries: ["/workouts?focusArea=Push&itemsPerPage=10"],
+    }),
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  async function review(name: string) {
+    await actor.click(
+      await screen.findByRole("button", { name: "Rename focus" }),
+    );
+    const input = screen.getByLabelText("New name");
+    await actor.type(input, name);
+    await actor.click(screen.getByRole("button", { name: "Review changes" }));
+    expect(screen.getByText("11 saved workouts")).toBeVisible();
+  }
+  await review("Upper");
+  await actor.keyboard("{Enter}");
+  expect(writes).toEqual([]);
+  const wasOnline = onlineManager.isOnline();
+  try {
+    act(() => onlineManager.setOnline(false));
+    await actor.click(screen.getByRole("button", { name: "Confirm rename" }));
+    expect(screen.getByText(/You’re offline/)).toBeVisible();
+    await actor.click(screen.getByRole("button", { name: "Cancel" }));
+  } finally {
+    act(() => onlineManager.setOnline(wasOnline));
+  }
+  await review("all");
+  expect(writes).toEqual([]);
+  await actor.click(screen.getByRole("button", { name: "Confirm merge" }));
+  await waitFor(() =>
+    expect(router.state.location.search).toMatchObject({ exactFocus: "all" }),
+  );
+  expect(writes).toEqual([
+    { source: "Push", destination: "all", expectedCount: 11 },
+  ]);
+  expect(screen.queryByText("OTHER")).not.toBeInTheDocument();
+  expect(await suggestions()).toEqual(["all", "Other"]);
+  expect(await analytics()).toMatchObject({
+    days: [{ workouts: [{ focus: "all" }] }],
+  });
+  await actor.click(screen.getByRole("button", { name: "Rename focus" }));
+  expect(screen.getByLabelText("Saved focus")).toHaveValue("all");
+  expect(
+    screen.queryByRole("option", { name: /Push/ }),
+  ).not.toBeInTheDocument();
 });
 
 async function warmWorkout() {
@@ -142,12 +261,6 @@ it("direct edit navigation does not offer stale exercises or saving after anothe
 });
 
 it("keeps Edit available after hover and opens the editor with fresh sets on click", async () => {
-  vi.stubGlobal("matchMedia", () => ({
-    matches: false,
-    addEventListener() {},
-    removeEventListener() {},
-  }));
-  vi.stubGlobal("scrollTo", () => {});
   const router = createAppRouter(user);
   router.update({
     history: createMemoryHistory({ initialEntries: ["/workouts/42"] }),

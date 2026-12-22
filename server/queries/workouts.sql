@@ -77,6 +77,17 @@ DELETE FROM workout
 WHERE id = $1 
   AND user_id = $2;
 
+-- name: RenameWorkoutFocus :execrows
+-- Count the unmodified statement snapshot. FOR UPDATE here could recheck
+-- departures after waiting but miss arrivals, yielding a count that never held.
+UPDATE workout
+SET workout_focus = sqlc.arg(destination)::text, updated_at = NOW()
+WHERE workout.user_id = sqlc.arg(user_id)
+  AND workout.workout_focus = sqlc.arg(source)::text
+  AND (SELECT count(*) FROM workout AS snapshot
+       WHERE snapshot.user_id = sqlc.arg(user_id)
+         AND snapshot.workout_focus = sqlc.arg(source)::text) = sqlc.arg(expected_count)::bigint;
+
 -- name: ListWorkoutFocusValues :many
 SELECT DISTINCT workout_focus
 FROM workout

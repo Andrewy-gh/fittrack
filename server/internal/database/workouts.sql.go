@@ -511,6 +511,38 @@ func (q *Queries) ListWorkouts(ctx context.Context, userID string) ([]ListWorkou
 	return items, nil
 }
 
+const renameWorkoutFocus = `-- name: RenameWorkoutFocus :execrows
+UPDATE workout
+SET workout_focus = $1::text, updated_at = NOW()
+WHERE workout.user_id = $2
+  AND workout.workout_focus = $3::text
+  AND (SELECT count(*) FROM workout AS snapshot
+       WHERE snapshot.user_id = $2
+         AND snapshot.workout_focus = $3::text) = $4::bigint
+`
+
+type RenameWorkoutFocusParams struct {
+	Destination   string `json:"destination"`
+	UserID        string `json:"user_id"`
+	Source        string `json:"source"`
+	ExpectedCount int64  `json:"expected_count"`
+}
+
+// Count the unmodified statement snapshot. FOR UPDATE here could recheck
+// departures after waiting but miss arrivals, yielding a count that never held.
+func (q *Queries) RenameWorkoutFocus(ctx context.Context, arg RenameWorkoutFocusParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renameWorkoutFocus,
+		arg.Destination,
+		arg.UserID,
+		arg.Source,
+		arg.ExpectedCount,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setWorkoutDateIntent = `-- name: SetWorkoutDateIntent :exec
 UPDATE workout
 SET date_intent = $1::text, calendar_date = $2::date

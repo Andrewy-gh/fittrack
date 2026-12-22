@@ -20,6 +20,7 @@ import { useWorkoutDraftStatus } from "@/lib/local-storage";
 import { WorkoutResumeBar } from "../components/workout-resume-bar";
 import { AssistantDrafts } from "@/features/workouts/components/assistant-drafts";
 import { WorkoutSummaryCards } from "@/features/workouts/components/workout-summary-cards";
+import { RenameWorkoutFocus } from "../components/rename-workout-focus";
 import { RecentWorkoutsList } from "@/features/workouts/components/recent-workouts-list";
 import {
   filterWorkoutsByFocus,
@@ -31,6 +32,7 @@ import {
 export type WorkoutsSearch = {
   draft?: string;
   focusArea?: string;
+  exactFocus?: string;
   sortOrder?: "asc" | "desc";
   itemsPerPage?: number;
   page?: number;
@@ -43,7 +45,11 @@ export function WorkoutsPage({
   user: ApplicationUser | null;
   search: WorkoutsSearch;
 }) {
-  const { focusArea, sortOrder, itemsPerPage, page } = search;
+  const { sortOrder, itemsPerPage, page } = search;
+  // Older links used focusArea=all for the unfiltered view.
+  const focusArea =
+    search.exactFocus ??
+    (search.focusArea === "all" ? undefined : search.focusArea);
   const navigate = useNavigate({ from: "/workouts/" });
 
   const { data: workouts } = useSuspenseQuery(getWorkoutListQueryOptions(user));
@@ -53,13 +59,15 @@ export function WorkoutsPage({
   );
 
   const newWorkoutLink = "/workouts/new";
-  const normalizedFocusArea = focusArea ?? "all";
   const normalizedSortOrder = sortOrder ?? "desc";
   const normalizedItemsPerPage = [10, 20, 50].includes(itemsPerPage ?? 10)
     ? (itemsPerPage ?? 10)
     : 10;
 
   const focusAreas = useMemo(() => getFocusAreas(workouts), [workouts]);
+  // Keep the "all" control distinct from a saved focus literally named "all".
+  const normalizedFocusArea =
+    focusArea && focusAreas.includes(focusArea) ? focusArea : "";
   const filteredWorkouts = useMemo(
     () => filterWorkoutsByFocus(workouts, normalizedFocusArea),
     [normalizedFocusArea, workouts],
@@ -132,12 +140,35 @@ export function WorkoutsPage({
           aria-labelledby="recent-workouts-heading"
           className="space-y-4"
         >
-          <h2
-            id="recent-workouts-heading"
-            className="text-xl font-semibold"
-          >
-            Recent Workouts
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2
+              id="recent-workouts-heading"
+              className="text-xl font-semibold"
+            >
+              Recent Workouts
+            </h2>
+            {user && focusAreas.length > 0 && (
+              <RenameWorkoutFocus
+                key={user.id}
+                userId={user.id}
+                workouts={workouts}
+                names={focusAreas}
+                activeFocus={normalizedFocusArea}
+                onChanged={({ source, destination }) => {
+                  if (focusArea === source)
+                    void navigate({
+                      replace: true,
+                      search: (prev) => ({
+                        ...prev,
+                        focusArea: undefined,
+                        exactFocus: destination,
+                        page: 1,
+                      }),
+                    });
+                }}
+              />
+            )}
+          </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
@@ -148,12 +179,13 @@ export function WorkoutsPage({
                 Focus Area
               </Label>
               <Select
-                value={normalizedFocusArea}
+                value={normalizedFocusArea ? `:${normalizedFocusArea}` : "all"}
                 onValueChange={(value) =>
                   navigate({
                     search: (prev) => ({
                       ...prev,
-                      focusArea: value,
+                      focusArea: undefined,
+                      exactFocus: value === "all" ? undefined : value.slice(1),
                       page: 1,
                     }),
                   })
@@ -170,7 +202,7 @@ export function WorkoutsPage({
                   {focusAreas.map((focus) => (
                     <SelectItem
                       key={focus}
-                      value={focus}
+                      value={`:${focus}`}
                     >
                       {focus}
                     </SelectItem>

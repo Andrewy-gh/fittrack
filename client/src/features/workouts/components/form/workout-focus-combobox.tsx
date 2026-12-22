@@ -28,9 +28,13 @@ export default function WorkoutFocusCombobox({
   const [selectedWorkoutFocus, setSelectedWorkoutFocus] =
     useState<WorkoutFocus>();
 
-  // Working list of workout focus values that can include both DB and manually created ones
-  const [workingWorkoutsFocus, setWorkingWorkoutsFocus] =
-    useState<WorkoutFocus[]>(workoutsFocus);
+  const [localOptions, setLocalOptions] = useState<WorkoutFocus[]>([]);
+  const workingWorkoutsFocus = [
+    ...workoutsFocus,
+    ...localOptions.filter(
+      (option) => !workoutsFocus.some((saved) => saved.name === option.name),
+    ),
+  ];
 
   function handleSelect(option: WorkoutFocus) {
     setSelectedWorkoutFocus(option);
@@ -39,7 +43,7 @@ export default function WorkoutFocusCombobox({
   function handleAppendGroup(name: string) {
     // For new workout focus values, just add them to the working list
     const newWorkoutFocus = { name };
-    setWorkingWorkoutsFocus((prev) => [...prev, newWorkoutFocus]);
+    setLocalOptions((prev) => [...prev, newWorkoutFocus]);
     handleSelect(newWorkoutFocus);
   }
 
@@ -119,7 +123,11 @@ export default function WorkoutFocusCombobox({
       <DialogContent className="w-[90vw] max-w-md sm:max-w-lg mx-auto">
         <DialogHeader>
           <DialogTitle>Workout Focus</DialogTitle>
-          <DialogDescription>What are you working on today?</DialogDescription>
+          <DialogDescription>
+            Suggestions come from your saved workouts. Changing the focus here
+            affects only this workout. To rename a focus across history, go to
+            Workouts.
+          </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-4">
           <GenericCombobox

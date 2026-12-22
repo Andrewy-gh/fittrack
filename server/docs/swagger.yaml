@@ -1216,6 +1216,21 @@ definitions:
       latestWorkoutNote:
         $ref: '#/definitions/workout.LatestWorkoutNoteResponse'
     type: object
+  workout.RenameFocusRequest:
+    properties:
+      destination:
+        maxLength: 256
+        type: string
+      expectedCount:
+        type: integer
+      source:
+        maxLength: 256
+        type: string
+    required:
+    - destination
+    - expectedCount
+    - source
+    type: object
   workout.SetInput:
     properties:
       reps:
@@ -3468,6 +3483,43 @@ paths:
       security:
       - StackAuth: []
       summary: List workout focus values
+      tags:
+      - workouts
+  /workouts/focus-values/rename:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Confirmed focus change and matching workout count
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/workout.RenameFocusRequest'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Focus changed
+        "400":
+          description: Invalid focus change
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "409":
+          description: Matching count changed
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - StackAuth: []
+      summary: Rename an exact focus across the authenticated user's saved workouts
       tags:
       - workouts
   /workouts/new-workout-context:

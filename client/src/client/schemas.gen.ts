@@ -1693,6 +1693,24 @@ export const workout_NewWorkoutContextResponseSchema = {
   },
 } as const;
 
+export const workout_RenameFocusRequestSchema = {
+  type: "object",
+  required: ["destination", "expectedCount", "source"],
+  properties: {
+    destination: {
+      type: "string",
+      maxLength: 256,
+    },
+    expectedCount: {
+      type: "integer",
+    },
+    source: {
+      type: "string",
+      maxLength: 256,
+    },
+  },
+} as const;
+
 export const workout_SetInputSchema = {
   type: "object",
   required: ["reps", "setType"],

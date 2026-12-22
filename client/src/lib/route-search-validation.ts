@@ -36,6 +36,7 @@ export const workoutsSearchValidator = valibotValidator(
   v.object({
     draft: v.optional(v.string()),
     focusArea: v.optional(v.string()),
+    exactFocus: v.optional(v.string()),
     sortOrder: optionalSortOrderSearchParam,
     itemsPerPage: optionalPositiveIntegerSearchParam,
     page: optionalPositiveIntegerSearchParam,

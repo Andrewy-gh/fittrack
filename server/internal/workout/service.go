@@ -27,6 +27,7 @@ type WorkoutRepository interface {
 	GetLatestWorkoutNote(ctx context.Context, userID string) (db.GetLatestWorkoutNoteRow, error)
 	GetWorkout(ctx context.Context, id int32, userID string) (db.Workout, error)
 	GetWorkoutWithSets(ctx context.Context, id int32, userID string) ([]db.GetWorkoutWithSetsRow, error)
+	RenameWorkoutFocus(context.Context, string, RenameFocusRequest) (int64, error)
 	ListWorkoutFocusValues(ctx context.Context, userID string) ([]string, error)
 	GetContributionData(ctx context.Context, userID string) ([]db.GetContributionDataRow, error)
 	SaveWorkout(ctx context.Context, reformatted *ReformattedRequest, userID string) error

@@ -128,8 +128,10 @@ export function EditWorkoutPage({
         durationSeconds: value.durationSeconds,
         exercises: value.exercises,
         notes: value.notes?.trim(),
-        workoutFocus: value.workoutFocus?.trim(),
       };
+      // Omit an untouched focus: another tab may have renamed it meanwhile.
+      if (!user || value.workoutFocus !== initialValues.workoutFocus)
+        trimmedValue.workoutFocus = value.workoutFocus?.trim();
       if (value.dateIntent !== undefined)
         trimmedValue.dateIntent = value.dateIntent;
       await updateWorkoutMutation.mutateAsync(
