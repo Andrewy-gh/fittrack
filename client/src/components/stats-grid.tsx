@@ -1,5 +1,6 @@
 import { Card } from "@/components/ui/card";
 import { type LucideIcon } from "lucide-react";
+import type { ReactElement } from "react";
 import { formatWeight } from "@/lib/utils";
 
 export type StatsValue = string | number;
@@ -9,7 +10,7 @@ export type StatsCardItem = {
   value: StatsValue;
   icon: LucideIcon;
   helperText?: string;
-  valueSuffix?: string;
+  valueSuffix?: string | ReactElement;
   hideLabelOnMobile?: boolean;
   labelShort?: string;
   valueFormatter?: (value: StatsValue) => string;
@@ -18,11 +19,16 @@ export type StatsCardItem = {
 export interface StatsGridProps {
   items: StatsCardItem[];
   columns?: 2 | 3 | 4;
+  cardClassName?: string;
 }
 
 const defaultFormatter = (value: StatsValue) => String(value);
 
-export function StatsGrid({ items, columns = 2 }: StatsGridProps) {
+export function StatsGrid({
+  items,
+  columns = 2,
+  cardClassName,
+}: StatsGridProps) {
   const columnClass =
     columns === 3
       ? "grid-cols-1 sm:grid-cols-3"
@@ -39,7 +45,7 @@ export function StatsGrid({ items, columns = 2 }: StatsGridProps) {
           : defaultFormatter(item.value);
         return (
           <Card
-            className="gap-1.5 p-4"
+            className={`gap-1.5 p-4 ${cardClassName ?? ""}`}
             key={item.label}
           >
             <div className="flex items-center gap-2 text-muted-foreground">
@@ -64,7 +70,7 @@ export function StatsGrid({ items, columns = 2 }: StatsGridProps) {
             </div>
             <div className="text-2xl text-card-foreground font-bold tabular-nums tracking-tight">
               {formattedValue}
-              {item.valueSuffix ? ` ${item.valueSuffix}` : ""}
+              {item.valueSuffix && <> {item.valueSuffix}</>}
             </div>
             {item.helperText && (
               <div className="text-xs text-muted-foreground">
