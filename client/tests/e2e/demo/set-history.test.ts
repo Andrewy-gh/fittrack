@@ -1,9 +1,11 @@
 import { expect, test } from "@playwright/test";
+import { e2eFrontendMode } from "../../../scripts/local-server-config";
 
 test.use({ viewport: { width: 320, height: 720 }, hasTouch: true });
 
 test("keeps recent sets with their workout, in order, and links to the full history", async ({
   page,
+  context,
 }) => {
   await page.goto("/workouts");
   await expect(
@@ -80,6 +82,11 @@ test("keeps recent sets with their workout, in order, and links to the full hist
       exercises: [{ name: "Bench Press", sets: [] }],
     });
   });
+  // Only the production build installs a worker to serve the detail route offline.
+  const preview = e2eFrontendMode() === "preview";
+  if (preview) {
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  }
   await page.goto("/workouts/new?exerciseIndex=0");
   const recent = page.getByRole("region", { name: "Recent Sets" });
   await expect(recent.getByRole("link")).toHaveText([
@@ -135,12 +142,14 @@ test("keeps recent sets with their workout, in order, and links to the full hist
     document.documentElement.style.fontSize = "";
   });
 
+  if (preview) await context.setOffline(true);
   await recent
     .getByRole("link", { name: "Wed 12/09/2026, workout 70" })
     .click();
-  await expect(
-    page.getByRole("table", { name: "Bench Press sets" }),
-  ).toContainText("125 lb");
+  const detail = page.getByRole("table", { name: "Bench Press sets" });
+  await expect(detail).toContainText("125 lb");
+  await expect(detail.getByRole("cell", { name: "1:45 rest" })).toBeVisible();
+  if (preview) await context.setOffline(false);
   await checkWidth();
   await page.getByRole("link", { name: "Bench Press", exact: true }).click();
   for (const id of [69, 70]) {

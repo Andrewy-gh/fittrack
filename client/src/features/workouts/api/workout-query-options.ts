@@ -29,7 +29,11 @@ export function getWorkoutByIdQueryOptions(
 ) {
   return user
     ? normalizeQueryOptions(workoutQueryOptions(workoutId, user.id), user.id)
-    : normalizeQueryOptions(getDemoWorkoutsByIdQueryOptions(workoutId));
+    : {
+        ...normalizeQueryOptions(getDemoWorkoutsByIdQueryOptions(workoutId)),
+        // Guest detail reads local storage, so it need not wait for connectivity.
+        networkMode: "always" as const,
+      };
 }
 
 export function getNewWorkoutContextQueryOptions(user: WorkoutQueryUser) {
