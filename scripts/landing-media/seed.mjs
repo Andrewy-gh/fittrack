@@ -1,5 +1,5 @@
-/** Seed twelve weeks of guest data relative to the fixed capture clock. */
-export function buildSeed(now) {
+/** Seed guest workout history relative to the fixed capture clock. */
+export function buildSeed(now, { includeOlderHistory = false } = {}) {
   const userId = "demo-user";
   const at = (daysAgo, hour = 18) => {
     const d = new Date(now);
@@ -7,6 +7,15 @@ export function buildSeed(now) {
     d.setUTCHours(hour, 15, 0, 0);
     return d;
   };
+  // At 390 CSS pixels the Analytics section fits 22 whole calendar columns.
+  const olderOffsets = [];
+  if (includeOlderHistory) {
+    const gaps = [3, 2, 4, 2, 3, 2];
+    for (let d = 148, i = 0; d > 83; d -= gaps[i++ % gaps.length]) {
+      olderOffsets.push(d);
+    }
+  }
+  const catalogDate = at((olderOffsets[0] ?? 81) + 5).toISOString();
   const exercises = [
     "Barbell Squat",
     "Bench Press",
@@ -18,8 +27,8 @@ export function buildSeed(now) {
     id: i + 1,
     name,
     user_id: userId,
-    created_at: at(86).toISOString(),
-    updated_at: at(86).toISOString(),
+    created_at: catalogDate,
+    updated_at: catalogDate,
   }));
 
   const offsets = [];
@@ -37,9 +46,13 @@ export function buildSeed(now) {
     [offsets.length - 5]: "Deadlift grip slipping on set 3, use chalk.",
   };
 
-  offsets.forEach((daysAgo, i) => {
-    const workoutId = i + 1;
-    const t = i / (offsets.length - 1);
+  [...olderOffsets, ...offsets].forEach((daysAgo, index) => {
+    const workoutId = index + 1;
+    const i = index - olderOffsets.length;
+    const isOlder = i < 0;
+    const t = isOlder ? i / olderOffsets.length / 2 : i / (offsets.length - 1);
+    const setCount = isOlder ? [2, 4, 3, 3, 4][index % 5] : 3;
+    const accessoryIndex = isOlder ? index : i;
     const upper = (offsets.length - 1 - i) % 2 === 0;
     const created = at(daysAgo).toISOString();
     workouts.push({
@@ -55,7 +68,9 @@ export function buildSeed(now) {
       ? [
           [2, lerp(165, 190, t), 5, 135],
           [4, lerp(95, 115, t), 6, 65],
-          i % 4 < 2 ? [6, lerp(135, 155, t), 8] : [5, undefined, 6 + Math.round(t * 4)],
+          accessoryIndex % 4 < 2
+            ? [6, lerp(135, 155, t), 8]
+            : [5, undefined, 6 + Math.round(t * 4)],
         ]
       : [
           [1, lerp(205, 245, t), 5, 135],
@@ -77,8 +92,8 @@ export function buildSeed(now) {
           created_at: created,
         });
       if (warmup) push(warmup, 8, "warmup");
-      for (let s = 0; s < 3; s++) {
-        push(weight, s === 2 && i % 3 === 1 ? reps - 1 : reps, "working");
+      for (let s = 0; s < setCount; s++) {
+        push(weight, s === setCount - 1 && i % 3 === 1 ? reps - 1 : reps, "working");
       }
     });
   });
