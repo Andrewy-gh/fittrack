@@ -7,7 +7,13 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster, toast } from "sonner";
 import { client } from "@/client/client.gen";
@@ -57,7 +63,17 @@ beforeEach(() => {
   queryClient.setDefaultOptions({ queries: { retry: false } });
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   Element.prototype.scrollIntoView = vi.fn();
-  vi.useFakeTimers({ toFake: ["Date"] });
+  // Keep Sonner's callbacks on a suite-owned clock while RTL's async queries run.
+  vi.useFakeTimers({
+    shouldAdvanceTime: true,
+    toFake: [
+      "Date",
+      "setTimeout",
+      "clearTimeout",
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+    ],
+  });
   vi.setSystemTime(new Date("2026-09-23T12:00:00Z"));
   vi.stubGlobal(
     "ResizeObserver",
@@ -76,12 +92,20 @@ beforeEach(() => {
     })),
   );
 });
-afterEach(() => {
-  toast.dismiss();
-  queryClient.clear();
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
+afterEach(async () => {
+  try {
+    // Unsubscribe the Toaster before clearing Sonner's singleton toast state.
+    cleanup();
+    toast.dismiss();
+    queryClient.clear();
+    // Sonner's action exit timer can still call React after unmount. Run it
+    // (and any pending toast deliveries) while jsdom's window still exists.
+    await vi.runAllTimersAsync();
+  } finally {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
 });
 
 async function mountSavedWorkout(
@@ -297,6 +321,8 @@ describe("Saved workout assessment destination", () => {
       true,
       true,
     );
+    // The action dismisses the success toast, so assert it before clicking.
+    expect(screen.getByText("Workout saved successfully")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "View assessment" }));
     await waitFor(
       () =>
@@ -306,6 +332,5 @@ describe("Saved workout assessment destination", () => {
       { timeout: 4000 },
     );
     expect(router.state.location.pathname).toBe("/workouts/new");
-    expect(screen.getByText("Workout saved successfully")).toBeInTheDocument();
   });
 });
