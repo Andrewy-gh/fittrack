@@ -1,4 +1,4 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -9,7 +9,9 @@ import {
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import * as sdk from "@/client/sdk.gen";
+import { client } from "@/client/client.gen";
+import { ExerciseDetailPage } from "@/features/exercises/pages/exercise-detail-page";
+import { ExercisesPage } from "@/features/exercises/pages/exercises-page";
 import { queryClient } from "@/lib/api/api";
 import {
   clearDemoData,
@@ -18,27 +20,50 @@ import {
 } from "@/lib/demo-data/storage";
 import { ExerciseList } from "./exercise-list";
 
-vi.mock(import("@/client/sdk.gen"), async (importOriginal) => ({
-  ...(await importOriginal()),
-  postExercises: vi.fn(),
-}));
+const originalConfig = client.getConfig();
+const fetchExercise = vi.fn<typeof fetch>(async () => {
+  throw new Error("Unexpected exercise request");
+});
 
 function mount(userId?: string) {
+  if (userId) {
+    vi.stubEnv("VITE_E2E_LOCAL_AUTH_ENABLED", "true");
+    localStorage.setItem(
+      "fittrack-local-e2e-auth",
+      JSON.stringify({
+        userId,
+        email: "owner@example.test",
+        displayName: "Owner",
+      }),
+    );
+  }
   const root = createRootRoute();
   const list = createRoute({
     getParentRoute: () => root,
     path: "/exercises",
-    component: () => (
-      <ExerciseList
-        exercises={getAllExercises()}
-        userId={userId}
-      />
-    ),
+    component: () =>
+      userId ? (
+        <ExerciseList
+          exercises={getAllExercises()}
+          userId={userId}
+        />
+      ) : (
+        <ExercisesPage user={null} />
+      ),
   });
   const detail = createRoute({
     getParentRoute: () => root,
     path: "/exercises/$exerciseId",
-    component: () => <h1>Exercise page</h1>,
+    loader: ({ params }) => Number(params.exerciseId),
+    component: () =>
+      userId ? (
+        <h1>Exercise page</h1>
+      ) : (
+        <ExerciseDetailPage
+          exerciseId={detail.useLoaderData()}
+          user={null}
+        />
+      ),
   });
   const router = createRouter({
     routeTree: root.addChildren([list, detail]),
@@ -52,17 +77,30 @@ function mount(userId?: string) {
   return router;
 }
 
+const wasOnline = onlineManager.isOnline();
+
 beforeEach(() => {
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  client.setConfig({ fetch: fetchExercise });
   initializeDemoData();
 });
 afterEach(() => {
   clearDemoData();
   queryClient.clear();
-  vi.mocked(sdk.postExercises).mockReset();
+  onlineManager.setOnline(wasOnline);
+  client.setConfig(originalConfig);
+  fetchExercise.mockReset();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
-it("adds a searched-for exercise in demo mode and opens it", async () => {
+it("adds a searched-for exercise offline in demo mode and opens it", async () => {
   const user = userEvent.setup();
   const router = mount();
 
@@ -70,22 +108,56 @@ it("adds a searched-for exercise in demo mode and opens it", async () => {
     await screen.findByLabelText("Search exercises"),
     " Zercher Squat ",
   );
+  act(() => onlineManager.setOnline(false));
   await user.click(screen.getByRole("button", { name: "Add Exercise" }));
   expect(screen.getByLabelText("Exercise name")).toHaveValue("Zercher Squat");
   await user.click(screen.getByRole("button", { name: "Add" }));
 
-  await screen.findByRole("heading", { name: "Exercise page" });
+  await screen.findByRole("heading", { name: "Zercher Squat" });
   const added = getAllExercises().find(({ name }) => name === "Zercher Squat");
   expect(added).toBeDefined();
   expect(router.state.location.pathname).toBe(`/exercises/${added?.id}`);
-  expect(sdk.postExercises).not.toHaveBeenCalled();
+  expect(fetchExercise).not.toHaveBeenCalled();
+
+  act(() => router.history.back());
+  expect(
+    await screen.findByRole("link", { name: "Zercher Squat" }),
+  ).toBeVisible();
+});
+
+it("explains how to retry a signed-in offline save and allows Escape to cancel", async () => {
+  const user = userEvent.setup();
+  mount("owner");
+  const trigger = await screen.findByRole("button", { name: "Add Exercise" });
+  act(() => onlineManager.setOnline(false));
+  await user.click(trigger);
+  const name = screen.getByRole("textbox", { name: "Exercise name" });
+  await user.type(name, "Zercher Squat{Enter}");
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    /offline.*reconnect.*try again/i,
+  );
+  expect(name).toHaveValue("Zercher Squat");
+  expect(name).not.toHaveAttribute("readonly");
+  expect(screen.getByRole("button", { name: "Add" })).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(trigger).toHaveFocus());
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+  await act(async () => onlineManager.setOnline(true));
+  expect(fetchExercise).not.toHaveBeenCalled();
 });
 
 it("explains missing, duplicate and overlong names without saving", async () => {
   const user = userEvent.setup();
   mount("owner");
   const before = getAllExercises();
-  const existing = before[0].name;
+  const existing = before[0]?.name;
+  if (!existing) throw new Error("Expected a seeded exercise");
 
   await user.click(await screen.findByRole("button", { name: "Add Exercise" }));
   const name = screen.getByLabelText("Exercise name");
@@ -107,7 +179,7 @@ it("explains missing, duplicate and overlong names without saving", async () => 
   expect(name).toHaveAccessibleDescription(
     "Exercise name must be 256 characters or less.",
   );
-  expect(sdk.postExercises).not.toHaveBeenCalled();
+  expect(fetchExercise).not.toHaveBeenCalled();
 });
 
 it("returns focus to Add Exercise when the dialog is cancelled", async () => {
@@ -122,11 +194,10 @@ it("returns focus to Add Exercise when the dialog is cancelled", async () => {
 it("does not pull the user back after they leave a pending save", async () => {
   const user = userEvent.setup();
   let finish = () => {};
-  vi.mocked(sdk.postExercises).mockReturnValueOnce(
+  fetchExercise.mockReturnValueOnce(
     new Promise((resolve) => {
-      // SAFETY: the dialog reads only the new ID from this response.
-      finish = () => resolve({ data: { id: 42 } } as never);
-    }) as never,
+      finish = () => resolve(Response.json({ id: 42 }, { status: 201 }));
+    }),
   );
   const router = mount("owner");
   await user.click(await screen.findByRole("button", { name: "Add Exercise" }));
@@ -151,11 +222,11 @@ it("does not pull the user back after they leave a pending save", async () => {
 
 it("keeps the name after a signed-in save fails so it can be retried", async () => {
   const user = userEvent.setup();
-  const post = vi
-    .mocked(sdk.postExercises)
-    .mockRejectedValueOnce(new Error("Server unavailable"))
-    // SAFETY: the dialog reads only the new ID from this response.
-    .mockResolvedValueOnce({ data: { id: 42 } } as never);
+  fetchExercise
+    .mockResolvedValueOnce(
+      Response.json({ message: "Server unavailable" }, { status: 503 }),
+    )
+    .mockResolvedValueOnce(Response.json({ id: 42 }, { status: 201 }));
   const router = mount("owner");
 
   await user.click(await screen.findByRole("button", { name: "Add Exercise" }));
@@ -168,10 +239,9 @@ it("keeps the name after a signed-in save fails so it can be retried", async () 
   await waitFor(() =>
     expect(router.state.location.pathname).toBe("/exercises/42"),
   );
-  expect(post).toHaveBeenLastCalledWith(
-    expect.objectContaining({
-      body: { name: "Zercher Squat" },
-      headers: { "x-fittrack-expected-user": "owner" },
-    }),
-  );
+  const request = fetchExercise.mock.lastCall?.[0];
+  expect(request).toBeInstanceOf(Request);
+  if (!(request instanceof Request)) throw new Error("Expected a request");
+  expect(request.headers.get("x-fittrack-dev-e2e-user")).toBe("owner");
+  expect(await request.json()).toEqual({ name: "Zercher Squat" });
 });

@@ -16,7 +16,10 @@ type ExerciseQueryUser = ApplicationUser | null;
 export function getExerciseListQueryOptions(user: ExerciseQueryUser) {
   return user
     ? normalizeQueryOptions(exercisesQueryOptions(user.id), user.id)
-    : normalizeQueryOptions(getDemoExercisesQueryOptions());
+    : {
+        ...normalizeQueryOptions(getDemoExercisesQueryOptions()),
+        networkMode: "always" as const,
+      };
 }
 
 export function getExerciseDetailQueryOptions(
@@ -25,7 +28,10 @@ export function getExerciseDetailQueryOptions(
 ) {
   return user
     ? normalizeQueryOptions(exerciseByIdQueryOptions(exerciseId))
-    : normalizeQueryOptions(getDemoExercisesByIdQueryOptions(exerciseId));
+    : {
+        ...normalizeQueryOptions(getDemoExercisesByIdQueryOptions(exerciseId)),
+        networkMode: "always" as const,
+      };
 }
 
 export function getRecentExerciseSetsQueryOptions(
