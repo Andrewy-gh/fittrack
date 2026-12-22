@@ -129,7 +129,7 @@ export async function capture(browser, scene, theme, dir) {
           localStorage.setItem(key, JSON.stringify(value));
         localStorage.setItem("vite-ui-theme", theme);
       },
-      { seed: buildSeed(now), theme },
+      { seed: buildSeed(now, { includeOlderHistory: scene === "review" }), theme },
     );
 
     async function shot(name, target, landmarks = []) {
