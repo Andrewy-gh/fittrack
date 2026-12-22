@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ChevronRight, Plus, Search } from "lucide-react";
@@ -15,6 +15,7 @@ export interface ExerciseListProps {
 export function ExerciseList({ exercises, userId }: ExerciseListProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [isCreating, setIsCreating] = useState(false);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
 
   const filteredExercises = exercises.filter((exercise) =>
     exercise.name.toLowerCase().includes(searchQuery.toLowerCase()),
@@ -31,6 +32,7 @@ export function ExerciseList({ exercises, userId }: ExerciseListProps) {
             </h1>
           </div>
           <Button
+            ref={addButtonRef}
             type="button"
             size="sm"
             onClick={() => setIsCreating(true)}
@@ -95,6 +97,7 @@ export function ExerciseList({ exercises, userId }: ExerciseListProps) {
           exercises={exercises}
           initialName={searchQuery.trim()}
           onClose={() => setIsCreating(false)}
+          triggerRef={addButtonRef}
           userId={userId}
         />
       )}

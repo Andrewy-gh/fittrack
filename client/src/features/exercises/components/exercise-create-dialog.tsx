@@ -1,5 +1,11 @@
 import { useNavigate } from "@tanstack/react-router";
-import { type FormEvent, useState } from "react";
+import {
+  type FormEvent,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,6 +29,7 @@ type ExerciseCreateDialogProps = {
   exercises: DbExercise[];
   initialName: string;
   onClose: () => void;
+  triggerRef: RefObject<HTMLButtonElement | null>;
   userId?: string;
 };
 
@@ -31,6 +38,7 @@ export function ExerciseCreateDialog({
   exercises,
   initialName,
   onClose,
+  triggerRef,
   userId,
 }: ExerciseCreateDialogProps) {
   const navigate = useNavigate();
@@ -38,12 +46,20 @@ export function ExerciseCreateDialog({
   const [name, setName] = useState(initialName);
   const [submitError, setSubmitError] = useState<string>();
   const trimmedName = name.trim();
-  const error =
-    validateWorkoutText(trimmedName, "Exercise name") ?? submitError;
+  const nameError = validateWorkoutText(trimmedName, "Exercise name");
+  const error = nameError ?? submitError;
+  const isMounted = useRef(false);
+
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (createExercise.isPending) return;
+    if (createExercise.isPending || nameError) return;
     if (!trimmedName) {
       setSubmitError("Exercise name is required");
       return;
@@ -63,6 +79,8 @@ export function ExerciseCreateDialog({
         body: { name: trimmedName },
       });
       toast.success("Exercise added");
+      // The user may have left with the browser's Back button.
+      if (!isMounted.current) return;
       await navigate({
         to: "/exercises/$exerciseId",
         params: { exerciseId: id },
@@ -81,7 +99,12 @@ export function ExerciseCreateDialog({
         if (!open && !createExercise.isPending) onClose();
       }}
     >
-      <DialogContent>
+      <DialogContent
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          triggerRef.current?.focus();
+        }}
+      >
         <form
           onSubmit={handleSubmit}
           noValidate
@@ -104,7 +127,7 @@ export function ExerciseCreateDialog({
               aria-invalid={Boolean(error)}
               aria-describedby={error ? "new-exercise-name-error" : undefined}
               required
-              disabled={createExercise.isPending}
+              readOnly={createExercise.isPending}
               autoFocus
             />
             {error && (
@@ -128,7 +151,9 @@ export function ExerciseCreateDialog({
             </Button>
             <Button
               type="submit"
-              disabled={createExercise.isPending}
+              // Stays focusable so focus is not lost while saving.
+              aria-disabled={createExercise.isPending}
+              className="aria-disabled:opacity-50"
             >
               {createExercise.isPending ? "Adding..." : "Add"}
             </Button>

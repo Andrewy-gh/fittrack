@@ -36,3 +36,22 @@ test("dialogs fade without zooming when motion is reduced", async ({
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await enterScale()).toBe("1");
 });
+
+test("reduced-motion dialogs and drawers still close and return focus", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/exercises");
+  for (const name of ["Add Exercise", "Open navigation menu"]) {
+    const trigger = page.getByRole("button", { name });
+    await trigger.click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator("[data-slot$=overlay]")).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  }
+  await page.getByRole("link", { name: "Barbell Squat" }).click();
+  await expect(page).toHaveURL(/\/exercises\/\d+$/);
+});

@@ -6,7 +6,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as sdk from "@/client/sdk.gen";
@@ -83,7 +83,7 @@ it("adds a searched-for exercise in demo mode and opens it", async () => {
 
 it("explains missing, duplicate and overlong names without saving", async () => {
   const user = userEvent.setup();
-  mount();
+  mount("owner");
   const before = getAllExercises();
   const existing = before[0].name;
 
@@ -107,7 +107,46 @@ it("explains missing, duplicate and overlong names without saving", async () => 
   expect(name).toHaveAccessibleDescription(
     "Exercise name must be 256 characters or less.",
   );
-  expect(getAllExercises()).toEqual(before);
+  expect(sdk.postExercises).not.toHaveBeenCalled();
+});
+
+it("returns focus to Add Exercise when the dialog is cancelled", async () => {
+  const user = userEvent.setup();
+  mount();
+  const trigger = await screen.findByRole("button", { name: "Add Exercise" });
+  await user.click(trigger);
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(trigger).toHaveFocus());
+});
+
+it("does not pull the user back after they leave a pending save", async () => {
+  const user = userEvent.setup();
+  let finish = () => {};
+  vi.mocked(sdk.postExercises).mockReturnValueOnce(
+    new Promise((resolve) => {
+      // SAFETY: the dialog reads only the new ID from this response.
+      finish = () => resolve({ data: { id: 42 } } as never);
+    }) as never,
+  );
+  const router = mount("owner");
+  await user.click(await screen.findByRole("button", { name: "Add Exercise" }));
+  await user.type(
+    screen.getByLabelText("Exercise name"),
+    "Zercher Squat{Enter}",
+  );
+  await screen.findByRole("button", { name: "Adding..." });
+
+  await act(() =>
+    router.navigate({
+      to: "/exercises/$exerciseId",
+      params: { exerciseId: 7 },
+    }),
+  );
+  await act(async () => {
+    finish();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  expect(router.state.location.pathname).toBe("/exercises/7");
 });
 
 it("keeps the name after a signed-in save fails so it can be retried", async () => {
