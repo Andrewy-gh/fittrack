@@ -11,6 +11,7 @@ import (
 	apperrors "github.com/Andrewy-gh/fittrack/server/internal/errors"
 	"github.com/Andrewy-gh/fittrack/server/internal/response"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
+	"github.com/jackc/pgx/v5"
 )
 
 type RenameFocusRequest struct {
@@ -71,7 +72,7 @@ func (wr *workoutRepository) RenameWorkoutFocus(ctx context.Context, userID stri
 	defer cancel()
 	// Serialize this user's bulk changes before taking the UPDATE snapshot.
 	// Locking just the source rows permits simultaneous A→B and B→A swaps.
-	tx, err := wr.conn.Begin(ctx)
+	tx, err := wr.conn.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return 0, err
 	}
@@ -84,6 +85,11 @@ func (wr *workoutRepository) RenameWorkoutFocus(ctx context.Context, userID stri
 	})
 	if err != nil {
 		return 0, err
+	}
+	// UPDATE rechecks rows after concurrent edits. Roll back the entire
+	// change if any snapshot match left the source or was deleted.
+	if changed != req.ExpectedCount {
+		return 0, nil
 	}
 	return changed, tx.Commit(ctx)
 }

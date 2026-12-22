@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
@@ -70,6 +71,46 @@ func TestRenameFocusHistory(t *testing.T) {
 	require.NoError(t, err)
 	require.ElementsMatch(t, []string{" Lower ", "legs"}, values)
 
+	// A preview of one match is already stale. While the rename is waiting
+	// on a normal edit, another save joins the source (2 → 3 → 2 matches).
+	// The rename must not combine the old snapshot with just the departure.
+	add(owner, "Push")
+	leaving := add(owner, "Push")
+	// Repeat with a valid initial count: after an edit removes one match
+	// the other update must roll back, even if a different workout joined.
+	for _, expected := range []int{1, 2} {
+		edit, err := pool.Begin(ctx)
+		require.NoError(t, err)
+		defer edit.Rollback(ctx)
+		_, err = edit.Exec(ctx, "UPDATE workout SET workout_focus='Pull' WHERE id=$1", leaving)
+		require.NoError(t, err)
+		done := make(chan int, 1)
+		go func() {
+			r := httptest.NewRequestWithContext(ctx, "POST", "/api/workouts/focus-values/rename",
+				strings.NewReader(fmt.Sprintf(`{"source":"Push","destination":"Upper","expectedCount":%d}`, expected)))
+			w := httptest.NewRecorder()
+			h.RenameWorkoutFocus(w, r)
+			done <- w.Code
+		}()
+		// A stale request may also reject immediately without waiting on the edit.
+		require.Eventually(t, func() bool {
+			if len(done) != 0 {
+				return true
+			}
+			var blocked bool
+			err := pool.QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
+			AND $1::int = ANY(pg_blocking_pids(pid)))`, int32(edit.Conn().PgConn().PID())).Scan(&blocked)
+			return err == nil && blocked
+		}, 5*time.Second, 10*time.Millisecond)
+		joining := add(owner, "Push")
+		require.NoError(t, edit.Commit(ctx))
+		saved[leaving] = "Pull"
+		require.Equal(t, 409, <-done)
+		checkHistory()
+		leaving = joining
+	}
+
 	// Opposing previews can both be valid before either change commits, but
 	// after one merge the other must be stale, not swap the two labels.
 	results := make(chan int, 2)
@@ -90,5 +131,5 @@ func TestRenameFocusHistory(t *testing.T) {
 	require.ElementsMatch(t, []int{204, 409}, []int{<-results, <-results})
 	values, err = repo.ListWorkoutFocusValues(ctx, owner)
 	require.NoError(t, err)
-	require.Len(t, values, 1)
+	require.Len(t, values, 3)
 }

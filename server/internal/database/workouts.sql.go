@@ -512,32 +512,30 @@ func (q *Queries) ListWorkouts(ctx context.Context, userID string) ([]ListWorkou
 }
 
 const renameWorkoutFocus = `-- name: RenameWorkoutFocus :execrows
-WITH matches AS (
-    SELECT id FROM workout
-    WHERE workout.user_id = $2 AND workout_focus = $4::text
-    ORDER BY id FOR UPDATE
-)
 UPDATE workout
 SET workout_focus = $1::text, updated_at = NOW()
 WHERE workout.user_id = $2
-  AND workout.id IN (SELECT id FROM matches)
-  AND (SELECT count(*) FROM matches) = $3::bigint
+  AND workout.workout_focus = $3::text
+  AND (SELECT count(*) FROM workout AS snapshot
+       WHERE snapshot.user_id = $2
+         AND snapshot.workout_focus = $3::text) = $4::bigint
 `
 
 type RenameWorkoutFocusParams struct {
 	Destination   string `json:"destination"`
 	UserID        string `json:"user_id"`
-	ExpectedCount int64  `json:"expected_count"`
 	Source        string `json:"source"`
+	ExpectedCount int64  `json:"expected_count"`
 }
 
-// Lock the exact matches before checking the count shown at confirmation.
+// Count the unmodified statement snapshot. FOR UPDATE here could recheck
+// departures after waiting but miss arrivals, yielding a count that never held.
 func (q *Queries) RenameWorkoutFocus(ctx context.Context, arg RenameWorkoutFocusParams) (int64, error) {
 	result, err := q.db.Exec(ctx, renameWorkoutFocus,
 		arg.Destination,
 		arg.UserID,
-		arg.ExpectedCount,
 		arg.Source,
+		arg.ExpectedCount,
 	)
 	if err != nil {
 		return 0, err
