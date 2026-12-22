@@ -46,7 +46,8 @@ At 320px with the default root size, a screenshot also showed short focus labels
    ```
 
 2. Set the viewport to 320×800, 375×800, or 768×800. For enlarged text, set `document.documentElement.style.fontSize = "32px"` (reset to `"16px"` for baseline). For the table's clock time use UTC. Inspect `/workouts/9010` on page 1 and `/workouts/9011` on page 2. In the inspector, compare the time text's right edge with the viewport and the date/time bounds with the chevron; for the badge compare `scrollWidth` to `clientWidth` and inspect whether the first date line overlaps it.
-3. For the synthetic case, edit only the date span's text in DevTools: replace `Mon 09/21/2026` or `Sun 09/20/2026` with `Mittwoch, 30. September 2026`. Restore the original text (or reload) before testing navigation. Use Next, open the page 2 row, check the note, go Back, use Previous, and open the last page 1 row. Close the disposable context afterward.
+3. For the synthetic case, edit only the date span's text in DevTools: replace `Mon 09/21/2026` or `Sun 09/20/2026` with `Mittwoch, 30. September 2026`.
+4. Navigate to `/workouts?page=1` and reload to clear the synthetic date. Set the viewport to 320×800 and reapply the 32px root font size. Use Next, open the only row, and verify `/workouts/9011` and `History audit workout 9011`. Go Back, use Previous, open the last row, and verify `/workouts/9010` and `History audit workout 9010`. Close the disposable context afterward.
 
 ## Deferred implementation
 
