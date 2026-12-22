@@ -3,6 +3,7 @@ import { SignedOutPage } from "@/components/signed-out-page";
 import { AssistantSettings } from "@/features/account/pages/assistant-settings";
 
 export const Route = createFileRoute("/_layout/settings/assistants")({
+  staticData: { title: "Connected Assistants" },
   validateSearch: (search) => ({
     mcp: typeof search.mcp === "string" ? search.mcp : undefined,
   }),

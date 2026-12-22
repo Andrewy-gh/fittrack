@@ -7,6 +7,7 @@ import {
 import { workoutEditorSearchValidator } from "@/lib/route-search-validation";
 
 export const Route = createFileRoute("/_layout/workouts/$workoutId/edit")({
+  staticData: { title: "Edit Workout" },
   validateSearch: workoutEditorSearchValidator,
   params: {
     parse: (params) => ({ workoutId: parseWorkoutRouteId(params.workoutId) }),

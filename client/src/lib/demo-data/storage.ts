@@ -252,6 +252,32 @@ export function getAllExercises(): (ExerciseExerciseResponse & {
   }));
 }
 
+function newStoredExercise(
+  exercises: StoredExercise[],
+  name: string,
+): StoredExercise {
+  const now = new Date().toISOString();
+  return {
+    id: getNextId(exercises),
+    goal_id: crypto.randomUUID(),
+    name,
+    user_id: DEMO_USER_ID,
+    created_at: now,
+    updated_at: now,
+  };
+}
+
+/** Returns the new ID, or the existing one for an exact name, like the API. */
+export function createExercise(name: string): number {
+  const exercises = getStoredExercises();
+  const existing = exercises.find((exercise) => exercise.name === name);
+  if (existing) return existing.id;
+
+  const exercise = newStoredExercise(exercises, name);
+  setInStorage(STORAGE_KEYS.EXERCISES, [...exercises, exercise]);
+  return exercise.id;
+}
+
 export function updateExercise(id: number, name: string): boolean {
   const exercises = getStoredExercises();
   const exercise = exercises.find((ex) => ex.id === id);
@@ -604,14 +630,7 @@ function appendWorkoutSets(
   for (const exerciseInput of input.exercises) {
     let exercise = exercises.find((e) => e.name === exerciseInput.name);
     if (!exercise) {
-      exercise = {
-        id: getNextId(exercises),
-        goal_id: crypto.randomUUID(),
-        name: exerciseInput.name,
-        user_id: DEMO_USER_ID,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
+      exercise = newStoredExercise(exercises, exerciseInput.name);
       exercises.push(exercise);
     }
 

@@ -4,14 +4,17 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ChevronRight, Plus, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { ExerciseCreateDialog } from "./exercise-create-dialog";
 import type { ExerciseExerciseResponse } from "@/client";
 
 export interface ExerciseListProps {
   exercises: ExerciseExerciseResponse[];
+  userId?: string;
 }
 
-export function ExerciseList({ exercises }: ExerciseListProps) {
+export function ExerciseList({ exercises, userId }: ExerciseListProps) {
   const [searchQuery, setSearchQuery] = useState("");
+  const [isCreating, setIsCreating] = useState(false);
 
   const filteredExercises = exercises.filter((exercise) =>
     exercise.name.toLowerCase().includes(searchQuery.toLowerCase()),
@@ -27,12 +30,14 @@ export function ExerciseList({ exercises }: ExerciseListProps) {
               Exercises
             </h1>
           </div>
-          {filteredExercises.length === 0 && (
-            <Button size="sm">
-              <Plus className="w-4 h-4 mr-2" />
-              Add Exercise
-            </Button>
-          )}
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setIsCreating(true)}
+          >
+            <Plus className="w-4 h-4 mr-2" />
+            Add Exercise
+          </Button>
         </div>
 
         {/* MARK: Search */}
@@ -85,6 +90,14 @@ export function ExerciseList({ exercises }: ExerciseListProps) {
           </div>
         )}
       </div>
+      {isCreating && (
+        <ExerciseCreateDialog
+          exercises={exercises}
+          initialName={searchQuery.trim()}
+          onClose={() => setIsCreating(false)}
+          userId={userId}
+        />
+      )}
     </main>
   );
 }

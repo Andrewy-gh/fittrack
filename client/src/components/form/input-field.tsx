@@ -38,6 +38,12 @@ export default function InputField({
     return type === "number" ? "0" : undefined;
   };
 
+  // iOS otherwise shows its punctuation keyboard for number inputs.
+  const getInputMode = () => {
+    if (type !== "number") return undefined;
+    return step?.includes(".") ? "decimal" : "numeric";
+  };
+
   const getInputClassName = () => {
     const numberClasses = type === "number" ? "text-center h-9" : "";
     const customClasses = className || "";
@@ -45,6 +51,7 @@ export default function InputField({
     return `${numberClasses} ${customClasses}`.trim();
   };
 
+  const errorId = `${field.name}-error`;
   const hasErrors = field.state.meta.errors.length > 0;
 
   return (
@@ -59,6 +66,7 @@ export default function InputField({
         id={field.name}
         name={field.name}
         type={type}
+        inputMode={getInputMode()}
         value={getValue()}
         onBlur={field.handleBlur}
         onChange={handleChange}
@@ -67,9 +75,14 @@ export default function InputField({
         step={step}
         min={min}
         aria-invalid={hasErrors}
+        aria-describedby={hasErrors ? errorId : undefined}
       />
       {hasErrors && (
-        <p className="text-sm text-destructive">
+        <p
+          id={errorId}
+          role="alert"
+          className="text-sm text-destructive"
+        >
           {field.state.meta.errors.join(", ")}
         </p>
       )}

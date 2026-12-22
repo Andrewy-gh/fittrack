@@ -53,6 +53,30 @@ function AddSetDialogHarness({
 }
 
 describe("AddSetDialog", () => {
+  it("asks for number keypads and links the reps error to its field", async () => {
+    const user = userEvent.setup();
+    render(
+      <AddSetDialogHarness
+        initialSet={{ weight: 0, reps: 8, setType: "working" }}
+      />,
+    );
+
+    expect(await screen.findByLabelText("Weight")).toHaveAttribute(
+      "inputmode",
+      "decimal",
+    );
+    const reps = screen.getByLabelText("Reps");
+    expect(reps).toHaveAttribute("inputmode", "numeric");
+    expect(reps).not.toHaveAccessibleDescription();
+
+    await user.clear(reps);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Reps must be at least 1",
+    );
+    expect(reps).toHaveAccessibleDescription("Reps must be at least 1");
+  });
+
   it("shows reps errors only after editing and only enables save for valid reps", async () => {
     const user = userEvent.setup();
     const onSaveSet = vi.fn();

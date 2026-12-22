@@ -9,6 +9,7 @@ type ChatSearch = {
 };
 
 export const Route = createFileRoute("/_layout/chat")({
+  staticData: { title: "AI Chat" },
   validateSearch: (search): ChatSearch => ({
     conversationId: normalizeConversationSearchValue(search.conversationId),
     createChat: normalizeCreateChatSearchValue(search.createChat),

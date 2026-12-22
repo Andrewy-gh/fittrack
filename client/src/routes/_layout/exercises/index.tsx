@@ -5,6 +5,7 @@ import { ExercisesPage } from "@/features/exercises/pages/exercises-page";
 import { initializeDemoData, clearDemoData } from "@/lib/demo-data/storage";
 
 export const Route = createFileRoute("/_layout/exercises/")({
+  staticData: { title: "Exercises" },
   loader: async ({ context }) => {
     const user = context.user;
 

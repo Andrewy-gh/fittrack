@@ -9,6 +9,7 @@ import { workoutsSearchValidator } from "@/lib/route-search-validation";
 import { clearDemoData, initializeDemoData } from "@/lib/demo-data/storage";
 
 export const Route = createFileRoute("/_layout/workouts/")({
+  staticData: { title: "Workouts" },
   validateSearch: workoutsSearchValidator,
   loaderDeps: ({ search }) => ({ draft: search.draft }),
   loader: async ({ context, deps }) => {

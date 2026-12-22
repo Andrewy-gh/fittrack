@@ -9,6 +9,7 @@ import { analyticsSearchValidator } from "@/lib/route-search-validation";
 import { clearDemoData, initializeDemoData } from "@/lib/demo-data/storage";
 
 export const Route = createFileRoute("/_layout/analytics")({
+  staticData: { title: "Analytics" },
   validateSearch: analyticsSearchValidator,
   loader: async ({ context }) => {
     const user = context.user;

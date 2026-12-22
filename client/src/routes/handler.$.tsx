@@ -9,6 +9,7 @@ const LazyStackRouteHandler = lazy(() =>
 );
 
 export const Route = createFileRoute("/handler/$")({
+  staticData: { title: "Account" },
   // Older installed workers already fetch /handler/ from the network.
   // Continue inside the fresh app so a cached shell cannot intercept consent.
   beforeLoad: ({ location }) => {

@@ -8,6 +8,7 @@ import {
   getExercisesByIdRecentSetsQueryOptions,
   getExercisesByIdMetricsHistoryQueryOptions,
   deleteExercisesByIdMutation,
+  postExercisesMutation,
   patchExercisesByIdMutation,
   patchExercisesByIdHistorical1RmMutation,
   getExercisesQueryKey,
@@ -16,6 +17,7 @@ import {
 import {
   deleteDemoExercisesByIdMutationWithMeta,
   patchDemoExercisesByIdMutation,
+  postDemoExercisesMutation,
 } from "@/lib/demo-data/query-options";
 
 export type DbExercise = Pick<ExerciseExerciseResponse, "id" | "name"> & {
@@ -106,6 +108,25 @@ export function useDeleteExerciseForModeMutation(
   const demoMutation = useMutation(deleteDemoExercisesByIdMutationWithMeta());
 
   return isDemoMode ? demoMutation : apiMutation;
+}
+
+/** Creates in the account, or in demo storage when signed out. */
+export function useCreateExerciseMutation(userId?: string) {
+  const apiMutation = useMutation({
+    ...postExercisesMutation(
+      userId ? { headers: { "x-fittrack-expected-user": userId } } : undefined,
+    ),
+    // The create dialog renders the error beside the name.
+    meta: { skipGlobalErrorHandler: true },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: getExercisesQueryKey() }),
+  });
+  const demoMutation = useMutation({
+    ...postDemoExercisesMutation(),
+    meta: { skipGlobalErrorHandler: true },
+  });
+
+  return userId ? apiMutation : demoMutation;
 }
 
 export function useRenameExerciseMutation(isDemoMode: boolean) {
