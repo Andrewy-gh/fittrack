@@ -6,6 +6,7 @@ import {
 import { newWorkoutSearchValidator } from "@/lib/route-search-validation";
 
 export const Route = createFileRoute("/_layout/workouts/new")({
+  staticData: { title: "New Workout" },
   validateSearch: newWorkoutSearchValidator,
   loader: async ({ context }) => {
     await preloadNewWorkoutRouteData(context);

@@ -3,6 +3,7 @@ import { SignedOutPage } from "@/components/signed-out-page";
 import { AccountSettingsPage } from "@/features/account/pages/account-settings-page";
 
 export const Route = createFileRoute("/_layout/settings/")({
+  staticData: { title: "Settings" },
   component: SettingsRoute,
 });
 

@@ -90,8 +90,8 @@ test("keeps recent sets with their workout, in order, and links to the full hist
   await page.goto("/workouts/new?exerciseIndex=0");
   const recent = page.getByRole("region", { name: "Recent Sets" });
   await expect(recent.getByRole("link")).toHaveText([
-    "Tue 12/15/2026",
-    "Wed 12/09/2026",
+    "Tue 12/15/2026 Workout 71",
+    "Wed 12/09/2026 Workout 70",
   ]);
   await expect(recent.getByRole("rowheader")).toHaveText(["1", "2", "2"], {
     useInnerText: true,
@@ -143,9 +143,7 @@ test("keeps recent sets with their workout, in order, and links to the full hist
   });
 
   if (preview) await context.setOffline(true);
-  await recent
-    .getByRole("link", { name: "Wed 12/09/2026, workout 70" })
-    .click();
+  await recent.getByRole("link", { name: "Wed 12/09/2026 Workout 70" }).click();
   const detail = page.getByRole("table", { name: "Bench Press sets" });
   await expect(detail).toContainText("125 lb");
   await expect(detail.getByRole("cell", { name: "1:45 rest" })).toBeVisible();
@@ -154,7 +152,7 @@ test("keeps recent sets with their workout, in order, and links to the full hist
   await page.getByRole("link", { name: "Bench Press", exact: true }).click();
   for (const id of [69, 70]) {
     await expect(
-      page.getByRole("link", { name: `Wed 12/09/2026, workout ${id}` }),
+      page.getByRole("link", { name: `Wed 12/09/2026 Workout ${id}` }),
     ).toContainText(`Workout ${id}`);
   }
   const history = page.getByRole("table", {
@@ -162,6 +160,6 @@ test("keeps recent sets with their workout, in order, and links to the full hist
   });
   await expect(history.getByRole("cell", { name: "0:00 rest" })).toBeVisible();
   await checkWidth();
-  await page.getByRole("link", { name: "Tue 12/15/2026, workout 71" }).click();
+  await page.getByRole("link", { name: "Tue 12/15/2026 Workout 71" }).click();
   await expect(page).toHaveURL(/\/workouts\/71\/?$/);
 });

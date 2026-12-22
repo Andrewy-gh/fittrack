@@ -16,6 +16,7 @@ import { buildDemoContributionData } from "@/lib/demo-data/contribution-data";
 import {
   getAllExercises,
   getAllWorkoutsForContribution,
+  createExercise,
   updateExercise,
   deleteExercise,
   getExerciseDetail,
@@ -183,6 +184,19 @@ export const getDemoContributionDataQueryOptions = () => {
 // ===========================
 // Exercise Mutations
 // ===========================
+
+export const postDemoExercisesMutation = (): UseMutationOptions<
+  { id: number },
+  Error,
+  { body: { name: string } }
+> => ({
+  mutationFn: async ({ body }) => {
+    await startDemoRequest(100);
+    return { id: createExercise(body.name) };
+  },
+  onSuccess: () =>
+    queryClient.invalidateQueries({ queryKey: getDemoExercisesQueryKey() }),
+});
 
 export const patchDemoExercisesByIdMutation = (): UseMutationOptions<
   void,

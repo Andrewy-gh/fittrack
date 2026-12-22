@@ -13,5 +13,10 @@ export function ExercisesPage({ user }: ExercisesPageProps) {
     getExerciseListQueryOptions(user),
   );
 
-  return <ExerciseList exercises={exercises} />;
+  return (
+    <ExerciseList
+      exercises={exercises}
+      userId={user?.id}
+    />
+  );
 }

@@ -1,6 +1,7 @@
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
   type ReactNode,
@@ -102,6 +103,14 @@ export function TrainingProfilePage({ userId }: { userId: string }) {
     formStateFromProfile(emptyProfile),
   );
   const [errors, setErrors] = useState<FieldErrors>({});
+  const formRef = useRef<HTMLFormElement>(null);
+
+  // Only a failed save sets errors, so typing never moves focus.
+  useEffect(() => {
+    formRef.current
+      ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+      ?.focus();
+  }, [errors]);
 
   const payload = useMemo(() => payloadFromForm(form), [form]);
   const isDirty = useMemo(
@@ -224,11 +233,17 @@ export function TrainingProfilePage({ userId }: { userId: string }) {
       </header>
 
       <form
+        ref={formRef}
         className="space-y-6"
         onSubmit={handleSubmit}
       >
         <section className="grid gap-4 rounded-lg border bg-card p-4 sm:grid-cols-2">
-          <fieldset className="space-y-3 sm:col-span-2">
+          <fieldset
+            className="space-y-3 sm:col-span-2"
+            aria-describedby={
+              errors.primaryGoal ? "training-goals-error" : undefined
+            }
+          >
             <legend className="text-sm font-medium">Training goals</legend>
             <p className="text-sm text-muted-foreground">
               Select all that apply. Leave unchecked if you have no goals to
@@ -243,6 +258,7 @@ export function TrainingProfilePage({ userId }: { userId: string }) {
                   <input
                     type="checkbox"
                     className="size-[18px] shrink-0 cursor-pointer rounded accent-primary"
+                    aria-invalid={errors.primaryGoal ? true : undefined}
                     checked={form.goals.includes(option.value)}
                     onChange={(event) =>
                       updateForm({
@@ -257,7 +273,9 @@ export function TrainingProfilePage({ userId }: { userId: string }) {
               ))}
             </div>
             {errors.primaryGoal ? (
-              <p className="text-sm text-destructive">{errors.primaryGoal}</p>
+              <FieldError id="training-goals-error">
+                {errors.primaryGoal}
+              </FieldError>
             ) : null}
           </fieldset>
           <SelectField
@@ -288,6 +306,11 @@ export function TrainingProfilePage({ userId }: { userId: string }) {
                 }
                 aria-invalid={
                   errors.preferredSessionDurationMinutes ? true : undefined
+                }
+                aria-describedby={
+                  errors.preferredSessionDurationMinutes
+                    ? "preferred-session-duration-error"
+                    : undefined
                 }
               />
               <span className="text-sm text-muted-foreground">minutes</span>
@@ -363,7 +386,7 @@ export function TrainingProfilePage({ userId }: { userId: string }) {
         </section>
 
         {errors.form ? (
-          <p className="text-sm text-destructive">{errors.form}</p>
+          <FieldError id="training-profile-error">{errors.form}</FieldError>
         ) : null}
 
         <div className="flex justify-end">
@@ -407,6 +430,7 @@ function SelectField({
         value={value}
         onChange={(event) => onChange(event.currentTarget.value)}
         aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
       >
         <option value="">Not set</option>
         {options.map((option) => (
@@ -419,6 +443,18 @@ function SelectField({
         ))}
       </select>
     </FieldShell>
+  );
+}
+
+function FieldError({ id, children }: { id: string; children: string }) {
+  return (
+    <p
+      id={id}
+      role="alert"
+      className="text-sm text-destructive"
+    >
+      {children}
+    </p>
   );
 }
 
@@ -442,7 +478,7 @@ function FieldShell({
         {label}
       </label>
       {children}
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      {error ? <FieldError id={`${htmlFor}-error`}>{error}</FieldError> : null}
     </div>
   );
 }
@@ -485,10 +521,14 @@ function TagInput({
         id={inputId}
         value={draft}
         aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${inputId}-error` : undefined}
         onChange={(event) => setDraft(event.currentTarget.value)}
         onBlur={addDraft}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
+            // Enter also confirms IME text. Safari ends composition before this
+            // event and marks it only with keyCode 229.
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
             event.preventDefault();
             addDraft();
           }
@@ -514,7 +554,7 @@ function TagInput({
           ))}
         </div>
       ) : null}
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      {error ? <FieldError id={`${inputId}-error`}>{error}</FieldError> : null}
     </div>
   );
 }

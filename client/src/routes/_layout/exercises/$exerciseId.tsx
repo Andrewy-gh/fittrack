@@ -6,6 +6,7 @@ import { exerciseDetailSearchValidator } from "@/lib/route-search-validation";
 import { initializeDemoData, clearDemoData } from "@/lib/demo-data/storage";
 
 export const Route = createFileRoute("/_layout/exercises/$exerciseId")({
+  staticData: { title: "Exercise Details" },
   validateSearch: exerciseDetailSearchValidator,
   params: {
     parse: (params) => {

@@ -10,6 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export const Route = createFileRoute("/_layout/workouts/$workoutId/")({
+  staticData: { title: "Workout Details" },
   params: {
     parse: (params) => ({ workoutId: parseWorkoutRouteId(params.workoutId) }),
   },

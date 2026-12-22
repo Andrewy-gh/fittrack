@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 import type { WorkoutDateIntent } from "@/client";
 import { useFieldContext } from "@/hooks/form";
 import { format } from "date-fns";
@@ -88,8 +88,6 @@ export default function DatePicker({
 
   const hasErrors = field.state.meta.errors.length > 0;
 
-  const valueId = useId();
-
   return (
     <div className="space-y-2 h-full">
       <Popover
@@ -103,8 +101,6 @@ export default function DatePicker({
           >
             <button
               type="button"
-              aria-label="Date"
-              aria-describedby={valueId}
               className="w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             >
               <div className="flex items-center gap-2 mb-2">
@@ -116,10 +112,7 @@ export default function DatePicker({
                   Date
                 </span>
               </div>
-              <div
-                id={valueId}
-                className="text-card-foreground font-semibold"
-              >
+              <div className="text-card-foreground font-semibold">
                 {selectedDate ? format(selectedDate, "PPP") : "Pick a date"}
               </div>
             </button>

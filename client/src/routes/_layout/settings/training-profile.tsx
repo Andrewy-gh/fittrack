@@ -3,6 +3,7 @@ import { SignedOutPage } from "@/components/signed-out-page";
 import { TrainingProfilePage } from "@/features/training-profile/pages/training-profile-page";
 
 export const Route = createFileRoute("/_layout/settings/training-profile")({
+  staticData: { title: "Training Profile" },
   component: TrainingProfileRoute,
 });
 

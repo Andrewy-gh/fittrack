@@ -44,20 +44,25 @@ export function WorkoutSetHistory({ groups }: { groups: WorkoutGroup[] }) {
         <h3>
           <Link
             to="/workouts/$workoutId"
-            aria-label={session}
             params={{ workoutId: first.workout_id }}
             className="flex min-h-11 items-center justify-between gap-2 py-2 rounded-sm hover:text-primary dark:hover:text-brand-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="flex flex-wrap items-baseline gap-x-2">
-              <span className="font-semibold">{date}</span>
+              <span className="font-semibold">{date}</span>{" "}
               {time && (
-                <span className="text-xs text-muted-foreground">{time}</span>
+                <>
+                  <span className="text-xs text-muted-foreground">
+                    {time}
+                  </span>{" "}
+                </>
               )}
-              {repeated && (
-                <span className="text-xs text-muted-foreground">
-                  Workout {first.workout_id}
-                </span>
-              )}
+              <span
+                className={
+                  repeated ? "text-xs text-muted-foreground" : "sr-only"
+                }
+              >
+                Workout {first.workout_id}
+              </span>
             </span>
             <ChevronRight
               aria-hidden="true"

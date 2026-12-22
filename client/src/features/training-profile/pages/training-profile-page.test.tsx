@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import {
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -96,6 +102,45 @@ function latestUpdatePayload(): TrainingProfile {
 describe("TrainingProfilePage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it.each([
+    ["composing", { isComposing: true }],
+    ["Safari's late confirming", { keyCode: 229 }],
+  ])("keeps the draft on a %s Enter", async (_, init) => {
+    renderPage();
+    const input = await screen.findByLabelText("Available equipment");
+    fireEvent.change(input, { target: { value: "だんべ" } });
+
+    const confirm = createEvent.keyDown(input, { key: "Enter", ...init });
+    fireEvent(input, confirm);
+    expect(input).toHaveValue("だんべ");
+    expect(
+      screen.queryByRole("button", { name: "Remove だんべ" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 13 });
+    expect(
+      screen.getByRole("button", { name: "Remove だんべ" }),
+    ).toBeInTheDocument();
+  });
+
+  it("moves focus to the invalid field and announces its error", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(
+      await screen.findByRole("radio", { name: "I have limitations:" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    const details = screen.getByLabelText("Movement limitation details");
+    expect(details).toHaveFocus();
+    expect(details).toHaveAccessibleDescription(
+      "Add at least one limitation, or choose another option.",
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Add at least one limitation",
+    );
   });
 
   it("keeps save disabled until dirty and shows a success toast", async () => {
