@@ -4,6 +4,7 @@ import {
   format,
   isValid,
   parseISO,
+  startOfISOWeek,
 } from "date-fns";
 import type { WorkoutContributionDataResponse } from "@/client";
 import {
@@ -16,6 +17,7 @@ import { buildHistoricalRangeTimeline } from "@/components/charts/historical-ran
 export interface AnalyticsWorkoutSummary {
   totalWorkouts30d: number;
   avgWorkoutsPerWeek: number;
+  workoutsThisWeek: number;
   currentStreak: number;
   longestStreak: number;
 }
@@ -25,6 +27,7 @@ export function getWorkoutSummary(
   today: Date = new Date(),
 ): AnalyticsWorkoutSummary {
   const start30 = addDays(today, -29);
+  const weekStartKey = format(startOfISOWeek(today), "yyyy-MM-dd");
 
   const countByDate = new Map<string, number>();
   for (const day of days ?? []) {
@@ -34,9 +37,12 @@ export function getWorkoutSummary(
   }
 
   let totalWorkouts30d = 0;
+  let workoutsThisWeek = 0;
   for (let i = 0; i < 30; i++) {
     const day = format(addDays(start30, i), "yyyy-MM-dd");
-    totalWorkouts30d += countByDate.get(day) ?? 0;
+    const count = countByDate.get(day) ?? 0;
+    totalWorkouts30d += count;
+    if (day >= weekStartKey) workoutsThisWeek += count;
   }
 
   const avgWorkoutsPerWeek = Number(((totalWorkouts30d / 30) * 7).toFixed(1));
@@ -74,6 +80,7 @@ export function getWorkoutSummary(
   return {
     totalWorkouts30d,
     avgWorkoutsPerWeek,
+    workoutsThisWeek,
     currentStreak,
     longestStreak,
   };

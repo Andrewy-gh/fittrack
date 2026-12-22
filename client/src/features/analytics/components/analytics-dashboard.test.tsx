@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { AnalyticsDashboard } from "./analytics-dashboard";
@@ -39,11 +39,41 @@ const exercises = [benchPress, { ...benchPress, id: 2, name: "Squat" }];
 
 describe("AnalyticsDashboard", () => {
   it.each([
-    { view: "guest", isDemoMode: true },
-    { view: "signed-in", isDemoMode: false },
+    {
+      scenario: "guest with a streak below their best",
+      isDemoMode: true,
+      dates: ["2026-10-05", "2026-10-12", "2026-10-26"],
+      workouts: "1 workout",
+      streak: "1 week",
+      best: "Best: 2 weeks",
+    },
+    {
+      scenario: "signed-in user tied with their best",
+      isDemoMode: false,
+      dates: ["2026-10-19", "2026-10-26", "2026-10-26"],
+      workouts: "2 workouts",
+      streak: "2 weeks",
+      best: "Your best yet",
+    },
+    {
+      scenario: "signed-in user with a one-week historical best",
+      isDemoMode: false,
+      dates: ["2026-10-12"],
+      workouts: "0 workouts",
+      streak: "0 weeks",
+      best: "Best: 1 week",
+    },
+    {
+      scenario: "guest with no workouts yet",
+      isDemoMode: true,
+      dates: [],
+      workouts: "0 workouts",
+      streak: "0 weeks",
+      best: "Best: 0 weeks",
+    },
   ])(
-    "shows singular and plural streak units in the $view view",
-    ({ isDemoMode }) => {
+    "shows the week and streak cards for a $scenario",
+    ({ isDemoMode, dates, workouts, streak, best }) => {
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(new Date(2026, 9, 27, 12));
       try {
@@ -56,22 +86,46 @@ describe("AnalyticsDashboard", () => {
             isDemoMode={isDemoMode}
             userId={isDemoMode ? undefined : "user-1"}
             workoutContributionData={{
-              days: ["2026-10-05", "2026-10-12", "2026-10-26"].map((date) => ({
+              days: [...new Set(dates)].map((date) => ({
                 date,
-                workouts: [
-                  { id: Number(date.slice(-2)), time: `${date}T12:00:00Z` },
-                ],
+                count: dates.filter((day) => day === date).length,
               })),
             }}
           />,
         );
 
+        const weekCard = screen
+          .getByText("This Week")
+          .closest('[data-slot="card"]');
+        const streakCard = screen
+          .getByText("Streak")
+          .closest('[data-slot="card"]');
+        if (
+          !(weekCard instanceof HTMLElement) ||
+          !(streakCard instanceof HTMLElement)
+        ) {
+          throw new Error("Expected week and streak summary cards");
+        }
         expect(
-          screen.getByText("Current Streak").closest('[data-slot="card"]'),
-        ).toHaveTextContent("1 week");
+          within(weekCard).getByText(
+            (_, element) => element?.textContent === workouts,
+          ),
+        ).toBeVisible();
         expect(
-          screen.getByText("Longest Streak").closest('[data-slot="card"]'),
-        ).toHaveTextContent("2 weeks");
+          within(streakCard).getByText(
+            (_, element) => element?.textContent === streak,
+          ),
+        ).toBeVisible();
+        expect(within(streakCard).getByText(best)).toBeVisible();
+        if (best === "Your best yet") {
+          expect(
+            within(streakCard).queryByText(/^Best:/),
+          ).not.toBeInTheDocument();
+        } else {
+          expect(
+            within(streakCard).queryByText("Your best yet"),
+          ).not.toBeInTheDocument();
+        }
       } finally {
         vi.useRealTimers();
       }

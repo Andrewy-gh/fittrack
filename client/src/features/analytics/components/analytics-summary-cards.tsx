@@ -6,7 +6,16 @@ export interface AnalyticsSummaryCardsProps {
   summary: AnalyticsWorkoutSummary;
 }
 
+const weekUnit = (count: number) => (count === 1 ? "week" : "weeks");
+const unitClass = "text-sm font-semibold tracking-normal";
+
 export function AnalyticsSummaryCards({ summary }: AnalyticsSummaryCardsProps) {
+  const { workoutsThisWeek, currentStreak, longestStreak } = summary;
+  const bestText =
+    currentStreak > 0 && currentStreak === longestStreak
+      ? "Your best yet"
+      : `Best: ${longestStreak} ${weekUnit(longestStreak)}`;
+
   return (
     <StatsGrid
       columns={4}
@@ -22,16 +31,23 @@ export function AnalyticsSummaryCards({ summary }: AnalyticsSummaryCardsProps) {
           icon: BarChart3,
         },
         {
-          label: "Current Streak",
-          value: summary.currentStreak,
+          label: "This Week",
+          value: workoutsThisWeek,
           icon: Activity,
-          valueSuffix: summary.currentStreak === 1 ? "week" : "weeks",
+          valueSuffix: (
+            <span className={unitClass}>
+              {workoutsThisWeek === 1 ? "workout" : "workouts"}
+            </span>
+          ),
         },
         {
-          label: "Longest Streak",
-          value: summary.longestStreak,
+          label: "Streak",
+          value: currentStreak,
           icon: TrendingUp,
-          valueSuffix: summary.longestStreak === 1 ? "week" : "weeks",
+          valueSuffix: (
+            <span className={unitClass}>{weekUnit(currentStreak)}</span>
+          ),
+          helperText: bestText,
         },
       ]}
     />

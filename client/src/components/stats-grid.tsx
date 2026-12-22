@@ -1,5 +1,6 @@
 import { Card } from "@/components/ui/card";
 import { type LucideIcon } from "lucide-react";
+import type { ReactElement } from "react";
 import { formatWeight } from "@/lib/utils";
 
 export type StatsValue = string | number;
@@ -9,7 +10,7 @@ export type StatsCardItem = {
   value: StatsValue;
   icon: LucideIcon;
   helperText?: string;
-  valueSuffix?: string;
+  valueSuffix?: string | ReactElement;
   hideLabelOnMobile?: boolean;
   labelShort?: string;
   valueFormatter?: (value: StatsValue) => string;
@@ -64,7 +65,7 @@ export function StatsGrid({ items, columns = 2 }: StatsGridProps) {
             </div>
             <div className="text-2xl text-card-foreground font-bold tabular-nums tracking-tight">
               {formattedValue}
-              {item.valueSuffix ? ` ${item.valueSuffix}` : ""}
+              {item.valueSuffix && <> {item.valueSuffix}</>}
             </div>
             {item.helperText && (
               <div className="text-xs text-muted-foreground">
