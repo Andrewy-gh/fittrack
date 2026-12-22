@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
   type FormEvent,
@@ -74,6 +75,11 @@ export function ExerciseCreateDialog({
       return;
     }
 
+    if (userId && !onlineManager.isOnline()) {
+      setSubmitError("You’re offline. Reconnect and try again.");
+      return;
+    }
+    setSubmitError(undefined);
     try {
       const { id } = await createExercise.mutateAsync({
         body: { name: trimmedName },

@@ -116,6 +116,9 @@ export function useCreateExerciseMutation(userId?: string) {
     ...postExercisesMutation(
       userId ? { headers: { "x-fittrack-expected-user": userId } } : undefined,
     ),
+    // A connection drop after the dialog's online check must not queue a write.
+    networkMode: "always",
+    retry: false,
     // The create dialog renders the error beside the name.
     meta: { skipGlobalErrorHandler: true },
     onSuccess: () =>
@@ -123,6 +126,7 @@ export function useCreateExerciseMutation(userId?: string) {
   });
   const demoMutation = useMutation({
     ...postDemoExercisesMutation(),
+    networkMode: "always",
     meta: { skipGlobalErrorHandler: true },
   });
 
