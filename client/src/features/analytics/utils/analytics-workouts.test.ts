@@ -412,18 +412,18 @@ describe("analytics workout helpers", () => {
           workouts: [{ id: 3, time: "2026-03-11T08:00:00.000Z", volume: 1800 }],
         },
       ],
-      new Date("2026-03-11T12:00:00.000Z"),
+      new Date(2026, 2, 11, 12),
     );
 
     expect(summary).toEqual({
       totalWorkouts30d: 3,
       avgWorkoutsPerWeek: 0.7,
-      currentStreak: 2,
-      longestStreak: 2,
+      currentStreak: 1,
+      longestStreak: 1,
     });
   });
 
-  it("computes analytics workout summaries with streaks", () => {
+  it("counts a week once even with multiple workouts and rest days", () => {
     const summary = getWorkoutSummary(
       [
         { date: "2026-03-05", count: 1 },
@@ -432,14 +432,67 @@ describe("analytics workout helpers", () => {
         { date: "2026-03-11", count: 2 },
         { date: "2026-03-12", count: 1 },
       ],
-      new Date("2026-03-12T12:00:00.000Z"),
+      new Date(2026, 2, 15, 12),
     );
 
     expect(summary).toEqual({
       totalWorkouts30d: 6,
       avgWorkoutsPerWeek: 1.4,
+      currentStreak: 2,
+      longestStreak: 2,
+    });
+  });
+
+  it("keeps the current streak until an empty Monday-start week finishes", () => {
+    const days = [{ date: "2026-03-15", count: 1 }];
+
+    expect(getWorkoutSummary(days, new Date(2026, 2, 22, 23))).toMatchObject({
+      currentStreak: 1,
+      longestStreak: 1,
+    });
+    expect(getWorkoutSummary(days, new Date(2026, 2, 23))).toMatchObject({
+      currentStreak: 0,
+      longestStreak: 1,
+    });
+  });
+
+  it("starts a new streak after a missed week without losing the longest run", () => {
+    const days = ["2026-03-23", "2026-03-02", "2026-03-09"].map((date) => ({
+      date,
+      count: 1,
+    }));
+
+    expect(getWorkoutSummary(days, new Date(2026, 2, 24))).toMatchObject({
+      currentStreak: 1,
+      longestStreak: 2,
+    });
+  });
+
+  it("uses the local contribution day, including across a Monday year boundary", () => {
+    const days = [
+      { date: "2025-12-28", count: 1 }, // Sunday
+      {
+        // Calendar-intent Monday even though its stored instant is Sunday.
+        date: "2025-12-29",
+        count: 0,
+        workouts: [{ id: 1, time: "2025-12-28T23:30:00Z" }],
+      },
+      { date: "2026-01-01", count: 1 }, // Same week as Dec 29
+      { date: "2026-01-05", count: 1 }, // Next Monday
+    ];
+
+    expect(getWorkoutSummary(days, new Date(2026, 0, 5, 0, 15))).toMatchObject({
       currentStreak: 3,
       longestStreak: 3,
+    });
+  });
+
+  it("reports zero streaks without any workouts", () => {
+    expect(getWorkoutSummary()).toEqual({
+      totalWorkouts30d: 0,
+      avgWorkoutsPerWeek: 0,
+      currentStreak: 0,
+      longestStreak: 0,
     });
   });
 });

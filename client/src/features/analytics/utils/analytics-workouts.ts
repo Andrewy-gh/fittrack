@@ -1,4 +1,10 @@
-import { addDays, differenceInCalendarDays, format } from "date-fns";
+import {
+  addDays,
+  differenceInCalendarISOWeeks,
+  format,
+  isValid,
+  parseISO,
+} from "date-fns";
 import type { WorkoutContributionDataResponse } from "@/client";
 import {
   getVisibleBarCount,
@@ -20,15 +26,12 @@ export function getWorkoutSummary(
 ): AnalyticsWorkoutSummary {
   const start30 = addDays(today, -29);
 
-  const normalized = (days ?? [])
-    .filter((day): day is NonNullable<typeof day> => Boolean(day?.date))
-    .map((day) => ({
-      date: day.date!,
-      count: day.workouts?.length ?? day.count ?? 0,
-    }))
-    .sort((a, b) => a.date.localeCompare(b.date));
-
-  const countByDate = new Map(normalized.map((day) => [day.date, day.count]));
+  const countByDate = new Map<string, number>();
+  for (const day of days ?? []) {
+    if (day?.date) {
+      countByDate.set(day.date, day.workouts?.length ?? day.count ?? 0);
+    }
+  }
 
   let totalWorkouts30d = 0;
   for (let i = 0; i < 30; i++) {
@@ -38,34 +41,35 @@ export function getWorkoutSummary(
 
   const avgWorkoutsPerWeek = Number(((totalWorkouts30d / 30) * 7).toFixed(1));
 
-  let currentStreak = 0;
-  for (let i = 0; i < 3650; i++) {
-    const day = format(addDays(today, -i), "yyyy-MM-dd");
-    if ((countByDate.get(day) ?? 0) > 0) {
-      currentStreak += 1;
-    } else {
-      break;
-    }
-  }
-
+  const todayKey = format(today, "yyyy-MM-dd");
   let longestStreak = 0;
   let runningStreak = 0;
-  let previousDate: Date | null = null;
+  let previousWorkoutDay: Date | undefined;
 
-  for (const item of normalized) {
-    if (item.count <= 0) continue;
+  for (const date of [...countByDate.keys()].sort()) {
+    if (date > todayKey) break;
+    if ((countByDate.get(date) ?? 0) <= 0) continue;
 
-    const currentDate = new Date(`${item.date}T00:00:00`);
-    if (!previousDate) {
-      runningStreak = 1;
-    } else {
-      const diff = differenceInCalendarDays(currentDate, previousDate);
-      runningStreak = diff === 1 ? runningStreak + 1 : 1;
-    }
+    // Both contribution sources already resolve date intent into a local day.
+    const workoutDay = parseISO(date);
+    if (!isValid(workoutDay)) continue;
 
-    previousDate = currentDate;
+    const weekGap = previousWorkoutDay
+      ? differenceInCalendarISOWeeks(workoutDay, previousWorkoutDay)
+      : undefined;
+    if (weekGap === 0) continue; // Only the first workout in a Monday-start week counts.
+
+    runningStreak = weekGap === 1 ? runningStreak + 1 : 1;
+    previousWorkoutDay = workoutDay;
     longestStreak = Math.max(longestStreak, runningStreak);
   }
+
+  // A streak can carry over from last week while this week is still open.
+  const currentStreak =
+    previousWorkoutDay &&
+    differenceInCalendarISOWeeks(today, previousWorkoutDay) <= 1
+      ? runningStreak
+      : 0;
 
   return {
     totalWorkouts30d,

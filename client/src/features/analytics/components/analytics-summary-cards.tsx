@@ -25,13 +25,13 @@ export function AnalyticsSummaryCards({ summary }: AnalyticsSummaryCardsProps) {
           label: "Current Streak",
           value: summary.currentStreak,
           icon: Activity,
-          valueSuffix: "d",
+          valueSuffix: summary.currentStreak === 1 ? "week" : "weeks",
         },
         {
           label: "Longest Streak",
           value: summary.longestStreak,
           icon: TrendingUp,
-          valueSuffix: "d",
+          valueSuffix: summary.longestStreak === 1 ? "week" : "weeks",
         },
       ]}
     />
