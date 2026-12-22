@@ -30,7 +30,8 @@ test.describe("Authenticated - Workouts CRUD", () => {
       page.getByRole("heading", { name: /today's training/i }),
     ).toBeVisible();
 
-    await page.getByLabel("Workout Focus", { exact: true }).click();
+    const focusTrigger = page.getByRole("button", { name: /^Workout Focus / });
+    await focusTrigger.click();
     await page
       .getByRole("combobox", { name: /workout focus options/i })
       .click();
@@ -84,7 +85,7 @@ test.describe("Authenticated - Workouts CRUD", () => {
       page.getByRole("heading", { name: /edit training/i }),
     ).toBeVisible();
 
-    await page.getByLabel("Workout Focus", { exact: true }).click();
+    await focusTrigger.click();
     await page
       .getByRole("combobox", { name: /workout focus options/i })
       .click();

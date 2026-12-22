@@ -23,7 +23,8 @@ test("create: text boundaries preserve drafts and allow Unicode at the server li
     ),
   );
   await page.goto("/workouts/new");
-  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  const notesTrigger = page.getByRole("button", { name: /^Notes / });
+  await notesTrigger.click();
   const notes = page.getByRole("textbox", { name: "Notes", exact: true });
   await notes.fill(invalid);
   await expect(page.getByRole("dialog").getByRole("alert")).toHaveText(
@@ -42,7 +43,7 @@ test("create: text boundaries preserve drafts and allow Unicode at the server li
   await expect(
     page.getByRole("button", { name: "Save", exact: true }),
   ).toBeDisabled();
-  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await notesTrigger.click();
   await expect(notes).toHaveValue(invalid);
   await notes.fill(valid);
   await expect(
@@ -53,7 +54,7 @@ test("create: text boundaries preserve drafts and allow Unicode at the server li
     .getByRole("button", { name: "Close", exact: true })
     .first()
     .click();
-  await page.getByLabel("Workout Focus", { exact: true }).click();
+  await page.getByRole("button", { name: /^Workout Focus / }).click();
   await page.getByRole("combobox", { name: "Workout focus options" }).click();
   const search = page.getByRole("combobox", { name: "Workout focus search" });
   await search.fill(invalid);
@@ -89,7 +90,7 @@ test("notes dialog stays scrollable in a short enlarged-text viewport", async ({
 }) => {
   await page.setViewportSize({ width: 320, height: 360 });
   await page.goto("/workouts/new");
-  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await page.getByRole("button", { name: /^Notes / }).click();
   await page.evaluate(() => (document.documentElement.style.fontSize = "32px"));
   const dialog = page.getByRole("dialog", { name: "Notes", exact: true });
   await expect

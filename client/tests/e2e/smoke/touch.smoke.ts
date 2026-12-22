@@ -68,7 +68,7 @@ test("a touch selection in the focus drawer is applied to the workout", async ({
   page,
 }) => {
   await page.goto("/workouts/new");
-  const focus = page.getByLabel("Workout Focus", { exact: true });
+  const focus = page.getByRole("button", { name: /^Workout Focus(?: |$)/ });
   await focus.tap();
   await page.getByRole("combobox", { name: "Workout focus options" }).tap();
   const drawer = page.getByRole("dialog", { name: "Workout focus options" });
@@ -78,7 +78,7 @@ test("a touch selection in the focus drawer is applied to the workout", async ({
   await expect(
     page.getByRole("dialog", { name: "Workout Focus", exact: true }),
   ).toHaveCount(0);
-  await expect(focus).toContainText("Lower Body");
+  await expect(focus).toHaveAccessibleName("Workout Focus Lower Body");
 });
 
 test("holding and dragging a workout exercise changes the saved order", async ({

@@ -1,9 +1,5 @@
-import {
-  validateWorkoutText,
-  workoutTextLength,
-  WORKOUT_TEXT_LIMIT,
-} from "@/lib/workout-text";
-import { useId, useState } from "react";
+import { validateWorkoutText, WORKOUT_TEXT_LIMIT } from "@/lib/workout-text";
+import { useState } from "react";
 import { useFieldContext } from "@/hooks/form";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -22,12 +18,19 @@ import { FileText } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Textarea } from "../ui/textarea";
 
+const NOTES_PREVIEW_LIMIT = 64;
+
 export default function NotesTextarea() {
   const field = useFieldContext<string>();
   const [open, setOpen] = useState(false);
-  const valueId = useId();
   const text = field.state.value ?? "";
-  const error = validateWorkoutText(text.trim(), "Notes");
+  const trimmedText = text.trim();
+  const characters = Array.from(trimmedText);
+  const preview =
+    characters.length > NOTES_PREVIEW_LIMIT
+      ? `${characters.slice(0, NOTES_PREVIEW_LIMIT).join("")}…`
+      : trimmedText;
+  const error = validateWorkoutText(trimmedText, "Notes");
 
   return (
     <Dialog
@@ -41,26 +44,26 @@ export default function NotesTextarea() {
         >
           <button
             type="button"
-            aria-label="Notes"
-            aria-describedby={valueId}
             className="w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             <div className="flex items-center gap-2">
-              <FileText className="w-5 h-5 text-primary" />
+              <FileText
+                className="w-5 h-5 text-primary"
+                aria-hidden="true"
+              />
               <span className="font-semibold text-sm tracking-tight">
                 Notes
               </span>
             </div>
             <div
-              id={valueId}
               className={cn(
                 "text-xs font-semibold [overflow-wrap:anywhere]",
-                field.state.value
+                preview
                   ? "text-card-foreground"
                   : "font-normal text-muted-foreground",
               )}
             >
-              {field.state.value ||
+              {preview ||
                 "Enter any notes, focus areas, or observations for this workout."}
             </div>
           </button>
@@ -100,8 +103,7 @@ export default function NotesTextarea() {
             }
             role={error ? "alert" : undefined}
           >
-            {error ??
-              `${workoutTextLength(text.trim())}/${WORKOUT_TEXT_LIMIT} characters`}
+            {error ?? `${characters.length}/${WORKOUT_TEXT_LIMIT} characters`}
           </p>
           {field.state.meta.errors.length > 0 && (
             <p className="text-sm text-destructive">

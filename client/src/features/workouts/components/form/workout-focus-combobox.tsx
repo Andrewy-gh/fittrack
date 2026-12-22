@@ -1,5 +1,5 @@
 import { validateWorkoutText } from "@/lib/workout-text";
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useFieldContext } from "@/hooks/form";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -58,7 +58,6 @@ export default function WorkoutFocusCombobox({
     setSelectedWorkoutFocus(undefined);
   }
 
-  const valueId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -72,8 +71,6 @@ export default function WorkoutFocusCombobox({
           <button
             ref={triggerRef}
             type="button"
-            aria-label="Workout Focus"
-            aria-describedby={valueId}
             className="flex h-full w-full cursor-pointer flex-col justify-between rounded-xl p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             <div
@@ -91,7 +88,6 @@ export default function WorkoutFocusCombobox({
               </span>
             </div>
             <div
-              id={valueId}
               className={cn(
                 "text-xs font-semibold [overflow-wrap:anywhere]",
                 field.state.value

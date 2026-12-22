@@ -476,7 +476,7 @@ it.each(["edited", "exact undo"] as const)(
     const post = stubParityTransport();
     const workout = parityWorkout(3);
     await openParityWorkout(workout, "luna");
-    fireEvent.click(await screen.findByRole("button", { name: "Notes" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Notes / }));
     const dialog = await screen.findByRole("dialog", { name: "Notes" });
     const notes = within(dialog).getByRole("textbox", { name: "Notes" });
     const edit = "Rest 120 seconds";
@@ -754,7 +754,11 @@ it("submits explicit empty notes and focus from the edit form", async () => {
     />
   ));
   fireEvent.click(
-    await screen.findByRole("button", { name: "Notes" }, { timeout: 20000 }),
+    await screen.findByRole(
+      "button",
+      { name: "Notes Old notes" },
+      { timeout: 20000 },
+    ),
   );
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "" } });
   fireEvent.click(

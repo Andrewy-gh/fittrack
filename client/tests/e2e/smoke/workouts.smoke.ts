@@ -36,7 +36,7 @@ test("workout landmarks lead to a keyboard-editable Notes dialog with accessible
     await create.focus();
   }
   await activateByKeyboard(create);
-  const trigger = page.getByRole("button", { name: "Notes", exact: true });
+  const trigger = page.getByRole("button", { name: /^Notes(?: |$)/ });
   await activateByKeyboard(trigger);
   const dialog = page.getByRole("dialog", { name: "Notes" });
   await expect(dialog).toMatchAriaSnapshot(`
@@ -53,6 +53,13 @@ test("workout landmarks lead to a keyboard-editable Notes dialog with accessible
   await expect(notes).toHaveAccessibleDescription(error);
   await expect(notes).toHaveAttribute("aria-invalid", "true");
 
+  const longNote = "🏋".repeat(256);
+  await notes.fill(longNote);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toHaveAccessibleName(`Notes ${"🏋".repeat(64)}…`);
+  await page.keyboard.press("Enter");
+  await expect(notes).toHaveValue(longNote);
+
   await notes.fill("Easy day");
   await expect(dialog.getByRole("alert")).toHaveCount(0);
   await expect(notes).toHaveAccessibleDescription("8/256 characters");
@@ -60,5 +67,5 @@ test("workout landmarks lead to a keyboard-editable Notes dialog with accessible
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
-  await expect(trigger).toContainText("Easy day");
+  await expect(trigger).toHaveAccessibleName("Notes Easy day");
 });
