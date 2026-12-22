@@ -14,7 +14,7 @@ export function filterWorkoutsByFocus(
   workouts: WorkoutWorkoutResponse[],
   focusArea: string,
 ): WorkoutWorkoutResponse[] {
-  if (!focusArea || focusArea === "all") {
+  if (!focusArea) {
     return workouts;
   }
 

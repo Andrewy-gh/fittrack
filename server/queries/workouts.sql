@@ -77,6 +77,19 @@ DELETE FROM workout
 WHERE id = $1 
   AND user_id = $2;
 
+-- name: RenameWorkoutFocus :execrows
+-- Lock the exact matches before checking the count shown at confirmation.
+WITH matches AS (
+    SELECT id FROM workout
+    WHERE workout.user_id = sqlc.arg(user_id) AND workout_focus = sqlc.arg(source)::text
+    ORDER BY id FOR UPDATE
+)
+UPDATE workout
+SET workout_focus = sqlc.arg(destination)::text, updated_at = NOW()
+WHERE workout.user_id = sqlc.arg(user_id)
+  AND workout.id IN (SELECT id FROM matches)
+  AND (SELECT count(*) FROM matches) = sqlc.arg(expected_count)::bigint;
+
 -- name: ListWorkoutFocusValues :many
 SELECT DISTINCT workout_focus
 FROM workout

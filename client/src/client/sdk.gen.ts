@@ -152,6 +152,9 @@ import type {
   PostExercisesResponses,
   PostWorkoutsData,
   PostWorkoutsErrors,
+  PostWorkoutsFocusValuesRenameData,
+  PostWorkoutsFocusValuesRenameErrors,
+  PostWorkoutsFocusValuesRenameResponses,
   PostWorkoutsResponses,
   PutAssistantsByIdPermissionsData,
   PutAssistantsByIdPermissionsErrors,
@@ -1316,6 +1319,32 @@ export const getWorkoutsFocusValues = <ThrowOnError extends boolean = false>(
     security: [{ name: "x-stack-access-token", type: "apiKey" }],
     url: "/workouts/focus-values",
     ...options,
+  });
+
+/**
+ * Rename an exact focus across the authenticated user's saved workouts
+ */
+export const postWorkoutsFocusValuesRename = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<PostWorkoutsFocusValuesRenameData, ThrowOnError>,
+): RequestResult<
+  PostWorkoutsFocusValuesRenameResponses,
+  PostWorkoutsFocusValuesRenameErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    PostWorkoutsFocusValuesRenameResponses,
+    PostWorkoutsFocusValuesRenameErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/workouts/focus-values/rename",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
   });
 
 /**

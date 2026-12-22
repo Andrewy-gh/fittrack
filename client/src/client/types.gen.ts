@@ -542,6 +542,12 @@ export type WorkoutNewWorkoutContextResponse = {
   latestWorkoutNote?: WorkoutLatestWorkoutNoteResponse;
 };
 
+export type WorkoutRenameFocusRequest = {
+  destination: string;
+  expectedCount: number;
+  source: string;
+};
+
 export type WorkoutSetInput = {
   reps: number;
   setType: "warmup" | "working" | "timed";
@@ -2713,6 +2719,45 @@ export type GetWorkoutsFocusValuesResponses = {
 
 export type GetWorkoutsFocusValuesResponse =
   GetWorkoutsFocusValuesResponses[keyof GetWorkoutsFocusValuesResponses];
+
+export type PostWorkoutsFocusValuesRenameData = {
+  /**
+   * Confirmed focus change and matching workout count
+   */
+  body: WorkoutRenameFocusRequest;
+  path?: never;
+  query?: never;
+  url: "/workouts/focus-values/rename";
+};
+
+export type PostWorkoutsFocusValuesRenameErrors = {
+  /**
+   * Invalid focus change
+   */
+  400: ResponseErrorResponse;
+  /**
+   * Unauthorized
+   */
+  401: ResponseErrorResponse;
+  /**
+   * Matching count changed
+   */
+  409: ResponseErrorResponse;
+  /**
+   * Internal Server Error
+   */
+  500: ResponseErrorResponse;
+};
+
+export type PostWorkoutsFocusValuesRenameError =
+  PostWorkoutsFocusValuesRenameErrors[keyof PostWorkoutsFocusValuesRenameErrors];
+
+export type PostWorkoutsFocusValuesRenameResponses = {
+  /**
+   * Focus changed
+   */
+  204: unknown;
+};
 
 export type GetWorkoutsNewWorkoutContextData = {
   body?: never;

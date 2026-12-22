@@ -93,6 +93,11 @@ func (m *MockWorkoutRepository) DeleteWorkout(ctx context.Context, id int32, use
 	return args.Error(0)
 }
 
+func (m *MockWorkoutRepository) RenameWorkoutFocus(ctx context.Context, userID string, req RenameFocusRequest) (int64, error) {
+	args := m.Called(ctx, userID, req)
+	return args.Get(0).(int64), args.Error(1)
+}
+
 func (m *MockWorkoutRepository) ListWorkoutFocusValues(ctx context.Context, userID string) ([]string, error) {
 	args := m.Called(ctx, userID)
 	return args.Get(0).([]string), args.Error(1)

@@ -50,6 +50,7 @@ import {
   postBillingSubscriptionCancelPortalSession,
   postExercises,
   postWorkouts,
+  postWorkoutsFocusValuesRename,
   putAssistantsByIdPermissions,
   putExercisesByIdCatalog,
   putExerciseTargetsById,
@@ -181,6 +182,8 @@ import type {
   PostExercisesResponse,
   PostWorkoutsData,
   PostWorkoutsError,
+  PostWorkoutsFocusValuesRenameData,
+  PostWorkoutsFocusValuesRenameError,
   PostWorkoutsResponse,
   PutAssistantsByIdPermissionsData,
   PutAssistantsByIdPermissionsError,
@@ -1589,6 +1592,33 @@ export const getWorkoutsFocusValuesQueryOptions = (
     },
     queryKey: getWorkoutsFocusValuesQueryKey(options),
   });
+
+/**
+ * Rename an exact focus across the authenticated user's saved workouts
+ */
+export const postWorkoutsFocusValuesRenameMutation = (
+  options?: Partial<Options<PostWorkoutsFocusValuesRenameData>>,
+): UseMutationOptions<
+  unknown,
+  PostWorkoutsFocusValuesRenameError,
+  Options<PostWorkoutsFocusValuesRenameData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    unknown,
+    PostWorkoutsFocusValuesRenameError,
+    Options<PostWorkoutsFocusValuesRenameData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await postWorkoutsFocusValuesRename({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
 
 export const getWorkoutsNewWorkoutContextQueryKey = (
   options?: Options<GetWorkoutsNewWorkoutContextData>,
