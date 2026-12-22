@@ -6,6 +6,9 @@ import { LandingTopBar } from "@/components/nav/landing-top-bar";
 import { useDisplayMode } from "@/hooks/use-display-mode";
 import { HowItWorks } from "@/features/home/components/how-it-works";
 
+const heroActionClassName =
+  "h-auto min-h-12 max-w-full whitespace-normal py-2 text-center focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+
 export function HomePage({ user }: { user: ApplicationUser | null }) {
   const displayMode = useDisplayMode();
 
@@ -33,7 +36,7 @@ export function HomePage({ user }: { user: ApplicationUser | null }) {
           <div className="@container mx-auto max-w-7xl">
             <div className="space-y-6 text-center">
               {/* Use the content width, excluding padding and visible scrollbars. */}
-              <h1 className="text-[length:clamp(1.5rem,calc(100cqw/10.2),4.5rem)] font-bold leading-snug tracking-wide text-foreground">
+              <h1 className="text-[length:clamp(1.5rem,calc(100cqw/10.2),4.5rem)] font-bold leading-snug tracking-[-0.02em] text-foreground">
                 Track your workouts
               </h1>
               <p className="mx-auto max-w-3xl text-lg leading-relaxed text-muted-foreground">
@@ -41,8 +44,8 @@ export function HomePage({ user }: { user: ApplicationUser | null }) {
               </p>
               <div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
                 <Button
-                  size="lg"
-                  className="bg-primary px-8 py-4 text-primary-foreground hover:bg-primary/90"
+                  size="action"
+                  className={heroActionClassName}
                   asChild
                 >
                   <Link
@@ -53,9 +56,9 @@ export function HomePage({ user }: { user: ApplicationUser | null }) {
                   </Link>
                 </Button>
                 <Button
-                  size="lg"
+                  size="action"
                   variant="outline"
-                  className="border-border bg-transparent px-8 py-4 text-muted-foreground hover:bg-background/50"
+                  className={`${heroActionClassName} border-border bg-transparent text-muted-foreground shadow-none hover:bg-muted hover:text-foreground dark:border-border dark:bg-transparent dark:hover:bg-muted`}
                   asChild
                 >
                   <Link

@@ -197,7 +197,7 @@ export function HowItWorks() {
         <div className="mb-8 text-center lg:mb-0">
           <h2
             id="how-it-works-heading"
-            className="text-[length:clamp(1.5rem,calc((100vw-3rem)/11.5),3.75rem)] font-bold leading-snug tracking-wide text-foreground"
+            className="text-[length:clamp(1.5rem,calc((100vw-3rem)/11.5),3.75rem)] font-bold leading-snug tracking-[-0.02em] text-foreground"
           >
             How it works
           </h2>
