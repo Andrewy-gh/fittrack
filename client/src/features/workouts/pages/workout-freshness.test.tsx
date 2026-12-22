@@ -170,7 +170,7 @@ it("previews all matching workouts, cancels locally, then refreshes the active f
     await actor.click(
       await screen.findByRole("button", { name: "Rename focus" }),
     );
-    const input = screen.getByLabelText("New or existing name");
+    const input = screen.getByLabelText("New name");
     await actor.type(input, name);
     await actor.click(screen.getByRole("button", { name: "Review changes" }));
     expect(screen.getByText("11 saved workouts")).toBeVisible();
@@ -191,7 +191,7 @@ it("previews all matching workouts, cancels locally, then refreshes the active f
   expect(writes).toEqual([]);
   await actor.click(screen.getByRole("button", { name: "Confirm merge" }));
   await waitFor(() =>
-    expect(router.state.location.search).toMatchObject({ focusArea: "all" }),
+    expect(router.state.location.search).toMatchObject({ exactFocus: "all" }),
   );
   expect(writes).toEqual([
     { source: "Push", destination: "all", expectedCount: 11 },
@@ -204,7 +204,7 @@ it("previews all matching workouts, cancels locally, then refreshes the active f
   await actor.click(screen.getByRole("button", { name: "Rename focus" }));
   expect(screen.getByLabelText("Saved focus")).toHaveValue("all");
   expect(
-    screen.queryByRole("option", { name: "Push" }),
+    screen.queryByRole("option", { name: /Push/ }),
   ).not.toBeInTheDocument();
 });
 

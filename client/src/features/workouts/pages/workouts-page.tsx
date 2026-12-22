@@ -32,6 +32,7 @@ import {
 export type WorkoutsSearch = {
   draft?: string;
   focusArea?: string;
+  exactFocus?: string;
   sortOrder?: "asc" | "desc";
   itemsPerPage?: number;
   page?: number;
@@ -44,7 +45,11 @@ export function WorkoutsPage({
   user: ApplicationUser | null;
   search: WorkoutsSearch;
 }) {
-  const { focusArea, sortOrder, itemsPerPage, page } = search;
+  const { sortOrder, itemsPerPage, page } = search;
+  // Older links used focusArea=all for the unfiltered view.
+  const focusArea =
+    search.exactFocus ??
+    (search.focusArea === "all" ? undefined : search.focusArea);
   const navigate = useNavigate({ from: "/workouts/" });
 
   const { data: workouts } = useSuspenseQuery(getWorkoutListQueryOptions(user));
@@ -155,7 +160,8 @@ export function WorkoutsPage({
                       replace: true,
                       search: (prev) => ({
                         ...prev,
-                        focusArea: destination,
+                        focusArea: undefined,
+                        exactFocus: destination,
                         page: 1,
                       }),
                     });
@@ -178,7 +184,8 @@ export function WorkoutsPage({
                   navigate({
                     search: (prev) => ({
                       ...prev,
-                      focusArea: value === "all" ? undefined : value.slice(1),
+                      focusArea: undefined,
+                      exactFocus: value === "all" ? undefined : value.slice(1),
                       page: 1,
                     }),
                   })

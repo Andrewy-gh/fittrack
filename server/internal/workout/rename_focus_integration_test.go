@@ -69,4 +69,26 @@ func TestRenameFocusHistory(t *testing.T) {
 	values, err := repo.ListWorkoutFocusValues(ctx, owner)
 	require.NoError(t, err)
 	require.ElementsMatch(t, []string{" Lower ", "legs"}, values)
+
+	// Opposing previews can both be valid before either change commits, but
+	// after one merge the other must be stale, not swap the two labels.
+	results := make(chan int, 2)
+	start := make(chan struct{})
+	for _, body := range []string{
+		`{"source":"legs","destination":" Lower ","expectedCount":1}`,
+		`{"source":" Lower ","destination":"legs","expectedCount":3}`,
+	} {
+		go func() {
+			r := httptest.NewRequestWithContext(ctx, "POST", "/api/workouts/focus-values/rename", strings.NewReader(body))
+			w := httptest.NewRecorder()
+			<-start
+			h.RenameWorkoutFocus(w, r)
+			results <- w.Code
+		}()
+	}
+	close(start)
+	require.ElementsMatch(t, []int{204, 409}, []int{<-results, <-results})
+	values, err = repo.ListWorkoutFocusValues(ctx, owner)
+	require.NoError(t, err)
+	require.Len(t, values, 1)
 }

@@ -69,7 +69,21 @@ func (ws *WorkoutService) RenameWorkoutFocus(ctx context.Context, req RenameFocu
 func (wr *workoutRepository) RenameWorkoutFocus(ctx context.Context, userID string, req RenameFocusRequest) (int64, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	return wr.queries.RenameWorkoutFocus(ctx, db.RenameWorkoutFocusParams{
+	// Serialize this user's bulk changes before taking the UPDATE snapshot.
+	// Locking just the source rows permits simultaneous A→B and B→A swaps.
+	tx, err := wr.conn.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('workout_focus:' || $1::text, 0))", userID); err != nil {
+		return 0, err
+	}
+	changed, err := wr.queries.WithTx(tx).RenameWorkoutFocus(ctx, db.RenameWorkoutFocusParams{
 		UserID: userID, Source: req.Source, Destination: req.Destination, ExpectedCount: req.ExpectedCount,
 	})
+	if err != nil {
+		return 0, err
+	}
+	return changed, tx.Commit(ctx)
 }

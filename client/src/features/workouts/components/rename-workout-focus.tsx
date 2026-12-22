@@ -41,10 +41,11 @@ export function RenameWorkoutFocus({
   const [open, setOpen] = useState(false);
   const [source, setSource] = useState("");
   const [input, setInput] = useState("");
+  const [savedTarget, setSavedTarget] = useState("");
   const [preview, setPreview] = useState<WorkoutRenameFocusRequest>();
   const [offline, setOffline] = useState(false);
   // Saved names can include whitespace. Only normalize a newly typed name.
-  const destination = names.includes(input) ? input : input.trim();
+  const destination = savedTarget || input.trim();
   const error = validateWorkoutText(destination, "Workout focus");
   const expectedCount = source
     ? workouts.filter((w) => w.workout_focus === source).length
@@ -65,6 +66,7 @@ export function RenameWorkoutFocus({
     if (next) {
       setSource(activeFocus);
       setInput("");
+      setSavedTarget("");
       setPreview(undefined);
       setOffline(false);
       mutation.reset();
@@ -123,7 +125,10 @@ export function RenameWorkoutFocus({
               className="h-10 w-full min-w-0 rounded-md border bg-background px-3"
               id="saved-focus"
               value={source}
-              onChange={(e) => setSource(e.target.value)}
+              onChange={(e) => {
+                setSource(e.target.value);
+                setSavedTarget("");
+              }}
             >
               <option value="">Choose a focus</option>
               {names.map((name) => (
@@ -131,27 +136,39 @@ export function RenameWorkoutFocus({
                   key={name}
                   value={name}
                 >
-                  {name}
+                  {JSON.stringify(name)}
                 </option>
               ))}
             </select>
-            <Label htmlFor="new-focus">New or existing name</Label>
-            <Input
-              id="new-focus"
-              list="focus-names"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-            />
-            <datalist id="focus-names">
+            <Label htmlFor="merge-focus">Rename or merge into</Label>
+            <select
+              className="h-10 w-full min-w-0 rounded-md border bg-background px-3"
+              id="merge-focus"
+              value={savedTarget}
+              onChange={(e) => setSavedTarget(e.target.value)}
+            >
+              <option value="">Use a new name</option>
               {names
                 .filter((name) => name !== source)
                 .map((name) => (
                   <option
                     key={name}
                     value={name}
-                  />
+                  >
+                    {JSON.stringify(name)}
+                  </option>
                 ))}
-            </datalist>
+            </select>
+            {!savedTarget && (
+              <>
+                <Label htmlFor="new-focus">New name</Label>
+                <Input
+                  id="new-focus"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                />
+              </>
+            )}
             {error && <p role="alert">{error}</p>}
             {mutation.isError && (
               <p role="alert">
@@ -208,6 +225,7 @@ export function RenameWorkoutFocus({
                 !source.trim() ||
                 !expectedCount ||
                 !destination.trim() ||
+                (!!savedTarget && !names.includes(savedTarget)) ||
                 source === destination ||
                 !!error
               }
