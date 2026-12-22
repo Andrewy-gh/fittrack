@@ -29,7 +29,7 @@ test.describe("Demo Mode - Workout Edit", () => {
     await expect(exerciseCards(page).first()).toBeVisible();
 
     const notes = "Updated notes in demo mode";
-    await page.getByRole("button", { name: /^notes$/i }).click();
+    await page.getByRole("button", { name: /^Notes / }).click();
     const notesDialog = page.getByRole("dialog", { name: /^notes$/i });
     await notesDialog.getByRole("textbox", { name: /^notes$/i }).fill(notes);
     await notesDialog
