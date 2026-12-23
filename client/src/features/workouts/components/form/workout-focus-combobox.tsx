@@ -20,7 +20,9 @@ import type { WorkoutFocus } from "@/features/workouts/api/workouts";
 
 export default function WorkoutFocusCombobox({
   workoutsFocus,
+  canRenameFocus,
 }: {
+  canRenameFocus: boolean;
   workoutsFocus: WorkoutFocus[]; // Input: workout focus values from the database
 }) {
   const field = useFieldContext<string>();
@@ -95,7 +97,7 @@ export default function WorkoutFocusCombobox({
                   : "font-normal text-muted-foreground",
               )}
             >
-              {field.state.value || "What is your focus for today?"}
+              {field.state.value || "Choose a workout focus"}
             </div>
           </button>
         </DialogTrigger>
@@ -121,8 +123,9 @@ export default function WorkoutFocusCombobox({
           <DialogTitle>Workout Focus</DialogTitle>
           <DialogDescription>
             Suggestions come from your saved workouts. Changing the focus here
-            affects only this workout. To rename a focus across history, go to
-            Workouts.
+            affects only this workout.
+            {canRenameFocus &&
+              " To rename a focus across history, go to Workouts."}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-4">
@@ -146,7 +149,7 @@ export default function WorkoutFocusCombobox({
               }
               onClick={handleAddWorkoutFocus}
             >
-              Add today's focus
+              Update focus
             </Button>
             {field.state.value && (
               <Button

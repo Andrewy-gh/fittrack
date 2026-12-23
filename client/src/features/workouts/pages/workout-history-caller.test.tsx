@@ -5,15 +5,14 @@ import {
   RouterProvider,
   Outlet,
 } from "@tanstack/react-router";
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { queryClient } from "@/lib/api/api";
+import {
+  deleteExercise,
+  getWorkoutById,
+  initializeDemoData,
+} from "@/lib/demo-data/storage";
 import { routeTree } from "@/routeTree.gen";
 import { getWorkoutByIdQueryOptions } from "@/features/workouts/api/workout-query-options";
 import { Route as LayoutRoute } from "@/routes/_layout";
@@ -108,7 +107,13 @@ it("retires cached controls during refresh and hides cached notes after a missin
   expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
 }, 30000);
 
-it("keeps a demo workout and its notes after the editor removes the last exercise", async () => {
+it("keeps a demo workout and its notes after its exercises are deleted from the library", async () => {
+  initializeDemoData();
+  const exercises = new Set(
+    getWorkoutById(1).sets.map((set) => set.exercise_id),
+  );
+  for (const id of exercises) deleteExercise(id);
+
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: ["/workouts/1/edit"] }),
@@ -119,33 +124,18 @@ it("keeps a demo workout and its notes after the editor removes the last exercis
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  fireEvent.click(
-    await screen.findByRole(
-      "button",
-      { name: "Delete Barbell Squat" },
+  expect(
+    await screen.findByText(
+      "No exercises in this workout.",
+      {},
       { timeout: 15000 },
     ),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Delete Deadlift" }));
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(
-    await screen.findByText("No exercises in this workout."),
   ).toBeVisible();
   expect(
     screen.getByText("Felt strong today, good depth on squats"),
   ).toBeVisible();
   expect(screen.queryByRole("link", { name: "Edit" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Repeat" })).toBeNull();
-  expect(router.state.location.pathname).toMatch(/^\/workouts\/1\/?$/);
-  await act(async () => {
-    await router.navigate({
-      to: "/workouts/$workoutId/edit",
-      params: { workoutId: 1 },
-    });
-  });
-  expect(
-    await screen.findByText("No exercises in this workout."),
-  ).toBeVisible();
   expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   expect(router.state.location.pathname).toMatch(/^\/workouts\/1\/?$/);
 }, 30000);

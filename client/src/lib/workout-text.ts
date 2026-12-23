@@ -16,15 +16,19 @@ export function validateWorkoutText(
     : undefined;
 }
 
-/** Check every bounded text value before either workout mutation. */
-export function workoutTextError(
+/** Keep the form and both submission paths aligned with the workout API. */
+export function workoutSaveError(
   value: {
     notes?: string | null;
     workoutFocus?: string | null;
-    exercises: readonly { name: string }[];
+    exercises: readonly { name: string; sets: readonly unknown[] }[];
   },
   { trim = true }: { trim?: boolean } = {},
 ): string | undefined {
+  if (!value.exercises.length)
+    return "Add an exercise and a set to save this workout.";
+  const empty = value.exercises.find((exercise) => !exercise.sets.length);
+  if (empty) return `Add a set to ${empty.name} or remove it before saving.`;
   const notes = value.notes ?? "";
   const workoutFocus = value.workoutFocus ?? "";
   return (

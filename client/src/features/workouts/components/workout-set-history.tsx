@@ -4,8 +4,7 @@ import type {
   ExerciseExerciseWithSetsResponse,
   ExerciseRecentSetsResponse,
 } from "@/client";
-import { formatTime } from "@/lib/utils";
-import { formatWorkoutDay } from "../utils/workout-day";
+import { formatWorkoutDay, formatWorkoutTime } from "../utils/workout-day";
 import { SetHistory, SetTotals } from "./set-history";
 
 type WorkoutGroup =
@@ -31,10 +30,9 @@ export function WorkoutSetHistory({ groups }: { groups: WorkoutGroup[] }) {
   }
   return sessions.map(({ group, first, date }) => {
     const repeated = repeatedDates.has(date);
-    const time =
-      !group.recent && first.dateIntent?.kind !== "calendar"
-        ? formatTime(first.workout_date)
-        : null;
+    const time = !group.recent
+      ? formatWorkoutTime(first.workout_date, first.dateIntent)
+      : null;
     const session = `${date}${time ? " " + time : ""}, workout ${first.workout_id}`;
     return (
       <section

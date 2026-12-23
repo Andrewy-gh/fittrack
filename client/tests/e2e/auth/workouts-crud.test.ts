@@ -39,7 +39,7 @@ test.describe("Authenticated - Workouts CRUD", () => {
       .getByRole("combobox", { name: /workout focus search/i })
       .fill(focus);
     await page.getByRole("option", { name: `Create "${focus}"` }).click();
-    await page.getByRole("button", { name: /add today's focus/i }).click();
+    await page.getByRole("button", { name: /update focus/i }).click();
 
     await page.getByRole("link", { name: /add exercise/i }).click();
     await page.getByLabel(/search exercises/i).fill(exerciseName);
@@ -95,7 +95,7 @@ test.describe("Authenticated - Workouts CRUD", () => {
     await page
       .getByRole("option", { name: `Create "${updatedFocus}"` })
       .click();
-    await page.getByRole("button", { name: /add today's focus/i }).click();
+    await page.getByRole("button", { name: /update focus/i }).click();
 
     const updateResponsePromise = page.waitForResponse(
       (response) =>

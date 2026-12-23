@@ -1,5 +1,5 @@
 import { formatTime } from "../../utils/timing";
-import { workoutTextError } from "@/lib/workout-text";
+import { workoutSaveError } from "@/lib/workout-text";
 import {
   type CSSProperties,
   type LazyExoticComponent,
@@ -73,20 +73,12 @@ type WorkoutFormFieldComponents = {
     originalDateIntent?: WorkoutDateIntent | null;
   }>;
   NotesTextarea: LazyEmptyFieldComponent;
-  SetTypeSelect: LazyFieldComponent<{ className?: string }>;
-  InputField: LazyFieldComponent<{
-    label: string;
-    placeholder?: string;
-    type?: "text" | "number";
-    className?: string;
-    step?: string;
-    min?: string;
-  }>;
   AddExerciseField: LazyFieldComponent<{
     exercises: DbExercise[];
     onAddExercise: (exerciseIndex: number, exerciseId?: number) => void;
   }>;
   WorkoutFocusCombobox: LazyFieldComponent<{
+    canRenameFocus: boolean;
     workoutsFocus: WorkoutFocus[];
   }>;
 };
@@ -124,6 +116,7 @@ type WorkoutMetadataFieldsProps<
 > = {
   form: WorkoutFormSectionApi<TFormValues>;
   workoutsFocus: WorkoutFocus[];
+  canRenameFocus: boolean;
   originalDate?: string;
   originalDateIntent?: WorkoutDateIntent | null;
 };
@@ -163,6 +156,7 @@ export function WorkoutMetadataFields<
 >({
   form,
   workoutsFocus,
+  canRenameFocus,
   originalDate,
   originalDateIntent,
 }: WorkoutMetadataFieldsProps<TFormValues>) {
@@ -180,7 +174,10 @@ export function WorkoutMetadataFields<
       <form.AppField
         name="workoutFocus"
         children={(field) => (
-          <field.WorkoutFocusCombobox workoutsFocus={workoutsFocus} />
+          <field.WorkoutFocusCombobox
+            workoutsFocus={workoutsFocus}
+            canRenameFocus={canRenameFocus}
+          />
         )}
       />
       <div className="col-span-2">
@@ -653,15 +650,19 @@ export function WorkoutFormActions<
         <form.Subscribe
           selector={(state) => state}
           children={(state) => {
-            const textError = workoutTextError(state.values);
+            const saveError = workoutSaveError(state.values);
             return (
               <>
-                {textError && (
+                {saveError && (
                   <p
-                    role="alert"
-                    className="text-sm text-destructive mb-2"
+                    role={state.values.exercises.length ? "alert" : "status"}
+                    className={
+                      state.values.exercises.length
+                        ? "text-sm text-destructive mb-2"
+                        : "text-sm text-muted-foreground mb-2"
+                    }
                   >
-                    {textError}
+                    {saveError}
                   </p>
                 )}
                 <Button
@@ -671,7 +672,7 @@ export function WorkoutFormActions<
                     !state.canSubmit ||
                     activeSet ||
                     isReorderMode ||
-                    Boolean(textError)
+                    Boolean(saveError)
                   }
                   size="action"
                   className="w-full"

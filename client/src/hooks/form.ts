@@ -6,10 +6,6 @@ export const { fieldContext, useFieldContext, formContext, useFormContext } =
 
 const DatePicker = lazy(() => import("../components/form/date-picker"));
 const NotesTextarea = lazy(() => import("../components/form/notes-textarea"));
-const SetTypeSelect = lazy(
-  () => import("../features/workouts/components/form/set-type-select"),
-);
-const InputField = lazy(() => import("../components/form/input-field"));
 const AddExerciseField = lazy(
   () => import("../features/workouts/components/form/add-exercise-field"),
 );
@@ -23,8 +19,6 @@ export const { useAppForm, withForm } = createFormHook({
   fieldComponents: {
     DatePicker,
     NotesTextarea,
-    SetTypeSelect,
-    InputField,
     AddExerciseField,
     WorkoutFocusCombobox,
   },
