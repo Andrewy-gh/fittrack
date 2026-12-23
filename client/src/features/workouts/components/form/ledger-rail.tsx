@@ -1,5 +1,5 @@
-import { RestDivider } from "../rest-divider";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { RestAfter } from "./rest-after";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   Bell,
   BellOff,
@@ -595,6 +595,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
   const current =
     active?.effort ??
     (planned ? fromSet(planned) : (next ?? effortFor(name, last)));
+  const restId = useId();
   const previous = active?.previous;
   const work = active ? time - active.start : 0;
   const countdown = work < 0;
@@ -876,59 +877,67 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
         </p>
       )}
       <div className="ml-2">
+        {sets.some((set) => set.timing) && (
+          <div className="text-right text-xs font-medium text-muted-foreground">
+            Rest after
+          </div>
+        )}
         {sets.map((set, i) =>
           !other && position === i ? (
             <div key={i}>{currentPanel}</div>
           ) : (
-            <div key={i}>
-              <div className="relative border-l flex items-center pl-5 gap-2">
-                <span className="absolute -left-1 size-2 rounded-full bg-muted-foreground ring-4 ring-background" />
-                <button
-                  type="button"
-                  className="flex flex-1 items-center gap-3 py-3 text-left"
-                  aria-label={"Edit set " + (i + 1)}
-                  disabled={phase?.type === "active" && !set.timing}
-                  onClick={(event) => openSet(i, event.currentTarget)}
-                >
-                  <span className="text-sm text-muted-foreground">{i + 1}</span>
-                  <span className="font-medium flex-1">
-                    {describe(fromSet(set))}
-                    {set.setType === "warmup" && (
-                      <small className="ml-2 text-muted-foreground">
-                        Warmup
-                      </small>
-                    )}
-                  </span>
-                  {set.timing && (
-                    <span className="text-sm text-muted-foreground">
-                      {formatTime(set.timing.seconds)} work
-                    </span>
+            <div
+              key={i}
+              className="relative border-l flex items-center pl-5 gap-2"
+            >
+              <span className="absolute -left-1 size-2 rounded-full bg-muted-foreground ring-4 ring-background" />
+              <button
+                type="button"
+                className="flex min-w-0 flex-1 items-center gap-2 py-3 text-left"
+                aria-describedby={set.timing ? `${restId}-${i}` : undefined}
+                aria-label={"Edit set " + (i + 1)}
+                disabled={phase?.type === "active" && !set.timing}
+                onClick={(event) => openSet(i, event.currentTarget)}
+              >
+                <span className="text-sm text-muted-foreground">{i + 1}</span>
+                <span className="font-medium flex-1 wrap-anywhere">
+                  {describe(fromSet(set))}
+                  {set.setType === "warmup" && (
+                    <small className="ml-2 text-muted-foreground">Warmup</small>
                   )}
-                </button>
-                {!set.timing && !active && !other && valid(fromSet(set)) && (
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    aria-label={"Time set " + (i + 1)}
-                    disabled={timer.saving || paused}
-                    onClick={() => start(fromSet(set), i)}
-                  >
-                    <Timer />
-                  </Button>
+                </span>
+                {set.timing && (
+                  <span className="text-sm text-muted-foreground">
+                    {formatTime(set.timing.seconds)} work
+                  </span>
                 )}
-              </div>
-              <RestDivider
-                seconds={
-                  set.timing?.restSeconds ??
-                  (previous?.exerciseIndex === index &&
-                  previous.index === i &&
-                  !countdown &&
-                  active
-                    ? Math.round(active.start - previous.end)
-                    : undefined)
-                }
-              />
+                {set.timing && (
+                  <RestAfter
+                    id={`${restId}-${i}`}
+                    seconds={
+                      set.timing?.restSeconds ??
+                      (previous?.exerciseIndex === index &&
+                      previous.index === i &&
+                      !countdown &&
+                      active
+                        ? Math.round(active.start - previous.end)
+                        : undefined)
+                    }
+                  />
+                )}
+              </button>
+              {!set.timing && !active && !other && valid(fromSet(set)) && (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  aria-label={"Time set " + (i + 1)}
+                  disabled={timer.saving || paused}
+                  onClick={() => start(fromSet(set), i)}
+                >
+                  <Timer />
+                </Button>
+              )}
             </div>
           ),
         )}

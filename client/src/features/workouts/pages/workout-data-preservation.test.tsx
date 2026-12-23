@@ -1635,12 +1635,17 @@ it("keeps rest attached to the right set after deleting an earlier row and cance
   ).toHaveTextContent("Next set");
   expect(storage.load(user.id)?.exercises[0].sets).toHaveLength(1);
   await click("Start set");
-  expect(screen.getByText("1:45 rest")).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Edit set 1" }),
+  ).toHaveAccessibleDescription("Rest after: 1:45");
   vi.setSystemTime(now + 30000);
   await click("Finish set");
-  expect(screen.getByText("1:45 rest")).toAppearBefore(
+  expect(
+    screen.getByRole("button", { name: "Edit set 1" }),
+  ).toHaveAccessibleDescription("Rest after: 1:45");
+  expect(
     screen.getByRole("button", { name: "Edit set 2" }),
-  );
+  ).toHaveAccessibleDescription("Rest after: Not recorded");
   expect(storage.load(user.id)?.exercises[0].sets).toMatchObject([
     { timing: { seconds: 30, restSeconds: 105 } },
     { timing: { seconds: 25 } },
@@ -1924,7 +1929,7 @@ it("blocks a new timer while saving a workout", async () => {
   );
 }, 30000);
 
-it("keeps recorded rest outside editable set buttons after a rep change", async () => {
+it("keeps zero and trailing rest with their editable sets after a rep change", async () => {
   const timing = { kind: "lift" as const, seconds: 32, restTargetSeconds: 90 };
   await mount("/workouts/$workoutId/edit", () => (
     <EditWorkoutPage
@@ -1945,7 +1950,12 @@ it("keeps recorded rest outside editable set buttons after a rep change", async 
                 setType: "working",
                 timing: { ...timing, restSeconds: 75 },
               },
-              { weight: 135, reps: 7, setType: "working", timing },
+              {
+                weight: 135,
+                reps: 7,
+                setType: "working",
+                timing: { ...timing, restSeconds: 0 },
+              },
             ],
           },
         ],
@@ -1954,16 +1964,19 @@ it("keeps recorded rest outside editable set buttons after a rep change", async 
   ));
   const first = await screen.findByRole("button", { name: "Edit set 1" });
   expect(first).toHaveTextContent("0:32 work");
-  expect(first).not.toHaveTextContent("rest");
+  expect(first).toHaveAccessibleDescription("Rest after: 1:15");
   fireEvent.click(first);
   fireEvent.change(screen.getByLabelText("Reps"), { target: { value: "9" } });
   fireEvent.click(screen.getByRole("button", { name: "Update set" }));
   expect(screen.getByRole("button", { name: "Edit set 1" })).toHaveTextContent(
     "135 lb × 9",
   );
-  expect(screen.getByText("1:15 rest")).toAppearBefore(
+  expect(
+    screen.getByRole("button", { name: "Edit set 1" }),
+  ).toHaveAccessibleDescription("Rest after: 1:15");
+  expect(
     screen.getByRole("button", { name: "Edit set 2" }),
-  );
+  ).toHaveAccessibleDescription("Rest after: 0:00 before next set");
 });
 
 it("keeps measured rest with its set and distinguishes zero, missing and trailing rest", () => {

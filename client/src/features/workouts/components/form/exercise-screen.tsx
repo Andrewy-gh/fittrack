@@ -6,8 +6,14 @@ import {
   measuredSet,
   workLabel,
 } from "../../utils/timing";
-import { RestDivider } from "../rest-divider";
-import { type MouseEvent, useLayoutEffect, useRef, useState } from "react";
+import { RestAfter } from "./rest-after";
+import {
+  type MouseEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { AddSetDialog } from "@/features/workouts/components/form/add-set-dialog";
 import { ChevronLeft, Pencil, Plus, Repeat } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -91,6 +97,7 @@ export const ExerciseSets = withForm({
     const [addingTimed, setAddingTimed] = useState(false);
     const restoreTimedFocus = useRef<(() => void) | null>(null);
     const restoreSetFocus = useRef<(() => void) | null>(null);
+    const restId = useId();
     const setListRef = useRef<HTMLDivElement>(null);
     const addSetRef = useRef<HTMLButtonElement>(null);
 
@@ -113,6 +120,7 @@ export const ExerciseSets = withForm({
         children={(setsField) => {
           const sets = setsField.state.value || [];
           const name = form.state.values.exercises[exerciseIndex]?.name ?? "";
+          const timed = sets.some((set) => set.timing);
           const newestFirst = [...sets].reverse();
           const lastSet = newestFirst.find((set) => (set.reps ?? 0) > 0);
           // A lift, even a timed one, has no interval or carry measurements.
@@ -244,7 +252,11 @@ export const ExerciseSets = withForm({
                   onCloseAutoFocus={restoreTimedEditorFocus}
                 />
               )}
-              {/* Sets List */}
+              {!timer && timed && (
+                <div className="text-right text-xs font-medium text-muted-foreground">
+                  Rest after
+                </div>
+              )}
               <div>
                 <div
                   className="space-y-3"
@@ -310,88 +322,93 @@ export const ExerciseSets = withForm({
                     }
                     if (timer) return null;
                     return (
-                      <div key={setIndex}>
-                        <button
-                          type="button"
-                          aria-label={`Edit set ${setIndex + 1}`}
-                          data-testid="exercise-card"
-                          data-set-row
-                          className="w-full py-4 text-left hover:bg-muted/50 active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                          onClick={() => {
-                            const restoreFocus = () => {
-                              const rows =
-                                setListRef.current?.querySelectorAll<HTMLButtonElement>(
-                                  "[data-set-row]",
-                                );
-                              (
-                                rows?.[setIndex] ??
-                                rows?.[setIndex - 1] ??
-                                addSetRef.current
-                              )?.focus();
-                            };
-                            if (set.timing)
-                              restoreTimedFocus.current = restoreFocus;
-                            else restoreSetFocus.current = restoreFocus;
-                            setDialogState({
-                              kind: "existing",
-                              setIndex,
-                              initialSet: { ...set },
-                            });
-                          }}
-                        >
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-4">
-                              <div className="font-bold text-lg">
-                                #{setIndex + 1}
-                                <Pencil
-                                  aria-hidden="true"
-                                  className="ml-1.5 inline size-3.5 text-muted-foreground"
-                                />
-                              </div>
-                              <div>
-                                <span
-                                  className={`px-3 py-1 rounded-full text-xs font-medium ${
-                                    set.setType === "working"
-                                      ? "bg-primary/10 text-primary dark:bg-primary/25 dark:text-foreground"
-                                      : "bg-muted text-muted-foreground"
-                                  }`}
-                                >
-                                  {set.setType}
-                                </span>
-                              </div>
+                      <button
+                        key={setIndex}
+                        type="button"
+                        aria-label={`Edit set ${setIndex + 1}`}
+                        data-testid="exercise-card"
+                        data-set-row
+                        aria-describedby={
+                          timed ? `${restId}-${setIndex}` : undefined
+                        }
+                        className="w-full py-4 text-left hover:bg-muted/50 active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                        onClick={() => {
+                          const restoreFocus = () => {
+                            const rows =
+                              setListRef.current?.querySelectorAll<HTMLButtonElement>(
+                                "[data-set-row]",
+                              );
+                            (
+                              rows?.[setIndex] ??
+                              rows?.[setIndex - 1] ??
+                              addSetRef.current
+                            )?.focus();
+                          };
+                          if (set.timing)
+                            restoreTimedFocus.current = restoreFocus;
+                          else restoreSetFocus.current = restoreFocus;
+                          setDialogState({
+                            kind: "existing",
+                            setIndex,
+                            initialSet: { ...set },
+                          });
+                        }}
+                      >
+                        <div className="flex items-center gap-2">
+                          <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-4">
+                            <div className="font-bold text-lg">
+                              #{setIndex + 1}
+                              <Pencil
+                                aria-hidden="true"
+                                className="ml-1.5 inline size-3.5 text-muted-foreground"
+                              />
                             </div>
-                            <div className="text-right">
-                              <div className="text-card-foreground font-bold text-lg">
-                                {set.setType !== "timed" && (
-                                  <>
-                                    {formatWeight(set.weight)} lb &#215;{" "}
-                                    {set.reps}
-                                  </>
-                                )}
-                                {set.timing && (
-                                  <div className="text-sm">
-                                    {workLabel(set.timing)}
-                                  </div>
-                                )}
-                              </div>
-                              <div className="font-semibold text-sm tracking-tight uppercase text-muted-foreground">
-                                {set.setType !== "timed" && (
-                                  <>
-                                    {set.weight &&
-                                      set.reps &&
-                                      formatWeight(set.weight * set.reps)}{" "}
-                                    volume
-                                  </>
-                                )}
-                              </div>
+                            <div>
+                              <span
+                                className={`px-2 py-1 rounded-full text-xs font-medium ${
+                                  set.setType === "working"
+                                    ? "bg-primary/10 text-primary dark:bg-primary/25 dark:text-foreground"
+                                    : "bg-muted text-muted-foreground"
+                                }`}
+                              >
+                                {set.setType}
+                              </span>
                             </div>
                           </div>
-                        </button>
-                        <RestDivider
-                          seconds={set.timing?.restSeconds}
-                          lastInGroup={setIndex === sets.length - 1}
-                        />
-                      </div>
+                          <div className="flex-1 text-right wrap-anywhere">
+                            <div className="text-card-foreground font-bold text-lg">
+                              {set.setType !== "timed" && (
+                                <>
+                                  {formatWeight(set.weight)} lb &#215;{" "}
+                                  {set.reps}
+                                </>
+                              )}
+                              {set.timing && (
+                                <div className="text-sm">
+                                  {workLabel(set.timing)}
+                                </div>
+                              )}
+                            </div>
+                            <div className="font-semibold text-sm tracking-tight uppercase text-muted-foreground">
+                              {set.setType !== "timed" && (
+                                <>
+                                  {set.weight &&
+                                    set.reps &&
+                                    formatWeight(set.weight * set.reps)}{" "}
+                                  volume
+                                </>
+                              )}
+                            </div>
+                          </div>
+                          {timed && (
+                            <RestAfter
+                              id={`${restId}-${setIndex}`}
+                              seconds={set.timing?.restSeconds}
+                              lastInGroup={setIndex === sets.length - 1}
+                            />
+                          )}
+                        </div>
+                      </button>
                     );
                   })}
                 </div>
