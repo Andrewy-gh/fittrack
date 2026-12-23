@@ -1,0 +1,2 @@
+// If Xcode reports a bundle ID conflict, change the suffix here for both targets.
+FITTRACK_BUNDLE_ID = dev.fittrack.personal.timer4ca87
