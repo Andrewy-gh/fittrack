@@ -88,7 +88,7 @@ test.describe("Demo Mode - Workout Create", () => {
   test("should add workout with notes and focus", async ({ page }) => {
     await page.getByRole("link", { name: /new workout/i }).click();
 
-    await page.getByRole("button", { name: /^notes$/i }).click();
+    await page.getByRole("button", { name: /^Notes / }).click();
 
     await expect(page.getByRole("dialog")).toBeVisible();
 

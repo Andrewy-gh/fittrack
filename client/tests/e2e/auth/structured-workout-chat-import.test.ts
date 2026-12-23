@@ -131,7 +131,7 @@ test.describe("Authenticated - Structured workout chat import", () => {
     const edited = page.getByText(
       /original recommendation context will not be saved/i,
     );
-    const notesCard = page.getByRole("button", { name: "Notes", exact: true });
+    const notesCard = page.getByRole("button", { name: /^Notes / });
     const dialog = page.getByRole("dialog", { name: "Notes" });
     const notesInput = dialog.getByRole("textbox", { name: "Notes" });
     await expect(eligible).toBeVisible();
