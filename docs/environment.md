@@ -45,7 +45,11 @@ limits. These variables are read from the exported process environment:
 - `E2E_REUSE_EXISTING_SERVER=true`: explicit opt-in to an existing test target; disabled by the worktree wrapper
 - `E2E_LOCAL_AUTH_API_BASE_URL`: local auth bootstrap API origin, without `/api`
 - `FITTRACK_LOCAL_DATABASE_URL`: existing owning-role URL for the shared local server at `127.0.0.1:55432`; the wrapper replaces its database name
-- `FITTRACK_LOCAL_RUNTIME_DATABASE_URL`: restricted `fittrack_app` URL, required by database setup/provisioning and by `rls` runs; ordinary `dev`, `test`, and `e2e` runs use the owning-role URL
+- `FITTRACK_LOCAL_RUNTIME_DATABASE_URL`: restricted `fittrack_app` URL. Setup,
+  preparation, and `doctor` readiness checks require both local URLs in every
+  database-backed mode, including the check inside `make test-integration`.
+  Only `rls` runs connect using the restricted URL; `dev`, `test`, and `e2e`
+  runs connect as the owner.
 
 The wrapper generates mode-specific `DATABASE_URL`, API/metrics ports, frontend
 origins, and proxy settings without saving credentials. It forces

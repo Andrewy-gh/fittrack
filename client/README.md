@@ -144,11 +144,14 @@ node ../scripts/worktree.ts prepare --mode unit --json
 After preparation reports ready, save this temporary reporter as `client/profile.mjs`. From `client/`, create the ignored `../.worktree/` directory if needed.
 
 ```js
-import { appendFileSync } from "node:fs"
+import { appendFileSync } from "node:fs";
 export default class Profile {
   onTestModuleEnd(m) {
-    appendFileSync("../.worktree/profile.jsonl",
-      JSON.stringify({ file: m.relativeModuleId, stats: m.diagnostic() }) + "\n")
+    appendFileSync(
+      "../.worktree/profile.jsonl",
+      JSON.stringify({ file: m.relativeModuleId, stats: m.diagnostic() }) +
+        "\n",
+    );
   }
 }
 ```

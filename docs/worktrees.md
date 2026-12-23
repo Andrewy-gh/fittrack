@@ -526,14 +526,17 @@ Vite/Playwright use strict ports and the API reports bind failure.
 
 ### Authenticated Playwright
 
-For local auth, make the same settings available to **both** managed invocations:
-export them in both terminals or let the wrapper load this checkout's ignored
-`server/.env.local` and `client/.env.local` files. The API reads process env,
-not `.env` files directly.
+For local auth, give `prepare`, the API, and Playwright the same auth settings.
+Export them in every shell used below, including the shell that runs `prepare`,
+or let the worktree wrapper load this checkout's ignored `server/.env.local`
+and `client/.env.local` files. The API reads process env, not `.env` files directly.
 
 - API settings: `PROJECT_ID` and `E2E_LOCAL_AUTH_ENABLED=true`. The wrapper sets `ENVIRONMENT=development`.
 - Vite settings: matching `VITE_PROJECT_ID`, `VITE_PUBLISHABLE_CLIENT_KEY`, and `VITE_E2E_LOCAL_AUTH_ENABLED=true`.
-- Playwright checks **both** flags and the project match. Set `E2E_FRONTEND_MODE=development` for local auth, including when `CI` is set. Preview requires both flags off and Stack auth credentials (`SECRET_SERVER_KEY` or both `E2E_STACK_EMAIL` and `E2E_STACK_PASSWORD`).
+- Both `prepare` and Playwright check the project match, public key, both flags,
+  and frontend mode. Export `E2E_FRONTEND_MODE=development` for local auth,
+  including when `CI` is set. Preview requires both flags off and Stack auth
+  credentials (`SECRET_SERVER_KEY` or both `E2E_STACK_EMAIL` and `E2E_STACK_PASSWORD`).
 
 With client dependencies and Playwright Chromium installed, prepare from the
 repository root, then start the API and run Playwright in separate terminals:

@@ -109,7 +109,11 @@ opting into Gemini generation fallback with `AI_CHAT_FALLBACK=gemini`.
 
 Other optional env vars:
 
-- `GEMINI_MODEL` to override the Gemini model used by the judge and by Gemini generation, not the Luna primary
+- `GEMINI_MODEL` selects the Gemini judge model and also the Gemini generation
+  model (primary or fallback). For generation, the only profiled Gemini model
+  is `googleai/gemini-2.5-flash`; the runtime rejects unprofiled generation
+  models. To try a different Gemini judge without changing generation, select
+  Luna as primary and leave Gemini fallback off.
 - `FITTRACK_AI_CHAT_SWEEP_OUT` to override the JSON report path
 - `FITTRACK_AI_CHAT_SWEEP_LOG` to override the append-only JSONL run log path
 
@@ -132,8 +136,8 @@ Before starting another incremental provider run, inspect `server/tmp/ai-chat-sc
 ### AI Chat Runtime
 
 The live API chat runtime defaults to `googleai/gemini-2.5-flash`, using
-`GEMINI_API_KEY` or `GOOGLE_API_KEY`. `GEMINI_MODEL` selects a profiled Gemini
-model. Set `AI_CHAT_PRIMARY_MODEL=openai/gpt-6-luna` and `OPENAI_API_KEY` to
+`GEMINI_API_KEY` or `GOOGLE_API_KEY`. Leave `GEMINI_MODEL` unset or use that exact
+ID for Gemini generation; it is the only profiled Gemini model. Set `AI_CHAT_PRIMARY_MODEL=openai/gpt-6-luna` and `OPENAI_API_KEY` to
 select Luna instead. Gemini generation fallback from Luna is opt-in; see the
 [environment reference](../docs/environment.md#local-app-runtime). The Gemini
 smoke command still only exercises Gemini.
