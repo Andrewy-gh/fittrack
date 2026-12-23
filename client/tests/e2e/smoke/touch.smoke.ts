@@ -74,7 +74,7 @@ test("a touch selection in the focus drawer is applied to the workout", async ({
   const drawer = page.getByRole("dialog", { name: "Workout focus options" });
   await drawer.getByRole("option", { name: "Lower Body" }).tap();
   await expect(drawer).toBeHidden();
-  await page.getByRole("button", { name: "Add today's focus" }).tap();
+  await page.getByRole("button", { name: "Update focus" }).tap();
   await expect(
     page.getByRole("dialog", { name: "Workout Focus", exact: true }),
   ).toHaveCount(0);

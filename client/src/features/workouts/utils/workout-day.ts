@@ -1,5 +1,5 @@
 import type { WorkoutDateIntent } from "@/client";
-import { formatDate } from "@/lib/utils";
+import { formatDate, formatTime } from "@/lib/utils";
 
 import * as v from "valibot";
 
@@ -29,14 +29,28 @@ const calendarDayFormat = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
 });
 
+function calendarDate(date: string, intent?: WorkoutDateIntent | null) {
+  if (intent?.kind === "calendar") return intent.date;
+  // Older demo records store a day without a clock or time zone.
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
+}
+
+export function formatWorkoutTime(
+  date: string,
+  intent?: WorkoutDateIntent | null,
+) {
+  return calendarDate(date, intent) ? null : formatTime(date);
+}
+
 /** Render a calendar date without treating it as an instant in the viewer's zone. */
 export function formatWorkoutDay(
   date: string,
   intent?: WorkoutDateIntent | null,
 ) {
-  if (intent?.kind === "calendar" && intent.date) {
+  const day = calendarDate(date, intent);
+  if (day) {
     return calendarDayFormat
-      .format(new Date(`${intent.date}T00:00:00Z`))
+      .format(new Date(`${day}T00:00:00Z`))
       .replace(",", "");
   }
 

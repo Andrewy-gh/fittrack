@@ -92,6 +92,18 @@ describe("ExerciseSets repeat button", () => {
 });
 
 describe("ExerciseSets in an existing workout", () => {
+  it("opens timed strength entry with reps and work time for a lift", async () => {
+    const user = userEvent.setup();
+    render(<ExerciseSetsHarness initialSets={[]} />);
+    await user.click(screen.getByRole("button", { name: "Add Timed Set" }));
+    await user.type(screen.getByLabelText("Reps"), "6");
+    await user.type(screen.getByLabelText(/Work time/), "45");
+    await user.click(screen.getByRole("button", { name: "Save Set" }));
+    expect(
+      screen.getByRole("button", { name: "Edit set 1" }),
+    ).toHaveTextContent("0:45 work");
+  });
+
   it("logs treadmill intervals manually and reuses measurements without copying time", async () => {
     const user = userEvent.setup();
     render(
@@ -141,8 +153,15 @@ describe("ExerciseSets in an existing workout", () => {
       await screen.findByRole("dialog", { name: "Edit Set" }),
     ).toBeVisible();
     const repsInput = await screen.findByLabelText("Reps");
+    expect(repsInput).toHaveAttribute("inputmode", "numeric");
+    expect(screen.getByLabelText("Weight (lb)")).toHaveAttribute(
+      "inputmode",
+      "decimal",
+    );
     await user.clear(repsInput);
     await user.type(repsInput, "0");
+    await user.click(screen.getByRole("button", { name: "Update set" }));
+    expect(repsInput).toBeInvalid();
     await user.click(screen.getByRole("button", { name: "Close" }));
 
     expect(
@@ -160,7 +179,7 @@ describe("ExerciseSets in an existing workout", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Edit set 1" }));
-    const weightInput = await screen.findByLabelText("Weight");
+    const weightInput = await screen.findByLabelText("Weight (lb)");
     const repsInput = screen.getByLabelText("Reps");
     await user.clear(weightInput);
     await user.type(weightInput, "185");
@@ -186,7 +205,7 @@ describe("ExerciseSets in an existing workout", () => {
     expect(
       await screen.findByRole("dialog", { name: "Add Set" }),
     ).toBeVisible();
-    const weightInput = await screen.findByLabelText("Weight");
+    const weightInput = await screen.findByLabelText("Weight (lb)");
     await user.clear(weightInput);
     await user.type(weightInput, "185");
     await user.click(screen.getByRole("button", { name: "Close" }));
@@ -203,7 +222,7 @@ describe("ExerciseSets in an existing workout", () => {
     render(<ExerciseSetsHarness initialSets={[]} />);
 
     await user.click(screen.getByRole("button", { name: "Add Set" }));
-    const weightInput = await screen.findByLabelText("Weight");
+    const weightInput = await screen.findByLabelText("Weight (lb)");
     const repsInput = screen.getByLabelText("Reps");
     await user.clear(weightInput);
     await user.type(weightInput, "185");

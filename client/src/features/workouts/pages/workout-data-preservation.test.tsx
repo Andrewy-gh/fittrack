@@ -1174,6 +1174,9 @@ it("resumes a timed lift, excludes pauses, and records actual rest across exerci
   expect(
     screen.getByRole("button", { name: "Edit current set" }),
   ).toHaveTextContent(/^1/);
+  click("Edit current set");
+  expect(screen.getByRole("heading", { name: "Edit set 1" })).toHaveFocus();
+  click("Update set");
   advance(18);
   click("Pause workout");
   advance(60);
@@ -1473,6 +1476,15 @@ it("times untimed MCP draft sets in order without appending an extra row", async
     screen.getByRole("button", { name: "Edit set " + n });
   expect(row(2)).toHaveTextContent("90 lb × 5 reps");
   expect(row(2)).toHaveTextContent("Warmup");
+  await click("Edit set 3");
+  const weight = await screen.findByLabelText("Weight (lb)");
+  expect(weight).toHaveValue(110);
+  fireEvent.change(weight, { target: { value: "115" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Warmup" }));
+  await click("Update set");
+  expect(row(2)).toHaveTextContent("90 lb × 5 reps");
+  expect(row(3)).toHaveTextContent("115 lb × 3 reps");
+  expect(row(3)).toHaveTextContent("Warmup");
   expect(screen.queryByRole("button", { name: "Edit extra set" })).toBeNull();
   await click("Start set");
   expect(storage.load(user.id)?.clock?.phase).toMatchObject({
@@ -1483,14 +1495,14 @@ it("times untimed MCP draft sets in order without appending an extra row", async
   await click("Start set");
   vi.setSystemTime(now + 15000);
   await click("Finish set");
-  expect(row(3)).toHaveTextContent("110 lb × 3 reps");
+  expect(row(3)).toHaveTextContent("115 lb × 3 reps");
   await click("Start set");
   vi.setSystemTime(now + 35000);
   await click("Finish set");
   expect(storage.load(user.id)?.exercises[0].sets).toMatchObject([
     { timing: { seconds: 30, restSeconds: 100 } },
     { weight: 90, reps: 5, setType: "warmup", timing: { seconds: 15 } },
-    { weight: 110, reps: 3, setType: "working", timing: { seconds: 20 } },
+    { weight: 115, reps: 3, setType: "warmup", timing: { seconds: 20 } },
   ]);
   expect(
     screen.getByRole("button", { name: "Edit extra set" }),
@@ -1894,6 +1906,20 @@ it("confirms zero time, keeps measurements across reload and starts a fresh cloc
     ),
   );
 }, 30000);
+
+it("requires an exercise before saving an empty demo workout", async () => {
+  await mount("/workouts/new", () => (
+    <NewWorkoutPage
+      user={null}
+      exercises={[]}
+      newWorkoutContext={{}}
+      workoutsFocus={[]}
+      search={{}}
+    />
+  ));
+  expect(await screen.findByRole("button", { name: "Save" })).toBeDisabled();
+  expect(screen.getByRole("link", { name: "Add Exercise" })).toBeVisible();
+});
 
 it("blocks a new timer while saving a workout", async () => {
   let finish!: () => void;

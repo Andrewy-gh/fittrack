@@ -157,6 +157,19 @@ export function effortFor(name: string, last?: WorkoutSetInput): Effort {
     gradePercent: timing?.gradePercent,
   };
 }
+
+export function fromSet(set: WorkoutSetInput): Effort {
+  return { ...effortFor("", set), warmup: set.setType === "warmup" };
+}
+
+export function liftSet(e: Effort): WorkoutSetInput {
+  return {
+    weight: e.weight,
+    reps: e.reps,
+    setType: e.warmup ? "warmup" : "working",
+  };
+}
+
 export function measuredSet(
   e: Effort,
   duration: number,
@@ -166,9 +179,7 @@ export function measuredSet(
   const timing = { seconds: duration, restTargetSeconds: target, restSeconds };
   if (e.kind === "lift")
     return {
-      weight: e.weight,
-      reps: e.reps,
-      setType: e.warmup ? "warmup" : "working",
+      ...liftSet(e),
       timing: { ...timing, kind: "lift" },
     };
   return {

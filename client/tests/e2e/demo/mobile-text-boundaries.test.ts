@@ -68,7 +68,7 @@ test("create: text boundaries preserve drafts and allow Unicode at the server li
     .getByRole("option", { name: /^Create/ })
     .first()
     .click();
-  await page.getByRole("button", { name: "Add today's focus" }).click();
+  await page.getByRole("button", { name: "Update focus" }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect
     .poll(async () =>

@@ -256,11 +256,7 @@ function ExerciseHistorical1RmDialog({
 
   const mutation = useUpdateExerciseHistorical1RmMutation();
 
-  const defaultValue = useMemo(() => {
-    if (stored != null) return String(stored);
-    if (computed != null) return String(computed);
-    return "";
-  }, [stored, computed]);
+  const suggestedWeight = stored ?? computed;
 
   const handleClose = (open: boolean) => {
     onOpenChange(open);
@@ -348,7 +344,7 @@ function ExerciseHistorical1RmDialog({
                 type="number"
                 inputMode="decimal"
                 step="0.1"
-                placeholder={defaultValue || "e.g. 315"}
+                placeholder={suggestedWeight?.toFixed(1) ?? "e.g. 315"}
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
                 disabled={isSubmitting}

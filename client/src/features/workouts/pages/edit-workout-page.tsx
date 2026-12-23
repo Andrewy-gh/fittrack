@@ -1,4 +1,4 @@
-import { workoutTextError } from "@/lib/workout-text";
+import { workoutSaveError } from "@/lib/workout-text";
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
@@ -118,9 +118,9 @@ export function EditWorkoutPage({
   const form = useAppForm({
     defaultValues: initialValues,
     onSubmit: async ({ value }) => {
-      const textError = workoutTextError(value);
-      if (textError) {
-        toast.error(textError);
+      const saveError = workoutSaveError(value);
+      if (saveError) {
+        toast.error(saveError);
         return;
       }
       const trimmedValue: WorkoutUpdateWorkoutRequest = {
@@ -326,6 +326,7 @@ export function EditWorkoutPage({
             <WorkoutMetadataFields
               form={form}
               workoutsFocus={workoutsFocus}
+              canRenameFocus={Boolean(user && workoutsFocus.length)}
               originalDate={workout.date}
               originalDateIntent={workout.dateIntent}
             />

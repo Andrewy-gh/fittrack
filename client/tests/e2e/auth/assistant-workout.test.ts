@@ -43,9 +43,9 @@ test("Back after editing a suggested set returns to Workouts with Resume above n
   await button("Edit set 1").tap();
   await page
     .getByRole("dialog", { name: "Edit Set" })
-    .getByLabel("Weight", { exact: true })
+    .getByLabel("Weight (lb)", { exact: true })
     .fill("50");
-  await button("Save Set").tap();
+  await button("Update set").tap();
   await button("Back").tap();
   await expect(button("Start timer")).toBeVisible();
   await page.goBack();

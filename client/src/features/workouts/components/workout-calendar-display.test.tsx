@@ -36,10 +36,16 @@ it("keeps a Los Angeles calendar workout on Nov 22 in Honolulu but keeps timesta
     ].map((workout) => ({
       ...workout,
       date: timestamp,
-      created_at: timestamp,
+      created_at: "2026-11-23T00:00:00Z",
       updated_at: timestamp,
       user_id: "owner",
     }));
+    workouts.push({
+      ...workouts[1],
+      id: 4,
+      workout_focus: "Date-only fixture",
+      date: "2026-11-22",
+    });
     const detail: WorkoutWorkoutDetailResponse = {
       dateIntent: calendar,
       recommendations: [],
@@ -117,6 +123,10 @@ it("keeps a Los Angeles calendar workout on Nov 22 in Honolulu but keeps timesta
     const calendarLink = await screen.findByRole("link", {
       name: /calendar fixture/i,
     });
+    expect.soft(calendarLink).not.toHaveTextContent(/AM|PM/);
+    const dateOnly = screen.getByRole("link", { name: /date-only fixture/i });
+    expect(dateOnly).toHaveTextContent("Sun 11/22/2026");
+    expect(dateOnly).not.toHaveTextContent(/AM|PM/);
     expect
       .soft(within(calendarLink).queryByText("Sun 11/22/2026"))
       .toBeVisible();
@@ -126,6 +136,9 @@ it("keeps a Los Angeles calendar workout on Nov 22 in Honolulu but keeps timesta
       ).getByText("Sun 11/22/2026"),
     ).toBeVisible();
     for (const name of [/legacy fixture/i, /instant fixture/i]) {
+      expect
+        .soft(screen.getByRole("link", { name }))
+        .toHaveTextContent("10:00 PM");
       expect(
         within(screen.getByRole("link", { name })).getByText("Sat 11/21/2026"),
       ).toBeVisible();
@@ -135,6 +148,7 @@ it("keeps a Los Angeles calendar workout on Nov 22 in Honolulu but keeps timesta
       params: { workoutId: 1 },
     });
     expect(await screen.findByText("Calendar note")).toBeVisible();
+    expect(screen.queryByText(/\d+:\d+ (AM|PM)/)).toBeNull();
     expect
       .soft(screen.queryByRole("heading", { name: "Sun 11/22/2026" }))
       .toBeVisible();

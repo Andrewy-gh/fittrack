@@ -29,6 +29,7 @@ export function AnalyticsSummaryCards({ summary }: AnalyticsSummaryCardsProps) {
         {
           label: "Avg / Week",
           value: summary.avgWorkoutsPerWeek,
+          helperText: "Rolling 30 days",
           icon: BarChart3,
         },
         {

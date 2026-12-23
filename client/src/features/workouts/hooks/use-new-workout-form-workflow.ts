@@ -7,7 +7,7 @@ import {
 } from "../utils/timing";
 import type { AssistantTarget } from "@/client/types.gen";
 import { targetSummary } from "@/features/exercises/api/targets";
-import { workoutTextError } from "@/lib/workout-text";
+import { workoutSaveError } from "@/lib/workout-text";
 import { featureFlags } from "@/lib/feature-flags";
 import { format, startOfWeek } from "date-fns";
 import { useNavigate, useRouter } from "@tanstack/react-router";
@@ -187,9 +187,9 @@ export function useNewWorkoutFormWorkflow({
         );
         return;
       }
-      const textError = workoutTextError(body, { trim: false });
-      if (textError) {
-        toast.error(textError);
+      const saveError = workoutSaveError(body, { trim: false });
+      if (saveError) {
+        toast.error(saveError);
         return;
       }
 

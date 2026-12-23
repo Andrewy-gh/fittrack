@@ -1,8 +1,7 @@
 import { type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
-import { formatTime } from "@/lib/utils";
 import type { WorkoutDateIntent } from "@/client";
-import { formatWorkoutDay } from "../utils/workout-day";
+import { formatWorkoutDay, formatWorkoutTime } from "../utils/workout-day";
 
 export interface WorkoutDetailHeaderProps {
   workoutDate?: string;
@@ -17,6 +16,7 @@ export function WorkoutDetailHeader({
   workoutFocus,
   actions,
 }: WorkoutDetailHeaderProps) {
+  const time = workoutDate && formatWorkoutTime(workoutDate, dateIntent);
   return (
     <div className="flex flex-col gap-y-3 pt-4 sm:flex-row sm:items-start sm:justify-between sm:gap-x-4">
       <div className="min-w-0">
@@ -26,12 +26,12 @@ export function WorkoutDetailHeader({
           </h1>
         </div>
         <div className="flex items-center gap-2 mt-1">
-          <p className="text-sm md:text-base text-muted-foreground">
-            {workoutDate ? formatTime(workoutDate) : ""}
-          </p>
+          {time && (
+            <p className="text-sm md:text-base text-muted-foreground">{time}</p>
+          )}
           {workoutFocus && (
             <>
-              <span className="text-muted-foreground">&bull;</span>
+              {time && <span className="text-muted-foreground">&bull;</span>}
               <Badge
                 variant="outline"
                 className="border-border bg-muted text-xs"

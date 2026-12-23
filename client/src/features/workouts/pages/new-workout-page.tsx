@@ -426,6 +426,7 @@ export function NewWorkoutPage({
               }
               form={form}
               workoutsFocus={workoutsFocus}
+              canRenameFocus={Boolean(user && workoutsFocus.length)}
             />
 
             {user && originalContext && (

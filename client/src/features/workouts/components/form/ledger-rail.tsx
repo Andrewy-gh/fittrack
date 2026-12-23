@@ -11,7 +11,7 @@ import {
   Timer,
   X,
 } from "lucide-react";
-import type { WorkoutExerciseInput, WorkoutSetInput } from "@/client";
+import type { WorkoutExerciseInput } from "@/client";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -24,6 +24,7 @@ import {
   elapsed,
   effortFor,
   formatTime,
+  fromSet,
   maxSeconds,
   measuredSet,
   measurementLabel,
@@ -305,9 +306,6 @@ function describe(e: Effort) {
   if (e.kind === "carry" && !e.poundsPerHand) return "Set load per hand";
   return measurementLabel(e);
 }
-function fromSet(s: WorkoutSetInput): Effort {
-  return { ...effortFor("", s), warmup: s.setType === "warmup" };
-}
 function valid(e: Effort) {
   return e.kind === "lift"
     ? e.reps > 0 && Number.isInteger(e.reps)
@@ -324,16 +322,16 @@ export function EffortEditor({
   onRemove,
   onCloseAutoFocus,
   submit = "Update set",
-  title = "Next set",
+  title,
 }: {
   initial: Effort;
-  seconds?: number | "manual";
+  seconds?: number | "manual" | "untimed";
   onSave: (value: Effort, seconds: number) => void;
   onClose: () => void;
   onRemove?: () => void;
   onCloseAutoFocus: (event: Event) => void;
   submit?: string;
-  title?: string;
+  title: string;
 }) {
   const [kind, setKind] = useState(initial.kind);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -385,11 +383,13 @@ export function EffortEditor({
           {typeof seconds === "number" ? "Edit timed set" : title}
         </DialogTitle>
         <DialogDescription>
-          {seconds === "manual"
-            ? "Enter the work time and measurements for this effort."
-            : seconds == null
-              ? "Choose what to track. The timer records the work."
-              : "Adjust the result without restarting the timer."}
+          {seconds === "untimed"
+            ? "Enter the weight and reps for this set."
+            : seconds === "manual"
+              ? "Enter the work time and measurements for this effort."
+              : seconds == null
+                ? "Choose what to track. The timer records the work."
+                : "Adjust the result without restarting the timer."}
         </DialogDescription>
         <form
           className="space-y-4"
@@ -419,21 +419,24 @@ export function EffortEditor({
             onSave(e, number("duration") ?? 0);
           }}
         >
-          <label className="block text-sm">
-            Tracking
-            <select
-              className="mt-1 block w-full rounded-md border bg-background p-2"
-              value={kind}
-              onChange={(e) => {
-                const k = e.target.value;
-                if (k === "lift" || k === "carry" || k === "cardio") setKind(k);
-              }}
-            >
-              <option value="lift">Strength · reps</option>
-              <option value="carry">Carry · per hand</option>
-              <option value="cardio">Cardio · interval</option>
-            </select>
-          </label>
+          {seconds !== "untimed" && (
+            <label className="block text-sm">
+              Tracking
+              <select
+                className="mt-1 block w-full rounded-md border bg-background p-2"
+                value={kind}
+                onChange={(e) => {
+                  const k = e.target.value;
+                  if (k === "lift" || k === "carry" || k === "cardio")
+                    setKind(k);
+                }}
+              >
+                <option value="lift">Strength · reps</option>
+                <option value="carry">Carry · per hand</option>
+                <option value="cardio">Cardio · interval</option>
+              </select>
+            </label>
+          )}
           <div
             className="space-y-3"
             key={kind}
@@ -518,6 +521,7 @@ export function EffortEditor({
             )}
           </div>
           {seconds != null &&
+            seconds !== "untimed" &&
             field(
               "Work time (seconds)",
               "duration",
@@ -888,26 +892,32 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
           ) : (
             <div
               key={i}
-              className="relative border-l flex items-center pl-5 gap-2"
+              className="@container relative border-l flex items-center pl-5 gap-2"
             >
               <span className="absolute -left-1 size-2 rounded-full bg-muted-foreground ring-4 ring-background" />
               <button
                 type="button"
-                className="flex min-w-0 flex-1 items-center gap-2 py-3 text-left"
+                className={
+                  set.timing
+                    ? "grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 py-3 text-left @[22rem]:flex"
+                    : "flex min-w-0 flex-1 items-center gap-2 py-3 text-left"
+                }
                 aria-describedby={set.timing ? `${restId}-${i}` : undefined}
                 aria-label={"Edit set " + (i + 1)}
                 disabled={phase?.type === "active" && !set.timing}
                 onClick={(event) => openSet(i, event.currentTarget)}
               >
                 <span className="text-sm text-muted-foreground">{i + 1}</span>
-                <span className="font-medium flex-1 wrap-anywhere">
+                <span className="min-w-0 font-medium flex-1 wrap-anywhere">
                   {describe(fromSet(set))}
                   {set.setType === "warmup" && (
-                    <small className="ml-2 text-muted-foreground">Warmup</small>
+                    <small className="ml-2 inline-block text-muted-foreground">
+                      Warmup
+                    </small>
                   )}
                 </span>
                 {set.timing && (
-                  <span className="text-sm text-muted-foreground">
+                  <span className="col-start-2 row-start-2 text-sm text-muted-foreground">
                     {formatTime(set.timing.seconds)} work
                   </span>
                 )}
@@ -979,7 +989,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
       {editing !== null && (
         <EffortEditor
           initial={current}
-          title={appending ? appendLabel : undefined}
+          title={active ? `Edit set ${position + 1}` : appendLabel}
           submit={editing === "start" ? "Start timer" : "Update set"}
           onClose={() => setEditing(null)}
           onCloseAutoFocus={(event) => {
