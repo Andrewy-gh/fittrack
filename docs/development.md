@@ -8,69 +8,15 @@ For concurrent linked worktrees sharing a local PostgreSQL server, see the
 [worktree setup guide](worktrees.md). Run its `prepare --mode dev` and
 `run` commands in each worktree; creating a worktree alone is not setup. PostgreSQL
 17.12 (`170012`) is pinned for local development and CI; the guide includes the
-shared Docker startup, version checks, and safe fresh-storage transition. The Docker quick start below is
-the existing single-checkout workflow.
+shared Docker startup, version checks, and safe fresh-storage transition.
 
-## Quick Start
+## Quick Start and Commands
 
-### Backend Setup
-
-1. Create your local server env files from the examples:
-
-```bash
-cd server
-cp setenv.example.sh setenv.sh
-cp .env.example .env
-```
-
-2. Update the copied values:
-
-```bash
-# server/setenv.sh powers make dev, make migrate-*, and make test-short
-export PROJECT_ID=your-stack-project-id
-export DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55432/fittrack?sslmode=disable
-
-# server/.env is useful for local integration tests, Playwright setup, and AI smoke tests
-PROJECT_ID=your-stack-project-id
-DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55432/fittrack?sslmode=disable
-```
-
-3. Install goose and air, and ensure PATH includes `$HOME/go/bin`:
-
-```bash
-go install github.com/pressly/goose/v3/cmd/goose@v3.24.3
-go install github.com/air-verse/air@v1.65.1
-export PATH="$HOME/go/bin:$PATH"
-```
-
-4. Start services:
-
-```bash
-cd server
-make dev
-```
-
-5. If you prefer to run the database step separately, you can still apply migrations manually:
-
-```bash
-make migrate-up
-```
-
-### Frontend Setup
-
-```bash
-cd client
-cp .env.example .env
-# then set VITE_PROJECT_ID and VITE_PUBLISHABLE_CLIENT_KEY
-bun install
-bun run prepare   # optional: enable local Husky git hooks
-bun run dev        # starts on http://localhost:5173 (proxies API to :8080)
-# or: bun run start  # starts on http://localhost:3000
-```
-
-The client uses `client/bunfig.toml` to skip install scripts and delay newly published package versions by default. Husky is still installed as a dev dependency; `bun run prepare` enables the local git hooks when you want them.
-
-After signing in, open `/chat` to test AI chat.
+For a single checkout, use the [server quick start](../server/README.md#quick-start)
+and [client setup](../client/README.md#getting-started). The [server Make targets](../server/README.md#available-commands)
+and [client scripts](../client/README.md#available-commands) are listed with their respective tools.
+Do not wrap Make lifecycle targets such as `make dev` or `make migrate-up`
+inside managed worktree commands. After signing in, open `/chat` to test AI chat.
 
 ## API Type Workflow
 
@@ -78,52 +24,19 @@ Follow [API type generation](../client/docs/api-type-generation.md) after changi
 
 ## Local Structured Chat E2E
 
-For local browser E2E runs, you can skip manual Google or GitHub login by enabling the repo's local-only Playwright bootstrap path.
-
-Add these server vars in `server/.env` or `server/setenv.sh`:
-
-```env
-E2E_LOCAL_AUTH_ENABLED=true
-E2E_LOCAL_AUTH_USER_ID=local-e2e-user
-E2E_LOCAL_AUTH_EMAIL=local-e2e-user@example.test
-E2E_LOCAL_AUTH_DISPLAY_NAME=Local E2E User
-```
-
-Add this client var in `client/.env`:
-
-```env
-VITE_E2E_LOCAL_AUTH_ENABLED=true
-```
-
-Then run the normal local servers and Playwright:
-
-```bash
-cd server && make dev
-cd client && bun run test:e2e -- tests/e2e/auth/structured-workout-chat-import.test.ts
-```
-
-That flow:
-
-- bootstraps one deterministic local test user
-- grants that user `ai_chatbot` feature access
-- seeds a persisted chat conversation with a structured workout draft
-- reopens the chat in the browser and imports the draft into `/workouts/new`
-
-Authenticated Playwright setup now verifies the app's own browser request to
-`GET /api/workouts` before saving auth state or running tests. Local auth needs
-the Vite **development** server, both public Stack client settings
-(`VITE_PROJECT_ID` and `VITE_PUBLISHABLE_CLIENT_KEY`), and
-`VITE_E2E_LOCAL_AUTH_ENABLED=true`. Restart Vite after changing those settings.
-Do not use `CI=true`/production preview with local auth; preview requires real
-Stack authentication. A successful bootstrap or an existing auth file alone
-does not establish browser authentication.
+Use the [authenticated Playwright setup](worktrees.md#authenticated-playwright)
+for both the API and Playwright processes. In the client command, add the
+[structured chat test filter](../client/README.md#local-structured-chat-e2e).
+The test uses a deterministic local user with `ai_chatbot` access, seeds a
+persisted chat with a structured workout draft, and imports it into `/workouts/new`.
+Playwright must see the app's authenticated `GET /api/workouts` before saving
+auth state; a successful bootstrap or an existing auth file is not proof.
 
 With no auth configured, a clean checkout still runs guest checks and reports
 that authenticated coverage is unverified. If a previous
 `client/tests/e2e/.auth/stack.json` exists, setup stops: configure fresh auth or
 archive the old file before a guest-only run. Failed readiness leaves existing
-state untouched. For concurrent worktrees, use the isolated E2E setup in
-[worktrees.md](worktrees.md), rather than the single-checkout commands above.
+state untouched.
 
 ## Landing and README Media
 
@@ -131,55 +44,10 @@ The [landing media guide](../scripts/landing-media/README.md) covers the isolate
 
 The README uses two static [PWA images](../scripts/landing-media/README.md#readme-images), separate from the landing clips. Publishing clips does not change the README.
 
-## Available Commands
-
-### Backend
-
-Run these from `server/`.
-
-```bash
-make help             # Show all available commands
-make dev              # Complete dev setup: docker, migrations, and hot reload via air
-make build            # Compile the project
-make run              # Run the compiled binary
-make sqlc             # Generate SQL code from queries
-make test             # Run tests
-make vet              # Run go vet
-make migrate-up       # Run database migrations
-make migrate-down     # Rollback last migration
-make migrate-create   # Create a new migration
-make docker-down      # Stop PostgreSQL container
-make clean            # Clean build files and cache
-```
-
-There is no `make docker-up` target. For single-checkout development, `make dev`
-starts PostgreSQL, applies migrations, and starts Air. For database-only startup
-or concurrent worktrees, follow [the shared PostgreSQL setup](worktrees.md#one-shared-docker-server)
-and per-worktree preparation there; do not run Make lifecycle commands inside
-the managed worktree wrapper.
-
-### Frontend
-
-Run these from `client/`.
-
-```bash
-bun run dev           # Development server on http://localhost:5173
-bun run start         # Development server on port 3000
-bun run build         # Production build
-bun run serve         # Preview production build
-bun run api:generate  # Regenerate Swagger and the TypeScript API client
-bun run test          # Run unit tests with Vitest
-bun run test:e2e      # Run end-to-end tests with Playwright
-bun run lint          # Lint with oxlint
-bun run knip          # Check for unused files and dependency drift
-bun run knip:production # Check for code unused by the production app
-bun run tsc           # Type-check without emitting
-```
-
 ## Checks Before Handoff
 
-Run the full repo-defined gate when practical:
+Run the relevant repo-defined checks:
 
-- Backend in a linked worktree — [prepare TEST mode](worktrees.md), then run `make test-integration` in `server`. Use `make test` only in a standalone checkout with an isolated test database.
-- frontend: `bun run lint && bun run knip && bun run knip:production && bun run test && bun run tsc`
-- docs or build checks when the change touches deploy, docs generation, or production output
+- Backend: [prepare TEST mode](worktrees.md) from the repository root, then run `make test-integration` in `server/`. The suite uses this worktree's owning login against `ft_<worktree-id>_test`, not its development database or the restricted `fittrack_app` role. Restricted-role checks run separately in RLS mode. Legacy `make test` does not select or verify an isolated test database.
+- Frontend: `bun run lint && bun run knip && bun run knip:production && bun run test && bun run tsc` (use [isolated unit mode](worktrees.md#shared-runtime-profiles-and-readiness) for the Vitest command in a linked worktree).
+- Check links and commands for documentation changes; run the relevant build or generation checks when production output is affected.

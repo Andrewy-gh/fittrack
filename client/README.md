@@ -88,11 +88,7 @@ An explicit `E2E_BASE_URL` must use HTTP `localhost` or `127.0.0.1` on
 without launching a local server. Local auth bootstrap also uses
 `API_PROXY_TARGET` unless `E2E_LOCAL_AUTH_API_BASE_URL` is set explicitly.
 
-For local Playwright auth bootstrap without manual social login, also set:
-
-```env
-VITE_E2E_LOCAL_AUTH_ENABLED=true
-```
+For authenticated E2E, follow the [API and Playwright setup](../docs/worktrees.md#authenticated-playwright). Setting only the frontend flag does not enable local auth.
 
 ## API Client Generation
 
@@ -133,6 +129,73 @@ File-based routing via TanStack Router. Routes live in `src/routes/`. The router
 - **E2E tests**: Playwright (Chrome) - `bun run test:e2e`
 - **Project hygiene**: oxlint and knip - `bun run lint` and `bun run knip`
 - E2E tests live in `tests/e2e/`
+
+### Profile Vitest imports
+
+Use the locked client dependencies and the [unit worktree setup](../docs/worktrees.md#shared-runtime-profiles-and-readiness).
+From the repository root with the pinned tools on PATH, run the following in PowerShell.
+
+```powershell
+Set-Location client
+bun install --frozen-lockfile
+node ../scripts/worktree.ts prepare --mode unit --json
+```
+
+After preparation reports ready, save this temporary reporter as `client/profile.mjs`. From `client/`, create the ignored `../.worktree/` directory if needed.
+
+```js
+import { appendFileSync } from "node:fs"
+export default class Profile {
+  onTestModuleEnd(m) {
+    appendFileSync("../.worktree/profile.jsonl",
+      JSON.stringify({ file: m.relativeModuleId, stats: m.diagnostic() }) + "\n")
+  }
+}
+```
+
+From `client/`, start with no existing profile output. Keep the checkout, worker count, and cache conditions consistent. Compare repeated passing runs; a failed run or a noisy host can skew phase totals. Move each output before repeating because the reporter appends.
+
+```powershell
+foreach ($i in 1,2,3) {
+  node ../scripts/worktree.ts run unit -- node node_modules/vitest/vitest.mjs run --maxWorkers=1 --experimental.importDurations.limit=500 --reporter=default --reporter=./profile.mjs
+  $code = $LASTEXITCODE
+  Rename-Item ../.worktree/profile.jsonl "p$i.jsonl" -ErrorAction Stop
+  if ($code) { Write-Warning "Run $i failed. Inspect separately." }
+}
+```
+
+Read elapsed time and pass counts from the default reporter. Collection time includes
+suite callbacks and transform waits; it is not all import cost. Check whether the
+500-entry cap was reached before treating the import ranks as complete. To rank individual
+imports, save this as `client/summarize.py` and run
+`python summarize.py ../.worktree/p2.jsonl ../.worktree/p3.jsonl` (choose the files
+from passing runs). The script sums phase durations and module self times in
+seconds; do not add import self times to the phase totals.
+Remove the two temporary scripts after profiling. Keep the raw logs local.
+
+```python
+import collections, json, sys
+
+for path in sys.argv[1:]:
+    with open(path, encoding="utf-8") as stream:
+        rows = [json.loads(line)["stats"] for line in stream]
+    print(path, len(rows), "files")
+    for field in ("collectDuration", "setupDuration", "environmentSetupDuration"):
+        print(field, round(sum(row[field] for row in rows) / 1000, 2))
+    times, callers = collections.Counter(), collections.defaultdict(collections.Counter)
+    print("max entries", max(len(row["importDurations"]) for row in rows))
+    for row in rows:
+        for name, entry in row["importDurations"].items():
+            times[name] += entry["selfTime"]
+            callers[name][entry.get("importer")] += 1
+    for name, ms in times.most_common(12):
+        print(round(ms / 1000, 2), sum(callers[name].values()), name, callers[name].most_common(3))
+```
+
+For Bun parity work, use the [pinned Windows/Vite 8 Vitest baseline](https://github.com/Andrewy-gh/fittrack/blob/d7b0efc44e7e6c5a340976322f7141cfdfdb16fa/docs/vitest-import-overhead.md).
+It records the code revision (`ca5b960e`), tool versions, the two passing
+one-worker full-suite runs, and the controlled formatter trial. Those timings
+are historical comparisons, not current performance targets.
 
 ### Guest browser, accessibility and touch smoke
 
@@ -202,12 +265,13 @@ technology or a physical device; report those separately as unverified.
 
 ### Local Structured Chat E2E
 
-When the server also has `E2E_LOCAL_AUTH_ENABLED=true`, Playwright global setup can create a deterministic local test session instead of using Google, GitHub, or email/password login.
-
-Run the structured chat reopen/import E2E with:
+Configure [both processes for local auth](../docs/worktrees.md#authenticated-playwright)
+so Playwright can create a deterministic test session without a provider login.
+With the worktree's E2E API running, run the structured chat reopen/import test
+from `client/`:
 
 ```bash
-bun run test:e2e -- tests/e2e/auth/structured-workout-chat-import.test.ts
+node ../scripts/worktree.ts run e2e -- bun run test:e2e -- tests/e2e/auth/structured-workout-chat-import.test.ts
 ```
 
 ## PWA

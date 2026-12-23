@@ -524,14 +524,34 @@ skip occupied blocks; existing allocations fail without moving. The registry
 does not reserve OS ports after a check. Another program can race startup;
 Vite/Playwright use strict ports and the API reports bind failure.
 
-For E2E, set `export E2E_LOCAL_AUTH_ENABLED='true'` and start the API from `server/`
-using `run e2e -- go run ./cmd/api`. From `client/`, set
-`export VITE_E2E_LOCAL_AUTH_ENABLED='true'` and use `run e2e -- bun run test:e2e`.
-PowerShell uses `$env:NAME='value'` for these variables. Playwright owns the E2E frontend
-with existing-server reuse disabled. Build preview/CI assets under the same
-`e2e` environment. The wrapper aligns `APP_BASE_URL`, `API_PROXY_TARGET`,
-`E2E_BASE_URL`, and `E2E_LOCAL_AUTH_API_BASE_URL`, and forces browser requests to
-same-origin `/api`.
+### Authenticated Playwright
+
+For local auth, make the same settings available to **both** managed invocations:
+export them in both terminals or let the wrapper load this checkout's ignored
+`server/.env.local` and `client/.env.local` files. The API reads process env,
+not `.env` files directly.
+
+- API settings: `PROJECT_ID` and `E2E_LOCAL_AUTH_ENABLED=true`. The wrapper sets `ENVIRONMENT=development`.
+- Vite settings: matching `VITE_PROJECT_ID`, `VITE_PUBLISHABLE_CLIENT_KEY`, and `VITE_E2E_LOCAL_AUTH_ENABLED=true`.
+- Playwright checks **both** flags and the project match. Set `E2E_FRONTEND_MODE=development` for local auth, including when `CI` is set. Preview requires both flags off and Stack auth credentials (`SECRET_SERVER_KEY` or both `E2E_STACK_EMAIL` and `E2E_STACK_PASSWORD`).
+
+With client dependencies and Playwright Chromium installed, prepare from the
+repository root, then start the API and run Playwright in separate terminals:
+
+```bash
+node scripts/worktree.ts prepare --mode e2e --json
+# API terminal, from server/:
+node ../scripts/worktree.ts run e2e -- go run ./cmd/api
+# Playwright terminal, from client/, after the API is ready:
+node ../scripts/worktree.ts run e2e -- bun run test:e2e
+# When done, from the repository root:
+node scripts/worktree.ts stop e2e
+```
+
+Playwright owns the E2E frontend with existing-server reuse disabled. If testing
+preview with Stack auth, build the assets under the same `e2e` environment.
+The wrapper aligns `APP_BASE_URL`, `API_PROXY_TARGET`, `E2E_BASE_URL`, and
+`E2E_LOCAL_AUTH_API_BASE_URL`, and forces browser requests to same-origin `/api`.
 
 After HTTP readiness, Playwright allows 120 seconds to launch Chromium, open
 the landing page, see **Browse exercise history** and close the probe page

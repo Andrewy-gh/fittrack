@@ -23,6 +23,16 @@ The AST rule recognizes direct spreads of the established mutable workout/exerci
 
 This is intentionally syntactic, not type/data-flow analysis: local indirection, values hidden in variables/spreads, template expressions, renamed factory exports, and new query families need human review or a deliberate rule update. It does not prove invalidation coverage, successful refetches, account-switch safety, or authorization. Existing behavioral cache tests remain responsible for those observable contracts. No automatic fix changes freshness policy.
 
+## Historical audit provenance
+
+The 2026 audit used IDs A001–A106. The pinned [finding register](https://github.com/Andrewy-gh/fittrack/blob/0b13d8187b6b267ed559e69bc3870408ea792d5e/docs/audit-remediation-plan.md)
+and [decision worksheet](https://github.com/Andrewy-gh/fittrack/blob/0b13d8187b6b267ed559e69bc3870408ea792d5e/docs/audit-review-decisions.md)
+preserve the original findings and unresolved questions. Recheck findings against
+current code before acting; the old counts and assignments are historical only.
+For example, [migration 36](../../server/migrations/00036_index_exercise_historical_1rm_source_workout.sql)
+covers the index discussed in A079. Current [database isolation checks](../../server/scripts/README.md)
+live with the server tools.
+
 ## Deferred candidates
 
 - A003 module-evaluation date capture: detecting eager evaluation through helper calls/initializers without also banning legitimate dates requires more analysis. Existing rollover/draft behavior tests remain the guard; no blanket `Date` ban.
