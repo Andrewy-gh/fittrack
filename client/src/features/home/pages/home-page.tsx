@@ -4,6 +4,7 @@ import type { ApplicationUser } from "@/lib/application-user";
 import { AppBottomBar } from "@/components/nav/app-bottom-bar";
 import { LandingTopBar } from "@/components/nav/landing-top-bar";
 import { useDisplayMode } from "@/hooks/use-display-mode";
+import { SetHistory } from "@/features/workouts/components/set-history";
 import { HowItWorks } from "@/features/home/components/how-it-works";
 
 const heroActionClassName =
@@ -37,10 +38,10 @@ export function HomePage({ user }: { user: ApplicationUser | null }) {
             <div className="space-y-6 text-center">
               {/* Use the content width, excluding padding and visible scrollbars. */}
               <h1 className="text-[length:clamp(1.5rem,calc(100cqw/10.2),4.5rem)] font-bold leading-snug tracking-[-0.02em] text-foreground">
-                Track your workouts
+                Lift. Log. Rest.
               </h1>
               <p className="mx-auto max-w-3xl text-lg leading-relaxed text-muted-foreground">
-                Log sets and review your training history.
+                Track history and goals, or connect ChatGPT and Claude.
               </p>
               <div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
                 <Button
@@ -74,6 +75,29 @@ export function HomePage({ user }: { user: ApplicationUser | null }) {
                   No account needed to try.
                 </p>
               )}
+              <figure className="mx-auto mt-10 max-w-lg rounded-2xl border bg-card p-4 text-left text-card-foreground shadow-xl sm:p-6 [&_table]:text-base sm:[&_table]:text-xl sm:[&_thead]:text-sm">
+                <figcaption className="mb-3 text-lg font-semibold sm:text-xl">
+                  Bench Press
+                </figcaption>
+                <SetHistory
+                  label="Example bench press set"
+                  sets={[
+                    {
+                      set_id: 1,
+                      set_order: 2,
+                      set_type: "working",
+                      weight: 185,
+                      reps: 5,
+                      timing: {
+                        kind: "lift",
+                        seconds: 28,
+                        restSeconds: 90,
+                        restTargetSeconds: 90,
+                      },
+                    },
+                  ]}
+                />
+              </figure>
             </div>
           </div>
         </section>
