@@ -7,6 +7,10 @@ test("times a lift, carry and cardio on a phone, then saves the session", async 
 }) => {
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
+  const checkWidth = async () =>
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390);
   const add = page.getByRole("link", { name: "Add Exercise" });
   async function addCustom(name: string) {
     await add.click();
@@ -42,6 +46,11 @@ test("times a lift, carry and cardio on a phone, then saves the session", async 
   await button("Resume workout").click();
   await button("Finish set").click();
   await button("+15s").click();
+  await expect(page.getByText("Rest after", { exact: true })).toBeVisible();
+  await expect(
+    button("Edit set 1").getByText("—", { exact: true }),
+  ).toBeVisible();
+  await checkWidth();
   await expect(page.getByRole("group", { name: "Rest timer" })).toContainText(
     "1:45 target",
   );
@@ -85,14 +94,17 @@ test("times a lift, carry and cardio on a phone, then saves the session", async 
   await expect(page.getByRole("cell", { name: /\d+:\d{2} work$/ })).toHaveCount(
     3,
   );
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
+  await checkWidth();
   await expect(page.getByText(/50 lb\/hand · 40 m/)).toBeVisible();
   await expect(page.getByRole("cell", { name: "6 mph" })).toBeVisible();
   await expect(page.getByText("135 lb", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Edit" }).click();
+  await page
+    .getByTestId("edit-workout-exercise-card")
+    .filter({ hasText: "Bench Press" })
+    .click();
+  await expect(button("Edit set 1").getByText(/^\d+:\d{2}$/)).toBeVisible();
+  await checkWidth();
 });
 
 test("advances through untimed rows on a phone and keeps the count on cancel", async ({
@@ -128,6 +140,7 @@ test("advances through untimed rows on a phone and keeps the count on cancel", a
   await page.reload();
   await button("Start set").click();
   await expect(button("Edit current set")).toContainText("90 lb × 5 reps");
+  await expect(button("Edit set 1").getByText(/^\d+:\d{2}$/)).toBeVisible();
   await button("Finish set").click();
   await expect(button("Edit next set")).toContainText("Next set");
   await button("Start set").click();
