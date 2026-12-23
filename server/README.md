@@ -101,11 +101,22 @@ go run ./cmd/ai-chat-scenario-sweep -mode two_turn -scenario prompt-03
 go run ./cmd/ai-chat-scenario-sweep -mode two_turn -scenarios prompt-03,prompt-04,prompt-12
 ```
 
-Expected env var: `GEMINI_API_KEY` or `GOOGLE_API_KEY`
+Generation uses the [API chat model selection](#ai-chat-runtime): Gemini by
+default (`GEMINI_API_KEY` or `GOOGLE_API_KEY`), or Luna when
+`AI_CHAT_PRIMARY_MODEL=openai/gpt-6-luna` and `OPENAI_API_KEY` are set.
+The Gemini key is still needed if using the independent Gemini judge or
+opting into Gemini generation fallback with `AI_CHAT_FALLBACK=gemini`.
 
-Optional env vars:
+Other optional env vars:
 
-- `GEMINI_MODEL` to override the default model
+- `GEMINI_MODEL` selects the Gemini judge. It also selects generation if
+  `AI_CHAT_PRIMARY_MODEL` is unset, and selects the fallback model if Gemini
+  fallback is enabled for Luna. The only profiled Gemini generation model is
+  `googleai/gemini-2.5-flash`; generation rejects unprofiled models. For a
+  judge-only comparison against a Gemini baseline, explicitly set
+  `AI_CHAT_PRIMARY_MODEL=googleai/gemini-2.5-flash` and vary only `GEMINI_MODEL`.
+  If the baseline uses Luna, keep Luna as primary and Gemini fallback off
+  throughout the comparison.
 - `FITTRACK_AI_CHAT_SWEEP_OUT` to override the JSON report path
 - `FITTRACK_AI_CHAT_SWEEP_LOG` to override the append-only JSONL run log path
 
@@ -121,17 +132,21 @@ Optional flags:
 
 The command writes a JSON report to `FITTRACK_AI_CHAT_SWEEP_OUT` when set, otherwise to `server/tmp/ai-chat-scenario-sweeps/fittrack-ai-chat-scenario-sweep.json` from the repo. It also appends a compact JSONL run entry to `FITTRACK_AI_CHAT_SWEEP_LOG` when set, otherwise to `server/tmp/ai-chat-scenario-sweeps/fittrack-ai-chat-scenario-sweep-runs.jsonl`; each log entry includes the mode, model, selected scenario ids, git branch, git commit, dirty-worktree flag, summary, and compact per-scenario outcomes. The summary includes structured draft count, follow-up count, text-only count, error count, and conversion rates so model or prompt changes can be compared across runs. Each scenario result also includes `expected_outcome`, `passed`, `score_status`, and `score_reason` so the report can tell correct refusals and follow-up behavior apart from raw draft conversion. Provider issues such as quota limits, retry exhaustion, and context deadlines are marked as `operational_error`, not assistant behavior failures. When scenario selection flags are used, `scenario_count`, summary totals, pass/fail counts, results, and stderr progress include only the selected scenarios.
 
-For narrow-scope scenarios, the sweep uses the same Gemini model as an LLM judge for semantic checks that phrase lists made brittle: refusing meal-plan requests, redirecting to a supported workout focus, narrowing to one workout/session, and asking the user to choose the first workout/session when needed. Judge calls run at temperature 0 and must return strict JSON. If the judge cannot produce a valid verdict after one retry, scoring falls back to the legacy term lists and the score reason includes `(term-list fallback)`. Full reports and compact JSONL entries include `narrow_scope_judge` when the judge produced a verdict.
+For narrow-scope scenarios, the sweep uses an independent Gemini LLM judge, even when Luna generates the response. It checks semantics that phrase lists made brittle: refusing meal-plan requests, redirecting to a supported workout focus, narrowing to one workout/session, and asking the user to choose the first workout/session when needed. Judge calls run at temperature 0 and must return strict JSON. If the judge is unavailable or cannot produce a valid verdict after one retry, scoring falls back to the legacy term lists and the score reason includes `(term-list fallback)`. Full reports and compact JSONL entries include `narrow_scope_judge` when the judge produced a verdict.
 
 Before starting another incremental provider run, inspect `server/tmp/ai-chat-scenario-sweeps/fittrack-ai-chat-scenario-sweep-runs.jsonl` and choose scenarios that are missing, stale for the current git commit, or previously marked `operational_error`. The `server/tmp/ai-chat-scenario-sweeps/` directory is gitignored so local reports and ledgers stay available to the next agent without being committed.
 
 ### AI Chat Runtime
 
-The live API chat runtime uses the same model default as the smoke test:
-
-- default model: `googleai/gemini-2.5-flash`
-- supported API key env vars: `GEMINI_API_KEY` or `GOOGLE_API_KEY`
-- optional model override: `GEMINI_MODEL`
+With no explicit `AI_CHAT_PRIMARY_MODEL`, the live API uses `GEMINI_MODEL`
+(default `googleai/gemini-2.5-flash`) for generation, with `GEMINI_API_KEY` or
+`GOOGLE_API_KEY`. `googleai/gemini-2.5-flash` is the only profiled Gemini
+model; set it explicitly as the primary to keep Gemini generation independent
+of `GEMINI_MODEL`. Set `AI_CHAT_PRIMARY_MODEL=openai/gpt-6-luna` and
+`OPENAI_API_KEY` to select Luna instead. Gemini generation fallback from Luna
+is opt-in and still requires a profiled Gemini model. See the
+[environment reference](../docs/environment.md#local-app-runtime). The Gemini
+smoke command still only exercises Gemini.
 
 Manual training profile settings saves intentionally clear chat provenance: `source_conversation_id` and `source_message_id` only reference the chat message that last wrote the profile via AI.
 
@@ -200,14 +215,12 @@ Common optional variables:
 
 Local structured-chat E2E runs can avoid manual Google or GitHub login.
 
-Set these values in `server/.env` or `setenv.sh`:
-
-```env
-E2E_LOCAL_AUTH_ENABLED=true
-E2E_LOCAL_AUTH_USER_ID=local-e2e-user
-E2E_LOCAL_AUTH_EMAIL=local-e2e-user@example.test
-E2E_LOCAL_AUTH_DISPLAY_NAME=Local E2E User
-```
+Follow the [authenticated Playwright setup](../docs/worktrees.md#authenticated-playwright)
+for both processes. The API must receive `PROJECT_ID` and
+`E2E_LOCAL_AUTH_ENABLED=true` in its process environment. The worktree wrapper
+can load `server/.env.local`; an unmanaged `go run` does not load that file.
+For `make dev`, export the settings in `setenv.sh`. The `E2E_LOCAL_AUTH_USER_ID`,
+`E2E_LOCAL_AUTH_EMAIL`, and `E2E_LOCAL_AUTH_DISPLAY_NAME` overrides are optional.
 
 This local-only path is tightly gated:
 
@@ -335,5 +348,14 @@ make docker-down       # Stop PostgreSQL container
 make clean             # Clean build files and cache
 ```
 
-Use `make test-fast` for the quick short-mode check used by pre-commit. For the full DB-backed suite, first follow [worktree setup](../docs/worktrees.md) and run `node scripts/worktree.ts prepare --mode test --json` from the repository root; then run `make test-integration` from `server/`. The target checks readiness and runs through the native TEST owner; it does not start services or prepare databases. `make test` and `make test-short` are legacy/unmanaged entry points and do not provide that isolation; the catalog storage test refuses an unowned target.
+Use `make test-fast` for the quick short-mode check used by pre-commit. For the
+full DB-backed suite, first follow [worktree setup](../docs/worktrees.md) and run
+`node scripts/worktree.ts prepare --mode test --json` from the repository root;
+then run `make test-integration` from `server/` without wrapping Make itself.
+The target checks readiness and admits a managed TEST run as the database's
+owning login on `ft_<worktree-id>_test`; it does not start services or prepare
+databases. CI instead runs the full suite as `test_user` against its disposable
+`fittrack_test`; restricted `fittrack_app` checks use a separate RLS database.
+`make test` and `make test-short` are legacy/unmanaged entry points and do not
+provide that isolation; the catalog storage test refuses an unowned target.
 

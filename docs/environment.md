@@ -45,7 +45,11 @@ limits. These variables are read from the exported process environment:
 - `E2E_REUSE_EXISTING_SERVER=true`: explicit opt-in to an existing test target; disabled by the worktree wrapper
 - `E2E_LOCAL_AUTH_API_BASE_URL`: local auth bootstrap API origin, without `/api`
 - `FITTRACK_LOCAL_DATABASE_URL`: existing owning-role URL for the shared local server at `127.0.0.1:55432`; the wrapper replaces its database name
-- `FITTRACK_LOCAL_RUNTIME_DATABASE_URL`: existing `fittrack_app` URL, required only for the isolated `rls` mode
+- `FITTRACK_LOCAL_RUNTIME_DATABASE_URL`: restricted `fittrack_app` URL. Setup,
+  preparation, and `doctor` readiness checks require both local URLs in every
+  database-backed mode, including the check inside `make test-integration`.
+  Only `rls` runs connect using the restricted URL; `dev`, `test`, and `e2e`
+  runs connect as the owner.
 
 The wrapper generates mode-specific `DATABASE_URL`, API/metrics ports, frontend
 origins, and proxy settings without saving credentials. It forces
@@ -62,7 +66,12 @@ prefix, and `ALLOWED_ORIGINS` must allow the frontend origin.
 - `E2E_LOCAL_AUTH_USER_ID`, `E2E_LOCAL_AUTH_EMAIL`, `E2E_LOCAL_AUTH_DISPLAY_NAME`: optional local test-user overrides for that bootstrap
 - `VITE_E2E_LOCAL_AUTH_ENABLED`: lets the client trust the Playwright-seeded local auth session in dev
 - `SECRET_SERVER_KEY`: optional for Playwright; lets tests create Stack Auth sessions directly instead of logging in through the UI
-- `E2E_STACK_EMAIL` and `E2E_STACK_PASSWORD`: optional fallback for Playwright UI login
+- `E2E_STACK_EMAIL` and `E2E_STACK_PASSWORD`: alternative to `SECRET_SERVER_KEY` for Playwright UI login with Stack credentials
+
+Use the [authenticated E2E setup](worktrees.md#authenticated-playwright) to
+configure the API and Playwright/Vite processes, including matching Stack
+project IDs. The [CI workflow guide](authenticated-e2e-ci.md) describes the
+isolated required suite.
 
 ## Workout reminders
 
@@ -119,12 +128,15 @@ mode separately. Notifications can be delayed or muted.
 ## Production Deploy
 
 The production workflow, [fly-deploy.yml](../.github/workflows/fly-deploy.yml),
-currently reads these GitHub Actions secrets:
+reads the GitHub Actions secret `DATABASE_URL` as the migration-owner
+connection for Goose. That secret is **not** synced to Fly. The API instead
+reads Fly's separate runtime `DATABASE_URL`, which must use the restricted
+production application role, not the migration owner or a personal/admin login.
+See [runtime role provisioning](../server/scripts/README.md).
 
-- `DATABASE_URL`
-- `VITE_PROJECT_ID`
-- `VITE_PUBLISHABLE_CLIENT_KEY`
-- `FLY_API_TOKEN`
+The workflow also reads `VITE_PROJECT_ID` and `VITE_PUBLISHABLE_CLIENT_KEY`
+for the client build and `FLY_API_TOKEN` for deployment. Set the Fly runtime
+`PROJECT_ID` to the same Stack project as the client build.
 
 Stripe settings are **runtime configuration**, not secrets consumed or synced by
 this workflow. Billing still requires `STRIPE_SECRET_KEY`,
@@ -133,6 +145,8 @@ configure them separately in the Fly runtime secret store. Merely adding them
 to GitHub Actions does not configure billing. Preserve existing runtime settings;
 no checked-in workflow currently supplies Stripe credentials. See
 [Stripe Billing](stripe-billing.md) for runtime setup and verification.
+
+## Preview Deploys
 
 Preview deploys use these secrets in the GitHub `review` environment, copied from
 Doppler project `fittrack`, config `stg` (storage in Doppler alone does not sync them):
@@ -185,8 +199,3 @@ Fly preview apps set these runtime vars on the server:
 
 AI and Stripe credentials are not supplied by the preview workflow. Database
 readiness does not verify provider login, AI access, or billing scenarios.
-
-Production note:
-
-- `PROJECT_ID` should match the Stack project behind `VITE_PROJECT_ID`
-- `DATABASE_URL` should use the production application database role, not a personal or admin connection string
