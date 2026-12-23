@@ -1944,13 +1944,13 @@ it("keeps zero and trailing rest with their editable sets after a rep change", a
                 weight: 135,
                 reps: 8,
                 setType: "working",
-                timing: { ...timing, restSeconds: 0 },
+                timing: { ...timing, restSeconds: 75 },
               },
               {
                 weight: 135,
                 reps: 7,
                 setType: "working",
-                timing: { ...timing, restSeconds: 75 },
+                timing: { ...timing, restSeconds: 0 },
               },
             ],
           },
@@ -1960,7 +1960,7 @@ it("keeps zero and trailing rest with their editable sets after a rep change", a
   ));
   const first = await screen.findByRole("button", { name: "Edit set 1" });
   expect(first).toHaveTextContent("0:32 work");
-  expect(first).toHaveAccessibleDescription("Rest after: 0:00");
+  expect(first).toHaveAccessibleDescription("Rest after: 1:15");
   fireEvent.click(first);
   fireEvent.change(screen.getByLabelText("Reps"), { target: { value: "9" } });
   fireEvent.click(screen.getByRole("button", { name: "Update set" }));
@@ -1969,10 +1969,10 @@ it("keeps zero and trailing rest with their editable sets after a rep change", a
   );
   expect(
     screen.getByRole("button", { name: "Edit set 1" }),
-  ).toHaveAccessibleDescription("Rest after: 0:00");
+  ).toHaveAccessibleDescription("Rest after: 1:15");
   expect(
     screen.getByRole("button", { name: "Edit set 2" }),
-  ).toHaveAccessibleDescription("Rest after: 1:15");
+  ).toHaveAccessibleDescription("Rest after: 0:00 before next set");
 });
 
 it("keeps measured rest with its set and distinguishes zero, missing and trailing rest", () => {

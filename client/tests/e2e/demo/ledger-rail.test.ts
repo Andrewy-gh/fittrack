@@ -104,6 +104,9 @@ test("times a lift, carry and cardio on a phone, then saves the session", async 
     .filter({ hasText: "Bench Press" })
     .click();
   await expect(button("Edit set 1").getByText(/^\d+:\d{2}$/)).toBeVisible();
+  await expect(
+    button("Edit set 1").getByText("before next set", { exact: true }),
+  ).toBeVisible();
   await checkWidth();
 });
 

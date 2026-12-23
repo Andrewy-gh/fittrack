@@ -404,6 +404,7 @@ export const ExerciseSets = withForm({
                             <RestAfter
                               id={`${restId}-${setIndex}`}
                               seconds={set.timing?.restSeconds}
+                              lastInGroup={setIndex === sets.length - 1}
                             />
                           )}
                         </div>
