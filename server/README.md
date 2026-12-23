@@ -109,11 +109,14 @@ opting into Gemini generation fallback with `AI_CHAT_FALLBACK=gemini`.
 
 Other optional env vars:
 
-- `GEMINI_MODEL` selects the Gemini judge model and also the Gemini generation
-  model (primary or fallback). For generation, the only profiled Gemini model
-  is `googleai/gemini-2.5-flash`; the runtime rejects unprofiled generation
-  models. To try a different Gemini judge without changing generation, select
-  Luna as primary and leave Gemini fallback off.
+- `GEMINI_MODEL` selects the Gemini judge. It also selects generation if
+  `AI_CHAT_PRIMARY_MODEL` is unset, and selects the fallback model if Gemini
+  fallback is enabled for Luna. The only profiled Gemini generation model is
+  `googleai/gemini-2.5-flash`; generation rejects unprofiled models. For a
+  judge-only comparison against a Gemini baseline, explicitly set
+  `AI_CHAT_PRIMARY_MODEL=googleai/gemini-2.5-flash` and vary only `GEMINI_MODEL`.
+  If the baseline uses Luna, keep Luna as primary and Gemini fallback off
+  throughout the comparison.
 - `FITTRACK_AI_CHAT_SWEEP_OUT` to override the JSON report path
 - `FITTRACK_AI_CHAT_SWEEP_LOG` to override the append-only JSONL run log path
 
@@ -135,10 +138,13 @@ Before starting another incremental provider run, inspect `server/tmp/ai-chat-sc
 
 ### AI Chat Runtime
 
-The live API chat runtime defaults to `googleai/gemini-2.5-flash`, using
-`GEMINI_API_KEY` or `GOOGLE_API_KEY`. Leave `GEMINI_MODEL` unset or use that exact
-ID for Gemini generation; it is the only profiled Gemini model. Set `AI_CHAT_PRIMARY_MODEL=openai/gpt-6-luna` and `OPENAI_API_KEY` to
-select Luna instead. Gemini generation fallback from Luna is opt-in; see the
+With no explicit `AI_CHAT_PRIMARY_MODEL`, the live API uses `GEMINI_MODEL`
+(default `googleai/gemini-2.5-flash`) for generation, with `GEMINI_API_KEY` or
+`GOOGLE_API_KEY`. `googleai/gemini-2.5-flash` is the only profiled Gemini
+model; set it explicitly as the primary to keep Gemini generation independent
+of `GEMINI_MODEL`. Set `AI_CHAT_PRIMARY_MODEL=openai/gpt-6-luna` and
+`OPENAI_API_KEY` to select Luna instead. Gemini generation fallback from Luna
+is opt-in and still requires a profiled Gemini model. See the
 [environment reference](../docs/environment.md#local-app-runtime). The Gemini
 smoke command still only exercises Gemini.
 
