@@ -133,7 +133,7 @@ jobs:
           # Playwright owns/stops Vite. Global setup proves the app's authenticated read.
           bun run --cwd client test:e2e:auth
       - name: Upload authenticated evidence
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: playwright-authenticated-report

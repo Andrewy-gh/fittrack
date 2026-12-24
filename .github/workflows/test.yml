@@ -317,7 +317,7 @@ jobs:
           bunx playwright test tests/e2e/demo/exercise-animations tests/e2e/demo/guest-startup --workers=1 --retries=0 --output=test-results-animations
 
       - name: Upload Playwright report
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: playwright-report
@@ -329,3 +329,4 @@ jobs:
             client/playwright-report-animations
             client/test-results-animations
           if-no-files-found: ignore
+          retention-days: 7
