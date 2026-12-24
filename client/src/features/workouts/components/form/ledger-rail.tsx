@@ -723,10 +723,10 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
       Finish or cancel your set in {phase.name} first.
     </p>
   ) : (
-    <div className="relative pl-5">
+    <div className="@container relative pl-5">
       <span className="absolute -left-[5px] top-5 size-3 rounded-full bg-primary ring-4 ring-primary/15" />
       <button
-        className="w-full flex items-center gap-3 py-3 text-left"
+        className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 pt-3 pb-1.5 text-left @max-2xs:gap-1.5"
         type="button"
         aria-label={
           active
@@ -745,17 +745,17 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
           }
         }}
       >
-        <span className="text-primary dark:text-brand-accent">
+        <span className="text-sm font-semibold text-primary dark:text-brand-accent @max-2xs:text-[0.8125rem]">
           {appending ? appendLabel : position + 1}
         </span>
-        <span className="font-semibold flex-1">
+        <span className="min-w-0 flex-1 font-semibold wrap-anywhere @max-2xs:text-sm @max-2xs:tracking-tight @max-3xs:order-last @max-3xs:basis-full">
           {describe(current)}{" "}
           {current.warmup && (
             <small className="text-muted-foreground">Warmup </small>
           )}
           <Pencil className="inline size-3 text-muted-foreground" />
         </span>
-        <span className="font-semibold text-xl text-primary dark:text-brand-accent">
+        <span className="text-xl font-semibold text-primary dark:text-brand-accent @max-2xs:text-lg/6">
           {formatTime(countdown ? Math.ceil(-work) : work)}
         </span>
       </button>
