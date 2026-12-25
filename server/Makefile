@@ -123,11 +123,10 @@ test:
 	$(GOTEST) -v ./...
 
 test-fast: ## Run fast test suite without DB integration package
-	@pkgs="$$( $(GOCMD) list ./... | grep -Ev '/internal/database$$' || true )"; \
-	if [ -z "$$pkgs" ]; then \
-		echo "No packages selected for fast tests."; \
-		exit 0; \
-	fi; \
+	@pkgs="$$( $(GOCMD) list ./... | grep -Ev '/internal/database$$' )" || { \
+		echo "ERROR: could not list Go packages for fast tests." >&2; \
+		exit 1; \
+	}; \
 	$(GOTEST) -short $$pkgs
 
 test-db-ready: ## Prepare local test DB for server tests
