@@ -28,6 +28,7 @@ func TestConcurrentTrainingWrites(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
 		first, second func(context.Context, *WorkoutService, *exercise.ExerciseService, int32, int32) error
+		manualBench   float64 // expected Bench best when it was typed in, not computed
 	}{
 		{
 			name: "saves listing the same exercises in opposite orders",
@@ -54,6 +55,17 @@ func TestConcurrentTrainingWrites(t *testing.T) {
 			},
 			second: func(ctx context.Context, _ *WorkoutService, e *exercise.ExerciseService, _, benchID int32) error {
 				return e.UpdateExerciseHistorical1RM(ctx, benchID, exercise.UpdateExerciseHistorical1RMRequest{Mode: "recompute"})
+			},
+		},
+		{
+			name:        "best typed in while its source workout is deleted",
+			manualBench: 300,
+			first: func(ctx context.Context, _ *WorkoutService, e *exercise.ExerciseService, _, benchID int32) error {
+				manual := 300.0
+				return e.UpdateExerciseHistorical1RM(ctx, benchID, exercise.UpdateExerciseHistorical1RMRequest{Mode: "manual", Historical1RM: &manual})
+			},
+			second: func(ctx context.Context, w *WorkoutService, _ *exercise.ExerciseService, workoutID, _ int32) error {
+				return w.DeleteWorkout(ctx, workoutID)
 			},
 		},
 	} {
@@ -90,16 +102,17 @@ func TestConcurrentTrainingWrites(t *testing.T) {
 			require.NoError(t, <-second)
 
 			rows, err := pool.Query(ctx, `
-				SELECT e.name, e.historical_1rm IS NOT DISTINCT FROM (
-					SELECT round(max(s.weight * (1 + s.reps / 30.0)), 2) FROM "set" s WHERE s.exercise_id = e.id
-				) FROM exercise e WHERE e.user_id = $1`, userID)
+				SELECT e.name, e.historical_1rm IS NOT DISTINCT FROM CASE
+					WHEN e.id = $2 AND $3::numeric > 0 THEN $3::numeric
+					ELSE (SELECT round(max(s.weight * (1 + s.reps / 30.0)), 2) FROM "set" s WHERE s.exercise_id = e.id) END
+				FROM exercise e WHERE e.user_id = $1`, userID, benchID, tc.manualBench)
 			require.NoError(t, err)
 			defer rows.Close()
 			for rows.Next() {
 				var name string
 				var matches bool
 				require.NoError(t, rows.Scan(&name, &matches))
-				require.True(t, matches, "%s: stored best does not match its sets", name)
+				require.True(t, matches, "%s: wrong stored best", name)
 			}
 			require.NoError(t, rows.Err())
 		})

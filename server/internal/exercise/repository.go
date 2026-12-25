@@ -377,11 +377,13 @@ func (er *exerciseRepository) UpdateExerciseHistorical1RMManual(ctx context.Cont
 		return err
 	}
 
-	if err := er.queries.SetExerciseHistorical1RM(ctx, db.SetExerciseHistorical1RMParams{
-		ID:                           id,
-		Historical1rm:                n,
-		Historical1rmSourceWorkoutID: pgtype.Int4{},
-		UserID:                       userID,
+	if err := er.queries.TrainingWrite(ctx, userID, func(q *db.Queries) error {
+		return q.SetExerciseHistorical1RM(ctx, db.SetExerciseHistorical1RMParams{
+			ID:                           id,
+			Historical1rm:                n,
+			Historical1rmSourceWorkoutID: pgtype.Int4{},
+			UserID:                       userID,
+		})
 	}); err != nil {
 		return fmt.Errorf("failed to update exercise historical 1rm manual (id: %d): %w", id, err)
 	}
