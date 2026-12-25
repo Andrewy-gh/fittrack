@@ -63,7 +63,7 @@ if [ "$has_server_code_changes" -eq 1 ]; then
   fi
   # Never use Make/setenv or unit mode here: even -short tests can access a DB.
   # Native admission owns the TEST lock; the adapter assigns this worktree's DB.
-  (cd server && node ../scripts/worktree.ts run test -- go test -p 1 -short ./... </dev/null)
+  (cd server && ../scripts/heavy.sh node ../scripts/worktree.ts run test -- go test -p 1 -short ./... </dev/null)
 else
   echo "pre-push: no server code changes; skipping server verification"
 fi

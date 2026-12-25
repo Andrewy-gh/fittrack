@@ -402,6 +402,22 @@ operator attention. Per-database grants use the provisioning script's
 preserve-role mode. Do not run CI's password-reset or ordinary role provisioning
 commands against this shared cluster while agents are using it.
 
+## One heavy check at a time
+
+Ports and databases are isolated per worktree, but CPU and memory are not. Two
+full Vitest runs on a two-core host take longer than running them in turn and
+can push tests past their timeouts. Prefix full test suites, type checks and
+builds with the machine-wide lock, from any worktree:
+
+```bash
+scripts/heavy.sh bun run --cwd client test
+```
+
+The Git hooks already use it for their test suites. Use this script instead of a
+private lock file: different lock names do not exclude each other. Keep it
+outside `worktree.ts run`, so a waiting command does not hold a mode lock.
+Nested calls run directly, and hosts without `flock` run unlocked.
+
 ## Commands and cancellation
 
 Each terminal uses its own wrapper, which preserves the current directory:
