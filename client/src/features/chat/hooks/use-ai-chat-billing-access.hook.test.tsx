@@ -280,6 +280,25 @@ describe("useAIChatBillingAccess checkout polling", () => {
     expect(result.current.hasChatAccess).toBe(false);
   });
 
+  it("removes access revoked before the first refresh after checkout", async () => {
+    mocks.mockGetBaseBillingStatus.mockResolvedValue(blockedBillingStatus);
+    mocks.mockGetBaseFeatureAccess.mockResolvedValue([]);
+    mocks.mockGetCheckoutBillingStatus.mockResolvedValue(activeBillingStatus);
+    mocks.mockGetCheckoutFeatureAccess.mockResolvedValue([aiChatFeatureGrant]);
+
+    const { result } = renderBillingAccessHook();
+    await waitFor(() => {
+      expect(result.current.accessState).toBe("ready");
+      expect(result.current.isRefreshingAccess).toBe(false);
+    });
+
+    act(() => result.current.refreshAccess());
+    await waitFor(() => {
+      expect(result.current.accessState).toBe("blocked");
+    });
+    expect(result.current.hasChatAccess).toBe(false);
+  });
+
   it("returns a recoverable error when checkout polling fails unexpectedly instead of falling back to stale blocked data", async () => {
     mocks.mockGetBaseBillingStatus.mockResolvedValue(blockedBillingStatus);
     mocks.mockGetBaseFeatureAccess.mockResolvedValue([]);

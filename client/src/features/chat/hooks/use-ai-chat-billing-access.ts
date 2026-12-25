@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { NavigateFn } from "@tanstack/react-router";
 import {
   billingStatusQueryOptions,
@@ -259,6 +259,7 @@ export function useAIChatBillingAccess({
       ? returnState.settledView
       : IDLE_CHECKOUT_POLLING_VIEW;
   const isSignedIn = Boolean(userId);
+  const queryClient = useQueryClient();
 
   const billingQuery = useQuery({
     ...billingStatusQueryOptions(userId),
@@ -276,7 +277,20 @@ export function useAIChatBillingAccess({
       userId,
       conversationId,
     ],
-    queryFn: waitForCheckoutAccess,
+    queryFn: async ({ signal }) => {
+      const result = await waitForCheckoutAccess({ signal });
+      // Hand the result to the ordinary queries, so their next refresh decides
+      // access. Requests already in flight may predate the grant.
+      const billingKey = billingStatusQueryOptions(userId).queryKey;
+      const grantsKey = featureAccessQueryOptions(userId).queryKey;
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: billingKey, exact: true }),
+        queryClient.cancelQueries({ queryKey: grantsKey, exact: true }),
+      ]);
+      queryClient.setQueryData(billingKey, result.billingStatus);
+      queryClient.setQueryData(grantsKey, result.featureAccess);
+      return result;
+    },
     enabled: isSignedIn && shouldPollCheckoutAccess,
     ...checkoutPollRetryOptions,
   });
