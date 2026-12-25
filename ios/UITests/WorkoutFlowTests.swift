@@ -114,7 +114,13 @@ final class WorkoutFlowTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         button("Sign in").tap()
         XCTAssertTrue(app.staticTexts["Lift. Log. Rest."].waitForExistence(timeout: 5))
+        XCTAssertTrue(button("Continue with GitHub").waitForExistence(timeout: 10))
         capture("welcome")
+        button("Continue with GitHub").tap()
+        let proceed = springboard.buttons["Continue"]
+        if proceed.waitForExistence(timeout: 10) { proceed.tap() }
+        Thread.sleep(forTimeInterval: 10)
+        capture("github-sign-in")
     }
 
     private func openBenchPress() {
