@@ -37,12 +37,12 @@ if [ "$client_changed" -eq 1 ]; then
   bun run --cwd client lint
   bun run --cwd client knip
   bun run --cwd client knip:production
-  bun run --cwd client test
+  scripts/heavy.sh bun run --cwd client test
 fi
 
 if [ "$server_changed" -eq 1 ]; then
   if [ "$server_non_docs_changed" -eq 1 ]; then
-    (cd server && make test-fast)
+    (cd server && ../scripts/heavy.sh make test-fast)
   else
     echo "server changes are docs-only; skipping fast server tests"
   fi
