@@ -1,32 +1,3 @@
-// Re-export types from generated API client
-// DO NOT define types manually - always import from @/client to ensure compatibility
-
-export type {
-  // Workout types
-  WorkoutWorkoutResponse,
-  WorkoutContributionDataResponse,
-  WorkoutWorkoutDetailResponse,
-  WorkoutWorkoutWithSetsResponse,
-  WorkoutNewWorkoutContextResponse,
-  WorkoutCreateWorkoutHttpBody,
-  WorkoutUpdateWorkoutRequest,
-  WorkoutExerciseInput,
-  WorkoutSetInput,
-
-  // Exercise types
-  ExerciseExerciseResponse,
-  ExerciseExerciseDetailResponse,
-  ExerciseExerciseDetailExerciseResponse,
-  ExerciseExerciseWithSetsResponse,
-  ExerciseRecentSetsResponse,
-  ExerciseCreateExerciseRequest,
-  ExerciseCreateExerciseResponse,
-
-  // Response types
-  ResponseSuccessResponse,
-  ResponseErrorResponse,
-} from "@/client";
-
 // Demo-specific constants
 export const DEMO_USER_ID = "demo-user" as const;
 

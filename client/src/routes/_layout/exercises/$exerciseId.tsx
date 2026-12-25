@@ -11,7 +11,7 @@ export const Route = createFileRoute("/_layout/exercises/$exerciseId")({
   params: {
     parse: (params) => {
       const exerciseId = parseInt(params.exerciseId, 10);
-      if (isNaN(exerciseId) || !Number.isInteger(exerciseId)) {
+      if (!Number.isInteger(exerciseId)) {
         throw new Error("Invalid exerciseId");
       }
       return { exerciseId };

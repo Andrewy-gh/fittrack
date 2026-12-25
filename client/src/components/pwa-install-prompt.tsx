@@ -80,7 +80,6 @@ export function PwaInstallPrompt({
 }: PwaInstallPromptProps) {
   const [visible, setVisible] = useState(false);
   const [platform, setPlatform] = useState<DevicePlatform>("other");
-  const [durablyDismissed, setDurablyDismissed] = useState(hasDurableDismissal);
   const [shownForUserId, setShownForUserId] = useState<string | null>(null);
   const userId = user?.id ?? null;
 
@@ -91,14 +90,11 @@ export function PwaInstallPrompt({
       return;
     }
 
-    const dismissed = hasDurableDismissal();
-    setDurablyDismissed(dismissed);
-
     const nextPlatform = getPlatform();
     const eligible =
       displayMode === "web" &&
       isPwaInstallPromptRoute(pathname) &&
-      !dismissed &&
+      !hasDurableDismissal() &&
       isMobileTouch(nextPlatform);
 
     if (!eligible) {
@@ -113,13 +109,12 @@ export function PwaInstallPrompt({
     setPlatform(nextPlatform);
     setVisible(true);
     setShownForUserId(userId);
-  }, [displayMode, durablyDismissed, pathname, shownForUserId, userId]);
+  }, [displayMode, pathname, shownForUserId, userId]);
 
   const dismiss = () => {
     setVisible(false);
     try {
       localStorage.setItem(PWA_INSTALL_PROMPT_DISMISS_KEY, "1");
-      setDurablyDismissed(true);
     } catch {
       // Ignore storage errors; dismissal will be session-only.
     }

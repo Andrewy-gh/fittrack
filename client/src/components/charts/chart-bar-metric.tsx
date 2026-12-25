@@ -72,7 +72,6 @@ export function ChartBarMetric({
   bucket,
   data,
   unit,
-  barColorVar = "var(--color-brand-accent)",
   onWorkoutClick,
 }: {
   title: string;
@@ -81,7 +80,6 @@ export function ChartBarMetric({
   bucket?: MetricsChartBucket;
   data: MetricPoint[];
   unit: Unit;
-  barColorVar?: string;
   onWorkoutClick?: (workoutId: number) => void;
 }) {
   const breakpoint = useBreakpoint();
@@ -268,7 +266,7 @@ export function ChartBarMetric({
 
                 <Bar
                   dataKey="value"
-                  fill={barColorVar}
+                  fill="var(--color-brand-accent)"
                   radius={4}
                   isAnimationActive={false}
                   onClick={

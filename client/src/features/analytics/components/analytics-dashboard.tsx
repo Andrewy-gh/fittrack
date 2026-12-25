@@ -17,7 +17,6 @@ import { AnalyticsSummaryCards } from "@/features/analytics/components/analytics
 import { WorkoutVolumeChart } from "@/features/analytics/components/workout-volume-chart";
 
 export interface AnalyticsDashboardProps {
-  isLoadingExercises: boolean;
   exercises: ExerciseExerciseResponse[];
   selectedExerciseId?: number;
   onSelectExercise: (id: number) => void;
@@ -31,7 +30,6 @@ export interface AnalyticsDashboardProps {
 }
 
 export function AnalyticsDashboard({
-  isLoadingExercises,
   exercises,
   selectedExerciseId,
   onSelectExercise,
@@ -63,42 +61,6 @@ export function AnalyticsDashboard({
     pendingScrollPosition.current = { x: window.scrollX, y: window.scrollY };
     onSelectExercise(id);
   };
-
-  if (isLoadingExercises) {
-    return (
-      <main id="main-content">
-        <div className="max-w-2xl mx-auto space-y-8 px-4 pb-8">
-          <div className="pt-4">
-            <h1 className="text-3xl font-bold tracking-tight">Analytics</h1>
-          </div>
-
-          <div
-            role="status"
-            aria-label="Loading analytics"
-            className="space-y-6"
-          >
-            <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-              {Array.from({ length: 4 }).map((_, idx) => (
-                <Card
-                  key={idx}
-                  className="gap-2 p-4"
-                >
-                  <Skeleton className="h-4 w-24" />
-                  <Skeleton className="h-8 w-16" />
-                </Card>
-              ))}
-            </div>
-            <Card>
-              <CardContent className="space-y-3 py-2">
-                <Skeleton className="h-5 w-40" />
-                <Skeleton className="h-[160px] w-full" />
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      </main>
-    );
-  }
 
   if (exercises.length === 0) {
     return (

@@ -58,11 +58,4 @@ describe("ChatDraftStore", () => {
       "first prompt",
     );
   });
-
-  it("supports the isolated always-new-chat test policy", () => {
-    store.setDraft({ type: "conversation", conversationId: 1 }, "draft");
-    expect(store.resolveMainDestination("always-new-chat")).toEqual({
-      type: "new",
-    });
-  });
 });

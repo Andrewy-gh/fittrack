@@ -2,13 +2,6 @@ export type ChatDraftDestination =
   | { type: "new" }
   | { type: "conversation"; conversationId: number };
 
-export type MainChatNavigationPolicy =
-  | "restore-latest-intent"
-  | "always-new-chat";
-
-export const MAIN_CHAT_NAVIGATION_POLICY: MainChatNavigationPolicy =
-  "restore-latest-intent";
-
 type Draft = { text: string; editedAt: number };
 
 export class ChatDraftStore {
@@ -56,10 +49,7 @@ export class ChatDraftStore {
     this.latestExplicitDestination = { type: "conversation", conversationId };
   }
 
-  resolveMainDestination(
-    policy: MainChatNavigationPolicy = MAIN_CHAT_NAVIGATION_POLICY,
-  ): ChatDraftDestination {
-    if (policy === "always-new-chat") return { type: "new" };
+  resolveMainDestination(): ChatDraftDestination {
     if (this.latestExplicitDestination?.type === "new") return { type: "new" };
 
     let latest: { conversationId: number; editedAt: number } | null = null;

@@ -11,7 +11,6 @@ import {
 } from "../api/ai-chat";
 import {
   classifyStreamInterruption,
-  terminalStreamStage,
   classifyLoadOutcome,
   classifyRecoveryOutcome,
 } from "@/features/chat/utils/ai-chat-observability";
@@ -149,7 +148,6 @@ export class ChatOperationController {
     conversationId: number,
   ) => void;
   private readonly listeners = new Set<() => void>();
-  private attachmentGeneration = 0;
   private attachment: ChatControllerAttachment | null = null;
   private operationState: ChatOperationState = { phase: "idle" };
   private adoptedConversation: { operation: ChatOperation; id: number } | null =
@@ -359,7 +357,6 @@ export class ChatOperationController {
       this.detach(this.attachment);
     }
     const attachment = {
-      generation: ++this.attachmentGeneration,
       active: true,
     };
     this.attachment = attachment;
@@ -642,7 +639,7 @@ export class ChatOperationController {
         {
           category: "stream",
           outcome: streamResult.endedWithError ? "server_error" : "completed",
-          stage: terminalStreamStage(),
+          stage: "terminal",
         },
         streamResult.endedWithError
           ? { category: "ux", outcome: "failure_toast_shown" }
@@ -718,7 +715,6 @@ export class ChatOperationController {
     const recovery = await this.recoverConversation(
       activeConversationId,
       operation,
-      { silent: true },
     );
     const recoveredDetail = recovery.kind === "loaded" ? recovery.detail : null;
     const recoveryAborted = recovery.kind === "cancelled";
@@ -891,14 +887,12 @@ export class ChatOperationController {
   private async recoverConversation(
     id: number,
     operation: ChatOperation,
-    opts?: ConversationRequestOptions,
   ): Promise<ConversationRequestResult> {
     const attempt = this.beginAttempt(operation, "recovery");
     if (!attempt) return { kind: "cancelled" };
     try {
-      return await recoverConversationRequest(id, opts, {
+      return await recoverConversationRequest(id, {
         applyDetail: this.detailReceiver(id),
-        setLoadError: this.setLoadError,
         signal: attempt.controller.signal,
         isCurrent: () => this.ownsAttempt(operation, attempt),
       });
@@ -937,7 +931,7 @@ export class ChatOperationController {
         : { kind: "uncertain", error: response.error };
     if (
       !this.ownsStopRequest(request) ||
-      !this.transition({ type: "stop-replied", request, outcome })
+      !this.transition({ type: "stop-replied", request })
     )
       return;
     if (outcome.kind === "uncertain") {
@@ -1119,12 +1113,9 @@ export class ChatOperationController {
     if (!this.ownsOperation(operation) || resumeResult.kind === "cancelled")
       return;
     const observed =
-      resumeResult.kind === "not-needed"
-        ? resumeResult.detail
-        : resumeResult.kind === "finished" &&
-            resumeResult.reload.kind === "loaded"
-          ? resumeResult.reload.detail
-          : null;
+      resumeResult.kind === "finished" && resumeResult.reload.kind === "loaded"
+        ? resumeResult.reload.detail
+        : null;
     const terminalStatus =
       resumeResult.kind === "finished" &&
       resumeResult.stream.kind === "terminal"
@@ -1262,11 +1253,11 @@ export class ChatOperationController {
     detail: AIChatConversationDetail,
     operation: ChatOperation,
   ): Promise<ConversationResumeResult | undefined> {
+    const activeRun = detail.active_run;
+    if (!activeRun) return;
     const attempt = this.beginAttempt(operation, "resume");
     if (!attempt) return;
     try {
-      const activeRun = detail.active_run;
-      if (!activeRun) return { kind: "not-needed", detail };
       const ownsAttempt = () => this.ownsAttempt(operation, attempt);
       return await resumeConversationRequest(
         detail,
@@ -1327,11 +1318,7 @@ export class ChatOperationController {
     const resumeResult = await this.resumeAttempt(detail, operation);
     if (!resumeResult) return;
     if (!this.ownsOperation(operation)) return;
-    if (
-      resumeResult.kind === "cancelled" ||
-      (resumeResult.kind === "finished" &&
-        resumeResult.reload.kind === "cancelled")
-    ) {
+    if (resumeResult.kind === "cancelled") {
       this.recordTelemetry({
         category: "recovery",
         outcome: "recovery_aborted",
@@ -1339,12 +1326,9 @@ export class ChatOperationController {
       return;
     }
     const observed =
-      resumeResult.kind === "not-needed"
-        ? resumeResult.detail
-        : resumeResult.kind === "finished" &&
-            resumeResult.reload.kind === "loaded"
-          ? resumeResult.reload.detail
-          : null;
+      resumeResult.kind === "finished" && resumeResult.reload.kind === "loaded"
+        ? resumeResult.reload.detail
+        : null;
     const activity = observed ? classifyChatConversation(observed) : null;
     // A terminal event settles its run, not work started before the reload.
     if (observed && activity && activity.kind !== "settled") {
@@ -1409,9 +1393,7 @@ export class ChatOperationController {
     id: number,
     operation: ChatOperation,
   ) {
-    const recoveryResult = await this.recoverConversation(id, operation, {
-      silent: true,
-    });
+    const recoveryResult = await this.recoverConversation(id, operation);
     const recoveryOutcome = classifyRecoveryOutcome({
       messages:
         recoveryResult.kind === "loaded"

@@ -48,7 +48,6 @@ export type AIChatBillingAccess = {
   billingNotice: BillingSearch | null;
   accessState: AIChatAccessState;
   hasChatAccess: boolean;
-  isCheckingAccess: boolean;
   isBillingCardLoading: boolean;
   isBillingError: boolean;
   isRefreshingAccess: boolean;
@@ -427,7 +426,6 @@ export function useAIChatBillingAccess({
     billingNotice,
     accessState: accessView.state,
     hasChatAccess: accessView.hasChatAccess,
-    isCheckingAccess: accessView.state === "checking",
     isBillingCardLoading: accessView.state === "checking",
     isBillingError: isAIChatAccessErrorState(accessView.state),
     isRefreshingAccess,

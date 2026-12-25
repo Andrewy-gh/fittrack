@@ -1,20 +1,17 @@
 import { Check, Copy, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
 
 type ChatMessageActionsProps = {
   content: string;
   canRetry?: boolean;
   onRetry?: () => void;
-  className?: string;
 };
 
 export function ChatMessageActions({
   content,
   canRetry = false,
   onRetry,
-  className,
 }: ChatMessageActionsProps) {
   const [copied, setCopied] = useState(false);
 
@@ -36,12 +33,7 @@ export function ChatMessageActions({
   }
 
   return (
-    <div
-      className={cn(
-        "flex items-center gap-0.5 text-muted-foreground",
-        className,
-      )}
-    >
+    <div className="flex items-center gap-0.5 text-muted-foreground">
       <ActionButton
         label={copied ? "Copied" : "Copy"}
         onClick={handleCopy}

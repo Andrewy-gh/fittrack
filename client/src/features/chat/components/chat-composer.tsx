@@ -13,7 +13,6 @@ type ChatComposerProps = {
   isSubmitting?: boolean;
   placeholder?: string;
   autoFocus?: boolean;
-  className?: string;
 };
 
 export function ChatComposer({
@@ -25,7 +24,6 @@ export function ChatComposer({
   isSubmitting = false,
   placeholder,
   autoFocus = false,
-  className,
 }: ChatComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const canSend = Boolean(value.trim()) && !disabled && !isSubmitting;
@@ -62,7 +60,7 @@ export function ChatComposer({
   return (
     <form
       onSubmit={handleSubmit}
-      className={cn("w-full", className)}
+      className="w-full"
     >
       <div
         className={cn(

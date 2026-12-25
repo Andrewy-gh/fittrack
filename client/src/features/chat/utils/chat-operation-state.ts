@@ -6,7 +6,6 @@ import type { ChatRequestFailure } from "./chat-session-types";
 
 /** One screen attachment; identity also separates React Strict Mode replays. */
 export type ChatControllerAttachment = {
-  readonly generation: number;
   active: boolean;
 };
 
@@ -76,7 +75,7 @@ export type ChatOperationState =
       readonly request: ChatStopRequest;
       readonly step:
         | { readonly kind: "requesting" }
-        | { readonly kind: "reconciling"; readonly outcome: ChatStopOutcome };
+        | { readonly kind: "reconciling" };
     };
 
 /** Facts accepted by the lifecycle owner; every async fact carries identity. */
@@ -116,7 +115,6 @@ export type ChatOperationEvent =
   | {
       readonly type: "stop-replied";
       readonly request: ChatStopRequest;
-      readonly outcome: ChatStopOutcome;
     }
   | {
       readonly type: "recovery-unresolved";
@@ -305,7 +303,7 @@ export function transitionChatOperation(
         return state;
       return {
         ...state,
-        step: { kind: "reconciling", outcome: event.outcome },
+        step: { kind: "reconciling" },
       };
     case "recovery-unresolved":
       if (state.phase === "idle" || !owns(state, event.operation)) return state;

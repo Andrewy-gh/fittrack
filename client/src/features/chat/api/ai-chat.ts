@@ -467,7 +467,6 @@ async function readAIChatStreamResponse(
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   let lastEventId = "";
-  let sawTerminalEvent = false;
 
   try {
     while (true) {
@@ -500,11 +499,9 @@ async function readAIChatStreamResponse(
             handlers.onDelta?.(event);
             break;
           case "done":
-            sawTerminalEvent = true;
             handlers.onDone?.(event);
             return { doneEvent: event, endedWithError: false };
           case "error":
-            sawTerminalEvent = true;
             handlers.onErrorEvent?.(event);
             return { doneEvent: event, endedWithError: true };
           default:
@@ -516,11 +513,7 @@ async function readAIChatStreamResponse(
     reader.releaseLock();
   }
 
-  if (!sawTerminalEvent) {
-    throw new Error("AI chat stream ended before a terminal event");
-  }
-
-  return { endedWithError: false };
+  throw new Error("AI chat stream ended before a terminal event");
 }
 
 export async function pollAIChatConversationUntilSettled(
@@ -817,7 +810,7 @@ function parseAIChatStreamEvent(rawEventJson: string): AIChatStreamEvent {
       return {
         type,
         message: parseRequiredString(event, "message"),
-        ...parseErrorEventContext(event),
+        ...parseStreamEventIdentity(event),
       };
     default:
       throw new Error(`Unknown AI chat stream event type: ${type}`);
@@ -843,12 +836,6 @@ function parseDoneEventContext(
     ...parseOptionalStringProperty(event, "model"),
     ...parseStreamEventSequence(event),
   };
-}
-
-function parseErrorEventContext(
-  event: UnknownRecord,
-): Omit<AIChatStreamEventContext, "request_id" | "model" | "sequence"> {
-  return parseStreamEventIdentity(event);
 }
 
 function parseStreamEventIdentity(

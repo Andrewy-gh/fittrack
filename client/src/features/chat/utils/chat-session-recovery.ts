@@ -57,8 +57,7 @@ export async function loadConversation(
 /** Request server recovery, then observe persisted state until settled or cancelled. */
 export async function recoverConversation(
   id: number,
-  opts: ConversationRequestOptions | undefined,
-  { applyDetail, setLoadError, signal, isCurrent }: RequestContext,
+  { applyDetail, signal, isCurrent }: Omit<RequestContext, "setLoadError">,
 ): Promise<ConversationRequestResult> {
   let recoveryRequestError: RecoveryRequestFailure | null = null;
   let shouldRetryRecovery = false;
@@ -94,9 +93,6 @@ export async function recoverConversation(
     const recoveryFailure: RecoveryRequestFailure = recoveryRequestError ?? {
       cause: undefined,
     };
-    if (!opts?.silent) {
-      setLoadError(getErrorMessage(recoveryFailure.cause ?? error));
-    }
     return {
       kind: "failed",
       error: new ChatRequestFailure("recover", recoveryFailure.cause ?? error),

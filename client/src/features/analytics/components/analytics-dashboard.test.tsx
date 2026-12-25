@@ -79,7 +79,6 @@ describe("AnalyticsDashboard", () => {
       try {
         render(
           <AnalyticsDashboard
-            isLoadingExercises={false}
             exercises={exercises}
             onSelectExercise={() => {}}
             isLoadingDetails={false}
@@ -139,7 +138,6 @@ describe("AnalyticsDashboard", () => {
 
     const { rerender } = render(
       <AnalyticsDashboard
-        isLoadingExercises={false}
         exercises={exercises}
         selectedExerciseId={1}
         onSelectExercise={vi.fn()}
@@ -151,7 +149,6 @@ describe("AnalyticsDashboard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Exercise selector" }));
     rerender(
       <AnalyticsDashboard
-        isLoadingExercises={false}
         exercises={exercises}
         selectedExerciseId={2}
         onSelectExercise={vi.fn()}

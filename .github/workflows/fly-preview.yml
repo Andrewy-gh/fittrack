@@ -27,8 +27,6 @@ jobs:
       !contains(github.event.pull_request.body, '<!-- skip-preview -->')))
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    outputs:
-      url: ${{ steps.deploy.outputs.url }}
     # Every PR uses the same database; do not migrate underneath another deploy.
     concurrency:
       group: fittrack-preview-shared-database

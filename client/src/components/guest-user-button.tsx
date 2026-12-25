@@ -9,20 +9,12 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { LogIn, Moon, Sun, User, UserPlus } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
-import React from "react";
 import { stackClientApp } from "@/stack";
 import { toast } from "sonner";
 
 export function showAuthError() {
   toast.error("Could not open sign-in. Check your connection and try again.");
 }
-
-const Typography: React.FC<{
-  children: React.ReactNode;
-  className?: string;
-}> = ({ children, className = "" }) => (
-  <span className={`text-sm ${className}`}>{children}</span>
-);
 
 export function GuestUserButton() {
   const { theme, setTheme } = useTheme();
@@ -54,7 +46,7 @@ export function GuestUserButton() {
               </AvatarFallback>
             </Avatar>
             <div className="flex flex-col">
-              <Typography>Not signed in</Typography>
+              <span className="text-sm">Not signed in</span>
             </div>
           </div>
         </DropdownMenuLabel>
@@ -66,7 +58,9 @@ export function GuestUserButton() {
             ) : (
               <Sun {...iconProps} />
             )}
-            <Typography>{theme === "light" ? "Dark" : "Light"}</Typography>
+            <span className="text-sm">
+              {theme === "light" ? "Dark" : "Light"}
+            </span>
           </div>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
@@ -79,7 +73,7 @@ export function GuestUserButton() {
         >
           <div className="flex gap-2 items-center">
             <LogIn {...iconProps} />
-            <Typography>Sign in</Typography>
+            <span className="text-sm">Sign in</span>
           </div>
         </DropdownMenuItem>
         <DropdownMenuItem
@@ -91,7 +85,7 @@ export function GuestUserButton() {
         >
           <div className="flex gap-2 items-center">
             <UserPlus {...iconProps} />
-            <Typography>Sign up</Typography>
+            <span className="text-sm">Sign up</span>
           </div>
         </DropdownMenuItem>
       </DropdownMenuContent>

@@ -30,11 +30,6 @@ code {
   --border: oklch(0.9233 0.0067 286.2674);
   --input: oklch(1 0 0);
   --ring: oklch(0.54 0.22 14);
-  --chart-1: oklch(0.6542 0.2321 28.6592);
-  --chart-2: oklch(0.6028 0.2177 257.4239);
-  --chart-3: oklch(0.7303 0.1944 147.4439);
-  --chart-4: oklch(0.7652 0.1752 62.5738);
-  --chart-5: oklch(0.6149 0.2129 312.4106);
   --sidebar: oklch(0.9821 0 0);
   --sidebar-foreground: oklch(0.2316 0.0038 286.0989);
   --sidebar-primary: oklch(0.54 0.22 14);
@@ -67,12 +62,6 @@ code {
   --shadow-2xl: 0 25px 50px -12px hsl(0 0% 0% / 0.2);
   --tracking-normal: 0rem;
   --spacing: 0.25rem;
-  --shadow-color: #000000;
-  --shadow-opacity: 0.05;
-  --shadow-blur: 16px;
-  --shadow-spread: -2px;
-  --shadow-offset-x: 0px;
-  --shadow-offset-y: 4px;
   --letter-spacing: 0rem;
 }
 
@@ -97,11 +86,6 @@ code {
   --border: oklch(0.2686 0 0);
   --input: oklch(0.2273 0.0038 286.0916);
   --ring: oklch(0.6497 0.2383 17.8982);
-  --chart-1: oklch(0.6542 0.2321 28.6592);
-  --chart-2: oklch(0.6028 0.2177 257.4239);
-  --chart-3: oklch(0.7303 0.1944 147.4439);
-  --chart-4: oklch(0.7652 0.1752 62.5738);
-  --chart-5: oklch(0.6149 0.2129 312.4106);
   --sidebar: oklch(0.13 0 0);
   --sidebar-foreground: oklch(0.9707 0.0027 286.3504);
   --sidebar-primary: oklch(0.54 0.22 14);
@@ -129,12 +113,6 @@ code {
   --shadow-xl:
     0 20px 25px -5px hsl(0 0% 0% / 0.4), 0 8px 10px -6px hsl(0 0% 0% / 0.26);
   --shadow-2xl: 0 25px 50px -12px hsl(0 0% 0% / 0.5);
-  --shadow-color: #000000;
-  --shadow-opacity: 0.1;
-  --shadow-blur: 16px;
-  --shadow-spread: -2px;
-  --shadow-offset-x: 0px;
-  --shadow-offset-y: 4px;
   --letter-spacing: 0rem;
   --spacing: 0.25rem;
 }
@@ -160,11 +138,6 @@ code {
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -206,12 +179,6 @@ code {
   --radius: 0.75rem;
   --spacing: var(--spacing);
   --letter-spacing: var(--letter-spacing);
-  --shadow-offset-y: var(--shadow-offset-y);
-  --shadow-offset-x: var(--shadow-offset-x);
-  --shadow-spread: var(--shadow-spread);
-  --shadow-blur: var(--shadow-blur);
-  --shadow-opacity: var(--shadow-opacity);
-  --color-shadow-color: var(--shadow-color);
 }
 
 @keyframes workout-card-wiggle {

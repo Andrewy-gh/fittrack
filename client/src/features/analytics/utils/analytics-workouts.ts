@@ -99,18 +99,6 @@ function sumVolumeForDay(day: ContributionDay, focus?: string) {
   }, 0);
 }
 
-function getFocusTypesForDay(day: ContributionDay) {
-  const focusTypes = new Set<string>();
-
-  for (const workout of day.workouts ?? []) {
-    if (workout.focus) {
-      focusTypes.add(workout.focus);
-    }
-  }
-
-  return Array.from(focusTypes);
-}
-
 function formatFocusTypes(focusTypes: Set<string>) {
   return Array.from(focusTypes)
     .sort((a, b) => a.localeCompare(b))
@@ -143,8 +131,8 @@ export function buildWorkoutVolumeChartData(
     if (!focus && timeline.bucket === "day" && items.length > 0) {
       const focusTypes = new Set<string>();
       for (const day of items) {
-        for (const dayFocus of getFocusTypesForDay(day)) {
-          focusTypes.add(dayFocus);
+        for (const workout of day.workouts ?? []) {
+          if (workout.focus) focusTypes.add(workout.focus);
         }
       }
       focusType = formatFocusTypes(focusTypes);
