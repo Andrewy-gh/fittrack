@@ -3,6 +3,10 @@ name: Test
 on:
   pull_request:
     branches: [main]
+    # Fly Deploy still runs this for every commit on main.
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
   workflow_call:
 
 env:
