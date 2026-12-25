@@ -1,0 +1,60 @@
+[
+  {
+    "name": "one rep",
+    "sets": [{ "weight": 200, "reps": 1, "setType": "working" }],
+    "best": 206.67,
+    "average": 206.67
+  },
+  {
+    "name": "more reps can beat more weight",
+    "sets": [
+      { "weight": 245, "reps": 2, "setType": "working" },
+      { "weight": 225, "reps": 5, "setType": "working" }
+    ],
+    "best": 262.5,
+    "average": 261.92
+  },
+  {
+    "name": "warm-ups do not count",
+    "sets": [
+      { "weight": 300, "reps": 5, "setType": "warmup" },
+      { "weight": 225, "reps": 5, "setType": "working" }
+    ],
+    "best": 262.5,
+    "average": 262.5
+  },
+  {
+    "name": "fractional weight",
+    "sets": [{ "weight": 102.5, "reps": 8, "setType": "working" }],
+    "best": 129.83,
+    "average": 129.83
+  },
+  {
+    "name": "reps drop between sets",
+    "sets": [
+      { "weight": 185, "reps": 8, "setType": "working" },
+      { "weight": 185, "reps": 7, "setType": "working" },
+      { "weight": 185, "reps": 5, "setType": "working" }
+    ],
+    "best": 234.33,
+    "average": 226.11
+  },
+  {
+    "name": "more than 30 reps",
+    "sets": [
+      { "weight": 60, "reps": 20, "setType": "working" },
+      { "weight": 50, "reps": 40, "setType": "working" }
+    ],
+    "best": 116.67,
+    "average": 108.33
+  },
+  {
+    "name": "a set without weight counts as zero",
+    "sets": [
+      { "reps": 12, "setType": "working" },
+      { "weight": 100, "reps": 5, "setType": "working" }
+    ],
+    "best": 116.67,
+    "average": 58.33
+  }
+]
