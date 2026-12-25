@@ -11,7 +11,7 @@ server_non_docs_changed=$4
 
 if [ "$api_contract_changed" -eq 1 ] || [ "$client_changed" -eq 1 ]; then
   if ! command -v bun >/dev/null 2>&1; then
-    echo "pre-commit: Bun is required for API generation and client checks. Install Bun 1.4.2, ensure bun is on PATH, then retry." >&2
+    echo "pre-commit: Bun is required for API generation and client checks. Install Bun 1.4.5, ensure bun is on PATH, then retry." >&2
     exit 1
   fi
 fi
