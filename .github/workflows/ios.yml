@@ -54,13 +54,6 @@ jobs:
                   os.rename(source, f"screenshots/{name}{os.path.splitext(source)[1]}")
           PY
           sips -Z 1100 screenshots/*.png > /dev/null
-      - name: Print previews
-        if: ${{ !cancelled() }}
-        run: |
-          for file in screenshots/*.png; do
-            sips -Z 844 -s format jpeg -s formatOptions 55 "$file" --out preview.jpg > /dev/null
-            base64 -i preview.jpg | fold -w 2000 | sed "s/^/SHOT $(basename "$file" .png) /"
-          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ !cancelled() }}
         with:
