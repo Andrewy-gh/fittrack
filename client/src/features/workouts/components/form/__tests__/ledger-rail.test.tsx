@@ -14,6 +14,10 @@ function renderRail(openSeconds: number) {
           phase: { type: "ready" },
         },
         change,
+        generatedWorkout: false,
+        hasTimedSets: false,
+        reset: vi.fn(),
+        saving: false,
       }}
       exercises={[
         {
