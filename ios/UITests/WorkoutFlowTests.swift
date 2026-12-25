@@ -19,6 +19,7 @@ final class WorkoutFlowTests: XCTestCase {
 
         // A new exercise has no reps yet, so starting asks for them first.
         button("Start set").tap()
+        capture("set-editor-empty")
         let weight = app.textFields["Weight (lb)"], reps = app.textFields["Reps"]
         XCTAssertTrue(weight.waitForExistence(timeout: 5))
         weight.tap()
@@ -60,7 +61,9 @@ final class WorkoutFlowTests: XCTestCase {
 
     func testEveryScreenOpens() {
         capture("workouts")
-        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Lower Body'")).firstMatch.tap()
+        let workout = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Lower Body'")).firstMatch
+        XCTAssertTrue(workout.waitForExistence(timeout: 5))
+        workout.tap()
         XCTAssertTrue(button("Repeat").waitForExistence(timeout: 5))
         capture("workout-detail")
         button("Edit").tap()

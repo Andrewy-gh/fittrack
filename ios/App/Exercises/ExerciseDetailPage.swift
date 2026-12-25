@@ -23,7 +23,7 @@ struct ExerciseDetailPage: View {
                 GoalCard(id: id, name: detail.exercise.name)
                 StatGrid(stats: stats(detail.sets))
                 ExerciseProgress(id: id)
-                history(detail.sets)
+                ExerciseHistory(sets: detail.sets)
             }
         }
         .task(id: store.revision) { await resource.load() }
@@ -68,8 +68,6 @@ struct ExerciseDetailPage: View {
             Stat(label: "Max Volume", icon: "waveform.path.ecg", value: weightText(volumes.max() ?? 0))
         ]
     }
-
-    private func history(_ sets: [LoggedSet]) -> some View { ExerciseHistory(sets: sets) }
 }
 
 private struct ExerciseHistory: View {
