@@ -296,6 +296,15 @@ CREATE TABLE workout (
 ALTER TABLE workout ADD COLUMN assistant_draft_id text, ADD COLUMN assistant_save_hash bytea;
 CREATE UNIQUE INDEX workout_assistant_draft ON workout(user_id, assistant_draft_id) WHERE assistant_draft_id IS NOT NULL;
 
+-- save_key identifies one device draft. version detects a newer saved edit, and
+-- edit_hash recognizes a repeat of the latest one.
+ALTER TABLE workout
+    ADD COLUMN save_key uuid,
+    ADD COLUMN save_hash bytea,
+    ADD COLUMN version integer NOT NULL DEFAULT 1,
+    ADD COLUMN edit_hash bytea;
+CREATE UNIQUE INDEX workout_save_key ON workout(user_id, save_key) WHERE save_key IS NOT NULL;
+
 -- Treat a changed timestamp without a separate intent write as legacy.
 -- A new writer can replace intent in the same transaction, without assigning date.
 CREATE FUNCTION clear_workout_date_intent_on_date_change()

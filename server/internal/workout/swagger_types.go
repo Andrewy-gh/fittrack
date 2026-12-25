@@ -66,6 +66,7 @@ type WorkoutHeader struct {
 
 // WorkoutDetailResponse returns logged sets and the suggestions saved with the workout.
 type WorkoutDetailResponse struct {
+	Version         int32                     `json:"version" example:"1"`
 	DurationSeconds *int32                    `json:"durationSeconds,omitempty" validate:"omitempty,min=1,max=604800"`
 	Summary         *WorkoutHeader            `json:"summary,omitempty"`
 	DateIntent      *DateIntent               `json:"dateIntent" extensions:"x-nullable"`

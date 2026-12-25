@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { invalidateTrainingData } from "./training-data-cache";
 import type { ApplicationUser } from "@/lib/application-user";
 import { queryClient } from "@/lib/api/api";
+import { isApiError } from "@/lib/errors";
 import {
   getWorkoutsByIdQueryKey,
   getWorkoutsByIdQueryOptions,
@@ -9,11 +10,12 @@ import {
   getWorkoutsQueryOptions,
   getWorkoutsFocusValuesQueryOptions,
   getWorkoutsContributionDataQueryOptions,
-  postWorkoutsMutation,
   putWorkoutsByIdMutation,
   deleteWorkoutsByIdMutation,
 } from "@/client/@tanstack/react-query.gen";
+import { postWorkouts } from "@/client";
 import type {
+  WorkoutCreateWorkoutHttpBody,
   WorkoutExerciseInput,
   WorkoutDateIntent,
   WorkoutUpdateWorkoutRequest,
@@ -73,9 +75,24 @@ export function contributionDataQueryOptions(userId?: string) {
 // MARK: Create
 export function useSaveWorkoutMutation(userId: string) {
   return useMutation({
-    ...postWorkoutsMutation({
-      headers: { "x-fittrack-expected-user": userId },
-    }),
+    mutationFn: async ({
+      body,
+      saveKey,
+    }: {
+      body: WorkoutCreateWorkoutHttpBody;
+      /** Identifies the draft, so repeating an unconfirmed save is safe. */
+      saveKey?: string;
+    }) => {
+      const { data } = await postWorkouts({
+        body,
+        headers: {
+          "x-fittrack-expected-user": userId,
+          ...(saveKey && { "Idempotency-Key": saveKey }),
+        },
+        throwOnError: true,
+      });
+      return data;
+    },
     onMutate: () => userId,
     onSuccess: (_, _variables, mutationUserId) =>
       invalidateTrainingData(mutationUserId),
@@ -98,6 +115,13 @@ export function useUpdateWorkoutMutation(userId: string) {
     onMutate: () => userId,
     onSuccess: (_, _variables, mutationUserId) =>
       invalidateTrainingData(mutationUserId),
+    onError: (error, { path: { id } }) => {
+      // Load the newer version, so discarding the rejected edits shows it.
+      if (isApiError(error) && error.status === 409)
+        void queryClient.invalidateQueries({
+          queryKey: getWorkoutsByIdQueryKey({ path: { id } }),
+        });
+    },
   });
 }
 

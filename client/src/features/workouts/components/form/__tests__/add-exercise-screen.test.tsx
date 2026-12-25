@@ -14,6 +14,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type {
   WorkoutCreateWorkoutHttpBody,
+  WorkoutUpdateWorkoutRequest,
   WorkoutExerciseInput,
 } from "@/client";
 import { useAppForm } from "@/hooks/form";
@@ -32,7 +33,8 @@ function AddExerciseScreenHarness({
     client.setQueryData(getExerciseCatalogQueryKey(), catalog);
     return client;
   });
-  const defaultValues: WorkoutCreateWorkoutHttpBody = {
+  const defaultValues: WorkoutCreateWorkoutHttpBody &
+    WorkoutUpdateWorkoutRequest = {
     date: new Date().toISOString(),
     exercises: [] as WorkoutExerciseInput[],
     notes: "",

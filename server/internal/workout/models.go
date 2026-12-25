@@ -107,6 +107,10 @@ type SetData struct {
 	SetType      string
 }
 type ReformattedRequest struct {
+	SaveKey           string
+	SaveHash          []byte
+	ExpectedVersion   *int32
+	EditHash          []byte
 	AssistantDraftID  string
 	AssistantSaveHash []byte
 	Recommendations   []recommendation.Snapshot
@@ -118,6 +122,8 @@ type ReformattedRequest struct {
 // UPDATE endpoint types for PUT /api/workouts/{id}
 // Returns 204 No Content on success
 type UpdateWorkoutRequest struct {
+	// ExpectedVersion is the version the editor loaded. Omit it to replace unconditionally.
+	ExpectedVersion   *int32          `json:"expectedVersion,omitempty" validate:"omitempty,min=1"`
 	DurationSeconds   *int32          `json:"durationSeconds,omitempty" validate:"omitempty,min=1,max=604800"`
 	Date              string          `json:"date" validate:"required,datetime=2006-01-02T15:04:05Z07:00"`
 	DateIntent        *DateIntent     `json:"dateIntent,omitempty" extensions:"x-nullable"`

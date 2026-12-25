@@ -1311,6 +1311,11 @@ definitions:
           $ref: '#/definitions/workout.ExerciseInput'
         minItems: 1
         type: array
+      expectedVersion:
+        description: ExpectedVersion is the version the editor loaded. Omit it to
+          replace unconditionally.
+        minimum: 1
+        type: integer
       notes:
         maxLength: 256
         type: string
@@ -1343,6 +1348,9 @@ definitions:
         type: array
       summary:
         $ref: '#/definitions/workout.WorkoutHeader'
+      version:
+        example: 1
+        type: integer
     required:
     - recommendations
     - sets
@@ -3270,6 +3278,12 @@ paths:
       - application/json
       description: Create a new workout with exercises and sets
       parameters:
+      - description: UUID of the draft being saved. An unchanged retry returns the
+          first result without logging the workout again.
+        format: uuid
+        in: header
+        name: Idempotency-Key
+        type: string
       - description: Workout data
         in: body
         name: request
@@ -3292,7 +3306,8 @@ paths:
           schema:
             $ref: '#/definitions/response.ErrorResponse'
         "409":
-          description: Suggestion already logged or removed
+          description: Suggestion already logged or removed, or draft already saved
+            with different details
           schema:
             $ref: '#/definitions/response.ErrorResponse'
         "500":
@@ -3419,8 +3434,8 @@ paths:
           schema:
             $ref: '#/definitions/response.ErrorResponse'
         "409":
-          description: Conflict - Historical 1RM cannot represent the best existing
-            set
+          description: Conflict - Workout changed since expectedVersion, or historical
+            1RM cannot represent the best existing set
           schema:
             $ref: '#/definitions/response.ErrorResponse'
         "500":

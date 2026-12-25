@@ -214,12 +214,13 @@ func (h *WorkoutHandler) GetWorkoutWithSets(w http.ResponseWriter, r *http.Reque
 // @Accept json
 // @Produce json
 // @Security StackAuth
+// @Param Idempotency-Key header string false "UUID of the draft being saved. An unchanged retry returns the first result without logging the workout again." Format(uuid)
 // @Param request body workout.CreateWorkoutHTTPBody true "Workout data"
 // @Success 200 {object} response.SuccessResponse
 // @Failure 400 {object} response.ErrorResponse "Bad Request"
 // @Failure 401 {object} response.ErrorResponse "Unauthorized"
 // @Failure 500 {object} response.ErrorResponse "Internal Server Error"
-// @Failure 409 {object} response.ErrorResponse "Suggestion already logged or removed"
+// @Failure 409 {object} response.ErrorResponse "Suggestion already logged or removed, or draft already saved with different details"
 // @Router /workouts [post]
 func (h *WorkoutHandler) CreateWorkout(w http.ResponseWriter, r *http.Request) {
 	var req CreateWorkoutHTTPBody
@@ -233,8 +234,16 @@ func (h *WorkoutHandler) CreateWorkout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := h.workoutService.createWorkout(r.Context(), req); err != nil {
-		if errors.Is(err, errDraftUnavailable) {
+	saveKey := r.Header.Get("Idempotency-Key")
+	if saveKey != "" {
+		if err := h.validator.Var(saveKey, "uuid"); err != nil {
+			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "Idempotency-Key must be a UUID", err)
+			return
+		}
+	}
+
+	if _, err := h.workoutService.createWorkout(r.Context(), req, saveKey); err != nil {
+		if errors.Is(err, errDraftUnavailable) || errors.Is(err, errSaveKeyReused) {
 			response.ErrorJSON(w, r, h.logger, http.StatusConflict, err.Error(), nil)
 			return
 		}
@@ -275,7 +284,7 @@ func (h *WorkoutHandler) CreateWorkout(w http.ResponseWriter, r *http.Request) {
 // @Failure 400 {object} response.ErrorResponse "Bad Request - Invalid input or validation error"
 // @Failure 401 {object} response.ErrorResponse "Unauthorized - Invalid token"
 // @Failure 404 {object} response.ErrorResponse "Not Found - Workout not found or doesn't belong to user"
-// @Failure 409 {object} response.ErrorResponse "Conflict - Historical 1RM cannot represent the best existing set"
+// @Failure 409 {object} response.ErrorResponse "Conflict - Workout changed since expectedVersion, or historical 1RM cannot represent the best existing set"
 // @Failure 500 {object} response.ErrorResponse "Internal Server Error"
 // @Router /workouts/{id} [put]
 func (h *WorkoutHandler) UpdateWorkout(w http.ResponseWriter, r *http.Request) {
@@ -300,6 +309,10 @@ func (h *WorkoutHandler) UpdateWorkout(w http.ResponseWriter, r *http.Request) {
 	if err := h.workoutService.UpdateWorkout(r.Context(), workoutID, req); err != nil {
 		if errors.Is(err, ErrInvalidCatalog) || errors.Is(err, ErrInvalidSetNumeric) || errors.Is(err, ErrInvalidTiming) || errors.Is(err, ErrInvalidDateIntent) {
 			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, err.Error(), nil)
+			return
+		}
+		if errors.Is(err, errWorkoutChanged) {
+			response.ErrorJSON(w, r, h.logger, http.StatusConflict, err.Error(), nil)
 			return
 		}
 		response.WriteHistorical1RMError(w, r, h.logger, "failed to update workout", err)

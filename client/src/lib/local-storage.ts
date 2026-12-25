@@ -23,6 +23,8 @@ export type ImportedRecommendationContext = {
 };
 
 export type StoredWorkoutDraft = WorkoutCreateWorkoutHttpBody & {
+  /** Set on the first save attempt so that a retry cannot log this draft twice. */
+  saveKey?: string;
   clock?: WorkoutClock;
   importedRecommendationContext?: ImportedRecommendationContext;
 };
@@ -56,6 +58,7 @@ const WorkoutValuesSchema = v.object({
 
 const WorkoutDraftSchema = v.object({
   assistantDraftId: v.optional(v.string()),
+  saveKey: v.fallback(v.optional(v.pipe(v.string(), v.uuid())), undefined),
   clock: v.optional(v.fallback(v.optional(clockSchema), undefined)),
   durationSeconds: v.optional(v.number()),
   importedRecommendationContext: v.optional(
@@ -86,6 +89,7 @@ function parseWorkoutDraft(input: unknown): StoredWorkoutDraft | null {
     ...(result.output.assistantDraftId && {
       assistantDraftId: result.output.assistantDraftId,
     }),
+    ...(result.output.saveKey && { saveKey: result.output.saveKey }),
     ...(result.output.clock && { clock: result.output.clock }),
     ...(result.output.durationSeconds && {
       durationSeconds: result.output.durationSeconds,

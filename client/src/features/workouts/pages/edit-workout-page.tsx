@@ -127,26 +127,32 @@ export function EditWorkoutPage({
         exercises: value.exercises,
         notes: value.notes?.trim(),
       };
+      if (value.expectedVersion !== undefined)
+        trimmedValue.expectedVersion = value.expectedVersion;
       // Omit an untouched focus: another tab may have renamed it meanwhile.
       if (!user || value.workoutFocus !== initialValues.workoutFocus)
         trimmedValue.workoutFocus = value.workoutFocus?.trim();
       if (value.dateIntent !== undefined)
         trimmedValue.dateIntent = value.dateIntent;
-      await updateWorkoutMutation.mutateAsync(
-        {
-          path: { id: workoutId },
-          body: trimmedValue,
-        },
-        {
-          onSuccess: () => {
-            toast.success("Workout updated successfully");
-            navigate({
-              to: "/workouts/$workoutId",
-              params: { workoutId },
-            });
+      try {
+        await updateWorkoutMutation.mutateAsync(
+          {
+            path: { id: workoutId },
+            body: trimmedValue,
           },
-        },
-      );
+          {
+            onSuccess: () => {
+              toast.success("Workout updated successfully");
+              navigate({
+                to: "/workouts/$workoutId",
+                params: { workoutId },
+              });
+            },
+          },
+        );
+      } catch {
+        // The mutation cache shows the error. Keep the edits on screen.
+      }
     },
   });
 

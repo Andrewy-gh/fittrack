@@ -456,14 +456,14 @@ export function NewWorkoutPage({
               }}
             />
 
-            {workoutForm.assistantSaveFailed && (
+            {workoutForm.saveFailure && (
               <p
                 role="alert"
                 className="text-sm text-destructive"
               >
-                {workoutForm.assistantConflict
+                {workoutForm.saveFailure === "conflict"
                   ? "This draft has already been saved or removed. Your edits are still here. Check Workouts before discarding them."
-                  : "Couldn’t confirm the save. Your edits are still here. Check Workouts before saving again to avoid logging it twice."}
+                  : "Couldn’t confirm the save. Your edits are still here. Saving again won’t log it twice."}
               </p>
             )}
           </form>

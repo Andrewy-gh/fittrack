@@ -165,6 +165,12 @@ func (wr *workoutRepository) GetWorkoutWithSets(ctx context.Context, id int32, u
 	return workoutWithSets, nil
 }
 
+// errSaveKeyReused means the draft was already saved with different details.
+var errSaveKeyReused = errors.New("This workout was already saved. Edit it in Workouts, then discard this draft.")
+
+// errWorkoutChanged means a newer edit was saved after the editor loaded.
+var errWorkoutChanged = errors.New("This workout was changed somewhere else. Your edits are still here. Clear them to load the latest version.")
+
 var errDraftUnavailable = errors.New("This suggestion was already logged or removed. Check Workouts before discarding your edits.")
 
 func (wr *workoutRepository) SaveWorkoutWithID(ctx context.Context, reformatted *ReformattedRequest, userID string) (int32, error) {
@@ -203,6 +209,24 @@ func (wr *workoutRepository) SaveWorkoutWithID(ctx context.Context, reformatted 
 			return existing, err
 		}
 	}
+	if reformatted.SaveKey != "" {
+		// Competing saves of one draft wait here, then see the committed workout.
+		if err := qtx.LockTrainingWrites(ctx, userID); err != nil {
+			return 0, fmt.Errorf("lock training writes: %w", err)
+		}
+		var existing int32
+		var same bool
+		err := tx.QueryRow(ctx, `SELECT id, save_hash=$3 FROM workout WHERE user_id=$1 AND save_key=$2::uuid`, userID, reformatted.SaveKey, reformatted.SaveHash).Scan(&existing, &same)
+		switch {
+		case err == nil && same:
+			return existing, nil
+		case err == nil:
+			// Never acknowledge edits that were not stored.
+			return 0, errSaveKeyReused
+		case !errors.Is(err, pgx.ErrNoRows):
+			return 0, fmt.Errorf("look up saved workout draft: %w", err)
+		}
+	}
 	workoutID, err := saveReformattedWorkoutTx(ctx, qtx, wr.logger, wr.exerciseRepo, reformatted, userID)
 	if err != nil {
 		return 0, err
@@ -215,6 +239,11 @@ func (wr *workoutRepository) SaveWorkoutWithID(ctx context.Context, reformatted 
 		}
 		if result.RowsAffected() != 1 {
 			return 0, errors.New("could not link workout to assistant draft")
+		}
+	}
+	if reformatted.SaveKey != "" {
+		if _, err := tx.Exec(ctx, `UPDATE workout SET save_key=$1::uuid, save_hash=$2 WHERE id=$3 AND user_id=$4`, reformatted.SaveKey, reformatted.SaveHash, workoutID, userID); err != nil {
+			return 0, fmt.Errorf("link workout to its draft: %w", err)
 		}
 	}
 	// Commit the transaction
@@ -255,9 +284,16 @@ func (wr *workoutRepository) UpdateWorkout(ctx context.Context, id int32, reform
 		return fmt.Errorf("lock training writes: %w", err)
 	}
 
+	var expectedVersion pgtype.Int4
+	if reformatted.ExpectedVersion != nil {
+		expectedVersion = pgtype.Int4{Int32: *reformatted.ExpectedVersion, Valid: true}
+	}
+
 	// Omitted and JSON null text fields retain their previous values. An explicit
 	// empty string is present, but converts to SQL NULL to clear the value.
 	_, err = qtx.UpdateWorkout(ctx, db.UpdateWorkoutParams{
+		ExpectedVersion:    expectedVersion,
+		EditHash:           reformatted.EditHash,
 		DurationSeconds:    pgData.Workout.DurationSeconds,
 		ID:                 id,
 		Date:               pgData.Workout.Date,
@@ -267,6 +303,19 @@ func (wr *workoutRepository) UpdateWorkout(ctx context.Context, id int32, reform
 		UpdateWorkoutFocus: reformatted.Workout.WorkoutFocus != nil,
 		UserID:             userID,
 	})
+	if errors.Is(err, pgx.ErrNoRows) && expectedVersion.Valid {
+		var repeated bool
+		lookupErr := tx.QueryRow(ctx, `SELECT COALESCE(edit_hash=$3, false) FROM workout WHERE id=$1 AND user_id=$2`, id, userID, reformatted.EditHash).Scan(&repeated)
+		switch {
+		case lookupErr == nil && repeated:
+			// This edit is already stored; its first reply was lost.
+			return nil
+		case lookupErr == nil:
+			return errWorkoutChanged
+		case !errors.Is(lookupErr, pgx.ErrNoRows):
+			return fmt.Errorf("look up changed workout: %w", lookupErr)
+		}
+	}
 	if err != nil {
 		// Check for RLS violations
 		if db.IsRowLevelSecurityError(err) {

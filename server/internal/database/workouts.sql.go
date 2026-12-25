@@ -209,6 +209,7 @@ SELECT
     w.calendar_date,
     w.recommendation_context,
     w.duration_seconds,
+    w.version,
     s.timing,
     (s.id IS NOT NULL)::boolean as has_set,
     COALESCE(s.id, 0)::integer as set_id,
@@ -241,6 +242,7 @@ type GetWorkoutWithSetsRow struct {
 	CalendarDate          pgtype.Date        `json:"calendar_date"`
 	RecommendationContext []byte             `json:"recommendation_context"`
 	DurationSeconds       *int32             `json:"duration_seconds"`
+	Version               int32              `json:"version"`
 	Timing                *settiming.Timing  `json:"timing"`
 	HasSet                bool               `json:"has_set"`
 	SetID                 int32              `json:"set_id"`
@@ -273,6 +275,7 @@ func (q *Queries) GetWorkoutWithSets(ctx context.Context, arg GetWorkoutWithSets
 			&i.CalendarDate,
 			&i.RecommendationContext,
 			&i.DurationSeconds,
+			&i.Version,
 			&i.Timing,
 			&i.HasSet,
 			&i.SetID,
@@ -533,8 +536,11 @@ SET
     date = COALESCE($2::timestamptz, date),
     notes = CASE WHEN $3::boolean THEN $4::text ELSE notes END,
     workout_focus = CASE WHEN $5::boolean THEN $6::text ELSE workout_focus END,
+    version = version + 1,
+    edit_hash = $7::bytea,
     updated_at = NOW()
-WHERE id = $7 AND user_id = $8
+WHERE id = $8 AND user_id = $9
+  AND ($10::integer IS NULL OR version = $10::integer)
 RETURNING id
 `
 
@@ -545,8 +551,10 @@ type UpdateWorkoutParams struct {
 	Notes              pgtype.Text        `json:"notes"`
 	UpdateWorkoutFocus bool               `json:"update_workout_focus"`
 	WorkoutFocus       pgtype.Text        `json:"workout_focus"`
+	EditHash           []byte             `json:"edit_hash"`
 	ID                 int32              `json:"id"`
 	UserID             string             `json:"user_id"`
+	ExpectedVersion    pgtype.Int4        `json:"expected_version"`
 }
 
 func (q *Queries) UpdateWorkout(ctx context.Context, arg UpdateWorkoutParams) (int32, error) {
@@ -557,8 +565,10 @@ func (q *Queries) UpdateWorkout(ctx context.Context, arg UpdateWorkoutParams) (i
 		arg.Notes,
 		arg.UpdateWorkoutFocus,
 		arg.WorkoutFocus,
+		arg.EditHash,
 		arg.ID,
 		arg.UserID,
+		arg.ExpectedVersion,
 	)
 	var id int32
 	err := row.Scan(&id)

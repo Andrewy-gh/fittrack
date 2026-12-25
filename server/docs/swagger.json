@@ -2726,6 +2726,13 @@
                 "summary": "Create a new workout",
                 "parameters": [
                     {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "UUID of the draft being saved. An unchanged retry returns the first result without logging the workout again.",
+                        "name": "Idempotency-Key",
+                        "in": "header"
+                    },
+                    {
                         "description": "Workout data",
                         "name": "request",
                         "in": "body",
@@ -2755,7 +2762,7 @@
                         }
                     },
                     "409": {
-                        "description": "Suggestion already logged or removed",
+                        "description": "Suggestion already logged or removed, or draft already saved with different details",
                         "schema": {
                             "$ref": "#/definitions/response.ErrorResponse"
                         }
@@ -3071,7 +3078,7 @@
                         }
                     },
                     "409": {
-                        "description": "Conflict - Historical 1RM cannot represent the best existing set",
+                        "description": "Conflict - Workout changed since expectedVersion, or historical 1RM cannot represent the best existing set",
                         "schema": {
                             "$ref": "#/definitions/response.ErrorResponse"
                         }
@@ -5026,6 +5033,11 @@
                         "$ref": "#/definitions/workout.ExerciseInput"
                     }
                 },
+                "expectedVersion": {
+                    "description": "ExpectedVersion is the version the editor loaded. Omit it to replace unconditionally.",
+                    "type": "integer",
+                    "minimum": 1
+                },
                 "notes": {
                     "type": "string",
                     "maxLength": 256,
@@ -5072,6 +5084,10 @@
                 },
                 "summary": {
                     "$ref": "#/definitions/workout.WorkoutHeader"
+                },
+                "version": {
+                    "type": "integer",
+                    "example": 1
                 }
             }
         },

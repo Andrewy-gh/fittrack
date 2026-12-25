@@ -1820,6 +1820,12 @@ export const workout_UpdateWorkoutRequestSchema = {
         $ref: "#/definitions/workout.ExerciseInput",
       },
     },
+    expectedVersion: {
+      description:
+        "ExpectedVersion is the version the editor loaded. Omit it to replace unconditionally.",
+      type: "integer",
+      minimum: 1,
+    },
     notes: {
       type: "string",
       maxLength: 256,
@@ -1864,6 +1870,10 @@ export const workout_WorkoutDetailResponseSchema = {
     },
     summary: {
       $ref: "#/definitions/workout.WorkoutHeader",
+    },
+    version: {
+      type: "integer",
+      example: 1,
     },
   },
 } as const;
