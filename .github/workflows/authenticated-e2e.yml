@@ -74,7 +74,16 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.26.12"
-          cache-dependency-path: server/go.sum
+          cache: false
+      # Filled by backend-test in test.yml, which compiles every package and dependency.
+      - name: Restore Go build cache
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+            ~/go/bin
+          key: ${{ runner.os }}-go-1.26.12-backend-${{ hashFiles('server/go.sum', 'scripts/ensure-goose.sh', 'scripts/ensure-sqlc.sh') }}-govulncheck-v1.3.0
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
@@ -96,12 +105,12 @@ jobs:
       - name: Migrate isolated database
         working-directory: server
         run: |
-          go install -p=1 -tags='no_mysql,no_sqlite3,no_mssql,no_ydb,no_vertica,no_clickhouse,no_turso' github.com/pressly/goose/v3/cmd/goose@v3.24.3
+          bash ../scripts/ensure-goose.sh
           test "$(psql "$DATABASE_URL" -X -Atqc 'SHOW server_version_num')" = 170012
           goose -dir migrations postgres "$DATABASE_URL" up
       - name: Build API
         working-directory: server
-        run: go build -p=1 -o ../fittrack-e2e-api ./cmd/api
+        run: go build -o ../fittrack-e2e-api ./cmd/api
       - name: Run all required authenticated scenarios
         shell: bash
         run: |
