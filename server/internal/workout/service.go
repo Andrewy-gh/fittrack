@@ -347,7 +347,7 @@ func (ws *WorkoutService) calculateLevel(count int, thresholds [4]int) int {
 
 // parseWorkouts parses JSON workout data into []WorkoutSummary
 func (ws *WorkoutService) parseWorkouts(workoutsJSON []byte) []WorkoutSummary {
-	if workoutsJSON == nil || len(workoutsJSON) == 0 {
+	if len(workoutsJSON) == 0 {
 		return []WorkoutSummary{}
 	}
 

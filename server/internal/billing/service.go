@@ -288,6 +288,7 @@ func (s *Service) CreateCustomerPortalSession(ctx context.Context, destination P
 	}
 
 	portalSession, err := s.createPortalSession(&stripe.BillingPortalSessionParams{
+		Params:    stripe.Params{Context: ctx},
 		Customer:  stripe.String(customerID),
 		ReturnURL: stripe.String(s.portalReturnURL(destination)),
 	})
@@ -328,6 +329,7 @@ func (s *Service) CreateSubscriptionCancelPortalSession(ctx context.Context) (*C
 	}
 
 	portalSession, err := s.createPortalSession(&stripe.BillingPortalSessionParams{
+		Params:    stripe.Params{Context: ctx},
 		Customer:  stripe.String(customerID),
 		ReturnURL: stripe.String(s.appBaseURL + "/chat?billing=portal-return"),
 		FlowData: &stripe.BillingPortalSessionFlowDataParams{

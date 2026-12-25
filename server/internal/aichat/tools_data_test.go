@@ -53,6 +53,28 @@ func TestParseChatToolDateForgiving(t *testing.T) {
 	}
 }
 
+func FuzzParseChatToolDate(f *testing.F) {
+	for _, value := range []string{"2026-07-01", "2026-7-1", "July 3, 2026", "2026-03-08T02:30:00-05:00", "2024-02-29", "2026-02-30", " ", "someday"} {
+		f.Add(value)
+	}
+	zone, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Fuzz(func(t *testing.T, value string) {
+		day, note := parseChatToolDate(value, zone)
+		if day == nil {
+			if (note == "") != (strings.TrimSpace(value) == "") {
+				t.Fatalf("%q was dropped with note %q", value, note)
+			}
+			return
+		}
+		if note != "" {
+			t.Fatalf("%q gave both a date and the note %q", value, note)
+		}
+	})
+}
+
 func TestRunGetWorkoutsToolReturnsCandidatesWithoutFetchingWorkouts(t *testing.T) {
 	reader := &stubChatDataReader{names: []string{"Barbell Row", "Cable Row"}}
 	ctx := user.WithContext(context.Background(), "user-1")
