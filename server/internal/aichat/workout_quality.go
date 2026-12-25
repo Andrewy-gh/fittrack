@@ -133,21 +133,18 @@ func estimateWorkoutDurationMinutes(input WorkoutGenerationToolInput, draft *wor
 	}
 	seconds += len(draft.Exercises) * 90
 
-	totalSets := 0
+	finalRest := 0
 	for _, exercise := range draft.Exercises {
 		for _, set := range exercise.Sets {
-			totalSets++
-			seconds += 45
+			finalRest = workingRestSeconds(input)
 			if set.SetType == "warmup" {
-				seconds += warmupRestSeconds(input)
-			} else {
-				seconds += workingRestSeconds(input)
+				finalRest = warmupRestSeconds(input)
 			}
+			seconds += 45 + finalRest
 		}
 	}
-	if totalSets > 0 {
-		seconds -= workingRestSeconds(input)
-	}
+	// Nothing follows the final set, so its rest does not count.
+	seconds -= finalRest
 
 	return float64(seconds) / 60
 }
