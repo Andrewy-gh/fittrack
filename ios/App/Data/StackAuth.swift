@@ -218,10 +218,10 @@ actor StackAuth {
         _ = try? await URLSession.shared.data(for: request)
     }
 
-    private func enter(_ tokens: @escaping @Sendable () async throws -> Tokens) async throws -> Outcome {
+    private func enter(_ exchange: @escaping @Sendable () async throws -> Tokens) async throws -> Outcome {
         let tokens: Tokens
         do {
-            tokens = try await tokens()
+            tokens = try await exchange()
         } catch let error as Failure {
             guard let attempt = error.attempt else { throw error }
             return .needsAuthenticator(attempt: attempt)
