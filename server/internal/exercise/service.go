@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Andrewy-gh/fittrack/server/internal/workoutday"
+	"strings"
 	"time"
 
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
@@ -21,7 +22,9 @@ type ExerciseRepository interface {
 	GetExercise(ctx context.Context, id int32, userID string) error
 	GetExerciseDetail(ctx context.Context, id int32, userID string) (db.GetExerciseDetailRow, error)
 	GetOrCreateExercise(ctx context.Context, name, userID string) (db.Exercise, error)
-	GetOrCreateExerciseTx(ctx context.Context, qtx *db.Queries, name, userID string) (db.Exercise, error)
+	// GetOrCreateExerciseTx needs the caller to hold LockTrainingWrites. catalogID
+	// classifies a new exercise and never changes an existing one.
+	GetOrCreateExerciseTx(ctx context.Context, qtx *db.Queries, name string, catalogID *string, userID string) (db.Exercise, error)
 	GetExerciseWithSets(ctx context.Context, id int32, userID string) ([]db.GetExerciseWithSetsRow, error)
 	GetRecentSetsForExercise(ctx context.Context, id int32, userID string) ([]db.GetRecentSetsForExerciseRow, error)
 	GetExerciseMetricsHistory(ctx context.Context, exerciseID int32, userID string) ([]ExerciseMetricsHistoryPoint, MetricsHistoryBucket, error)
@@ -174,7 +177,7 @@ func (es *ExerciseService) UpdateExerciseName(ctx context.Context, id int32, nam
 		return fmt.Errorf("failed to look up exercise before update: %w", err)
 	}
 
-	if err := es.repo.UpdateExerciseName(ctx, id, name, userID); err != nil {
+	if err := es.repo.UpdateExerciseName(ctx, id, strings.TrimSpace(name), userID); err != nil {
 		return fmt.Errorf("failed to update exercise name: %w", err)
 	}
 

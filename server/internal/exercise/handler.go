@@ -273,7 +273,7 @@ func (h *ExerciseHandler) UpdateExerciseName(w http.ResponseWriter, r *http.Requ
 			response.ErrorJSON(w, r, h.logger, http.StatusUnauthorized, errUnauthorized.Error(), nil)
 		case errors.As(err, &errNotFound):
 			response.ErrorJSON(w, r, h.logger, http.StatusNotFound, errNotFound.Error(), nil)
-		case db.IsUniqueConstraintError(err):
+		case errors.Is(err, errNameTaken), db.IsUniqueConstraintError(err):
 			response.ErrorJSON(w, r, h.logger, http.StatusConflict, "exercise name already exists", nil)
 		default:
 			response.ErrorJSON(w, r, h.logger, http.StatusInternalServerError, "failed to update exercise name", err)

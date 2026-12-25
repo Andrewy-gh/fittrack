@@ -16,7 +16,6 @@ import (
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
 	"github.com/go-playground/validator/v10"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/require"
 )
 
@@ -87,26 +86,24 @@ func TestExerciseListAndCreateReturnPersistedTimestamps(t *testing.T) {
 	require.True(t, existing.UpdatedAt.Equal(updatedAt))
 	checkReads(existing)
 
-	// Workout creation has separate custom and catalog transaction paths.
+	// Workout creation makes custom and catalog exercises in its transaction.
 	tx, err := pool.Begin(ctx)
 	require.NoError(t, err)
 	defer tx.Rollback(ctx)
 	qtx := db.New(tx)
-	transactional, err := repo.GetOrCreateExerciseTx(ctx, qtx, "Custom exercise", exerciseTestUserA)
+	transactional, err := repo.GetOrCreateExerciseTx(ctx, qtx, "Custom exercise", nil, exerciseTestUserA)
 	require.NoError(t, err)
 	require.True(t, transactional.CreatedAt.Valid)
 	require.True(t, transactional.UpdatedAt.Valid)
-	catalogID, err := qtx.GetOrCreateCatalogExercise(ctx, db.GetOrCreateCatalogExerciseParams{
-		Name: "Catalog exercise", UserID: exerciseTestUserA,
-		CatalogID: pgtype.Text{String: "Pushups", Valid: true},
-	})
+	pushups := "Pushups"
+	classified, err := repo.GetOrCreateExerciseTx(ctx, qtx, "Catalog exercise", &pushups, exerciseTestUserA)
 	require.NoError(t, err)
 	require.NoError(t, tx.Commit(ctx))
 	stored, err := repo.GetExerciseDetail(ctx, transactional.ID, exerciseTestUserA)
 	require.NoError(t, err)
 	require.Equal(t, transactional.CreatedAt, stored.CreatedAt)
 	require.Equal(t, transactional.UpdatedAt, stored.UpdatedAt)
-	catalog, err := repo.GetExerciseDetail(ctx, catalogID, exerciseTestUserA)
+	catalog, err := repo.GetExerciseDetail(ctx, classified.ID, exerciseTestUserA)
 	require.NoError(t, err)
 	require.Equal(t, "Pushups", catalog.CatalogID.String)
 	require.True(t, catalog.CreatedAt.Valid)

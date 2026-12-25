@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Andrewy-gh/fittrack/server/internal/exercise"
 	"github.com/Andrewy-gh/fittrack/server/internal/request"
 	"github.com/Andrewy-gh/fittrack/server/internal/trainingprofile"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
@@ -410,13 +411,8 @@ func resolveExerciseNameForChat(query string, matches []string) (string, []strin
 	if query == "" || len(matches) == 0 {
 		return "", nil, false
 	}
-	for _, match := range matches {
-		if strings.EqualFold(strings.TrimSpace(match), query) {
-			return match, nil, true
-		}
-	}
-	if len(matches) == 1 {
-		return matches[0], nil, true
+	if i, ok := exercise.MatchName(query, matches); ok {
+		return matches[i], nil, true
 	}
 	return "", append([]string(nil), matches...), false
 }

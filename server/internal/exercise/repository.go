@@ -131,11 +131,11 @@ func (er *exerciseRepository) GetOrCreateExercise(ctx context.Context, name stri
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	params := db.GetOrCreateExerciseParams{
-		Name:   name,
-		UserID: userID,
-	}
-	exerciseRow, err := er.queries.GetOrCreateExercise(ctx, params)
+	var exerciseRow db.GetOrCreateExerciseRow
+	err := er.queries.TrainingWrite(ctx, userID, func(q *db.Queries) (err error) {
+		exerciseRow, err = q.GetOrCreateExercise(ctx, db.GetOrCreateExerciseParams{Name: name, UserID: userID})
+		return err
+	})
 	if err != nil {
 		// Check if this might be an RLS-related error
 		if db.IsRowLevelSecurityError(err) {
@@ -204,12 +204,15 @@ func (er *exerciseRepository) GetExerciseWithSets(ctx context.Context, id int32,
 	return sets, nil
 }
 
-func (er *exerciseRepository) GetOrCreateExerciseTx(ctx context.Context, qtx *db.Queries, name, userID string) (db.Exercise, error) {
+func (er *exerciseRepository) GetOrCreateExerciseTx(ctx context.Context, qtx *db.Queries, name string, catalogID *string, userID string) (db.Exercise, error) {
 	er.logger.Debug("GetOrCreateExerciseTx called", "exercise_name", name, "user_id", userID)
 
 	params := db.GetOrCreateExerciseParams{
 		Name:   name,
 		UserID: userID,
+	}
+	if catalogID != nil {
+		params.CatalogID = pgtype.Text{String: *catalogID, Valid: true}
 	}
 
 	er.logger.Debug("calling GetOrCreateExercise with params", "params", params)
@@ -319,6 +322,13 @@ func (er *exerciseRepository) UpdateExerciseName(ctx context.Context, id int32, 
 	defer cancel()
 
 	if err := er.queries.TrainingWrite(ctx, userID, func(q *db.Queries) error {
+		taken, err := q.ExerciseNameTaken(ctx, db.ExerciseNameTakenParams{ID: id, Name: name, UserID: userID})
+		if err != nil {
+			return err
+		}
+		if taken {
+			return errNameTaken
+		}
 		return q.UpdateExerciseName(ctx, db.UpdateExerciseNameParams{ID: id, Name: name, UserID: userID})
 	}); err != nil {
 		if db.IsRowLevelSecurityError(err) {

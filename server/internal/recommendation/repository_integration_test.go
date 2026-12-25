@@ -57,7 +57,7 @@ func TestRecommendationPersistenceWithRLS(t *testing.T) {
 	require.NoError(t, err)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	exerciseRepo := exercise.NewRepository(logger, queries)
-	press, err := exerciseRepo.GetOrCreateExerciseTx(ctx, queries, "Recommendation press", owner)
+	press, err := exerciseRepo.GetOrCreateExerciseTx(ctx, queries, "Recommendation press", nil, owner)
 	require.NoError(t, err)
 	now := time.Now().UTC().Truncate(time.Second)
 	saver := workout.NewTxSaver(logger, exerciseRepo)

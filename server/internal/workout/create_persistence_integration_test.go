@@ -27,7 +27,7 @@ func TestWorkoutService_CreateWorkoutPersistence(t *testing.T) {
 	exercises := exercise.NewRepository(logger, queries)
 	service := NewService(logger, NewRepository(logger, queries, pool, exercises))
 
-	press, err := exercises.GetOrCreateExerciseTx(ctx, queries, "Persistence press", owner)
+	press, err := exercises.GetOrCreateExerciseTx(ctx, queries, "Persistence press", nil, owner)
 	require.NoError(t, err)
 	const date = "2026-10-08T12:00:00Z"
 	snapshot := recommendation.Snapshot{

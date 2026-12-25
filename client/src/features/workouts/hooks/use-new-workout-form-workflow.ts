@@ -270,9 +270,19 @@ export function useNewWorkoutFormWorkflow({
                       if ((await currentUserId()) !== user.id) {
                         throw new Error("Session changed");
                       }
-                      const savedExercise = savedExercises.find(
-                        (exercise) => exercise.name === savedExerciseName,
-                      );
+                      // The server reuses an exercise whose name differs only
+                      // in case or outer spaces.
+                      const normalize = (name: string) =>
+                        name.trim().toLowerCase();
+                      const savedExercise =
+                        savedExercises.find(
+                          (exercise) => exercise.name === savedExerciseName,
+                        ) ??
+                        savedExercises.find(
+                          (exercise) =>
+                            normalize(exercise.name) ===
+                            normalize(savedExerciseName),
+                        );
                       if (!savedExercise) {
                         toast.error(
                           "This exercise is no longer available for assessment.",

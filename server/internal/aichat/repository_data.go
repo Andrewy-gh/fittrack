@@ -63,6 +63,7 @@ func (r *repository) ResolveExerciseNames(ctx context.Context, userID string, qu
 	rows, err := r.queries.ListExerciseNameMatches(ctx, db.ListExerciseNameMatchesParams{
 		UserID:    userID,
 		NameQuery: strings.TrimSpace(query),
+		RowLimit:  8,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list exercise name matches for ai chat: %w", err)
