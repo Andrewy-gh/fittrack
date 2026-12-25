@@ -386,19 +386,31 @@ func (s *Service) WithBillingClosed(ctx context.Context, deleteLocal func(contex
 		return err
 	}
 	return s.repo.WithCheckoutLock(ctx, userID, func(ctx context.Context, store checkoutStore, tx pgx.Tx) error {
-		customer, err := store.GetStripeCustomerByUserID(ctx, userID)
-		if err == nil {
-			if err := s.closeCustomerBilling(ctx, customer.StripeCustomerID); err != nil {
+		// A later webhook can replace the mapping while an earlier customer
+		// still has a subscription. Check each recorded customer once.
+		customers, err := store.ListStripeCustomersForDeletion(ctx, userID)
+		if err != nil {
+			return fmt.Errorf("list stripe customers for deletion: %w", err)
+		}
+		for _, customer := range customers {
+			if err := s.closeCustomerBilling(ctx, customer); err != nil {
 				return err
 			}
-		} else if !errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("get stripe customer: %w", err)
 		}
 		return deleteLocal(ctx, tx)
 	})
 }
 
-func (s *Service) closeCustomerBilling(ctx context.Context, customerID string) error {
+// A customer invisible to this key may still be billing elsewhere. Only
+// tolerate this specific list error if no local subscription could still bill.
+func canSkipMissingCustomer(err error, hasLiveSubscription bool) bool {
+	var stripeErr *stripe.Error
+	return !hasLiveSubscription && errors.As(err, &stripeErr) &&
+		stripeErr.Code == stripe.ErrorCodeResourceMissing && stripeErr.Param == "customer"
+}
+
+func (s *Service) closeCustomerBilling(ctx context.Context, customer db.ListStripeCustomersForDeletionRow) error {
+	customerID := customer.StripeCustomerID
 	if s.stripeSecretKey == "" {
 		return ErrBillingNotConfigured
 	}
@@ -418,6 +430,9 @@ func (s *Service) closeCustomerBilling(ctx context.Context, customerID string) e
 		open = append(open, sessions.CheckoutSession().ID)
 	}
 	if err := sessions.Err(); err != nil {
+		if canSkipMissingCustomer(err, customer.HasLiveSubscription) {
+			return nil
+		}
 		return fmt.Errorf("list open stripe checkout sessions: %w", err)
 	}
 	for _, id := range open {
@@ -428,6 +443,9 @@ func (s *Service) closeCustomerBilling(ctx context.Context, customerID string) e
 
 	live, _, err := s.customerSubscriptions(ctx, customerID)
 	if err != nil {
+		if canSkipMissingCustomer(err, customer.HasLiveSubscription) {
+			return nil
+		}
 		return err
 	}
 	for _, id := range live {

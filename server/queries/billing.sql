@@ -36,6 +36,20 @@ SELECT user_id, stripe_customer_id, created_at, updated_at
 FROM stripe_customers
 WHERE user_id = $1;
 
+-- name: ListStripeCustomersForDeletion :many
+SELECT stripe_customer_id, bool_or(is_live)::boolean AS has_live_subscription
+FROM (
+    SELECT stripe_customer_id, FALSE AS is_live
+    FROM stripe_customers c
+    WHERE c.user_id = sqlc.arg(user_id)
+    UNION ALL
+    SELECT stripe_customer_id, status NOT IN ('canceled', 'incomplete_expired') AS is_live
+    FROM stripe_subscriptions s
+    WHERE s.user_id = sqlc.arg(user_id)
+) AS recorded
+GROUP BY stripe_customer_id
+ORDER BY stripe_customer_id;
+
 -- name: GetStripeCustomerUserIDByCustomerID :one
 SELECT user_id::text
 FROM (SELECT lookup_stripe_customer_user_id($1::text) AS user_id) AS lookup

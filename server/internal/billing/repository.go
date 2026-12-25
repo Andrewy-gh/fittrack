@@ -24,6 +24,7 @@ type Repository interface {
 }
 
 type checkoutStore interface {
+	ListStripeCustomersForDeletion(ctx context.Context, userID string) ([]db.ListStripeCustomersForDeletionRow, error)
 	GetStripeCustomerByUserID(ctx context.Context, userID string) (db.StripeCustomers, error)
 	UpsertStripeCustomer(ctx context.Context, userID string, stripeCustomerID string) (db.StripeCustomers, error)
 	GetCurrentSubscriptionByUserID(ctx context.Context, userID string) (db.StripeSubscriptions, error)
@@ -87,6 +88,13 @@ func (r *repository) WithCheckoutLock(ctx context.Context, userID string, run fu
 		return fmt.Errorf("commit stripe checkout transaction: %w", err)
 	}
 	return nil
+}
+
+func (r *repository) ListStripeCustomersForDeletion(ctx context.Context, userID string) ([]db.ListStripeCustomersForDeletionRow, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	return r.queries.ListStripeCustomersForDeletion(ctx, userID)
 }
 
 func (r *repository) GetStripeCustomerByUserID(ctx context.Context, userID string) (db.StripeCustomers, error) {

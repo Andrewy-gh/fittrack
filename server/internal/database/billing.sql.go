@@ -360,6 +360,46 @@ func (q *Queries) ListActiveFeatureAccess(ctx context.Context, userID string) ([
 	return items, nil
 }
 
+const listStripeCustomersForDeletion = `-- name: ListStripeCustomersForDeletion :many
+SELECT stripe_customer_id, bool_or(is_live)::boolean AS has_live_subscription
+FROM (
+    SELECT stripe_customer_id, FALSE AS is_live
+    FROM stripe_customers c
+    WHERE c.user_id = $1
+    UNION ALL
+    SELECT stripe_customer_id, status NOT IN ('canceled', 'incomplete_expired') AS is_live
+    FROM stripe_subscriptions s
+    WHERE s.user_id = $1
+) AS recorded
+GROUP BY stripe_customer_id
+ORDER BY stripe_customer_id
+`
+
+type ListStripeCustomersForDeletionRow struct {
+	StripeCustomerID    string `json:"stripe_customer_id"`
+	HasLiveSubscription bool   `json:"has_live_subscription"`
+}
+
+func (q *Queries) ListStripeCustomersForDeletion(ctx context.Context, userID string) ([]ListStripeCustomersForDeletionRow, error) {
+	rows, err := q.db.Query(ctx, listStripeCustomersForDeletion, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListStripeCustomersForDeletionRow
+	for rows.Next() {
+		var i ListStripeCustomersForDeletionRow
+		if err := rows.Scan(&i.StripeCustomerID, &i.HasLiveSubscription); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markStripeWebhookEventProcessed = `-- name: MarkStripeWebhookEventProcessed :exec
 SELECT public.record_stripe_webhook_event(
     $1::TEXT,

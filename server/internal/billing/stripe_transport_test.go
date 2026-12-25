@@ -30,6 +30,10 @@ type stripeTransportRepo struct {
 	ready   *sync.WaitGroup
 }
 
+func (r *stripeTransportRepo) ListStripeCustomersForDeletion(context.Context, string) ([]db.ListStripeCustomersForDeletionRow, error) {
+	return []db.ListStripeCustomersForDeletionRow{{StripeCustomerID: "cus_" + r.id, HasLiveSubscription: r.active}}, nil
+}
+
 func (r *stripeTransportRepo) GetStripeCustomerByUserID(context.Context, string) (db.StripeCustomers, error) {
 	if !r.created.Load() {
 		r.ready.Done()

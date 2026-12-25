@@ -17,7 +17,7 @@ FitTrack uses Stripe subscriptions to grant premium access to the AI chat featur
 - After Checkout success, the chat UI polls access briefly because Stripe redirects can arrive before subscription webhooks finish.
 - Users with `trialing` or `active` subscriptions can manage the plan or start a Stripe-hosted cancellation flow from the chat billing card.
 - Users with `past_due`, `unpaid`, `paused` or `incomplete` subscriptions can open Stripe's billing portal to review their plan.
-- Deleting a FitTrack account expires all open Checkout Sessions for its Stripe customer, then immediately cancels every subscription except `canceled` and `incomplete_expired`. Stripe errors stop local deletion. Retrying reads Stripe again and skips work already completed. Accounts without a Stripe customer need no Stripe configuration to delete.
+- Deleting a FitTrack account checks every Stripe customer ID in the account's current mapping and subscription history. For each customer, FitTrack expires all open Checkout Sessions, then immediately cancels every subscription except `canceled` and `incomplete_expired`. If a Stripe list request returns `resource_missing` for `customer`, deletion can skip that customer only when no local subscription under that ID could still bill. Other Stripe errors stop local deletion. Retrying reads Stripe again and skips work already completed. Accounts without a Stripe customer need no Stripe configuration to delete.
 
 ## Required Stripe Setup
 

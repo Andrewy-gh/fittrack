@@ -19,6 +19,19 @@ import (
 
 func allowDeletion(context.Context, pgx.Tx) error { return nil }
 
+func (r *trialLifecycleRepo) ListStripeCustomersForDeletion(context.Context, string) ([]db.ListStripeCustomersForDeletionRow, error) {
+	return []db.ListStripeCustomersForDeletionRow{{
+		StripeCustomerID:    "cus_123",
+		HasLiveSubscription: r.current.Status != "" && !subscriptionEnded(r.current.Status),
+	}}, nil
+}
+
+func (m *mockRepository) ListStripeCustomersForDeletion(ctx context.Context, userID string) ([]db.ListStripeCustomersForDeletionRow, error) {
+	args := m.Called(ctx, userID)
+	rows, _ := args.Get(0).([]db.ListStripeCustomersForDeletionRow)
+	return rows, args.Error(1)
+}
+
 func TestDeletionClosesAllStripeBilling(t *testing.T) {
 	type contextKey struct{}
 	ctx := user.WithContext(context.WithValue(context.Background(), contextKey{}, "deletion"), "user-123")
@@ -124,11 +137,11 @@ func TestDeletionWithoutStripeConfiguration(t *testing.T) {
 	for _, hasCustomer := range []bool{false, true} {
 		repo := new(mockRepository)
 
-		customer := repo.On("GetStripeCustomerByUserID", mock.Anything, "user-123")
+		customer := repo.On("ListStripeCustomersForDeletion", mock.Anything, "user-123")
 		if hasCustomer {
-			customer.Return(db.StripeCustomers{StripeCustomerID: "cus_123"}, nil)
+			customer.Return([]db.ListStripeCustomersForDeletionRow{{StripeCustomerID: "cus_123"}}, nil)
 		} else {
-			customer.Return(db.StripeCustomers{}, pgx.ErrNoRows)
+			customer.Return(nil, nil)
 		}
 		service := newTrialTestService(t, repo, func(*http.Request) (int, string) { t.Fatal("unexpected Stripe call"); return 500, "" })
 		service.stripeSecretKey = ""
@@ -184,4 +197,97 @@ func TestDeletionExcludesCheckoutUntilCommit(t *testing.T) {
 	_, err = service.CreateCheckoutSession(ctx)
 	require.ErrorIs(t, err, ErrBillingAccountDeleted)
 	require.Equal(t, []string{"GET /v1/checkout/sessions", "GET /v1/subscriptions"}, calls)
+}
+
+func TestDeletionRecordedCustomers(t *testing.T) {
+	ctx, pool := setupBillingIntegrationPool(t)
+	const userID, first, latest = "billing-delete-history", "cus_delete_first", "cus_delete_latest"
+	ctx = user.WithContext(ctx, userID)
+	logger := slog.New(slog.DiscardHandler)
+	queries := db.New(pool)
+	repo := NewRepository(logger, queries, pool)
+	const missing = `{"error":{"type":"invalid_request_error","code":"resource_missing","param":"customer","message":"No such customer"}}`
+	for _, tc := range []struct {
+		name     string
+		statuses []string
+		remapped bool
+		failPath string
+		failure  string
+		block    bool
+	}{
+		{name: "cancel earlier customer", statuses: []string{"active", "canceled"}, remapped: true},
+		{name: "missing without subscriptions", failPath: "/v1/checkout/sessions", failure: missing},
+		{name: "missing with only ended subscriptions", statuses: []string{"canceled", "incomplete_expired"}, failPath: "/v1/subscriptions", failure: missing},
+		{name: "skip ended earlier customer and check latest", statuses: []string{"canceled"}, remapped: true, failPath: "/v1/checkout/sessions", failure: missing},
+		{name: "missing earlier customer with active subscription", statuses: []string{"active", "canceled"}, remapped: true, failPath: "/v1/checkout/sessions", failure: missing, block: true},
+		{name: "missing with paused subscription", statuses: []string{"paused"}, failPath: "/v1/subscriptions", failure: missing, block: true},
+		{name: "missing other resource", failPath: "/v1/subscriptions", failure: `{"error":{"code":"resource_missing","param":"price"}}`, block: true},
+		{name: "other customer error", failPath: "/v1/checkout/sessions", failure: `{"error":{"code":"parameter_invalid_empty","param":"customer"}}`, block: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cleanupBillingSourceScopeTest(t, pool, userID, "sub_delete_0", first)
+			defer cleanupBillingSourceScopeTest(t, pool, userID, "sub_delete_0", first)
+			seedBillingUser(t, pool, userID)
+			_, err := repo.UpsertStripeCustomer(ctx, userID, first)
+			require.NoError(t, err)
+			now := time.Now().UTC()
+			for i, status := range tc.statuses {
+				_, err = repo.UpsertSubscriptionFromWebhook(ctx, StripeSubscriptionSnapshot{
+					UserID: userID, StripeCustomerID: first, StripeSubscriptionID: fmt.Sprintf("sub_delete_%d", i),
+					Status: status, StripeEventCreatedAt: &now,
+				})
+				require.NoError(t, err)
+			}
+			if tc.remapped {
+				_, err = repo.UpsertSubscriptionFromWebhook(ctx, StripeSubscriptionSnapshot{
+					UserID: userID, StripeCustomerID: latest, StripeSubscriptionID: "sub_delete_latest",
+					Status: "canceled", StripeEventCreatedAt: &now,
+				})
+				require.NoError(t, err)
+			}
+			var checked []string
+			var canceled []string
+			service := newTrialTestService(t, repo, func(r *http.Request) (int, string) {
+				if r.Method == http.MethodDelete {
+					canceled = append(canceled, r.URL.Path)
+					return 200, `{"status":"canceled"}`
+				}
+				require.Equal(t, http.MethodGet, r.Method)
+				customer := r.URL.Query().Get("customer")
+				if r.URL.Path == "/v1/checkout/sessions" {
+					checked = append(checked, customer)
+				}
+				if customer == first && r.URL.Path == tc.failPath {
+					return 404, tc.failure
+				}
+				if tc.remapped && r.URL.Path == "/v1/subscriptions" {
+					if customer == first {
+						return 200, `{"object":"list","data":[{"id":"sub_delete_0","status":"active"}]}`
+					}
+					return 200, `{"object":"list","data":[{"id":"sub_before_webhook","status":"trialing"}]}`
+				}
+				return 200, emptyStripeList
+			})
+			accounts := account.NewService(logger, account.NewRepository(logger, queries), service)
+			err = accounts.DeleteCurrentUser(ctx)
+			_, lookupErr := queries.GetUserByUserID(ctx, userID)
+			if tc.block {
+				require.Error(t, err)
+				require.NoError(t, lookupErr)
+				return
+			}
+			require.NoError(t, err)
+			require.ErrorIs(t, lookupErr, pgx.ErrNoRows)
+			if tc.remapped {
+				require.ElementsMatch(t, []string{first, latest}, checked)
+				want := []string{"/v1/subscriptions/sub_before_webhook"}
+				if tc.failure == "" {
+					want = append(want, "/v1/subscriptions/sub_delete_0")
+				}
+				require.ElementsMatch(t, want, canceled)
+			} else {
+				require.Equal(t, []string{first}, checked)
+			}
+		})
+	}
 }
