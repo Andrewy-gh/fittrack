@@ -40,7 +40,8 @@ private struct SignInForm: View {
     }
 
     @Environment(AppModel.self) private var app
-    @State private var methods = StackAuth.Methods()
+    /// Nil until the project’s sign-in options are known.
+    @State private var methods: StackAuth.Methods?
     @State private var step = Step.start
     @State private var email = ""
     @State private var password = ""
@@ -52,7 +53,15 @@ private struct SignInForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             switch step {
-            case .start: start
+            case .start:
+                if let methods {
+                    start(methods)
+                } else if let error {
+                    ErrorText(error)
+                    Button("Try again") { Task { await load() } }.buttonStyle(.fit(.outline, large: true, fullWidth: true))
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 48).accessibilityLabel("Loading sign-in options")
+                }
             case .password(let isNew): passwordStep(isNew: isNew)
             case .code(let nonce):
                 codeStep("Enter the code sent to \(email).", length: 6) { try await app.auth.signIn(code: $0, nonce: nonce) }
@@ -62,7 +71,7 @@ private struct SignInForm: View {
                 }
             }
             if let message { Text(message).caption() }
-            if let error { ErrorText(error) }
+            if methods != nil, let error { ErrorText(error) }
             if step != .start {
                 Button("Back") {
                     step = .start
@@ -77,11 +86,21 @@ private struct SignInForm: View {
         .card(18)
         .disabled(isWorking)
         .overlay { if isWorking { ProgressView() } }
-        // Offline, every method stays on offer and the attempt explains itself.
-        .task { if let known = try? await app.auth.methods() { methods = known } }
+        .task { await load() }
     }
 
-    @ViewBuilder private var start: some View {
+    private func load() async {
+        error = nil
+        do {
+            methods = try await app.auth.methods()
+        } catch where error.isCancellation {
+            // The page is closing.
+        } catch {
+            self.error = error.message(or: "Couldn’t load the sign-in options.")
+        }
+    }
+
+    @ViewBuilder private func start(_ methods: StackAuth.Methods) -> some View {
         ForEach(methods.providers, id: \.self) { provider in
             Button("Continue with \(providerName(provider))") { attempt { try await app.auth.signIn(provider: provider) } }
                 .buttonStyle(.fit(.outline, large: true, fullWidth: true))
@@ -118,7 +137,7 @@ private struct SignInForm: View {
         Button(isNew ? "Create account" : "Sign in") { enter(isNew) }
             .buttonStyle(.fit(.primary, large: true, fullWidth: true)).disabled(password.isEmpty)
         HStack {
-            if methods.signUp {
+            if methods?.signUp == true {
                 Button(isNew ? "I have an account" : "Create an account") { step = .password(isNew: !isNew) }
             }
             Spacer()

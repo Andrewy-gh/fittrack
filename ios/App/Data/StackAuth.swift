@@ -29,10 +29,10 @@ actor StackAuth {
     /// What the project allows. Read at launch, so a method turned on for the web
     /// app appears here without a new build.
     struct Methods: Equatable, Sendable {
-        var password = true
-        var code = true
-        var signUp = true
-        var providers: [String] = []
+        let password: Bool
+        let code: Bool
+        let signUp: Bool
+        let providers: [String]
     }
 
     enum Outcome: Equatable, Sendable {
