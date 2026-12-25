@@ -77,6 +77,7 @@ export function ChatComposer({
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           disabled={disabled}
+          // Only an empty chat asks for focus, where typing is the one thing to do.
           // eslint-disable-next-line jsx-a11y/no-autofocus
           autoFocus={autoFocus}
           rows={1}

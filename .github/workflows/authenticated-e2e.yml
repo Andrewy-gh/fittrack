@@ -93,7 +93,7 @@ jobs:
             ~/go/pkg/mod
             ~/.cache/go-build
             ~/go/bin
-          key: ${{ runner.os }}-go-1.27.5-backend-${{ hashFiles('server/go.sum', 'scripts/ensure-goose.sh', 'scripts/ensure-sqlc.sh') }}-govulncheck-v1.3.0
+          key: ${{ runner.os }}-go-1.27.5-backend-${{ hashFiles('server/go.sum', 'scripts/ensure-goose.sh', 'scripts/ensure-sqlc.sh') }}-govulncheck-v1.3.0-staticcheck-v0.8.2
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

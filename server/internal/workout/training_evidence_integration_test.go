@@ -29,12 +29,10 @@ func TestEvidenceServiceIntegration(t *testing.T) {
 	otherID := "test-user-b"
 
 	t.Run("uses actual SQL bounds, preserves empty workouts, and excludes foreign joins", func(t *testing.T) {
-		ownerDBCtx := setTestUserContext(context.Background(), t, pool, ownerID)
-		ownerCtx := user.WithContext(ownerDBCtx, ownerID)
 		otherDBCtx := setTestUserContext(context.Background(), t, pool, otherID)
 		otherExerciseID := insertEvidenceExercise(t, pool, otherDBCtx, otherID, "Other user exercise", stringPointer("Hammer_Curls"))
-		ownerDBCtx = setTestUserContext(context.Background(), t, pool, ownerID)
-		ownerCtx = user.WithContext(ownerDBCtx, ownerID)
+		ownerDBCtx := setTestUserContext(context.Background(), t, pool, ownerID)
+		ownerCtx := user.WithContext(ownerDBCtx, ownerID)
 		ownerExerciseID := insertEvidenceExercise(t, pool, ownerDBCtx, ownerID, "Owner pushups", stringPointer("Pushups"))
 
 		startWorkoutID := insertEvidenceWorkout(t, pool, ownerDBCtx, ownerID, time.Date(2026, time.January, 4, 0, 0, 0, 0, time.UTC))
