@@ -93,13 +93,13 @@ func TestTelemetryBatchPostgres(t *testing.T) {
 
 	logger := slog.New(slog.DiscardHandler)
 	queries := db.New(pool)
-	access := featureaccess.NewService(logger, featureaccess.NewRepository(logger, queries))
+	access := featureaccess.NewService(logger, featureaccess.NewRepository(queries))
 	chat := aichat.NewHandler(logger, aichat.NewService(logger, access, nil, nil, nil))
 	accounts := account.NewHandler(logger, account.NewService(logger, account.NewRepository(logger, queries), nil))
 	cfg := &config.Config{RateLimitRPM: 1000}
 	api := &api{logger: logger, cfg: cfg, queries: queries}
 	router := api.routes(&workout.WorkoutHandler{}, &exercise.ExerciseHandler{}, &featureaccess.Handler{}, health.NewHandler(logger, nil), chat, nil, nil, accounts, nil)
-	users := user.NewService(logger, user.NewRepository(logger, queries, pool))
+	users := user.NewService(logger, user.NewRepository(logger, queries))
 	handler := newAPIHandler(cfg, logger, router, auth.NewAuthenticator(logger, telemetryTokens{"alice": alice, "bob": bob}, users))
 
 	send := func(method, path, token string, body io.Reader, status int) int {

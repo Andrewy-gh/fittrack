@@ -41,21 +41,9 @@ func getRegisteredTestUsers() []string {
 	return users
 }
 
-// clearTestUserRegistry clears the registry (useful for test isolation if needed)
-func clearTestUserRegistry() {
-	testUserRegistryMu.Lock()
-	defer testUserRegistryMu.Unlock()
-	testUserRegistry = make(map[string]bool)
-}
-
 // MockWorkoutRepository implements the WorkoutRepository interface for testing
 type MockWorkoutRepository struct {
 	mock.Mock
-}
-
-func (m *MockWorkoutRepository) SaveWorkout(ctx context.Context, reformatted *ReformattedRequest, userID string) error {
-	args := m.Called(ctx, reformatted, userID)
-	return args.Error(0)
 }
 
 func (m *MockWorkoutRepository) SaveWorkoutWithID(ctx context.Context, reformatted *ReformattedRequest, userID string) (int32, error) {
@@ -63,9 +51,9 @@ func (m *MockWorkoutRepository) SaveWorkoutWithID(ctx context.Context, reformatt
 	return args.Get(0).(int32), args.Error(1)
 }
 
-func (m *MockWorkoutRepository) GetWorkout(ctx context.Context, id int32, userID string) (db.Workout, error) {
+func (m *MockWorkoutRepository) GetWorkout(ctx context.Context, id int32, userID string) error {
 	args := m.Called(ctx, id, userID)
-	return args.Get(0).(db.Workout), args.Error(1)
+	return args.Error(0)
 }
 
 func (m *MockWorkoutRepository) ListWorkouts(ctx context.Context, userID string) ([]db.Workout, error) {
@@ -152,10 +140,6 @@ func setupTestDatabase(t *testing.T) (*pgxpool.Pool, func()) {
 
 	// Setup users table entries
 	setupTestUsers(t, pool)
-
-	// Backfill order columns for existing test data if they exist
-	// This ensures tests work with both old and new database schemas
-	backfillOrderColumnsForTests(t, pool)
 
 	return pool, func() {
 		cleanupTestData(t, pool)
@@ -351,19 +335,4 @@ func cleanupTestData(t *testing.T, pool *pgxpool.Pool) {
 	}
 
 	t.Logf("Test cleanup complete for %d registered users: %v", len(testUserIDs), testUserIDs)
-}
-
-func backfillOrderColumnsForTests(t *testing.T, pool *pgxpool.Pool) {
-	t.Helper()
-	ctx := context.Background()
-
-	testUsers := []string{"test-user-a", "test-user-b"}
-
-	for _, userID := range testUsers {
-		// Set user context for RLS
-		ctxUser := testutils.SetTestUserContext(ctx, t, pool, userID)
-
-		// Backfill order columns for this user
-		testutils.BackfillSetOrderColumns(ctxUser, t, pool, userID)
-	}
 }

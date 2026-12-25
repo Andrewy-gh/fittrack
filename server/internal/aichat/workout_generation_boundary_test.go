@@ -115,7 +115,7 @@ func TestGeneratedAndLegacyDraftSaveBoundary(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	queries := db.New(pool)
 	repo := NewRepository(logger, queries, pool)
-	saver := workout.NewTxSaver(logger, exercise.NewRepository(logger, queries, pool))
+	saver := workout.NewTxSaver(logger, exercise.NewRepository(logger, queries))
 
 	for i, tc := range []struct {
 		name, payload, wantLoggedError string

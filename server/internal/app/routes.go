@@ -39,7 +39,7 @@ func (api *api) routes(wh *workout.WorkoutHandler, eh *exercise.ExerciseHandler,
 	// Health endpoints (no authentication required)
 	mux.HandleFunc("GET /health", hh.Health)
 	mux.HandleFunc("GET /ready", hh.Ready)
-	mux.Handle("POST /telemetry/web-vitals", middleware.RateLimitByPeerQuiet(120, webvitals.RecordRateLimited)(webvitals.NewHandler(api.logger)))
+	mux.Handle("POST /telemetry/web-vitals", middleware.RateLimitByPeerQuiet(120, webvitals.RecordRateLimited)(http.HandlerFunc(webvitals.Ingest)))
 	if bh != nil {
 		mux.HandleFunc("POST /stripe/webhook", bh.Webhook)
 	}

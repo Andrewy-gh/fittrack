@@ -3,21 +3,18 @@ package trainingprofile
 import (
 	"context"
 	"fmt"
-	"log/slog"
 
 	apperrors "github.com/Andrewy-gh/fittrack/server/internal/errors"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
 )
 
 type Service struct {
-	logger *slog.Logger
-	repo   Repository
+	repo *Repository
 }
 
-func NewService(logger *slog.Logger, repo Repository) *Service {
+func NewService(repo *Repository) *Service {
 	return &Service{
-		logger: logger,
-		repo:   repo,
+		repo: repo,
 	}
 }
 

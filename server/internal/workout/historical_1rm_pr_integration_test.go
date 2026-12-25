@@ -25,7 +25,7 @@ func TestWorkout_Historical1RM_PR_Lifecycle_Integration(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	queries := db.New(pool)
 
-	exerciseRepo := exercise.NewRepository(logger, queries, pool)
+	exerciseRepo := exercise.NewRepository(logger, queries)
 	workoutRepo := NewRepository(logger, queries, pool, exerciseRepo)
 	workoutService := NewService(logger, workoutRepo)
 

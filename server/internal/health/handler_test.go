@@ -75,7 +75,7 @@ func TestReady(t *testing.T) {
 				tt.setupMock(mockPool)
 			}
 
-			handler := NewHandlerWithPool(logger, mockPool)
+			handler := NewHandler(logger, mockPool)
 
 			req := httptest.NewRequest(http.MethodGet, "/ready", nil)
 			rr := httptest.NewRecorder()

@@ -50,7 +50,7 @@ func NewHandler(logger *slog.Logger, service billingService) *Handler {
 func (h *Handler) CreateCheckoutSession(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.service.CreateCheckoutSession(r.Context())
 	if err != nil {
-		h.writeServiceError(w, r, err, http.StatusInternalServerError, "failed to create checkout session")
+		h.writeServiceError(w, r, err, "failed to create checkout session")
 		return
 	}
 
@@ -76,7 +76,7 @@ func (h *Handler) CreateCheckoutSession(w http.ResponseWriter, r *http.Request) 
 func (h *Handler) CreateCustomerPortalSession(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.service.CreateCustomerPortalSession(r.Context(), parsePortalReturnDestination(r))
 	if err != nil {
-		h.writeServiceError(w, r, err, http.StatusInternalServerError, "failed to create billing portal session")
+		h.writeServiceError(w, r, err, "failed to create billing portal session")
 		return
 	}
 
@@ -108,7 +108,7 @@ func parsePortalReturnDestination(r *http.Request) PortalReturnDestination {
 func (h *Handler) CreateSubscriptionCancelPortalSession(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.service.CreateSubscriptionCancelPortalSession(r.Context())
 	if err != nil {
-		h.writeServiceError(w, r, err, http.StatusInternalServerError, "failed to create subscription cancellation portal session")
+		h.writeServiceError(w, r, err, "failed to create subscription cancellation portal session")
 		return
 	}
 
@@ -133,7 +133,7 @@ func (h *Handler) CreateSubscriptionCancelPortalSession(w http.ResponseWriter, r
 func (h *Handler) CurrentStatus(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.service.CurrentStatus(r.Context())
 	if err != nil {
-		h.writeServiceError(w, r, err, http.StatusInternalServerError, "failed to load billing status")
+		h.writeServiceError(w, r, err, "failed to load billing status")
 		return
 	}
 
@@ -165,7 +165,7 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
-func (h *Handler) writeServiceError(w http.ResponseWriter, r *http.Request, err error, unexpectedStatus int, unexpectedMessage string) {
+func (h *Handler) writeServiceError(w http.ResponseWriter, r *http.Request, err error, unexpectedMessage string) {
 	var errUnauthorized *apperrors.Unauthorized
 
 	switch {
@@ -179,9 +179,7 @@ func (h *Handler) writeServiceError(w http.ResponseWriter, r *http.Request, err 
 		response.ErrorJSON(w, r, h.logger, http.StatusNotFound, "billing subscription was not found", nil)
 	case errors.Is(err, ErrBillingSubscriptionNotCancelable):
 		response.ErrorJSON(w, r, h.logger, http.StatusConflict, "billing subscription cannot be canceled", nil)
-	case errors.Is(err, ErrTrialPromptLimitExceeded):
-		response.ErrorJSON(w, r, h.logger, http.StatusForbidden, "ai chat trial prompt limit reached", nil)
 	default:
-		response.ErrorJSON(w, r, h.logger, unexpectedStatus, unexpectedMessage, err)
+		response.ErrorJSON(w, r, h.logger, http.StatusInternalServerError, unexpectedMessage, err)
 	}
 }

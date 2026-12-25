@@ -77,22 +77,6 @@ func (q *Queries) GetRecommendationTrainingHistory(ctx context.Context, arg GetR
 	return items, nil
 }
 
-const getWorkoutRecommendationContext = `-- name: GetWorkoutRecommendationContext :one
-SELECT recommendation_context FROM workout WHERE id = $1 AND user_id = $2
-`
-
-type GetWorkoutRecommendationContextParams struct {
-	ID     int32  `json:"id"`
-	UserID string `json:"user_id"`
-}
-
-func (q *Queries) GetWorkoutRecommendationContext(ctx context.Context, arg GetWorkoutRecommendationContextParams) ([]byte, error) {
-	row := q.db.QueryRow(ctx, getWorkoutRecommendationContext, arg.ID, arg.UserID)
-	var recommendation_context []byte
-	err := row.Scan(&recommendation_context)
-	return recommendation_context, err
-}
-
 const saveWorkoutRecommendationContext = `-- name: SaveWorkoutRecommendationContext :exec
 UPDATE workout SET recommendation_context = $1::text::jsonb
 WHERE id = $2 AND user_id = $3

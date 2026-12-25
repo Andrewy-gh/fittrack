@@ -204,111 +204,13 @@ func (q *Queries) GetExerciseDetail(ctx context.Context, arg GetExerciseDetailPa
 	return i, err
 }
 
-const getExerciseMetricsHistoryRaw6M = `-- name: GetExerciseMetricsHistoryRaw6M :many
-WITH working_sets AS (
-    SELECT
-        w.id AS workout_id,
-        w.date::date AS workout_day,
-        COALESCE(s.weight, 0)::numeric AS weight,
-        s.reps AS reps,
-        (COALESCE(s.weight, 0)::numeric * s.reps::numeric) AS volume,
-        (COALESCE(s.weight, 0)::numeric * (1 + s.reps::numeric / 30)) AS e1rm,
-        e.historical_1rm AS historical_1rm,
-        MAX((COALESCE(s.weight, 0)::numeric * (1 + s.reps::numeric / 30))) OVER (PARTITION BY w.id) AS session_best_e1rm
-    FROM "set" s
-    JOIN workout w ON w.id = s.workout_id
-    JOIN exercise e ON e.id = s.exercise_id
-    WHERE s.exercise_id = $1
-      AND s.user_id = $2
-      AND s.set_type = 'working'
-),
-end_day AS (
-    SELECT MAX(workout_day) AS end_day
-    FROM working_sets
-),
-filtered AS (
-    SELECT workout_id, workout_day, weight, reps, volume, e1rm, historical_1rm, session_best_e1rm, end_day
-    FROM working_sets, end_day
-    WHERE workout_day >= end_day - interval '6 months'
-),
-workout_metrics AS (
-    SELECT
-        workout_id,
-        MIN(workout_day)::date AS workout_day,
-        COALESCE(MAX(session_best_e1rm), 0)::float8 AS session_best_e1rm,
-        COALESCE(AVG(e1rm), 0)::float8 AS session_avg_e1rm,
-        COALESCE(AVG(
-            CASE
-                WHEN (CASE WHEN historical_1rm > 0 THEN historical_1rm ELSE session_best_e1rm END) > 0
-                THEN (weight / (CASE WHEN historical_1rm > 0 THEN historical_1rm ELSE session_best_e1rm END) * 100)
-            END
-        ), 0)::float8 AS session_avg_intensity,
-        COALESCE(MAX(
-            CASE
-                WHEN (CASE WHEN historical_1rm > 0 THEN historical_1rm ELSE session_best_e1rm END) > 0
-                THEN (weight / (CASE WHEN historical_1rm > 0 THEN historical_1rm ELSE session_best_e1rm END) * 100)
-            END
-        ), 0)::float8 AS session_best_intensity,
-        COALESCE(SUM(volume), 0)::float8 AS total_volume_working
-    FROM filtered
-    GROUP BY workout_id
-)
-SELECT workout_id, workout_day, session_best_e1rm, session_avg_e1rm, session_avg_intensity, session_best_intensity, total_volume_working
-FROM workout_metrics
-ORDER BY workout_day ASC, workout_id ASC
-`
-
-type GetExerciseMetricsHistoryRaw6MParams struct {
-	ExerciseID int32  `json:"exercise_id"`
-	UserID     string `json:"user_id"`
-}
-
-type GetExerciseMetricsHistoryRaw6MRow struct {
-	WorkoutID            int32       `json:"workout_id"`
-	WorkoutDay           pgtype.Date `json:"workout_day"`
-	SessionBestE1rm      float64     `json:"session_best_e1rm"`
-	SessionAvgE1rm       float64     `json:"session_avg_e1rm"`
-	SessionAvgIntensity  float64     `json:"session_avg_intensity"`
-	SessionBestIntensity float64     `json:"session_best_intensity"`
-	TotalVolumeWorking   float64     `json:"total_volume_working"`
-}
-
-func (q *Queries) GetExerciseMetricsHistoryRaw6M(ctx context.Context, arg GetExerciseMetricsHistoryRaw6MParams) ([]GetExerciseMetricsHistoryRaw6MRow, error) {
-	rows, err := q.db.Query(ctx, getExerciseMetricsHistoryRaw6M, arg.ExerciseID, arg.UserID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []GetExerciseMetricsHistoryRaw6MRow
-	for rows.Next() {
-		var i GetExerciseMetricsHistoryRaw6MRow
-		if err := rows.Scan(
-			&i.WorkoutID,
-			&i.WorkoutDay,
-			&i.SessionBestE1rm,
-			&i.SessionAvgE1rm,
-			&i.SessionAvgIntensity,
-			&i.SessionBestIntensity,
-			&i.TotalVolumeWorking,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const getExerciseMetricsHistoryRawAll = `-- name: GetExerciseMetricsHistoryRawAll :many
 WITH working_sets AS (
     SELECT
         w.id AS workout_id,
-        CASE WHEN NOT $3::boolean THEN w.date::date
-             WHEN w.date_intent = 'calendar' THEN w.calendar_date
+        CASE WHEN w.date_intent = 'calendar' THEN w.calendar_date
              -- A leading colon selects tzdata rules, bypassing PostgreSQL abbreviation lookup.
-            WHEN w.date_intent = 'instant' AND $4::text IS NOT NULL THEN (w.date AT TIME ZONE (':' || $4::text))::date
+            WHEN w.date_intent = 'instant' AND $3::text IS NOT NULL THEN (w.date AT TIME ZONE (':' || $3::text))::date
              ELSE w.date::date END AS workout_day,
         COALESCE(s.weight, 0)::numeric AS weight,
         s.reps AS reps,
@@ -343,7 +245,7 @@ workout_metrics AS (
         ), 0)::float8 AS session_best_intensity,
         COALESCE(SUM(volume), 0)::float8 AS total_volume_working
     FROM working_sets
-    WHERE $5::date IS NULL OR workout_day >= $5::date
+    WHERE $4::date IS NULL OR workout_day >= $4::date
     GROUP BY workout_id
 )
 SELECT workout_id, workout_day, session_best_e1rm, session_avg_e1rm, session_avg_intensity, session_best_intensity, total_volume_working
@@ -352,11 +254,10 @@ ORDER BY workout_day ASC, workout_id ASC
 `
 
 type GetExerciseMetricsHistoryRawAllParams struct {
-	ExerciseID    int32       `json:"exercise_id"`
-	UserID        string      `json:"user_id"`
-	UseDateIntent bool        `json:"use_date_intent"`
-	Timezone      pgtype.Text `json:"timezone"`
-	SinceDay      pgtype.Date `json:"since_day"`
+	ExerciseID int32       `json:"exercise_id"`
+	UserID     string      `json:"user_id"`
+	Timezone   pgtype.Text `json:"timezone"`
+	SinceDay   pgtype.Date `json:"since_day"`
 }
 
 type GetExerciseMetricsHistoryRawAllRow struct {
@@ -373,7 +274,6 @@ func (q *Queries) GetExerciseMetricsHistoryRawAll(ctx context.Context, arg GetEx
 	rows, err := q.db.Query(ctx, getExerciseMetricsHistoryRawAll,
 		arg.ExerciseID,
 		arg.UserID,
-		arg.UseDateIntent,
 		arg.Timezone,
 		arg.SinceDay,
 	)
@@ -384,103 +284,6 @@ func (q *Queries) GetExerciseMetricsHistoryRawAll(ctx context.Context, arg GetEx
 	var items []GetExerciseMetricsHistoryRawAllRow
 	for rows.Next() {
 		var i GetExerciseMetricsHistoryRawAllRow
-		if err := rows.Scan(
-			&i.WorkoutID,
-			&i.WorkoutDay,
-			&i.SessionBestE1rm,
-			&i.SessionAvgE1rm,
-			&i.SessionAvgIntensity,
-			&i.SessionBestIntensity,
-			&i.TotalVolumeWorking,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const getExerciseMetricsHistoryRawYear = `-- name: GetExerciseMetricsHistoryRawYear :many
-WITH working_sets AS (
-    SELECT
-        w.id AS workout_id,
-        w.date::date AS workout_day,
-        COALESCE(s.weight, 0)::numeric AS weight,
-        s.reps AS reps,
-        (COALESCE(s.weight, 0)::numeric * s.reps::numeric) AS volume,
-        (COALESCE(s.weight, 0)::numeric * (1 + s.reps::numeric / 30)) AS e1rm,
-        e.historical_1rm AS historical_1rm,
-        MAX((COALESCE(s.weight, 0)::numeric * (1 + s.reps::numeric / 30))) OVER (PARTITION BY w.id) AS session_best_e1rm
-    FROM "set" s
-    JOIN workout w ON w.id = s.workout_id
-    JOIN exercise e ON e.id = s.exercise_id
-    WHERE s.exercise_id = $1
-      AND s.user_id = $2
-      AND s.set_type = 'working'
-),
-end_day AS (
-    SELECT MAX(workout_day) AS end_day
-    FROM working_sets
-),
-filtered AS (
-    SELECT workout_id, workout_day, weight, reps, volume, e1rm, historical_1rm, session_best_e1rm, end_day
-    FROM working_sets, end_day
-    WHERE workout_day >= end_day - interval '1 year'
-),
-workout_metrics AS (
-    SELECT
-        workout_id,
-        MIN(workout_day)::date AS workout_day,
-        COALESCE(MAX(session_best_e1rm), 0)::float8 AS session_best_e1rm,
-        COALESCE(AVG(e1rm), 0)::float8 AS session_avg_e1rm,
-        COALESCE(AVG(
-            CASE
-                WHEN (CASE WHEN historical_1rm > 0 THEN historical_1rm ELSE session_best_e1rm END) > 0
-                THEN (weight / (CASE WHEN historical_1rm > 0 THEN historical_1rm ELSE session_best_e1rm END) * 100)
-            END
-        ), 0)::float8 AS session_avg_intensity,
-        COALESCE(MAX(
-            CASE
-                WHEN (CASE WHEN historical_1rm > 0 THEN historical_1rm ELSE session_best_e1rm END) > 0
-                THEN (weight / (CASE WHEN historical_1rm > 0 THEN historical_1rm ELSE session_best_e1rm END) * 100)
-            END
-        ), 0)::float8 AS session_best_intensity,
-        COALESCE(SUM(volume), 0)::float8 AS total_volume_working
-    FROM filtered
-    GROUP BY workout_id
-)
-SELECT workout_id, workout_day, session_best_e1rm, session_avg_e1rm, session_avg_intensity, session_best_intensity, total_volume_working
-FROM workout_metrics
-ORDER BY workout_day ASC, workout_id ASC
-`
-
-type GetExerciseMetricsHistoryRawYearParams struct {
-	ExerciseID int32  `json:"exercise_id"`
-	UserID     string `json:"user_id"`
-}
-
-type GetExerciseMetricsHistoryRawYearRow struct {
-	WorkoutID            int32       `json:"workout_id"`
-	WorkoutDay           pgtype.Date `json:"workout_day"`
-	SessionBestE1rm      float64     `json:"session_best_e1rm"`
-	SessionAvgE1rm       float64     `json:"session_avg_e1rm"`
-	SessionAvgIntensity  float64     `json:"session_avg_intensity"`
-	SessionBestIntensity float64     `json:"session_best_intensity"`
-	TotalVolumeWorking   float64     `json:"total_volume_working"`
-}
-
-func (q *Queries) GetExerciseMetricsHistoryRawYear(ctx context.Context, arg GetExerciseMetricsHistoryRawYearParams) ([]GetExerciseMetricsHistoryRawYearRow, error) {
-	rows, err := q.db.Query(ctx, getExerciseMetricsHistoryRawYear, arg.ExerciseID, arg.UserID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []GetExerciseMetricsHistoryRawYearRow
-	for rows.Next() {
-		var i GetExerciseMetricsHistoryRawYearRow
 		if err := rows.Scan(
 			&i.WorkoutID,
 			&i.WorkoutDay,

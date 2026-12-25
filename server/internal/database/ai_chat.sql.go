@@ -1265,7 +1265,7 @@ func (q *Queries) LockAIChatConversationsByUser(ctx context.Context, userID stri
 }
 
 const lockAIChatRunsByUser = `-- name: LockAIChatRunsByUser :many
-SELECT id, conversation_id, assistant_message_id, status
+SELECT id, assistant_message_id, status
 FROM ai_chat_run
 WHERE user_id = $1
 ORDER BY conversation_id, id
@@ -1274,7 +1274,6 @@ FOR UPDATE
 
 type LockAIChatRunsByUserRow struct {
 	ID                 int32  `json:"id"`
-	ConversationID     int32  `json:"conversation_id"`
 	AssistantMessageID int32  `json:"assistant_message_id"`
 	Status             string `json:"status"`
 }
@@ -1288,12 +1287,7 @@ func (q *Queries) LockAIChatRunsByUser(ctx context.Context, userID string) ([]Lo
 	var items []LockAIChatRunsByUserRow
 	for rows.Next() {
 		var i LockAIChatRunsByUserRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.ConversationID,
-			&i.AssistantMessageID,
-			&i.Status,
-		); err != nil {
+		if err := rows.Scan(&i.ID, &i.AssistantMessageID, &i.Status); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -271,16 +271,6 @@ func TestRLSSessionVariableEdgeCases(t *testing.T) {
 	require.NoError(t, err)
 	defer conn.Release()
 
-	t.Run("Missing_Session_Variable", func(t *testing.T) {
-		_, err := conn.Exec(ctx, "SELECT set_config('app.current_user_id', '', false)")
-		require.NoError(t, err)
-
-		var count int
-		err = conn.QueryRow(ctx, "SELECT COUNT(*) FROM workout WHERE id = $1", workoutID).Scan(&count)
-		require.NoError(t, err)
-		assert.Equal(t, 0, count, "Should return 0 results when session variable is not set")
-	})
-
 	t.Run("Empty_Session_Variable", func(t *testing.T) {
 		_, err := conn.Exec(ctx, "SELECT set_config('app.current_user_id', '', false)")
 		require.NoError(t, err)
@@ -419,15 +409,15 @@ func setupSecurityRLS(t *testing.T, pool *pgxpool.Pool) {
 	require.NoError(t, err)
 
 	// Ensure policies exist
-	policies := []string{
-		`CREATE POLICY users_policy ON users FOR ALL TO PUBLIC USING (user_id = current_user_id()) WITH CHECK (user_id = current_user_id())`,
-		`CREATE POLICY workout_select_policy ON workout FOR SELECT TO PUBLIC USING (user_id = current_user_id())`,
-		`CREATE POLICY workout_insert_policy ON workout FOR INSERT TO PUBLIC WITH CHECK (user_id = current_user_id())`,
+	policies := []struct{ target, create string }{
+		{"users_policy ON users", `CREATE POLICY users_policy ON users FOR ALL TO PUBLIC USING (user_id = current_user_id()) WITH CHECK (user_id = current_user_id())`},
+		{"workout_select_policy ON workout", `CREATE POLICY workout_select_policy ON workout FOR SELECT TO PUBLIC USING (user_id = current_user_id())`},
+		{"workout_insert_policy ON workout", `CREATE POLICY workout_insert_policy ON workout FOR INSERT TO PUBLIC WITH CHECK (user_id = current_user_id())`},
 	}
 
 	for _, policy := range policies {
-		_, err = pool.Exec(ctx, "DROP POLICY IF EXISTS "+extractPolicyNameFromSQL(policy))
-		_, err = pool.Exec(ctx, policy)
+		_, err = pool.Exec(ctx, "DROP POLICY IF EXISTS "+policy.target)
+		_, err = pool.Exec(ctx, policy.create)
 		require.NoError(t, err, "Failed to create policy")
 	}
 }
@@ -492,21 +482,6 @@ func cleanupSecurityTestData(t *testing.T, pool *pgxpool.Pool) {
 	if err != nil {
 		t.Logf("Warning: Failed to re-enable RLS after cleanup: %v", err)
 	}
-}
-
-func extractPolicyNameFromSQL(policy string) string {
-	// Extract policy name from CREATE POLICY statement
-	parts := []string{"users_policy", "workout_select_policy", "workout_insert_policy"}
-	for _, part := range parts {
-		if len(policy) > 0 && fmt.Sprintf("CREATE POLICY %s", part) == policy[:len(fmt.Sprintf("CREATE POLICY %s", part))] {
-			if part == "users_policy" {
-				return part + " ON users"
-			} else {
-				return part + " ON workout"
-			}
-		}
-	}
-	return "unknown_policy ON unknown_table"
 }
 
 func min(a, b int) int {

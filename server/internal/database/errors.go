@@ -32,11 +32,6 @@ func IsRowLevelSecurityError(err error) bool {
 		return false
 	}
 
-	// Check for application-level RLS errors first
-	if errors.Is(err, ErrRowLevelSecurity) {
-		return true
-	}
-
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
 		// PostgreSQL insufficient privilege error (42501)
@@ -46,41 +41,3 @@ func IsRowLevelSecurityError(err error) bool {
 
 	return false
 }
-
-// RLSLogData contains structured data for RLS-related logging
-type RLSLogData struct {
-	Operation   string `json:"operation"`
-	UserID      string `json:"user_id"`
-	TableName   string `json:"table_name,omitempty"`
-	RecordID    any    `json:"record_id,omitempty"`
-	ResultCount int    `json:"result_count,omitempty"`
-	ContextSet  bool   `json:"rls_context_set"`
-}
-
-// Sentinel Errors for Application-Level Error Detection
-//
-// These sentinel errors are designed to be:
-// 1. Wrapped when returned from functions (using fmt.Errorf("context: %w", ErrSentinel))
-// 2. Detected using errors.Is() which unwraps error chains
-// 3. Never returned directly - always provide context when wrapping
-//
-// Example Usage:
-//   // Returning an error (GOOD - includes context):
-//   return fmt.Errorf("failed to set user context: %w", db.ErrRLSContext)
-//
-//   // Checking an error (GOOD - works with wrapped errors):
-//   if errors.Is(err, db.ErrRLSContext) { ... }
-//
-//   // Returning directly (AVOID - loses context):
-//   return db.ErrRLSContext
-//
-// IsRowLevelSecurityError checks for its sentinel error and PostgreSQL error code.
-// Detect context setup failures with errors.Is(err, ErrRLSContext).
-
-// ErrRowLevelSecurity is a sentinel error for RLS policy violations.
-// Wrap this error when returning it to preserve context.
-var ErrRowLevelSecurity = errors.New("access denied by row level security policy")
-
-// ErrRLSContext is a sentinel error for RLS context setup failures.
-// Wrap this error when returning it to preserve context.
-var ErrRLSContext = errors.New("failed to set RLS context")

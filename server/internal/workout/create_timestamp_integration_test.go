@@ -27,7 +27,7 @@ func TestWorkoutHandler_CreateTimestampReload(t *testing.T) {
 	defer cleanup()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	queries := db.New(pool)
-	handler := NewHandler(logger, validator.New(), NewService(logger, NewRepository(logger, queries, pool, exercise.NewRepository(logger, queries, pool))))
+	handler := NewHandler(logger, validator.New(), NewService(logger, NewRepository(logger, queries, pool, exercise.NewRepository(logger, queries))))
 	ctx := user.WithContext(context.Background(), "test-user-a")
 
 	cases := []struct{ note, submitted, want string }{

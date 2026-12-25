@@ -179,7 +179,7 @@ ORDER BY id
 FOR UPDATE;
 
 -- name: LockAIChatRunsByUser :many
-SELECT id, conversation_id, assistant_message_id, status
+SELECT id, assistant_message_id, status
 FROM ai_chat_run
 WHERE user_id = $1
 ORDER BY conversation_id, id

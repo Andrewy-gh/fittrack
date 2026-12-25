@@ -9,21 +9,18 @@ import (
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
 	"github.com/Andrewy-gh/fittrack/server/internal/request"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type exerciseRepository struct {
 	logger  *slog.Logger
 	queries *db.Queries
-	conn    *pgxpool.Pool
 }
 
 // NewRepository creates a new instance of ExerciseRepository
-func NewRepository(logger *slog.Logger, queries *db.Queries, conn *pgxpool.Pool) ExerciseRepository {
+func NewRepository(logger *slog.Logger, queries *db.Queries) ExerciseRepository {
 	return &exerciseRepository{
 		logger:  logger,
 		queries: queries,
-		conn:    conn,
 	}
 }
 
@@ -73,7 +70,7 @@ func (er *exerciseRepository) ListExercises(ctx context.Context, userID string) 
 	return exercises, nil
 }
 
-func (er *exerciseRepository) GetExercise(ctx context.Context, id int32, userID string) (db.Exercise, error) {
+func (er *exerciseRepository) GetExercise(ctx context.Context, id int32, userID string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
@@ -81,7 +78,7 @@ func (er *exerciseRepository) GetExercise(ctx context.Context, id int32, userID 
 		ID:     id,
 		UserID: userID,
 	}
-	exerciseRow, err := er.queries.GetExercise(ctx, params)
+	_, err := er.queries.GetExercise(ctx, params)
 	if err != nil {
 		// Check if this might be an RLS-related error
 		if db.IsRowLevelSecurityError(err) {
@@ -96,19 +93,10 @@ func (er *exerciseRepository) GetExercise(ctx context.Context, id int32, userID 
 				"user_id", userID,
 				"error", err)
 		}
-		return db.Exercise{}, fmt.Errorf("failed to get exercise (id: %d): %w", id, err)
+		return fmt.Errorf("failed to get exercise (id: %d): %w", id, err)
 	}
 
-	// Convert GetExerciseRow to Exercise
-	exercise := db.Exercise{
-		ID:        exerciseRow.ID,
-		Name:      exerciseRow.Name,
-		CatalogID: exerciseRow.CatalogID,
-		// UserID is not returned by optimized query but was used for filtering
-		UserID: userID,
-	}
-
-	return exercise, nil
+	return nil
 }
 
 func (er *exerciseRepository) GetExerciseDetail(ctx context.Context, id int32, userID string) (db.GetExerciseDetailRow, error) {
@@ -296,10 +284,9 @@ func (er *exerciseRepository) GetExerciseMetricsHistory(ctx context.Context, exe
 
 	zone := request.Timezone(ctx)
 	rows, err := er.queries.GetExerciseMetricsHistoryRawAll(ctx, db.GetExerciseMetricsHistoryRawAllParams{
-		ExerciseID:    exerciseID,
-		UserID:        userID,
-		UseDateIntent: true,
-		Timezone:      pgtype.Text{String: zone, Valid: zone != ""},
+		ExerciseID: exerciseID,
+		UserID:     userID,
+		Timezone:   pgtype.Text{String: zone, Valid: zone != ""},
 	})
 	if err != nil {
 		return nil, "", fmt.Errorf("get all exercise metrics history query failed: %w", err)

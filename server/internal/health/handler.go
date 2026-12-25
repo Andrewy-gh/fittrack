@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/Andrewy-gh/fittrack/server/internal/request"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type PoolPinger interface {
@@ -20,11 +19,7 @@ type Handler struct {
 	pool   PoolPinger
 }
 
-func NewHandler(logger *slog.Logger, pool *pgxpool.Pool) *Handler {
-	return NewHandlerWithPool(logger, pool)
-}
-
-func NewHandlerWithPool(logger *slog.Logger, pool PoolPinger) *Handler {
+func NewHandler(logger *slog.Logger, pool PoolPinger) *Handler {
 	return &Handler{
 		logger: logger,
 		pool:   pool,

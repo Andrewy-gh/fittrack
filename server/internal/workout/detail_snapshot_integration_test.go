@@ -45,7 +45,7 @@ func TestWorkoutDetailSnapshotAndNotesRoundTrip(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	handler := func(p *pgxpool.Pool) *WorkoutHandler {
 		q := db.New(p)
-		return NewHandler(logger, validator.New(), NewService(logger, NewRepository(logger, q, p, exercise.NewRepository(logger, q, p))))
+		return NewHandler(logger, validator.New(), NewService(logger, NewRepository(logger, q, p, exercise.NewRepository(logger, q))))
 	}
 	writer := handler(pool)
 	var id int32

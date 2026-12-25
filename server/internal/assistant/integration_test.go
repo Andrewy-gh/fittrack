@@ -118,7 +118,7 @@ func TestRemoteAssistant(t *testing.T) {
 		require.NoError(t, err)
 	}
 	mux := http.NewServeMux()
-	profile := trainingprofile.NewService(slog.Default(), trainingprofile.NewRepository(slog.Default(), db.New(pool), pool))
+	profile := trainingprofile.NewService(trainingprofile.NewRepository(db.New(pool)))
 	require.NoError(t, Register(mux, pool, profile, "https://fit.test", `{"alpha":"https://alpha.test/cb","beta":"https://beta.test/cb"}`, slog.Default(), 100))
 	call := func(method, path, body, token string, status int) *httptest.ResponseRecorder {
 		t.Helper()

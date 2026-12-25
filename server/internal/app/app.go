@@ -237,17 +237,17 @@ func buildHandlers(ctx context.Context, cfg *config.Config, logger *slog.Logger,
 	queries := db.New(pool)
 	validate := validator.New()
 
-	exerciseRepo := exercise.NewRepository(logger, queries, pool)
-	featureAccessRepo := featureaccess.NewRepository(logger, queries)
+	exerciseRepo := exercise.NewRepository(logger, queries)
+	featureAccessRepo := featureaccess.NewRepository(queries)
 	accountRepo := account.NewRepository(logger, queries)
 	billingRepo := billing.NewRepository(logger, queries, pool)
-	trainingProfileRepo := trainingprofile.NewRepository(logger, queries, pool)
+	trainingProfileRepo := trainingprofile.NewRepository(queries)
 	workoutRepo := workout.NewRepository(logger, queries, pool, exerciseRepo)
-	userRepo := user.NewRepository(logger, queries, pool)
+	userRepo := user.NewRepository(logger, queries)
 	workoutTxSaver := workout.NewTxSaver(logger, exerciseRepo)
 
 	workoutService := workout.NewService(logger, workoutRepo)
-	exerciseService := exercise.NewService(logger, exerciseRepo)
+	exerciseService := exercise.NewService(exerciseRepo)
 	featureAccessService := featureaccess.NewService(logger, featureAccessRepo)
 	billingService := billing.NewService(
 		logger,
@@ -258,7 +258,7 @@ func buildHandlers(ctx context.Context, cfg *config.Config, logger *slog.Logger,
 		cfg.AppBaseURL,
 		cfg.AIChatTrialPromptCap,
 	)
-	trainingProfileService := trainingprofile.NewService(logger, trainingProfileRepo)
+	trainingProfileService := trainingprofile.NewService(trainingProfileRepo)
 	accountService := account.NewService(logger, accountRepo, billingService)
 	userService := user.NewService(logger, userRepo)
 	aiChatRepo := aichat.NewRepository(logger, queries, pool, cfg.AIChatTrialPromptCap)
@@ -292,7 +292,6 @@ func buildHandlers(ctx context.Context, cfg *config.Config, logger *slog.Logger,
 	var e2eAuthHandler *e2eauth.Handler
 	if cfg.LocalE2EAuthConfigured() {
 		e2eAuthHandler = e2eauth.NewHandler(logger, e2eauth.NewService(
-			logger,
 			queries,
 			pool,
 			userService,

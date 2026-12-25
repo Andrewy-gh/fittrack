@@ -114,7 +114,6 @@ SELECT
     COUNT(*) as policy_count,
     STRING_AGG(DISTINCT p.cmd, ', ') as covered_commands,
     CASE 
-        WHEN COUNT(*) = 0 THEN 'NO POLICIES - BLOCKS ALL ACCESS'
         WHEN COUNT(CASE WHEN p.cmd = 'ALL' THEN 1 END) > 0 THEN 'Has ALL command policy'
         WHEN 'SELECT' = ANY(STRING_TO_ARRAY(STRING_AGG(DISTINCT p.cmd, ','), ',')) 
              AND 'INSERT' = ANY(STRING_TO_ARRAY(STRING_AGG(DISTINCT p.cmd, ','), ','))

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Andrewy-gh/fittrack/server/internal/workoutday"
-	"log/slog"
 	"time"
 
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
@@ -19,7 +18,7 @@ type ExerciseRepository interface {
 	UpdateExerciseCatalog(ctx context.Context, id int32, userID string, catalogID *string) error
 
 	ListExercises(ctx context.Context, userID string) ([]db.Exercise, error)
-	GetExercise(ctx context.Context, id int32, userID string) (db.Exercise, error)
+	GetExercise(ctx context.Context, id int32, userID string) error
 	GetExerciseDetail(ctx context.Context, id int32, userID string) (db.GetExerciseDetailRow, error)
 	GetOrCreateExercise(ctx context.Context, name, userID string) (db.Exercise, error)
 	GetOrCreateExerciseTx(ctx context.Context, qtx *db.Queries, name, userID string) (db.Exercise, error)
@@ -34,14 +33,12 @@ type ExerciseRepository interface {
 }
 
 type ExerciseService struct {
-	logger *slog.Logger
-	repo   ExerciseRepository
+	repo ExerciseRepository
 }
 
-func NewService(logger *slog.Logger, repo ExerciseRepository) *ExerciseService {
+func NewService(repo ExerciseRepository) *ExerciseService {
 	return &ExerciseService{
-		logger: logger,
-		repo:   repo,
+		repo: repo,
 	}
 }
 
@@ -170,7 +167,7 @@ func (es *ExerciseService) UpdateExerciseName(ctx context.Context, id int32, nam
 		return &apperrors.Unauthorized{Resource: "exercise", UserID: ""}
 	}
 
-	_, err := es.repo.GetExercise(ctx, id, userID)
+	err := es.repo.GetExercise(ctx, id, userID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return &apperrors.NotFound{Resource: "exercise", ID: fmt.Sprintf("%d", id)}
 	}
@@ -192,7 +189,7 @@ func (es *ExerciseService) DeleteExercise(ctx context.Context, id int32) error {
 		return &apperrors.Unauthorized{Resource: "exercise", UserID: ""}
 	}
 
-	_, err := es.repo.GetExercise(ctx, id, userID)
+	err := es.repo.GetExercise(ctx, id, userID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return &apperrors.NotFound{Resource: "exercise", ID: fmt.Sprintf("%d", id)}
 	}

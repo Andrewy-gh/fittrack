@@ -74,7 +74,7 @@ func TestWorkoutHandler_UpdateWorkout_Integration(t *testing.T) {
 	queries := db.New(pool)
 
 	// Initialize repositories
-	exerciseRepo := exercise.NewRepository(logger, queries, pool)
+	exerciseRepo := exercise.NewRepository(logger, queries)
 	workoutRepo := NewRepository(logger, queries, pool, exerciseRepo)
 	workoutService := NewService(logger, workoutRepo)
 	handler := NewHandler(logger, validator, workoutService)

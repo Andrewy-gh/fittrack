@@ -36,7 +36,7 @@ func TestExerciseHandler_UpdateExerciseHistorical1RM(t *testing.T) {
 
 	t.Run("manual_set", func(t *testing.T) {
 		repo := new(MockExerciseRepository)
-		service := NewService(logger, repo)
+		service := NewService(repo)
 		handler := NewHandler(logger, validator, service)
 
 		userID := "user-123"
@@ -44,7 +44,7 @@ func TestExerciseHandler_UpdateExerciseHistorical1RM(t *testing.T) {
 		val := 315.5
 
 		repo.On("GetExercise", mock.Anything, exerciseID, userID).
-			Return(db.Exercise{ID: exerciseID, Name: "Bench"}, nil)
+			Return(nil)
 		repo.On("UpdateExerciseHistorical1RMManual", mock.Anything, exerciseID, mock.AnythingOfType("*float64"), userID).
 			Return(nil).
 			Run(func(args mock.Arguments) {
@@ -66,7 +66,7 @@ func TestExerciseHandler_UpdateExerciseHistorical1RM(t *testing.T) {
 
 	t.Run("recompute_sets_source_workout", func(t *testing.T) {
 		repo := new(MockExerciseRepository)
-		service := NewService(logger, repo)
+		service := NewService(repo)
 		handler := NewHandler(logger, validator, service)
 
 		userID := "user-123"
@@ -74,7 +74,7 @@ func TestExerciseHandler_UpdateExerciseHistorical1RM(t *testing.T) {
 		workoutID := int32(55)
 
 		repo.On("GetExercise", mock.Anything, exerciseID, userID).
-			Return(db.Exercise{ID: exerciseID, Name: "Bench"}, nil)
+			Return(nil)
 		repo.On("GetExerciseBestE1rmWithWorkout", mock.Anything, exerciseID, userID).
 			Return(db.GetExerciseBestE1rmWithWorkoutRow{WorkoutID: workoutID, E1rm: mustNumeric(t, "300.00")}, nil)
 		repo.On("SetExerciseHistorical1RM", mock.Anything, exerciseID, mock.AnythingOfType("*float64"), &workoutID, userID).
@@ -108,9 +108,9 @@ func TestExerciseHandler_UpdateExerciseHistorical1RM(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				repo := new(MockExerciseRepository)
-				repo.On("GetExercise", mock.Anything, int32(7), "user-123").Return(db.Exercise{ID: 7}, nil)
+				repo.On("GetExercise", mock.Anything, int32(7), "user-123").Return(nil)
 				repo.On("GetExerciseBestE1rmWithWorkout", mock.Anything, int32(7), "user-123").Return(tc.row, tc.err)
-				handler := NewHandler(logger, validator, NewService(logger, repo))
+				handler := NewHandler(logger, validator, NewService(repo))
 				ctx := user.WithContext(context.Background(), "user-123")
 				req := httptest.NewRequest(http.MethodPatch, "/api/exercises/7/historical-1rm", bytes.NewBufferString(`{"mode":"recompute"}`)).WithContext(ctx)
 				req.SetPathValue("id", "7")
@@ -123,11 +123,11 @@ func TestExerciseHandler_UpdateExerciseHistorical1RM(t *testing.T) {
 
 	t.Run("missing exercise is not found", func(t *testing.T) {
 		repo := new(MockExerciseRepository)
-		service := NewService(logger, repo)
+		service := NewService(repo)
 		handler := NewHandler(logger, validator, service)
 		userID := "user-123"
 		exerciseID := int32(7)
-		repo.On("GetExercise", mock.Anything, exerciseID, userID).Return(db.Exercise{}, pgx.ErrNoRows)
+		repo.On("GetExercise", mock.Anything, exerciseID, userID).Return(pgx.ErrNoRows)
 		body := []byte(`{"mode":"manual"}`)
 		ctx := context.WithValue(context.Background(), user.UserIDKey, userID)
 		req := httptest.NewRequest(http.MethodPatch, "/api/exercises/7/historical-1rm", bytes.NewBuffer(body)).WithContext(ctx)
@@ -139,11 +139,11 @@ func TestExerciseHandler_UpdateExerciseHistorical1RM(t *testing.T) {
 
 	t.Run("database failure is internal error without leaking details", func(t *testing.T) {
 		repo := new(MockExerciseRepository)
-		service := NewService(logger, repo)
+		service := NewService(repo)
 		handler := NewHandler(logger, validator, service)
 		userID := "user-123"
 		exerciseID := int32(7)
-		repo.On("GetExercise", mock.Anything, exerciseID, userID).Return(db.Exercise{}, errors.New("SQL password=secret"))
+		repo.On("GetExercise", mock.Anything, exerciseID, userID).Return(errors.New("SQL password=secret"))
 		body := []byte(`{"mode":"manual"}`)
 		ctx := context.WithValue(context.Background(), user.UserIDKey, userID)
 		req := httptest.NewRequest(http.MethodPatch, "/api/exercises/7/historical-1rm", bytes.NewBuffer(body)).WithContext(ctx)
@@ -157,7 +157,7 @@ func TestExerciseHandler_UpdateExerciseHistorical1RM(t *testing.T) {
 
 	t.Run("validation_error_bad_mode", func(t *testing.T) {
 		repo := new(MockExerciseRepository)
-		service := NewService(logger, repo)
+		service := NewService(repo)
 		handler := NewHandler(logger, validator, service)
 
 		userID := "user-123"
@@ -175,7 +175,7 @@ func TestExerciseHandler_UpdateExerciseHistorical1RM(t *testing.T) {
 
 	t.Run("unknown_request_field", func(t *testing.T) {
 		repo := new(MockExerciseRepository)
-		service := NewService(logger, repo)
+		service := NewService(repo)
 		handler := NewHandler(logger, validator, service)
 
 		userID := "user-123"

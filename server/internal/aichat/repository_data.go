@@ -373,7 +373,7 @@ func (r *repository) exerciseStatsTrendRows(ctx context.Context, userID string, 
 		cutoff = civilDate(&start)
 	}
 	rows, err := r.queries.GetExerciseMetricsHistoryRawAll(ctx, db.GetExerciseMetricsHistoryRawAllParams{
-		UserID: userID, ExerciseID: exerciseID, UseDateIntent: true, Timezone: textToPg(day.Location().String()), SinceDay: cutoff,
+		UserID: userID, ExerciseID: exerciseID, Timezone: textToPg(day.Location().String()), SinceDay: cutoff,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("get exercise metrics for ai chat: %w", err)

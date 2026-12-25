@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 
@@ -61,7 +60,6 @@ type userService interface {
 }
 
 type Service struct {
-	logger      *slog.Logger
 	queries     *db.Queries
 	pool        *pgxpool.Pool
 	userService userService
@@ -90,7 +88,6 @@ type SeedConversationResponse struct {
 }
 
 func NewService(
-	logger *slog.Logger,
 	queries *db.Queries,
 	pool *pgxpool.Pool,
 	userService userService,
@@ -99,7 +96,6 @@ func NewService(
 	displayName string,
 ) *Service {
 	return &Service{
-		logger:      logger,
 		queries:     queries,
 		pool:        pool,
 		userService: userService,
@@ -216,10 +212,6 @@ func (s *Service) SeedConversation(
 	return &SeedConversationResponse{
 		ConversationID: conversationRow.ID,
 	}, nil
-}
-
-func (s *Service) UserID() string {
-	return s.userID
 }
 
 func (s *Service) ensureLocalUserAccess(ctx context.Context) error {

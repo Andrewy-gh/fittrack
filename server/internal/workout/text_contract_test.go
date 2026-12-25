@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	db "github.com/Andrewy-gh/fittrack/server/internal/database"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
 	"github.com/go-playground/validator/v10"
 	"github.com/stretchr/testify/mock"
@@ -51,7 +50,7 @@ func TestWorkoutHandler_UnicodeTextBoundaries(t *testing.T) {
 							if method == http.MethodPost {
 								repo.On("SaveWorkoutWithID", mock.Anything, mock.Anything, "mobile-audit").Return(int32(1), nil)
 							} else {
-								repo.On("GetWorkout", mock.Anything, int32(1), "mobile-audit").Return(db.Workout{ID: 1}, nil)
+								repo.On("GetWorkout", mock.Anything, int32(1), "mobile-audit").Return(nil)
 								repo.On("UpdateWorkout", mock.Anything, int32(1), mock.Anything, "mobile-audit").Return(nil)
 							}
 						}

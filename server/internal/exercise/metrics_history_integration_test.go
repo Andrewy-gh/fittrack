@@ -23,7 +23,7 @@ func TestExerciseRepository_GetExerciseMetricsHistory_PreservesSameDaySessions(t
 	defer cleanup()
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	repo := NewRepository(logger, db.New(pool), pool)
+	repo := NewRepository(logger, db.New(pool))
 
 	userID := exerciseTestUserA
 	exerciseID := setupTestExercise(t, pool, userID, "Bench Press")
@@ -44,8 +44,8 @@ func TestExerciseRepository_GetExerciseMetricsHistory_PreservesSameDaySessions(t
 		time.Date(2026, 3, 24, 18, 0, 0, 0, time.UTC),
 	)
 
-	insertMetricsHistorySet(t, ctx, pool, userID, exerciseID, workoutA, 185, 5, 925)
-	insertMetricsHistorySet(t, ctx, pool, userID, exerciseID, workoutB, 205, 3, 615)
+	insertMetricsHistorySet(t, ctx, pool, userID, exerciseID, workoutA, 185, 5)
+	insertMetricsHistorySet(t, ctx, pool, userID, exerciseID, workoutB, 205, 3)
 
 	points, bucket, err := repo.GetExerciseMetricsHistory(ctx, exerciseID, userID)
 	require.NoError(t, err)
@@ -71,15 +71,15 @@ func TestExerciseRepository_GetExerciseMetricsHistory_IncludesFirstRecordedSessi
 	defer cleanup()
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	repo := NewRepository(logger, db.New(pool), pool)
+	repo := NewRepository(logger, db.New(pool))
 	userID := exerciseTestUserA
 	exerciseID := setupTestExercise(t, pool, userID, "Deadlift")
 	ctx := testutils.SetTestUserContext(context.Background(), t, pool, userID)
 
 	firstWorkout := insertMetricsHistoryWorkout(t, ctx, pool, userID, time.Date(2024, 1, 1, 8, 0, 0, 0, time.UTC))
 	latestWorkout := insertMetricsHistoryWorkout(t, ctx, pool, userID, time.Date(2026, 3, 24, 8, 0, 0, 0, time.UTC))
-	insertMetricsHistorySet(t, ctx, pool, userID, exerciseID, firstWorkout, 185, 5, 925)
-	insertMetricsHistorySet(t, ctx, pool, userID, exerciseID, latestWorkout, 225, 3, 675)
+	insertMetricsHistorySet(t, ctx, pool, userID, exerciseID, firstWorkout, 185, 5)
+	insertMetricsHistorySet(t, ctx, pool, userID, exerciseID, latestWorkout, 225, 3)
 
 	points, _, err := repo.GetExerciseMetricsHistory(ctx, exerciseID, userID)
 	require.NoError(t, err)
@@ -120,7 +120,6 @@ func insertMetricsHistorySet(
 	workoutID int32,
 	weight float64,
 	reps int32,
-	volume float64,
 ) {
 	t.Helper()
 
@@ -136,18 +135,4 @@ func insertMetricsHistorySet(
 		userID,
 	)
 	require.NoError(t, err)
-
-	// Sanity check the inserted volume footprint so the session metric is non-zero.
-	var totalVolume float64
-	err = pool.QueryRow(
-		ctx,
-		`SELECT COALESCE(SUM(COALESCE(weight, 0) * reps), 0)::float8
-		FROM "set"
-		WHERE workout_id = $1 AND exercise_id = $2 AND user_id = $3`,
-		workoutID,
-		exerciseID,
-		userID,
-	).Scan(&totalVolume)
-	require.NoError(t, err)
-	assert.InDelta(t, volume, totalVolume, 0.001)
 }

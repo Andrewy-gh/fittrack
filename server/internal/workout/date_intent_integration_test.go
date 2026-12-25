@@ -28,7 +28,7 @@ func TestWorkoutDateIntentReadProjectionHTTP(t *testing.T) {
 	defer cleanup()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	queries := db.New(pool)
-	handler := NewHandler(logger, validator.New(), NewService(logger, NewRepository(logger, queries, pool, exercise.NewRepository(logger, queries, pool))))
+	handler := NewHandler(logger, validator.New(), NewService(logger, NewRepository(logger, queries, pool, exercise.NewRepository(logger, queries))))
 	ctx := user.WithContext(context.Background(), "test-user-a")
 	for _, tc := range []struct{ name, intent string }{
 		{"legacy", ""},
@@ -75,7 +75,7 @@ func TestWorkoutDateIntentReadProjectionHTTP(t *testing.T) {
 	}
 	var exerciseID int32
 	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM exercise WHERE name='Read intent' AND user_id='test-user-a'`).Scan(&exerciseID))
-	exercises := exercise.NewService(logger, exercise.NewRepository(logger, queries, pool))
+	exercises := exercise.NewService(exercise.NewRepository(logger, queries))
 	history, err := exercises.GetExerciseWithSets(ctx, exerciseID)
 	require.NoError(t, err)
 	recent, err := exercises.GetRecentSetsForExercise(ctx, exerciseID)
@@ -105,7 +105,7 @@ func TestWorkoutDateIntentHTTPPersistence(t *testing.T) {
 	var log bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&log, nil))
 	queries := db.New(pool)
-	handler := NewHandler(logger, validator.New(), NewService(logger, NewRepository(logger, queries, pool, exercise.NewRepository(logger, queries, pool))))
+	handler := NewHandler(logger, validator.New(), NewService(logger, NewRepository(logger, queries, pool, exercise.NewRepository(logger, queries))))
 	const owner, other = "test-user-a", "test-user-b"
 	ctx := user.WithContext(context.Background(), owner)
 	exercises := `"exercises":[{"name":"Intent exercise","sets":[{"reps":1,"setType":"working"}]}]`

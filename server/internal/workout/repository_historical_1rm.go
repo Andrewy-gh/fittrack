@@ -36,10 +36,6 @@ func updateHistorical1rmFromWorkout(ctx context.Context, qtx *db.Queries, workou
 	return nil
 }
 
-func (wr *workoutRepository) updateHistorical1rmFromWorkout(ctx context.Context, qtx *db.Queries, workoutID int32, userID string) error {
-	return updateHistorical1rmFromWorkout(ctx, qtx, workoutID, userID)
-}
-
 func (wr *workoutRepository) recomputeHistorical1rmForExercisesSourcedFromWorkout(ctx context.Context, qtx *db.Queries, workoutID int32, userID string) error {
 	exerciseIDs, err := qtx.ListExercisesWithHistorical1RMSourceWorkout(ctx, db.ListExercisesWithHistorical1RMSourceWorkoutParams{
 		UserID: userID,

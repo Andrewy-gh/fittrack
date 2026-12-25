@@ -17,7 +17,7 @@ import (
 )
 
 // MARK: insertWorkout
-func insertWorkout(ctx context.Context, qtx *db.Queries, workout PGWorkoutData, userID string) (db.Workout, error) {
+func insertWorkout(ctx context.Context, qtx *db.Queries, workout PGWorkoutData, userID string) (int32, error) {
 	workoutID, err := qtx.CreateWorkout(ctx, db.CreateWorkoutParams{
 		DurationSeconds: workout.DurationSeconds,
 		Date:            workout.Date,
@@ -28,18 +28,10 @@ func insertWorkout(ctx context.Context, qtx *db.Queries, workout PGWorkoutData, 
 		CalendarDate:    workout.CalendarDate,
 	})
 	if err != nil {
-		return db.Workout{}, fmt.Errorf("failed to create workout: %w", err)
+		return 0, fmt.Errorf("failed to create workout: %w", err)
 	}
 
-	// Create Workout from returned ID
-	return db.Workout{
-		ID:              workoutID,
-		DurationSeconds: workout.DurationSeconds,
-		Date:            workout.Date,
-		Notes:           workout.Notes,
-		WorkoutFocus:    workout.WorkoutFocus,
-		UserID:          userID,
-	}, nil
+	return workoutID, nil
 }
 
 // MARK: getOrCreateExercises

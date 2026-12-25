@@ -37,7 +37,7 @@ func TestExerciseHandler_GetExerciseWithSets_ZeroSetsResponseShapeRegression(t *
 		mockRepo.On("GetExerciseWithSets", mock.Anything, exerciseID, userID).Return(([]db.GetExerciseWithSetsRow)(nil), nil)
 
 		logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-		handler := NewHandler(logger, validator.New(), NewService(logger, mockRepo))
+		handler := NewHandler(logger, validator.New(), NewService(mockRepo))
 
 		req := httptest.NewRequest(http.MethodGet, "/api/exercises/99", nil)
 		req = req.WithContext(context.WithValue(context.Background(), user.UserIDKey, userID))

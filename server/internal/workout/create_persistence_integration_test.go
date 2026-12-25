@@ -24,7 +24,7 @@ func TestWorkoutService_CreateWorkoutPersistence(t *testing.T) {
 	ctx := user.WithContext(context.Background(), owner)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	queries := db.New(pool)
-	exercises := exercise.NewRepository(logger, queries, pool)
+	exercises := exercise.NewRepository(logger, queries)
 	service := NewService(logger, NewRepository(logger, queries, pool, exercises))
 
 	press, err := exercises.GetOrCreateExerciseTx(ctx, queries, "Persistence press", owner)

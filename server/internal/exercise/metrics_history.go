@@ -39,7 +39,7 @@ func (es *ExerciseService) GetExerciseMetricsHistory(ctx context.Context, exerci
 		return nil, &apperrors.Unauthorized{Resource: "exercise", UserID: ""}
 	}
 
-	_, err := es.repo.GetExercise(ctx, exerciseID, userID)
+	err := es.repo.GetExercise(ctx, exerciseID, userID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, &apperrors.NotFound{Resource: "exercise", ID: fmt.Sprintf("%d", exerciseID)}
 	}

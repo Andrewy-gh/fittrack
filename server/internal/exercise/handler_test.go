@@ -40,9 +40,9 @@ type MockExerciseRepository struct {
 	mock.Mock
 }
 
-func (m *MockExerciseRepository) GetExercise(ctx context.Context, id int32, userID string) (db.Exercise, error) {
+func (m *MockExerciseRepository) GetExercise(ctx context.Context, id int32, userID string) error {
 	args := m.Called(ctx, id, userID)
-	return args.Get(0).(db.Exercise), args.Error(1)
+	return args.Error(0)
 }
 
 func (m *MockExerciseRepository) GetExerciseDetail(ctx context.Context, id int32, userID string) (db.GetExerciseDetailRow, error) {
@@ -102,12 +102,6 @@ func TestExerciseReadRoutesRejectInvalidIDs(t *testing.T) {
 	}
 }
 
-func TestMain(m *testing.M) {
-	// Run tests
-	code := m.Run()
-	os.Exit(code)
-}
-
 // Add this function to help with test assertions
 func assertJSONError(t *testing.T, w *httptest.ResponseRecorder, expectedError string) {
 	var resp errorResponse
@@ -134,8 +128,8 @@ func TestExerciseHandlerRLSIntegration(t *testing.T) {
 	queries := db.New(pool)
 
 	// Initialize repository and service
-	exerciseRepo := NewRepository(logger, queries, pool)
-	exerciseService := NewService(logger, exerciseRepo)
+	exerciseRepo := NewRepository(logger, queries)
+	exerciseService := NewService(exerciseRepo)
 	handler := NewHandler(logger, validator, exerciseService)
 
 	// Test data
@@ -526,10 +520,6 @@ func setupTestDatabase(t *testing.T) (*pgxpool.Pool, func()) {
 	// Setup users table entries
 	setupTestUsers(t, pool)
 
-	// Backfill order columns for existing test data if they exist
-	// This ensures tests work with both old and new database schemas
-	backfillOrderColumnsForTests(t, pool)
-
 	return pool, func() {
 		cleanupTestData(t, pool)
 		pool.Close()
@@ -667,20 +657,5 @@ func cleanupTestData(t *testing.T, pool *pgxpool.Pool) {
 		if err != nil {
 			t.Logf("Warning: Failed to re-enable RLS on %s after cleanup: %v", table, err)
 		}
-	}
-}
-
-func backfillOrderColumnsForTests(t *testing.T, pool *pgxpool.Pool) {
-	t.Helper()
-	ctx := context.Background()
-
-	// Backfill order columns for all test users
-	// This ensures tests work whether or not the migration has been applied
-	for _, userID := range exerciseTestUsers {
-		// Set user context for RLS
-		ctxUser := testutils.SetTestUserContext(ctx, t, pool, userID)
-
-		// Backfill order columns for this user
-		testutils.BackfillSetOrderColumns(ctxUser, t, pool, userID)
 	}
 }

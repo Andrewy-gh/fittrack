@@ -39,7 +39,7 @@ func TestStoredDraftAndWorkoutCreatePreserveContext(t *testing.T) {
 	require.NoError(t, err)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	queries := db.New(pool)
-	exerciseRepo := exercise.NewRepository(logger, queries, pool)
+	exerciseRepo := exercise.NewRepository(logger, queries)
 	chatRepo := NewRepository(logger, queries, pool)
 	access := new(mockFeatureAccessService)
 	access.On("HasCurrentUserFeatureAccess", mock.Anything, featureKeyAIChatbot).Return(true, nil)

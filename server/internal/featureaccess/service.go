@@ -73,10 +73,7 @@ func convertRows(rows []db.UserFeatureAccess) ([]FeatureAccessGrant, error) {
 			return nil, err
 		}
 
-		expiresAt, err := timePtrFromTimestamptz(row.ExpiresAt)
-		if err != nil {
-			return nil, err
-		}
+		expiresAt := timePtrFromTimestamptz(row.ExpiresAt)
 
 		grants = append(grants, FeatureAccessGrant{
 			FeatureKey:      row.FeatureKey,
@@ -99,13 +96,13 @@ func timeFromTimestamptz(ts pgtype.Timestamptz) (time.Time, error) {
 	return ts.Time.UTC(), nil
 }
 
-func timePtrFromTimestamptz(ts pgtype.Timestamptz) (*time.Time, error) {
+func timePtrFromTimestamptz(ts pgtype.Timestamptz) *time.Time {
 	if !ts.Valid {
-		return nil, nil
+		return nil
 	}
 
 	utc := ts.Time.UTC()
-	return &utc, nil
+	return &utc
 }
 
 func textPtr(txt pgtype.Text) *string {

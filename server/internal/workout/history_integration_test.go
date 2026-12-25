@@ -25,9 +25,9 @@ func TestHistoryAfterLastExerciseDeletion(t *testing.T) {
 	defer cleanup()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	queries := db.New(pool)
-	exerciseRepo := exercise.NewRepository(logger, queries, pool)
+	exerciseRepo := exercise.NewRepository(logger, queries)
 	handler := NewHandler(logger, validator.New(), NewService(logger, NewRepository(logger, queries, pool, exerciseRepo)))
-	exerciseHandler := exercise.NewHandler(logger, validator.New(), exercise.NewService(logger, exerciseRepo))
+	exerciseHandler := exercise.NewHandler(logger, validator.New(), exercise.NewService(exerciseRepo))
 	owner, other := "test-user-a", "test-user-b"
 	first := setupTestWorkout(t, pool, owner, "first")
 	second := setupTestWorkout(t, pool, owner, "second")

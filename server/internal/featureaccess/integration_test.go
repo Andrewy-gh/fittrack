@@ -30,7 +30,7 @@ func TestFeatureAccessIntegration(t *testing.T) {
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	queries := db.New(pool)
-	repo := NewRepository(logger, queries)
+	repo := NewRepository(queries)
 	service := NewService(logger, repo)
 
 	userID := "feature-access-user"
