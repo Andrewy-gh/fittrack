@@ -1,3 +1,4 @@
+import { createInMemoryWorkoutDraftStorage } from "../test/in-memory-workout-draft-storage";
 import { useField } from "@tanstack/react-form";
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -107,16 +108,7 @@ describe("useNewWorkoutFormWorkflow", () => {
   it.each([true, false])(
     "saves original chat text, edits and undo across reload (historical context: %s)",
     async (withContext) => {
-      const entries = new Map<string, string>();
-      const storage = createWorkoutDraftStorage({
-        getItem: (key) => entries.get(key) ?? null,
-        setItem: (key, value) => {
-          entries.set(key, value);
-        },
-        removeItem: (key) => {
-          entries.delete(key);
-        },
-      });
+      const storage = createInMemoryWorkoutDraftStorage();
       const snapshot = {
         exerciseName: "Pushups",
         recommendation: {

@@ -1,9 +1,8 @@
+import { resetDemoWorkoutList } from "../helpers/demo-workout-list";
 import { logLift } from "../helpers/log-lift";
 import { test, expect } from "@playwright/test";
 
 test.describe("Demo Mode - Workout Create", () => {
-  const lowerBodyWorkout = (page: import("@playwright/test").Page) =>
-    page.getByRole("link", { name: /lower body/i }).first();
   const exerciseCards = (page: import("@playwright/test").Page) =>
     page.getByTestId("new-workout-exercise-card");
   const addExercise = (page: import("@playwright/test").Page) =>
@@ -11,15 +10,7 @@ test.describe("Demo Mode - Workout Create", () => {
   const saveWorkout = (page: import("@playwright/test").Page) =>
     page.getByRole("button", { name: /^save$/i });
 
-  test.beforeEach(async ({ page }) => {
-    // Navigate first, then clear localStorage and reload to reinitialize demo data
-    await page.goto("/workouts");
-    await page.evaluate(() => localStorage.clear());
-    await page.reload();
-
-    // Wait for demo data to be initialized and workouts to be visible
-    await expect(lowerBodyWorkout(page)).toBeVisible({ timeout: 5000 });
-  });
+  test.beforeEach(({ page }) => resetDemoWorkoutList(page, 5000));
 
   test("should navigate to new workout page", async ({ page }) => {
     await page.getByRole("link", { name: /new workout/i }).click();

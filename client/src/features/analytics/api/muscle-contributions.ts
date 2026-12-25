@@ -1,10 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
-import { client } from "@/client/client.gen";
-import type {
-  WorkoutMuscleContributions,
-  GetAnalyticsMuscleContributionsResponses,
-} from "@/client/types.gen";
-import type { ApiError } from "@/lib/errors";
+import { getAnalyticsMuscleContributions } from "@/client/sdk.gen";
+import type { WorkoutMuscleContributions } from "@/client/types.gen";
 import "@/lib/api/client-config";
 
 /** Server-generated muscle contribution summary. */
@@ -17,12 +13,7 @@ export function muscleContributionsQueryOptions(
   return queryOptions({
     queryKey: ["muscle-contributions", userId, startDate, timezone],
     queryFn: async ({ signal }) => {
-      const response = await client.get<
-        GetAnalyticsMuscleContributionsResponses,
-        ApiError,
-        true
-      >({
-        url: "/analytics/muscle-contributions",
+      const response = await getAnalyticsMuscleContributions({
         query: { startDate, timezone },
         signal,
         throwOnError: true,

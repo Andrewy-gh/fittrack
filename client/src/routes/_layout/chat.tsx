@@ -1,3 +1,4 @@
+import { parseConversationId } from "@/features/chat/utils/parse-conversation-id";
 import { createFileRoute } from "@tanstack/react-router";
 import { ChatPage } from "@/features/chat/pages/chat-page";
 
@@ -37,19 +38,6 @@ function RouteComponent() {
 
 function normalizeCreateChatSearchValue(value: unknown): true | undefined {
   return value === true || value === "true" ? true : undefined;
-}
-
-function parseConversationId(value?: string): number | null {
-  if (!value) {
-    return null;
-  }
-
-  const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed <= 0) {
-    return null;
-  }
-
-  return parsed;
 }
 
 function normalizeConversationSearchValue(value: unknown): string | undefined {

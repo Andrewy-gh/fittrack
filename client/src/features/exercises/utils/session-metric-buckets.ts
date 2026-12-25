@@ -9,10 +9,6 @@ type SessionMetricPoint = {
   workout_id?: number;
 };
 
-export function getSessionMetricBucket(range: RangeType) {
-  return range === "Y" ? "month" : range === "6M" ? "week" : "day";
-}
-
 export function buildSessionMetricChartData<T extends SessionMetricPoint>(
   points: T[],
   range: RangeType,

@@ -16,37 +16,24 @@ export const Route = createFileRoute("/_layout/analytics")({
 
     if (user) {
       clearDemoData();
-      await Promise.all([
-        context.queryClient.query({
-          ...getExerciseListQueryOptions(user),
-          staleTime: Infinity,
-        }),
-        context.queryClient.query({
-          ...getWorkoutContributionQueryOptions(user),
-          staleTime: Infinity,
-        }),
-        context.queryClient.query({
-          ...getWorkoutsFocusQueryOptions(user),
-          staleTime: Infinity,
-        }),
-      ]);
     } else {
       initializeDemoData();
-      await Promise.all([
-        context.queryClient.query({
-          ...getExerciseListQueryOptions(user),
-          staleTime: Infinity,
-        }),
-        context.queryClient.query({
-          ...getWorkoutContributionQueryOptions(user),
-          staleTime: Infinity,
-        }),
-        context.queryClient.query({
-          ...getWorkoutsFocusQueryOptions(user),
-          staleTime: Infinity,
-        }),
-      ]);
     }
+
+    await Promise.all([
+      context.queryClient.query({
+        ...getExerciseListQueryOptions(user),
+        staleTime: Infinity,
+      }),
+      context.queryClient.query({
+        ...getWorkoutContributionQueryOptions(user),
+        staleTime: Infinity,
+      }),
+      context.queryClient.query({
+        ...getWorkoutsFocusQueryOptions(user),
+        staleTime: Infinity,
+      }),
+    ]);
   },
   component: RouteComponent,
 });

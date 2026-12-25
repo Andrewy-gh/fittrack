@@ -1,3 +1,4 @@
+import { getHistoricalRangeBucket } from "@/components/charts/historical-range-timeline";
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -11,7 +12,6 @@ import { exerciseMetricsHistoryQueryOptions } from "@/features/exercises/api/exe
 import { computeDemoMetricsHistory } from "@/features/exercises/utils/metrics-history";
 import {
   buildSessionMetricChartData,
-  getSessionMetricBucket,
   type SessionMetricAggregation,
 } from "@/features/exercises/utils/session-metric-buckets";
 import { RangeSelector } from "@/components/charts/chart-bar-vol.components";
@@ -24,13 +24,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 function hasWeightedMetrics(
   points: ExerciseExerciseMetricsHistoryPoint[],
 ): boolean {
-  return points.some(
-    (point) =>
-      (point.session_best_e1rm ?? 0) > 0 ||
-      (point.session_avg_e1rm ?? 0) > 0 ||
-      (point.session_avg_intensity ?? 0) > 0 ||
-      (point.session_best_intensity ?? 0) > 0 ||
-      (point.total_volume_working ?? 0) > 0,
+  return points.some((point) =>
+    CHART_CONFIGS.some(({ pick }) => pick(point) > 0),
   );
 }
 
@@ -184,7 +179,7 @@ function MetricChartsBody({
         title={activeConfig.title}
         description={activeConfig.description}
         range={range}
-        bucket={getSessionMetricBucket(range)}
+        bucket={getHistoricalRangeBucket(range)}
         data={activeData}
         unit={activeConfig.unit}
         onWorkoutClick={onWorkoutClick}

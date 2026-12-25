@@ -417,6 +417,34 @@ function WorkoutExerciseCardContent({
     ? { "--wiggle-index": exerciseIndex }
     : undefined;
 
+  const name = (
+    <div className="min-w-0">
+      <span className="text-sm font-medium">{exercise.name}</span>
+      {renderNameSupplement?.(exercise)}
+    </div>
+  );
+  const stats = (
+    <>
+      <div>
+        <div className="text-lg font-bold text-card-foreground">
+          {exercise.sets.length}
+        </div>
+        <div className="text-sm font-semibold uppercase tracking-tight text-muted-foreground">
+          sets
+        </div>
+      </div>
+
+      <div className="flex items-end gap-4">
+        <div className="text-right">
+          <div className="text-lg font-bold text-card-foreground">{amount}</div>
+          <div className="text-sm font-semibold uppercase tracking-tight text-muted-foreground">
+            {unit}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+
   return (
     <Card
       className={cn(
@@ -432,12 +460,7 @@ function WorkoutExerciseCardContent({
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-3">
             {isReorderMode ? (
-              <div className="mb-2 flex min-w-0 items-center gap-2">
-                <div className="min-w-0">
-                  <span className="text-sm font-medium">{exercise.name}</span>
-                  {renderNameSupplement?.(exercise)}
-                </div>
-              </div>
+              <div className="mb-2 flex min-w-0 items-center gap-2">{name}</div>
             ) : (
               <button
                 type="button"
@@ -447,10 +470,7 @@ function WorkoutExerciseCardContent({
                 className="mb-2 flex min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 onClick={onOpenExercise}
               >
-                <div className="min-w-0">
-                  <span className="text-sm font-medium">{exercise.name}</span>
-                  {renderNameSupplement?.(exercise)}
-                </div>
+                {name}
               </button>
             )}
             {isReorderMode ? (
@@ -493,27 +513,7 @@ function WorkoutExerciseCardContent({
 
           <div className="flex items-end justify-between gap-3">
             {isReorderMode ? (
-              <>
-                <div>
-                  <div className="text-lg font-bold text-card-foreground">
-                    {exercise.sets.length}
-                  </div>
-                  <div className="text-sm font-semibold uppercase tracking-tight text-muted-foreground">
-                    sets
-                  </div>
-                </div>
-
-                <div className="flex items-end gap-4">
-                  <div className="text-right">
-                    <div className="text-lg font-bold text-card-foreground">
-                      {amount}
-                    </div>
-                    <div className="text-sm font-semibold uppercase tracking-tight text-muted-foreground">
-                      {unit}
-                    </div>
-                  </div>
-                </div>
-              </>
+              stats
             ) : (
               <button
                 type="button"
@@ -521,25 +521,7 @@ function WorkoutExerciseCardContent({
                 className="flex w-full items-end justify-between gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 onClick={onOpenExercise}
               >
-                <div>
-                  <div className="text-lg font-bold text-card-foreground">
-                    {exercise.sets.length}
-                  </div>
-                  <div className="text-sm font-semibold uppercase tracking-tight text-muted-foreground">
-                    sets
-                  </div>
-                </div>
-
-                <div className="flex items-end gap-4">
-                  <div className="text-right">
-                    <div className="text-lg font-bold text-card-foreground">
-                      {amount}
-                    </div>
-                    <div className="text-sm font-semibold uppercase tracking-tight text-muted-foreground">
-                      {unit}
-                    </div>
-                  </div>
-                </div>
+                {stats}
               </button>
             )}
           </div>

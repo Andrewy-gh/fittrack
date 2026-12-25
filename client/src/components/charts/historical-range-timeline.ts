@@ -32,7 +32,7 @@ type HistoricalRangeTimelineOptions<T> = {
 const toIsoDate = (date: Date) => format(date, "yyyy-MM-dd");
 const monday = (date: Date) => startOfWeek(date, { weekStartsOn: 1 });
 
-function getBucket(range: RangeType): HistoricalBucket {
+export function getHistoricalRangeBucket(range: RangeType): HistoricalBucket {
   return range === "Y" ? "month" : range === "6M" ? "week" : "day";
 }
 
@@ -100,7 +100,7 @@ export function buildHistoricalRangeTimeline<T>({
   dateOf,
   today = new Date(),
 }: HistoricalRangeTimelineOptions<T>): HistoricalRangeTimeline<T> {
-  const bucket = getBucket(range);
+  const bucket = getHistoricalRangeBucket(range);
   const todayStart = new Date(
     today.getFullYear(),
     today.getMonth(),

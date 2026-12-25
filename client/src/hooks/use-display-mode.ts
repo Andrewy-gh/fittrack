@@ -14,7 +14,7 @@ function isIosStandalone() {
   return "standalone" in navigator && navigator.standalone === true;
 }
 
-function getDisplayMode(): DisplayMode {
+export function getDisplayMode(): DisplayMode {
   return isStandaloneDisplayMode() || isIosStandalone() ? "pwa" : "web";
 }
 

@@ -1,22 +1,16 @@
+import {
+  lowerBodyWorkout,
+  resetDemoWorkoutList,
+} from "../helpers/demo-workout-list";
 import { test, expect } from "@playwright/test";
 
 test.describe("Demo Mode - Workout Edit", () => {
-  const lowerBodyWorkout = (page: import("@playwright/test").Page) =>
-    page.getByRole("link", { name: /lower body/i }).first();
   const exerciseCards = (page: import("@playwright/test").Page) =>
     page.getByTestId("edit-workout-exercise-card");
   const saveWorkout = (page: import("@playwright/test").Page) =>
     page.getByRole("button", { name: /^save$/i });
 
-  test.beforeEach(async ({ page }) => {
-    // Navigate first, then clear localStorage and reload to reinitialize demo data
-    await page.goto("/workouts");
-    await page.evaluate(() => localStorage.clear());
-    await page.reload();
-
-    // Wait for demo data to be initialized and workouts to be visible
-    await expect(lowerBodyWorkout(page)).toBeVisible({ timeout: 5000 });
-  });
+  test.beforeEach(({ page }) => resetDemoWorkoutList(page, 5000));
 
   test("loads an existing workout, saves edits, and shows them after reload", async ({
     page,

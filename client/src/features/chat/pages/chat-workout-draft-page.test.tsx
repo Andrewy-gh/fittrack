@@ -12,6 +12,7 @@ import {
   mockGetConversation,
   mockNavigate,
   mockSaveLatestWorkoutDraft,
+  mockCompletedStream,
   mockStreamMessage,
   mockToastSuccess,
   resetChatRouteMocks,
@@ -255,36 +256,9 @@ describe("ChatRouteComponent", () => {
           regeneratedDraft,
         ),
       );
-    mockStreamMessage.mockImplementation(
-      async (
-        _conversationId: number,
-        _prompt: string,
-        options?: {
-          onStart?: (event: Record<string, unknown>) => void;
-          onDone?: (event: Record<string, unknown>) => void;
-        },
-      ) => {
-        options?.onStart?.({
-          type: "start",
-          message_id: 72,
-        });
-        options?.onDone?.({
-          type: "done",
-          message_id: 72,
-          text: "I put together a structured workout draft for you.",
-          workout_draft: regeneratedDraft,
-        });
-
-        return {
-          doneEvent: {
-            type: "done",
-            message_id: 72,
-            text: "I put together a structured workout draft for you.",
-            workout_draft: regeneratedDraft,
-          },
-          endedWithError: false,
-        };
-      },
+    mockCompletedStream(
+      "I put together a structured workout draft for you.",
+      regeneratedDraft,
     );
 
     render(<ChatRouteComponent />);

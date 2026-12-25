@@ -1,16 +1,11 @@
+import {
+  lowerBodyWorkout,
+  resetDemoWorkoutList,
+} from "../helpers/demo-workout-list";
 import { test, expect } from "@playwright/test";
 
 test.describe("Demo Mode - Workout Detail", () => {
-  const lowerBodyWorkout = (page: import("@playwright/test").Page) =>
-    page.getByRole("link", { name: /lower body/i }).first();
-
-  test.beforeEach(async ({ page }) => {
-    await page.goto("/workouts");
-    await page.evaluate(() => localStorage.clear());
-    await page.reload();
-    // The route seeds demo storage after the document load event.
-    await expect(lowerBodyWorkout(page)).toBeVisible();
-  });
+  test.beforeEach(({ page }) => resetDemoWorkoutList(page));
 
   test("should display workout details", async ({ page }) => {
     await lowerBodyWorkout(page).click();

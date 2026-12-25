@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  buildSessionMetricChartData,
-  getSessionMetricBucket,
-} from "./session-metric-buckets";
+import { getHistoricalRangeBucket } from "@/components/charts/historical-range-timeline";
+import { buildSessionMetricChartData } from "./session-metric-buckets";
 
 const today = new Date(2026, 2, 24);
 const points = [
@@ -13,8 +11,8 @@ const points = [
 
 describe("session metric buckets", () => {
   it("uses monthly and weekly buckets for the long ranges", () => {
-    expect(getSessionMetricBucket("Y")).toBe("month");
-    expect(getSessionMetricBucket("6M")).toBe("week");
+    expect(getHistoricalRangeBucket("Y")).toBe("month");
+    expect(getHistoricalRangeBucket("6M")).toBe("week");
   });
 
   it("combines sessions into weekly bars for six months", () => {

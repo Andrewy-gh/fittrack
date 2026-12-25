@@ -1,3 +1,8 @@
+import {
+  getFromStorage,
+  parseWithSchema,
+  setInStorage,
+} from "./storage-values";
 import type { StoredSet } from "./types";
 import { STORAGE_KEYS } from "./types";
 import * as v from "valibot";
@@ -9,8 +14,6 @@ type Historical1RmEntry = {
 };
 
 type Historical1RmMap = Record<string, Historical1RmEntry>;
-
-type StorageParser<T> = (input: unknown) => T | null;
 
 const StoredSetSchema = v.object({
   id: v.number(),
@@ -34,40 +37,12 @@ const Historical1RmEntrySchema = v.object({
 const StoredSetsSchema = v.array(StoredSetSchema);
 const Historical1RmMapSchema = v.record(v.string(), Historical1RmEntrySchema);
 
-function parseWithSchema<
-  TSchema extends v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>,
->(schema: TSchema, input: unknown): v.InferOutput<TSchema> | null {
-  const result = v.safeParse(schema, input);
-  return result.success ? result.output : null;
-}
-
 function parseStoredSets(input: unknown): StoredSet[] | null {
   return parseWithSchema(StoredSetsSchema, input);
 }
 
 function parseHistorical1RmMap(input: unknown): Historical1RmMap | null {
   return parseWithSchema(Historical1RmMapSchema, input);
-}
-
-function getFromStorage<T>(
-  key: string,
-  defaultValue: T,
-  parseStoredValue: StorageParser<T>,
-): T {
-  if (typeof window === "undefined") return defaultValue;
-  const stored = localStorage.getItem(key);
-  if (!stored) return defaultValue;
-  try {
-    const parsed: unknown = JSON.parse(stored);
-    return parseStoredValue(parsed) ?? defaultValue;
-  } catch {
-    return defaultValue;
-  }
-}
-
-function setInStorage<T>(key: string, value: T): void {
-  if (typeof window === "undefined") return;
-  localStorage.setItem(key, JSON.stringify(value));
 }
 
 function removeFromStorage(key: string): void {

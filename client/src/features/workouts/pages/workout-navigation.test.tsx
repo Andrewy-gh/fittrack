@@ -1,3 +1,4 @@
+import { createInMemoryWorkoutDraftStorage } from "../test/in-memory-workout-draft-storage";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -13,10 +14,7 @@ import { Toaster } from "sonner";
 import { afterEach, expect, it, vi } from "vitest";
 import { queryClient } from "@/lib/api/api";
 import "../test/preload-workout-fields";
-import {
-  createWorkoutDraftStorage,
-  workoutDraftStorage,
-} from "@/lib/local-storage";
+import { workoutDraftStorage } from "@/lib/local-storage";
 import { WorkoutDetailEditable } from "../components/workout-detail";
 import { NewWorkoutPage } from "./new-workout-page";
 import { EditWorkoutPage } from "./edit-workout-page";
@@ -264,16 +262,7 @@ it.each(["new", "edit"] as const)(
   async (page) => {
     vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    const entries = new Map<string, string>();
-    const draftStorage = createWorkoutDraftStorage({
-      getItem: (key) => entries.get(key) ?? null,
-      setItem: (key, value) => {
-        entries.set(key, value);
-      },
-      removeItem: (key) => {
-        entries.delete(key);
-      },
-    });
+    const draftStorage = createInMemoryWorkoutDraftStorage();
     draftStorage.save(workout, user.id);
     const root = createRootRoute();
     const path = page === "new" ? "/workouts/new" : "/workouts/$workoutId/edit";

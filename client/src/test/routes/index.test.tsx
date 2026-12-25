@@ -1,3 +1,4 @@
+import { getDisplayMode } from "@/hooks/use-display-mode";
 import type { CurrentUser } from "@stackframe/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,7 +15,7 @@ vi.mock("@/features/home/pages/home-page", () => ({
   HomePage: () => null,
 }));
 
-import { isStandalone, redirectPwaSignedInUser, Route } from "@/routes/index";
+import { redirectPwaSignedInUser, Route } from "@/routes/index";
 
 function setStandaloneDisplayMode(matches: boolean) {
   Object.defineProperty(window, "matchMedia", {
@@ -50,14 +51,14 @@ describe("index route PWA redirect", () => {
   });
 
   it("detects standalone mode from display-mode or iOS navigator state", () => {
-    expect(isStandalone()).toBe(false);
+    expect(getDisplayMode()).toBe("web");
 
     setStandaloneDisplayMode(true);
-    expect(isStandalone()).toBe(true);
+    expect(getDisplayMode()).toBe("pwa");
 
     setStandaloneDisplayMode(false);
     setIosStandalone(true);
-    expect(isStandalone()).toBe(true);
+    expect(getDisplayMode()).toBe("pwa");
   });
 
   it("redirects PWA logged-in users before the landing page renders", () => {

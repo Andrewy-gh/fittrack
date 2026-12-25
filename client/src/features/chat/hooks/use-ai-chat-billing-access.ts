@@ -60,6 +60,16 @@ export type AIChatBillingAccess = {
 
 const checkoutAccessRetryDelaysMs =
   import.meta.env.MODE === "test" ? [1, 1, 1, 1] : [1000, 2000, 4000, 8000];
+const checkoutPollRetryOptions = {
+  retry: checkoutAccessRetryDelaysMs.length,
+  retryDelay: (failureCount: number) =>
+    checkoutAccessRetryDelaysMs[
+      Math.min(
+        Math.max(failureCount - 1, 0),
+        checkoutAccessRetryDelaysMs.length - 1,
+      )
+    ],
+};
 const checkoutAccessAutoRefreshDelayMs =
   import.meta.env.MODE === "test" ? 25 : 5000;
 
@@ -265,14 +275,7 @@ export function useAIChatBillingAccess({
     ],
     queryFn: waitForCheckoutAccess,
     enabled: isSignedIn && shouldPollCheckoutAccess,
-    retry: checkoutAccessRetryDelaysMs.length,
-    retryDelay: (failureCount) =>
-      checkoutAccessRetryDelaysMs[
-        Math.min(
-          Math.max(failureCount - 1, 0),
-          checkoutAccessRetryDelaysMs.length - 1,
-        )
-      ],
+    ...checkoutPollRetryOptions,
   });
   const billingCancellationQuery = useQuery({
     queryKey: [
@@ -284,14 +287,7 @@ export function useAIChatBillingAccess({
     ],
     queryFn: waitForBillingCancellation,
     enabled: isSignedIn && shouldPollBillingCancellation,
-    retry: checkoutAccessRetryDelaysMs.length,
-    retryDelay: (failureCount) =>
-      checkoutAccessRetryDelaysMs[
-        Math.min(
-          Math.max(failureCount - 1, 0),
-          checkoutAccessRetryDelaysMs.length - 1,
-        )
-      ],
+    ...checkoutPollRetryOptions,
   });
 
   const checkoutMutation = useMutation({

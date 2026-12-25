@@ -140,16 +140,10 @@ export function useRenameExerciseMutation(isDemoMode: boolean) {
     onSuccess: (_, { path: { id } }) => {
       invalidateExerciseDetail(id);
     },
-    onError: () => {
-      // The edit dialog renders duplicate-name errors inline and other errors as a toast.
-    },
   });
   const demoMutation = useMutation({
     ...patchDemoExercisesByIdMutation(),
     meta: { skipGlobalErrorHandler: true },
-    onError: () => {
-      // The edit dialog owns the user-facing error message.
-    },
   });
 
   return isDemoMode ? demoMutation : apiMutation;

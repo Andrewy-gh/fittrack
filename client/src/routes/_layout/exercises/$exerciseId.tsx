@@ -24,22 +24,17 @@ export const Route = createFileRoute("/_layout/exercises/$exerciseId")({
     if (user) {
       // Authenticated: use API data
       clearDemoData();
-      void context.queryClient
-        .query({
-          ...getExerciseDetailQueryOptions(user, exerciseId),
-          staleTime: Infinity,
-        })
-        .catch(noop);
     } else {
       // Demo mode: use localStorage
       initializeDemoData();
-      void context.queryClient
-        .query({
-          ...getExerciseDetailQueryOptions(user, exerciseId),
-          staleTime: Infinity,
-        })
-        .catch(noop);
     }
+
+    void context.queryClient
+      .query({
+        ...getExerciseDetailQueryOptions(user, exerciseId),
+        staleTime: Infinity,
+      })
+      .catch(noop);
 
     return { exerciseId };
   },

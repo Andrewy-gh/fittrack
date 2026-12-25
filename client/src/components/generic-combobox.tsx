@@ -1,13 +1,11 @@
-import {
-  type ComponentProps,
-  type KeyboardEvent,
-  useRef,
-  useState,
-} from "react";
+import { type KeyboardEvent, useRef, useState } from "react";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { Button } from "@/components/ui/button";
-import { CommandAddItem } from "@/components/ui/command-add-item";
+import {
+  CommandAddItem,
+  type CommandItemTouchHandlers,
+} from "@/components/ui/command-add-item";
 import {
   Command,
   CommandEmpty,
@@ -36,15 +34,6 @@ import {
   updateTouchTapTracking,
 } from "@/lib/touch-activation";
 import { cn } from "@/lib/utils";
-
-type CommandItemTouchHandlers = Pick<
-  ComponentProps<typeof CommandItem>,
-  | "onClickCapture"
-  | "onTouchCancel"
-  | "onTouchEnd"
-  | "onTouchMove"
-  | "onTouchStart"
->;
 
 interface ComboboxProps<T extends { name: string }> {
   /** Array of options to display in the combobox */
@@ -114,8 +103,8 @@ function GenericList<T extends { name: string }>({
     }
   }
 
-  const touchActivationHandlers: CommandItemTouchHandlers = touchEnabled
-    ? {
+  const touchActivationHandlers = touchEnabled
+    ? ({
         onClickCapture: (event) => {
           if (!shouldSuppressTouchClick(event.currentTarget, event.timeStamp)) {
             return;
@@ -136,8 +125,8 @@ function GenericList<T extends { name: string }>({
         onTouchEnd: (event) => {
           activateTouchTap(event.currentTarget, event);
         },
-      }
-    : {};
+      } satisfies CommandItemTouchHandlers)
+    : undefined;
 
   return (
     <Command
@@ -195,7 +184,7 @@ function GenericList<T extends { name: string }>({
             <CommandAddItem
               query={query}
               onCreate={handleCreate}
-              touchEnabled={touchEnabled}
+              touchActivationHandlers={touchActivationHandlers}
             />
           )}
           {/* Select options */}
@@ -276,6 +265,24 @@ export function GenericCombobox<T extends { name: string }>({
     </Button>
   );
 
+  const list = (
+    <GenericList
+      options={options}
+      selected={selected}
+      query={query}
+      setQuery={setQuery}
+      canCreate={canCreate}
+      createError={createError}
+      allowCreate={allowCreate}
+      setOpen={setOpen}
+      onChange={onChange}
+      onCreate={onCreate}
+      inputAriaLabel={inputAriaLabel}
+      searchPlaceholder={searchPlaceholder}
+      touchEnabled={!isDesktop}
+    />
+  );
+
   if (isDesktop) {
     return (
       <Popover
@@ -287,21 +294,7 @@ export function GenericCombobox<T extends { name: string }>({
           className="w-full p-0"
           align="start"
         >
-          <GenericList
-            options={options}
-            selected={selected}
-            query={query}
-            setQuery={setQuery}
-            canCreate={canCreate}
-            createError={createError}
-            allowCreate={allowCreate}
-            setOpen={setOpen}
-            onChange={onChange}
-            onCreate={onCreate}
-            inputAriaLabel={inputAriaLabel}
-            searchPlaceholder={searchPlaceholder}
-            touchEnabled={false}
-          />
+          {list}
         </PopoverContent>
       </Popover>
     );
@@ -327,23 +320,7 @@ export function GenericCombobox<T extends { name: string }>({
         <DrawerDescription className="sr-only">
           Search and select an option.
         </DrawerDescription>
-        <div className="mt-4">
-          <GenericList
-            options={options}
-            selected={selected}
-            query={query}
-            setQuery={setQuery}
-            canCreate={canCreate}
-            createError={createError}
-            allowCreate={allowCreate}
-            setOpen={setOpen}
-            onChange={onChange}
-            onCreate={onCreate}
-            inputAriaLabel={inputAriaLabel}
-            searchPlaceholder={searchPlaceholder}
-            touchEnabled
-          />
-        </div>
+        <div className="mt-4">{list}</div>
       </DrawerContent>
     </Drawer>
   );
