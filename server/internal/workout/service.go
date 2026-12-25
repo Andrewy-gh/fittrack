@@ -124,15 +124,6 @@ func (ws *WorkoutService) GetWorkoutWithSets(ctx context.Context, id int32) (*Wo
 	return detail, nil
 }
 
-func (ws *WorkoutService) CreateWorkout(ctx context.Context, requestBody CreateWorkoutRequest) error {
-	_, err := ws.CreateWorkoutWithID(ctx, requestBody)
-	return err
-}
-
-func (ws *WorkoutService) CreateWorkoutWithID(ctx context.Context, requestBody CreateWorkoutRequest) (int32, error) {
-	return ws.createWorkout(ctx, CreateWorkoutHTTPBody{CreateWorkoutRequest: requestBody}, "")
-}
-
 // createWorkout saves one workout. saveKey, when set, identifies the draft being
 // saved, so an unchanged retry returns the workout from the first save.
 func (ws *WorkoutService) createWorkout(ctx context.Context, req CreateWorkoutHTTPBody, saveKey string) (int32, error) {

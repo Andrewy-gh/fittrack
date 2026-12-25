@@ -1,10 +1,13 @@
 package aichat
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -13,6 +16,7 @@ import (
 	"github.com/Andrewy-gh/fittrack/server/internal/recommendation"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
 	"github.com/Andrewy-gh/fittrack/server/internal/workout"
+	"github.com/go-playground/validator/v10"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
@@ -63,8 +67,19 @@ func TestStoredDraftAndWorkoutCreatePreserveContext(t *testing.T) {
 	require.NoError(t, err)
 	direct, err := chat.SaveLatestWorkoutDraft(ctx, conversation.ID, nil)
 	require.NoError(t, err)
-	importedID, err := workouts.CreateWorkoutWithID(ctx, draft)
-	require.NoError(t, err)
+	handler := workout.NewHandler(logger, validator.New(), workouts)
+	create := func(draft workout.CreateWorkoutRequest) *httptest.ResponseRecorder {
+		body, err := json.Marshal(draft)
+		require.NoError(t, err)
+		out := httptest.NewRecorder()
+		handler.CreateWorkout(out, httptest.NewRequest(http.MethodPost, "/api/workouts", bytes.NewReader(body)).WithContext(ctx))
+		return out
+	}
+	created := create(draft)
+	require.Equal(t, http.StatusOK, created.Code, created.Body.String())
+	var importedID int32
+	require.NoError(t, pool.QueryRow(ctx, `SELECT max(id) FROM workout WHERE user_id=$1`, owner).Scan(&importedID))
+	require.NotEqual(t, direct.WorkoutID, importedID)
 	directDetail, err := workouts.GetWorkoutWithSets(ctx, direct.WorkoutID)
 	require.NoError(t, err)
 	importedDetail, err := workouts.GetWorkoutWithSets(ctx, importedID)
@@ -104,8 +119,9 @@ func TestStoredDraftAndWorkoutCreatePreserveContext(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM workout WHERE user_id=$1`, owner).Scan(&beforeCount))
 	invalid := draft
 	invalid.Recommendations = []recommendation.Snapshot{{ExerciseName: snapshot.ExerciseName, Recommendation: recommendation.Result{ExerciseID: exerciseID + 100000, Readiness: "normal", Explanation: "Wrong owner or exercise", PolicyVersion: recommendation.PolicyVersion}}}
-	_, err = workouts.CreateWorkoutWithID(ctx, invalid)
-	require.ErrorIs(t, err, recommendation.ErrInvalidContext)
+	rejected := create(invalid)
+	require.Equal(t, http.StatusBadRequest, rejected.Code, rejected.Body.String())
+	require.Contains(t, rejected.Body.String(), recommendation.ErrInvalidContext.Error())
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM workout WHERE user_id=$1`, owner).Scan(&afterCount))
 	require.Equal(t, beforeCount, afterCount, "mismatched context must roll back the workout")
 }
