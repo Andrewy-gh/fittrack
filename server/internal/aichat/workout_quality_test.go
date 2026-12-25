@@ -33,6 +33,30 @@ func TestWorkoutDraftQualityVolume(t *testing.T) {
 		})
 	}
 
+	t.Run("removes the rest charged for the final set", func(t *testing.T) {
+		input := WorkoutGenerationToolInput{
+			FitnessGoal: "hypertrophy", Equipment: "full gym", SessionDuration: 89,
+			WorkoutFocus: "push", Injuries: "none",
+		}
+		warmup := draftWithWorkingSets("Pushups", 10, 1)
+		warmup.Sets[0].SetType = "warmup"
+		for _, tt := range []struct {
+			name      string
+			exercises []workout.ExerciseInput
+			want      float64
+		}{
+			{"final working set", []workout.ExerciseInput{warmup, draftWithWorkingSets("Bench Press", 10, 18)}, 44.25},
+			{"final warm-up", []workout.ExerciseInput{draftWithWorkingSets("Bench Press", 10, 18), warmup}, 44.75},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				draft := validDraftWithExercises(tt.exercises...)
+				if got := estimateWorkoutDurationMinutes(input, draft); got != tt.want {
+					t.Errorf("estimateWorkoutDurationMinutes() = %v, want %v", got, tt.want)
+				}
+			})
+		}
+	})
+
 	t.Run("duration scaling", func(t *testing.T) {
 		for _, tt := range []struct {
 			duration, want int
