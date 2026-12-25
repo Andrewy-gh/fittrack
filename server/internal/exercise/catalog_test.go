@@ -32,8 +32,8 @@ func TestCatalogLinkOwnershipAndHistory(t *testing.T) {
 	otherID := setupTestExercise(t, pool, exerciseTestUserB, "My custom press")
 	workoutID := insertMetricsHistoryWorkout(t, ctx, pool, exerciseTestUserA, time.Now().UTC())
 	insertMetricsHistorySet(t, ctx, pool, exerciseTestUserA, id, workoutID, 100, 5)
-	rm := 125.0
-	require.NoError(t, repo.SetExerciseHistorical1RM(ctx, id, &rm, &workoutID, exerciseTestUserA))
+	_, err := pool.Exec(ctx, `UPDATE exercise SET historical_1rm = 125, historical_1rm_source_workout_id = $1 WHERE id = $2`, workoutID, id)
+	require.NoError(t, err)
 	before, err := service.GetExerciseWithSets(ctx, id)
 	require.NoError(t, err)
 	require.Nil(t, before.Exercise.Catalog)

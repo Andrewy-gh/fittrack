@@ -44,6 +44,9 @@ func saveReformattedWorkoutTx(ctx context.Context, qtx *db.Queries, logger *slog
 		return 0, fmt.Errorf("failed to convert to PG types: %w", err)
 	}
 
+	if err := qtx.LockTrainingWrites(ctx, userID); err != nil {
+		return 0, fmt.Errorf("lock training writes: %w", err)
+	}
 	workoutID, err := insertWorkout(ctx, qtx, pgData.Workout, userID)
 	if err != nil {
 		logger.Error("failed to insert workout", "error", err)

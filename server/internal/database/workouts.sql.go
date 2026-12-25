@@ -459,6 +459,18 @@ func (q *Queries) ListWorkouts(ctx context.Context, userID string) ([]ListWorkou
 	return items, nil
 }
 
+const lockTrainingWrites = `-- name: LockTrainingWrites :exec
+SELECT pg_advisory_xact_lock(hashtextextended('fittrack.training:' || $1::text, 0))
+`
+
+// Serializes one owner's writes to workouts, sets, exercises and stored bests.
+// Take it before any row lock: these writes reach the same exercises in
+// different orders, and a stored best is read and rewritten from other rows.
+func (q *Queries) LockTrainingWrites(ctx context.Context, userID string) error {
+	_, err := q.db.Exec(ctx, lockTrainingWrites, userID)
+	return err
+}
+
 const renameWorkoutFocus = `-- name: RenameWorkoutFocus :execrows
 UPDATE workout
 SET workout_focus = $1::text, updated_at = NOW()

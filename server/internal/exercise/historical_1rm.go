@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	db "github.com/Andrewy-gh/fittrack/server/internal/database"
 	apperrors "github.com/Andrewy-gh/fittrack/server/internal/errors"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
 	"github.com/jackc/pgx/v5"
@@ -44,25 +45,47 @@ func (es *ExerciseService) UpdateExerciseHistorical1RM(ctx context.Context, id i
 
 	switch mode {
 	case "recompute":
-		best, err := es.repo.GetExerciseBestE1rmWithWorkout(ctx, id, userID)
-		switch {
-		case err == nil && best.E1rmOutOfRange:
-			return &apperrors.Historical1RMConflict{}
-		case err == nil:
-			bestVal, err := floatPtrFromNumeric(best.E1rm)
-			if err != nil {
-				return err
-			}
-			workoutID := best.WorkoutID
-			return es.repo.SetExerciseHistorical1RM(ctx, id, bestVal, &workoutID, userID)
-		case err == pgx.ErrNoRows:
-			return es.repo.SetExerciseHistorical1RM(ctx, id, nil, nil, userID)
-		default:
-			return fmt.Errorf("failed to recompute exercise historical 1rm: %w", err)
-		}
+		return es.repo.RecomputeExerciseHistorical1RM(ctx, id, userID)
 	case "manual":
 		return es.repo.UpdateExerciseHistorical1RMManual(ctx, id, req.Historical1RM, userID)
 	default:
 		return fmt.Errorf("invalid mode: %q", mode)
+	}
+}
+
+// RecomputeHistorical1RM stores an exercise's best remaining estimate, or clears
+// it. The caller's transaction must hold LockTrainingWrites, so no set can
+// change between the read and the write.
+func RecomputeHistorical1RM(ctx context.Context, qtx *db.Queries, exerciseID int32, excludedWorkoutID pgtype.Int4, userID string) error {
+	best, err := qtx.GetExerciseBestE1rmWithWorkout(ctx, db.GetExerciseBestE1rmWithWorkoutParams{
+		UserID:            userID,
+		ExerciseID:        exerciseID,
+		ExcludedWorkoutID: excludedWorkoutID,
+	})
+	switch {
+	case err == nil && best.E1rmOutOfRange:
+		return &apperrors.Historical1RMConflict{}
+	case err == nil:
+		return qtx.SetExerciseHistorical1RM(ctx, db.SetExerciseHistorical1RMParams{
+			ID:            exerciseID,
+			Historical1rm: best.E1rm,
+			Historical1rmSourceWorkoutID: pgtype.Int4{
+				Int32: best.WorkoutID,
+				Valid: true,
+			},
+			UserID: userID,
+		})
+	case errors.Is(err, pgx.ErrNoRows):
+		return qtx.SetExerciseHistorical1RM(ctx, db.SetExerciseHistorical1RMParams{
+			ID:                           exerciseID,
+			Historical1rm:                pgtype.Numeric{Valid: false},
+			Historical1rmSourceWorkoutID: pgtype.Int4{Valid: false},
+			UserID:                       userID,
+		})
+	default:
+		if excludedWorkoutID.Valid {
+			return fmt.Errorf("get exercise best e1rm excluding workout failed (exercise_id: %d): %w", exerciseID, err)
+		}
+		return fmt.Errorf("get exercise best e1rm with workout failed (exercise_id: %d): %w", exerciseID, err)
 	}
 }

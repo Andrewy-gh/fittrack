@@ -58,6 +58,12 @@ SET
 WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id)
 RETURNING id;
 
+-- name: LockTrainingWrites :exec
+-- Serializes one owner's writes to workouts, sets, exercises and stored bests.
+-- Take it before any row lock: these writes reach the same exercises in
+-- different orders, and a stored best is read and rewritten from other rows.
+SELECT pg_advisory_xact_lock(hashtextextended('fittrack.training:' || sqlc.arg(user_id)::text, 0));
+
 -- name: SetWorkoutDateIntent :exec
 UPDATE workout
 SET date_intent = sqlc.narg(date_intent)::text, calendar_date = sqlc.narg(calendar_date)::date

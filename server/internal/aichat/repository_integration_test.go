@@ -326,6 +326,47 @@ func TestRepositoryPrepareMessageStream_AllowsNextPromptWhenStopFinishesStaleCle
 	assert.Equal(t, statusStopped, oldMessageStatus)
 }
 
+func TestRepositoryPrepareMessageStream_WaitsForStaleRunRecovery(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping database-backed AI chat repository test in short mode")
+	}
+
+	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
+	defer cleanup()
+
+	const userID = "aichat-recover-stale-race-user"
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	seedAIChatRepositoryTestUser(t, pool, userID)
+	repo := NewRepository(slog.New(slog.NewTextHandler(io.Discard, nil)), db.New(pool), pool)
+
+	conversation, err := repo.CreateConversation(ctx, userID)
+	require.NoError(t, err)
+	stale, err := repo.PrepareMessageStream(ctx, conversation.ID, userID, "Old prompt.", defaultModelName, "req-recover-stale-old")
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `UPDATE ai_chat_run SET updated_at = CURRENT_TIMESTAMP - INTERVAL '10 minutes' WHERE id = $1`, stale.Run.ID)
+	require.NoError(t, err)
+
+	// Hold the reply so recovery stops between its run and conversation locks.
+	gate, err := pool.Begin(ctx)
+	require.NoError(t, err)
+	defer gate.Rollback(context.Background())
+	_, err = gate.Exec(ctx, `SELECT 1 FROM ai_chat_message WHERE id = $1 FOR UPDATE`, stale.AssistantMessage.ID)
+	require.NoError(t, err)
+
+	recovered, prepared := make(chan error, 1), make(chan error, 1)
+	go func() { recovered <- repo.InterruptRun(ctx, stale, interruptionReasonStalePartial, time.Now()) }()
+	waitForAIChatRepositoryBlockedLocks(t, pool, 1)
+	go func() {
+		_, err := repo.PrepareMessageStream(ctx, conversation.ID, userID, "New prompt.", defaultModelName, "req-recover-stale-new")
+		prepared <- err
+	}()
+	waitForAIChatRepositoryBlockedLocks(t, pool, 2)
+	require.NoError(t, gate.Rollback(ctx))
+	require.NoError(t, <-recovered)
+	require.NoError(t, <-prepared)
+}
+
 func waitForAIChatRunRowLock(t *testing.T, pool *pgxpool.Pool, runID int32, userID string) {
 	t.Helper()
 

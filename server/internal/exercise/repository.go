@@ -318,10 +318,8 @@ func (er *exerciseRepository) UpdateExerciseName(ctx context.Context, id int32, 
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	if err := er.queries.UpdateExerciseName(ctx, db.UpdateExerciseNameParams{
-		ID:     id,
-		Name:   name,
-		UserID: userID,
+	if err := er.queries.TrainingWrite(ctx, userID, func(q *db.Queries) error {
+		return q.UpdateExerciseName(ctx, db.UpdateExerciseNameParams{ID: id, Name: name, UserID: userID})
 	}); err != nil {
 		if db.IsRowLevelSecurityError(err) {
 			er.logger.Error("update exercise name failed - RLS policy violation",
@@ -358,15 +356,16 @@ func numericFromFloat(val *float64) (pgtype.Numeric, error) {
 	return n, nil
 }
 
-func (er *exerciseRepository) GetExerciseBestE1rmWithWorkout(ctx context.Context, exerciseID int32, userID string) (db.GetExerciseBestE1rmWithWorkoutRow, error) {
+func (er *exerciseRepository) RecomputeExerciseHistorical1RM(ctx context.Context, id int32, userID string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	return er.queries.GetExerciseBestE1rmWithWorkout(ctx, db.GetExerciseBestE1rmWithWorkoutParams{
-		UserID:            userID,
-		ExerciseID:        exerciseID,
-		ExcludedWorkoutID: pgtype.Int4{},
-	})
+	if err := er.queries.TrainingWrite(ctx, userID, func(q *db.Queries) error {
+		return RecomputeHistorical1RM(ctx, q, id, pgtype.Int4{}, userID)
+	}); err != nil {
+		return fmt.Errorf("failed to recompute exercise historical 1rm (id: %d): %w", id, err)
+	}
+	return nil
 }
 
 func (er *exerciseRepository) UpdateExerciseHistorical1RMManual(ctx context.Context, id int32, historical1rm *float64, userID string) error {
@@ -390,52 +389,12 @@ func (er *exerciseRepository) UpdateExerciseHistorical1RMManual(ctx context.Cont
 	return nil
 }
 
-func (er *exerciseRepository) SetExerciseHistorical1RM(ctx context.Context, id int32, historical1rm *float64, sourceWorkoutID *int32, userID string) error {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-
-	n, err := numericFromFloat(historical1rm)
-	if err != nil {
-		return err
-	}
-
-	src := pgtype.Int4{Valid: false}
-	if sourceWorkoutID != nil {
-		src = pgtype.Int4{Int32: *sourceWorkoutID, Valid: true}
-	}
-
-	if err := er.queries.SetExerciseHistorical1RM(ctx, db.SetExerciseHistorical1RMParams{
-		ID:                           id,
-		Historical1rm:                n,
-		Historical1rmSourceWorkoutID: src,
-		UserID:                       userID,
-	}); err != nil {
-		// Keep the RLS log pattern consistent with other repository methods.
-		if db.IsRowLevelSecurityError(err) {
-			er.logger.Error("set exercise historical 1rm failed - RLS policy violation",
-				"error", err,
-				"exercise_id", id,
-				"user_id", userID,
-				"error_type", "rls_violation")
-		} else {
-			er.logger.Error("set exercise historical 1rm failed",
-				"exercise_id", id,
-				"user_id", userID,
-				"error", err)
-		}
-		return fmt.Errorf("failed to set exercise historical 1rm (id: %d): %w", id, err)
-	}
-
-	return nil
-}
-
 func (er *exerciseRepository) DeleteExercise(ctx context.Context, id int32, userID string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	if err := er.queries.DeleteExercise(ctx, db.DeleteExerciseParams{
-		ID:     id,
-		UserID: userID,
+	if err := er.queries.TrainingWrite(ctx, userID, func(q *db.Queries) error {
+		return q.DeleteExercise(ctx, db.DeleteExerciseParams{ID: id, UserID: userID})
 	}); err != nil {
 		if db.IsRowLevelSecurityError(err) {
 			er.logger.Error("delete exercise failed - RLS policy violation",

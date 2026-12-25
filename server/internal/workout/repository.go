@@ -251,6 +251,10 @@ func (wr *workoutRepository) UpdateWorkout(ctx context.Context, id int32, reform
 	// Create queries instance with transaction
 	qtx := wr.queries.WithTx(tx)
 
+	if err := qtx.LockTrainingWrites(ctx, userID); err != nil {
+		return fmt.Errorf("lock training writes: %w", err)
+	}
+
 	// Omitted and JSON null text fields retain their previous values. An explicit
 	// empty string is present, but converts to SQL NULL to clear the value.
 	_, err = qtx.UpdateWorkout(ctx, db.UpdateWorkoutParams{
@@ -369,6 +373,10 @@ func (wr *workoutRepository) DeleteWorkout(ctx context.Context, id int32, userID
 
 	qtx := wr.queries.WithTx(tx)
 
+	if err := qtx.LockTrainingWrites(ctx, userID); err != nil {
+		return fmt.Errorf("lock training writes: %w", err)
+	}
+
 	// Identify exercises whose PR is currently attributed to this workout.
 	exerciseIDs, err := qtx.ListExercisesWithHistorical1RMSourceWorkout(ctx, db.ListExercisesWithHistorical1RMSourceWorkoutParams{
 		UserID: userID,
@@ -384,7 +392,7 @@ func (wr *workoutRepository) DeleteWorkout(ctx context.Context, id int32, userID
 
 	// Clear/recompute PR attribution *before* deleting to satisfy FK constraint.
 	for _, exerciseID := range exerciseIDs {
-		if err := wr.recomputeHistorical1rmForExercise(ctx, qtx, exerciseID, pgtype.Int4{Int32: id, Valid: true}, userID); err != nil {
+		if err := exercise.RecomputeHistorical1RM(ctx, qtx, exerciseID, pgtype.Int4{Int32: id, Valid: true}, userID); err != nil {
 			wr.logger.Error("failed to recompute historical 1RM before workout delete", "error", err, "exercise_id", exerciseID, "workout_id", id)
 			return fmt.Errorf("failed to recompute historical 1RM before workout delete: %w", err)
 		}

@@ -52,18 +52,13 @@ func (m *MockExerciseRepository) GetExerciseWithSets(ctx context.Context, id int
 	return args.Get(0).([]db.GetExerciseWithSetsRow), args.Error(1)
 }
 
-func (m *MockExerciseRepository) GetExerciseBestE1rmWithWorkout(ctx context.Context, exerciseID int32, userID string) (db.GetExerciseBestE1rmWithWorkoutRow, error) {
-	args := m.Called(ctx, exerciseID, userID)
-	return args.Get(0).(db.GetExerciseBestE1rmWithWorkoutRow), args.Error(1)
+func (m *MockExerciseRepository) RecomputeExerciseHistorical1RM(ctx context.Context, id int32, userID string) error {
+	args := m.Called(ctx, id, userID)
+	return args.Error(0)
 }
 
 func (m *MockExerciseRepository) UpdateExerciseHistorical1RMManual(ctx context.Context, id int32, historical1rm *float64, userID string) error {
 	args := m.Called(ctx, id, historical1rm, userID)
-	return args.Error(0)
-}
-
-func (m *MockExerciseRepository) SetExerciseHistorical1RM(ctx context.Context, id int32, historical1rm *float64, sourceWorkoutID *int32, userID string) error {
-	args := m.Called(ctx, id, historical1rm, sourceWorkoutID, userID)
 	return args.Error(0)
 }
 
