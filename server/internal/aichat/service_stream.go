@@ -3,6 +3,7 @@ package aichat
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -239,6 +240,27 @@ func (s *Service) unregisterRunCancellation(runID int32, owner runOwner) {
 	delete(s.runCancels[runID], owner)
 	if len(s.runCancels[runID]) == 0 {
 		delete(s.runCancels, runID)
+	}
+}
+
+// WaitForGenerations returns once no answer is being generated here. Call it
+// after new requests stop. A run left over at the deadline is recovered later,
+// but it may keep only part of its answer.
+func (s *Service) WaitForGenerations(ctx context.Context) error {
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		s.cancelMu.Lock()
+		running := len(s.runCancels)
+		s.cancelMu.Unlock()
+		if running == 0 {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("%d ai chat generations still running: %w", running, ctx.Err())
+		case <-ticker.C:
+		}
 	}
 }
 

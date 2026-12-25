@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1455,4 +1456,40 @@ func TestServiceStreamMessage_PersistsFailureWhenRequestContextCanceled(t *testi
 
 func stringPtr(value string) *string {
 	return &value
+}
+
+func TestServiceWaitForGenerationsOutlastsDisconnectedReader(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	runtime := new(mockRuntime)
+	repo := new(mockRepository)
+	service := NewService(logger, nil, runtime, repo, nil)
+	prepared := preparedStreamFixture()
+	release := make(chan struct{})
+	var completed atomic.Bool
+	repo.On("ClaimRunGeneration", mock.Anything, prepared.Run, mock.Anything, mock.AnythingOfType("time.Time")).Return(nil).Once()
+	runtime.On("StreamChat", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Run(func(mock.Arguments) {
+		<-release
+	}).Return(&StreamDone{Model: defaultModelName, Text: "hello"}, nil).Once()
+	repo.On("CompleteRun", mock.Anything, prepared, "hello", "hello", (*workout.CreateWorkoutRequest)(nil), mock.AnythingOfType("time.Time")).Run(func(mock.Arguments) {
+		completed.Store(true)
+	}).Return(prepared.AssistantMessage, prepared.Run, nil).Once()
+
+	require.NoError(t, service.WaitForGenerations(context.Background()))
+
+	reader, disconnect := context.WithCancel(context.Background())
+	require.NoError(t, service.StartMessageGeneration(reader, prepared))
+	disconnect()
+
+	deadline, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	err := service.WaitForGenerations(deadline)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.ErrorContains(t, err, "1 ai chat generations")
+
+	time.AfterFunc(100*time.Millisecond, func() { close(release) })
+	drain, cancelDrain := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancelDrain()
+	require.NoError(t, service.WaitForGenerations(drain))
+	require.True(t, completed.Load(), "the answer must be saved before the drain ends")
+	repo.AssertExpectations(t)
 }
