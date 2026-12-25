@@ -94,11 +94,7 @@ export function AnalyticsDashboard({
         <AnalyticsSummaryCards summary={summary} />
 
         {workoutContributionData ? (
-          <WorkoutContributionGraph
-            data={workoutContributionData}
-            defaultOpen
-            variant="inline"
-          />
+          <WorkoutContributionGraph data={workoutContributionData} />
         ) : (
           <Card
             role="status"

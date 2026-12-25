@@ -25,8 +25,6 @@ import type { WorkoutContributionDataResponse } from "@/client";
 
 export interface WorkoutContributionGraphProps {
   data: WorkoutContributionDataResponse;
-  defaultOpen?: boolean;
-  variant?: "inline";
 }
 
 export function WorkoutContributionGraph({

@@ -1,7 +1,10 @@
+import { parseConversationId } from "@/features/chat/utils/parse-conversation-id";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { vi } from "vitest";
 import type {
+  AIChatStreamDoneEvent,
+  streamAIChatMessage,
   AIWorkoutDraft,
   AIWorkoutDraftStatus,
 } from "@/features/chat/api/ai-chat";
@@ -371,15 +374,21 @@ export function resetChatRouteMocks() {
   });
 }
 
-function parseConversationId(value?: string): number | null {
-  if (!value) {
-    return null;
-  }
-
-  const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed <= 0) {
-    return null;
-  }
-
-  return parsed;
+export function mockCompletedStream(text: string, draft?: AIWorkoutDraft) {
+  const complete: typeof streamAIChatMessage = async (
+    _conversationId,
+    _prompt,
+    handlers,
+  ) => {
+    handlers?.onStart?.({ type: "start", message_id: 72 });
+    const doneEvent: AIChatStreamDoneEvent = {
+      type: "done",
+      message_id: 72,
+      text,
+      ...(draft && { workout_draft: draft }),
+    };
+    handlers?.onDone?.(doneEvent);
+    return { doneEvent, endedWithError: false };
+  };
+  mockStreamMessage.mockImplementation(complete);
 }

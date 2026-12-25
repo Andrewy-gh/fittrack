@@ -1,16 +1,9 @@
 import { type ComponentProps, type KeyboardEvent } from "react";
 import { CirclePlus } from "lucide-react";
 import { CommandItem } from "@/components/ui/command";
-import {
-  activateTouchTap,
-  beginTouchTapTracking,
-  cancelTouchTapTracking,
-  shouldSuppressTouchClick,
-  updateTouchTapTracking,
-} from "@/lib/touch-activation";
 import { cn } from "@/lib/utils";
 
-type TouchActivationHandlers = Pick<
+export type CommandItemTouchHandlers = Pick<
   ComponentProps<typeof CommandItem>,
   | "onClickCapture"
   | "onTouchCancel"
@@ -22,37 +15,12 @@ type TouchActivationHandlers = Pick<
 export function CommandAddItem({
   query,
   onCreate,
-  touchEnabled = false,
+  touchActivationHandlers,
 }: {
   query: string;
   onCreate: () => void;
-  touchEnabled?: boolean;
+  touchActivationHandlers?: CommandItemTouchHandlers;
 }) {
-  const touchActivationHandlers: TouchActivationHandlers = touchEnabled
-    ? {
-        onClickCapture: (event) => {
-          if (!shouldSuppressTouchClick(event.currentTarget, event.timeStamp)) {
-            return;
-          }
-
-          event.preventDefault();
-          event.stopPropagation();
-        },
-        onTouchStart: (event) => {
-          beginTouchTapTracking(event.currentTarget, event);
-        },
-        onTouchMove: (event) => {
-          updateTouchTapTracking(event.currentTarget, event);
-        },
-        onTouchCancel: (event) => {
-          cancelTouchTapTracking(event.currentTarget);
-        },
-        onTouchEnd: (event) => {
-          activateTouchTap(event.currentTarget, event);
-        },
-      }
-    : {};
-
   return (
     <CommandItem
       value={`Create "${query}"`}
@@ -68,7 +36,7 @@ export function CommandAddItem({
       {...touchActivationHandlers}
       className={cn(
         "cursor-pointer focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring",
-        touchEnabled && "touch-manipulation",
+        touchActivationHandlers && "touch-manipulation",
       )}
     >
       <CirclePlus className="mr-2 h-4 w-4" />

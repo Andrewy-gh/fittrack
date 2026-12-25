@@ -30,19 +30,16 @@ export function buildWorkoutDraftFromHistory(
     number,
     {
       name: string;
-      order: number;
       sets: WorkoutCreateWorkoutHttpBody["exercises"][number]["sets"];
     }
   >();
 
   for (const set of sortedWorkout) {
     const exerciseId = set.exercise_id;
-    const exerciseOrder = set.exercise_order ?? set.exercise_id ?? 0;
 
     if (!groupedExercises.has(exerciseId)) {
       groupedExercises.set(exerciseId, {
         name: set.exercise_name,
-        order: exerciseOrder,
         sets: [],
       });
     }
@@ -64,9 +61,7 @@ export function buildWorkoutDraftFromHistory(
     dateIntent: { kind: "instant" },
     notes: undefined,
     workoutFocus: sortedWorkout[0]?.workout_focus || undefined,
-    exercises: Array.from(groupedExercises.values())
-      .sort((left, right) => left.order - right.order)
-      .map(({ name, sets }) => ({ name, sets })),
+    exercises: Array.from(groupedExercises.values()),
   };
 }
 

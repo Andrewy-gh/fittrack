@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   beginExerciseGoalEdit,
+  displayWeight,
   getExerciseGoalSummary,
   saveExerciseGoalEdit,
   validateExerciseGoalFields,
@@ -131,19 +132,10 @@ function GoalCard({ scope, exerciseId, exerciseName, sync }: Props) {
     const original = t?.unit === "kg" ? "kg" : "lb";
     const selected: "kg" | "lb" = unit ?? original;
     const amount = t?.weight;
-    const converted =
-      amount == null
-        ? ""
-        : String(
-            original === selected
-              ? amount
-              : Number(
-                  (original === "lb"
-                    ? amount * 0.45359237
-                    : amount / 0.45359237
-                  ).toPrecision(6),
-                ),
-          );
+    const converted = displayWeight(
+      amount == null ? undefined : { unit: original, amount: String(amount) },
+      selected,
+    );
     return {
       key: "account",
       raw: String(t?.version ?? 0),

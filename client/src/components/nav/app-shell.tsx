@@ -1,15 +1,14 @@
 import type { ApplicationUser } from "@/lib/application-user";
-import { useDisplayMode } from "@/hooks/use-display-mode";
+import type { DisplayMode } from "@/hooks/use-display-mode";
 import { AppBottomBar } from "@/components/nav/app-bottom-bar";
 import { AppTopBar } from "@/components/nav/app-top-bar";
 
 interface AppShellProps {
+  displayMode: DisplayMode;
   user: ApplicationUser | null;
 }
 
-export function AppShell({ user }: AppShellProps) {
-  const displayMode = useDisplayMode();
-
+export function AppShell({ user, displayMode }: AppShellProps) {
   return displayMode === "pwa" ? (
     <AppBottomBar user={user} />
   ) : (

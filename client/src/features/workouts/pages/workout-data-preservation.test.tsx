@@ -1,3 +1,4 @@
+import { createInMemoryWorkoutDraftStorage } from "../test/in-memory-workout-draft-storage";
 import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import {
   beginExerciseGoalEdit,
@@ -188,16 +189,7 @@ it.each(["new", "edit"] as const)(
         { name: "Squats", sets: [] },
       ],
     };
-    const entries = new Map<string, string>();
-    const draftStorage = createWorkoutDraftStorage({
-      getItem: (key) => entries.get(key) ?? null,
-      setItem: (key, value) => {
-        entries.set(key, value);
-      },
-      removeItem: (key) => {
-        entries.delete(key);
-      },
-    });
+    const draftStorage = createInMemoryWorkoutDraftStorage();
     draftStorage.save(workout, user.id);
     const router = await mount(
       page === "new" ? "/workouts/new" : "/workouts/$workoutId/edit",
@@ -540,16 +532,7 @@ it("previews logged weights in workout order and only copies matching blanks on 
   const post = vi
     .spyOn(client, "post")
     .mockResolvedValueOnce({ data: history });
-  const entries = new Map<string, string>();
-  const storage = createWorkoutDraftStorage({
-    getItem: (key) => entries.get(key) ?? null,
-    setItem: (key, value) => {
-      entries.set(key, value);
-    },
-    removeItem: (key) => {
-      entries.delete(key);
-    },
-  });
+  const storage = createInMemoryWorkoutDraftStorage();
   const imported = toWorkoutFormDraft({
     date: "2026-10-08T12:00:00Z",
     exercises: [
@@ -674,15 +657,7 @@ it("offers live set suggestions when the imported chat has no historical snapsho
   featureFlags.trainingGuidance = true;
   const entries = new Map<string, string>();
   try {
-    const storage = createWorkoutDraftStorage({
-      getItem: (key) => entries.get(key) ?? null,
-      setItem: (key, value) => {
-        entries.set(key, value);
-      },
-      removeItem: (key) => {
-        entries.delete(key);
-      },
-    });
+    const storage = createInMemoryWorkoutDraftStorage(entries);
     const imported = toWorkoutFormDraft({
       date: "2026-10-08T12:00:00Z",
       notes: "\uFEFFOriginal\uFEFF",
@@ -729,11 +704,6 @@ it("offers live set suggestions when the imported chat has no historical snapsho
 }, 60000);
 
 it("submits explicit empty notes and focus from the edit form", async () => {
-  await Promise.all([
-    import("@/components/form/notes-textarea"),
-    import("@/components/form/date-picker"),
-    import("@/features/workouts/components/form/workout-focus-combobox"),
-  ]);
   const update = vi.spyOn(client, "put").mockResolvedValue({ data: undefined });
   await mount("/workouts/$workoutId/edit", () => (
     <EditWorkoutPage
@@ -1059,16 +1029,7 @@ it("keeps a selected date across rerenders and starts fresh drafts on clear and 
   vi.spyOn(client, "post").mockResolvedValue({ data: { message: "Saved" } });
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-10-08T23:59:00Z"));
-  const entries = new Map<string, string>();
-  const draftStorage = createWorkoutDraftStorage({
-    getItem: (key) => entries.get(key) ?? null,
-    setItem: (key, value) => {
-      entries.set(key, value);
-    },
-    removeItem: (key) => {
-      entries.delete(key);
-    },
-  });
+  const draftStorage = createInMemoryWorkoutDraftStorage();
   function Form() {
     const workflow = useNewWorkoutFormWorkflow({
       user,

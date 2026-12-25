@@ -7,7 +7,7 @@ import {
   mockBillingQueryResult,
   mockGetConversation,
   mockRefetchBillingStatus,
-  mockStreamMessage,
+  mockCompletedStream,
   resetChatRouteMocks,
 } from "../test/chat-page-test-utils";
 
@@ -60,35 +60,7 @@ describe("ChatRouteComponent billing usage", () => {
           },
         ]),
       );
-    mockStreamMessage.mockImplementation(
-      async (
-        _conversationId: number,
-        _prompt: string,
-        options?: {
-          onStart?: (event: Record<string, unknown>) => void;
-          onDone?: (event: Record<string, unknown>) => void;
-        },
-      ) => {
-        options?.onStart?.({
-          type: "start",
-          message_id: 72,
-        });
-        options?.onDone?.({
-          type: "done",
-          message_id: 72,
-          text: "Completed answer",
-        });
-
-        return {
-          doneEvent: {
-            type: "done",
-            message_id: 72,
-            text: "Completed answer",
-          },
-          endedWithError: false,
-        };
-      },
-    );
+    mockCompletedStream("Completed answer");
 
     render(<ChatRouteComponent />);
 

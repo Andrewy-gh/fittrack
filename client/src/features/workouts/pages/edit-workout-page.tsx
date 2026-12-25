@@ -172,7 +172,7 @@ export function EditWorkoutPage({
         <Suspense
           fallback={
             <div className="fixed inset-0 flex items-center justify-center">
-              <Spinner size="large" />
+              <Spinner />
             </div>
           }
         >
@@ -234,7 +234,7 @@ export function EditWorkoutPage({
         <Suspense
           fallback={
             <div className="fixed inset-0 flex items-center justify-center">
-              <Spinner size="large" />
+              <Spinner />
             </div>
           }
         >
@@ -270,7 +270,7 @@ export function EditWorkoutPage({
       <Suspense
         fallback={
           <div className="fixed inset-0 flex items-center justify-center">
-            <Spinner size="large" />
+            <Spinner />
           </div>
         }
       >

@@ -1,3 +1,8 @@
+import {
+  getFromStorage,
+  parseWithSchema,
+  setInStorage,
+} from "./storage-values";
 import type { StoredExercise, StoredSet, StoredWorkout } from "./types";
 import type {
   WorkoutWorkoutResponse,
@@ -34,8 +39,6 @@ import { clearDemoExerciseGoal } from "@/features/exercises/utils/exercise-goals
 // ===========================
 // localStorage Utilities
 // ===========================
-
-type StorageParser<T> = (input: unknown) => T | null;
 
 const StoredExerciseSchema = v.object({
   catalog: v.optional(
@@ -85,31 +88,6 @@ const StoredExercisesSchema = v.array(StoredExerciseSchema);
 const StoredWorkoutsSchema = v.array(StoredWorkoutSchema);
 const StoredSetsSchema = v.array(StoredSetSchema);
 
-function parseWithSchema<
-  TSchema extends v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>,
->(schema: TSchema, input: unknown): v.InferOutput<TSchema> | null {
-  const result = v.safeParse(schema, input);
-  return result.success ? result.output : null;
-}
-
-function getFromStorage<T>(
-  key: string,
-  defaultValue: T,
-  parseStoredValue: StorageParser<T>,
-): T {
-  if (typeof window === "undefined") return defaultValue;
-
-  const stored = localStorage.getItem(key);
-  if (!stored) return defaultValue;
-
-  try {
-    const parsed: unknown = JSON.parse(stored);
-    return parseStoredValue(parsed) ?? defaultValue;
-  } catch {
-    return defaultValue;
-  }
-}
-
 function getStoredExercises(): StoredExercise[] {
   return getFromStorage(STORAGE_KEYS.EXERCISES, [], (input) =>
     parseWithSchema(StoredExercisesSchema, input),
@@ -126,11 +104,6 @@ function getStoredSets(): StoredSet[] {
   return getFromStorage(STORAGE_KEYS.SETS, [], (input) =>
     parseWithSchema(StoredSetsSchema, input),
   );
-}
-
-function setInStorage<T>(key: string, value: T): void {
-  if (typeof window === "undefined") return;
-  localStorage.setItem(key, JSON.stringify(value));
 }
 
 // ===========================

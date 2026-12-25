@@ -71,7 +71,7 @@ function preferredUnit(scope: GoalScope, weight: Goal["weight"]): GoalUnit {
   return stored === "kg" || stored === "lb" ? stored : (weight?.unit ?? "lb");
 }
 
-function displayWeight(weight: Goal["weight"], unit: GoalUnit): string {
+export function displayWeight(weight: Goal["weight"], unit: GoalUnit): string {
   if (!weight) return "";
   if (weight.unit === unit) return weight.amount;
   const converted =

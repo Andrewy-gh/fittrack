@@ -31,7 +31,10 @@ export function LayoutComponent({ user }: LayoutComponentProps) {
       >
         Skip to main content
       </a>
-      <AppShell user={user} />
+      <AppShell
+        user={user}
+        displayMode={displayMode}
+      />
       <PwaInstallPrompt
         displayMode={displayMode}
         pathname={pathname}

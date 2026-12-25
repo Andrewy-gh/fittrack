@@ -19,6 +19,7 @@ import {
   mockShowErrorToast,
   mockStopRun,
   mockToastError,
+  mockCompletedStream,
   mockStreamMessage,
   resetChatRouteMocks,
 } from "../test/chat-page-test-utils";
@@ -471,35 +472,7 @@ describe("ChatRouteComponent", () => {
       },
       messages: [],
     });
-    mockStreamMessage.mockImplementation(
-      async (
-        _conversationId: number,
-        _prompt: string,
-        options?: {
-          onStart?: (event: Record<string, unknown>) => void;
-          onDone?: (event: Record<string, unknown>) => void;
-        },
-      ) => {
-        options?.onStart?.({
-          type: "start",
-          message_id: 72,
-        });
-        options?.onDone?.({
-          type: "done",
-          message_id: 72,
-          text: "Start with squats.",
-        });
-
-        return {
-          doneEvent: {
-            type: "done",
-            message_id: 72,
-            text: "Start with squats.",
-          },
-          endedWithError: false,
-        };
-      },
-    );
+    mockCompletedStream("Start with squats.");
 
     const view = render(<ChatRouteComponent />);
 

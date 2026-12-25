@@ -21,7 +21,10 @@ export function PrivacyPage({ user }: PrivacyPageProps) {
           : "min-h-screen bg-background"
       }
     >
-      <AppShell user={user} />
+      <AppShell
+        user={user}
+        displayMode={displayMode}
+      />
       <section className="px-6 py-14">
         <div className="mx-auto max-w-6xl">
           <div className="mb-12 max-w-3xl space-y-4">

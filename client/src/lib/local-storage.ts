@@ -64,14 +64,10 @@ const WorkoutDraftSchema = v.object({
       recommendations: v.optional(v.array(recommendationSnapshotSchema)),
     }),
   ),
-  dateIntent: v.optional(v.nullable(WorkoutDateIntentSchema)),
+  ...WorkoutValuesSchema.entries,
   recommendations: v.optional(
     v.fallback(v.array(recommendationSnapshotSchema), []),
   ),
-  date: v.string(),
-  notes: v.optional(v.string()),
-  workoutFocus: v.optional(v.string()),
-  exercises: v.array(WorkoutExerciseSchema),
 });
 
 function parseWorkoutDraft(input: unknown): StoredWorkoutDraft | null {
