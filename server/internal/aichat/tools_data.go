@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Andrewy-gh/fittrack/server/internal/request"
+	"github.com/Andrewy-gh/fittrack/server/internal/trainingprofile"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
 	"github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/genkit"
@@ -242,7 +243,7 @@ func buildTrainingProfileUpdate(ctx context.Context, input UpdateTrainingProfile
 			goals = append(goals, goal)
 		}
 		if valid {
-			goals = cleanProfileStringList(goals)
+			goals = trainingprofile.CleanStringList(goals)
 			update.Goals = &goals
 			primary := ""
 			if len(goals) > 0 {
@@ -286,17 +287,17 @@ func buildTrainingProfileUpdate(ctx context.Context, input UpdateTrainingProfile
 		}
 	}
 	if input.AvailableEquipment != nil {
-		values := cleanProfileStringList(*input.AvailableEquipment)
+		values := trainingprofile.CleanStringList(*input.AvailableEquipment)
 		update.AvailableEquipment = &values
 		fields = append(fields, "available_equipment")
 	}
 	if input.AvoidedExercises != nil {
-		values := cleanProfileStringList(*input.AvoidedExercises)
+		values := trainingprofile.CleanStringList(*input.AvoidedExercises)
 		update.AvoidedExercises = &values
 		fields = append(fields, "avoided_exercises")
 	}
 	if input.MovementLimitations != nil {
-		values := cleanProfileStringList(*input.MovementLimitations)
+		values := trainingprofile.CleanStringList(*input.MovementLimitations)
 		update.MovementLimitations = &values
 		fields = append(fields, "movement_limitations")
 	}

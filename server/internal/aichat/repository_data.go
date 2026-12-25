@@ -8,6 +8,7 @@ import (
 	"time"
 
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
+	"github.com/Andrewy-gh/fittrack/server/internal/trainingprofile"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -250,7 +251,7 @@ func optionalProfileStringArray(value *[]string) []byte {
 	if value == nil {
 		return nil
 	}
-	raw, _ := json.Marshal(cleanProfileStringList(*value))
+	raw, _ := json.Marshal(trainingprofile.CleanStringList(*value))
 	return raw
 }
 
@@ -290,33 +291,7 @@ func decodeProfileStringArray(raw []byte) ([]string, error) {
 	if err := json.Unmarshal(raw, &values); err != nil {
 		return nil, err
 	}
-	cleaned := make([]string, 0, len(values))
-	return append(cleaned, cleanProfileStringList(values)...), nil
-}
-
-func cleanProfileStringList(values []string) []string {
-	const maxProfileListItems = 20
-	cleaned := make([]string, 0, len(values))
-	seen := make(map[string]struct{}, len(values))
-	for _, value := range values {
-		trimmed := strings.TrimSpace(value)
-		if trimmed == "" {
-			continue
-		}
-		if len(trimmed) > 120 {
-			trimmed = trimmed[:120]
-		}
-		key := strings.ToLower(trimmed)
-		if _, ok := seen[key]; ok {
-			continue
-		}
-		seen[key] = struct{}{}
-		cleaned = append(cleaned, trimmed)
-		if len(cleaned) == maxProfileListItems {
-			break
-		}
-	}
-	return cleaned
+	return trainingprofile.CleanStringList(values), nil
 }
 
 func hasTrainingProfileContent(profile *TrainingProfile) bool {
