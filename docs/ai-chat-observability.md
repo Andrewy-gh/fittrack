@@ -13,7 +13,21 @@ Outcome taxonomy:
 
 For `stream` events, `stage` is one of `pre_start`, `post_start`, or `terminal`. Other categories use `stage="n/a"`.
 
+The server also counts every run itself, whether or not a client reports back:
+
+- `ai_chat_runs_started_total`: runs admitted
+- `ai_chat_runs_finished_total{outcome}`: `completed`, `failed`, `stopped`, `interrupted`
+
+Each started run should finish within about two minutes. An abandoned run finishes
+as `interrupted` only when its user returns, so a lasting gap means lost runs.
+
 ## Dashboard Panels
+
+Runs that have not finished:
+
+```promql
+sum(increase(ai_chat_runs_started_total[1h])) - sum(increase(ai_chat_runs_finished_total[1h]))
+```
 
 True stream failure rate:
 
@@ -98,6 +112,7 @@ Page on:
 - rising `stream=server_error`
 - rising `recovery=recovery_timeout`
 - rising `load=load_failed`
+- server runs that start but do not finish
 - degraded recovery success rate using only `recovered_completed|recovered_failed|recovery_timeout`
 
 Do not page on:

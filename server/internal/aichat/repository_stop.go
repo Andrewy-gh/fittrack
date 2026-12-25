@@ -26,7 +26,8 @@ func (r *repository) StopRun(ctx context.Context, conversationID, runID int32, u
 	if err != nil {
 		return nil, err
 	}
-	if run.Status == statusStreaming {
+	stopping := run.Status == statusStreaming
+	if stopping {
 		ts := pgtype.Timestamptz{Time: stoppedAt.UTC(), Valid: true}
 		if _, err = qtx.UpdateAIChatMessageStopped(ctx, db.UpdateAIChatMessageStoppedParams{ID: run.AssistantMessageID, UserID: userID, CompletedAt: ts}); err != nil {
 			return nil, fmt.Errorf("stop ai chat message: %w", err)
@@ -54,6 +55,9 @@ func (r *repository) StopRun(ctx context.Context, conversationID, runID int32, u
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("commit ai chat stop transaction: %w", err)
+	}
+	if stopping {
+		aiChatRunsFinishedTotal.WithLabelValues(runOutcomeStopped).Inc()
 	}
 	return &StopRunResponse{ConversationID: conversationID, RunID: runID, MessageID: message.ID, Status: run.Status, Text: message.Content, Sequence: sequence}, nil
 }

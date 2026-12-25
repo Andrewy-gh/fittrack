@@ -5,6 +5,7 @@ This runbook makes the AI chat client-outcome alerts loadable into Grafana Cloud
 The canonical rule file is `ops/prometheus/ai-chat-alerts.yml`. The repo-owned Mimir file, `ops/grafana-cloud/ai-chat-alerts.mimir.yml`, is generated from it with the `ai_chat_rollout` namespace. Both keep the same paging semantics:
 
 - page on true server stream failures, recovery timeouts, conversation load failures, and recovery success regression
+- page when the server starts more runs than it finishes
 - do not page on user-driven stream aborts, stale load aborts, recovery aborts, or successful-recovery toast suppression
 
 ## Edit And Check Rules Locally
@@ -107,7 +108,7 @@ mimirtool rules print \
   --key="${MIMIR_API_KEY}"
 ```
 
-In Grafana Cloud, open Alerting, then Alert rules, and confirm the `ai_chat_rollout` namespace shows the four AI chat rollout alerts.
+In Grafana Cloud, open Alerting, then Alert rules, and confirm the `ai_chat_rollout` namespace shows the five AI chat rollout alerts.
 
 ## Import Dashboard
 

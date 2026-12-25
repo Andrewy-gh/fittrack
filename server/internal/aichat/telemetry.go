@@ -44,6 +44,17 @@ var (
 		[]string{"category", "outcome", "stage", "cohort"},
 	)
 
+	// Count a run only after the transaction that starts or ends it commits.
+	// Every started run must finish, so the two totals diverge when runs are lost.
+	aiChatRunsStartedTotal = promauto.NewCounter(prometheus.CounterOpts{
+		Name: "ai_chat_runs_started_total",
+		Help: "AI chat runs admitted by the server.",
+	})
+	aiChatRunsFinishedTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "ai_chat_runs_finished_total",
+		Help: "AI chat runs ended by the server, by outcome.",
+	}, []string{"outcome"})
+
 	validTelemetryOutcomes = map[string]map[string]struct{}{
 		telemetryCategoryStream: {
 			telemetryOutcomeCompleted:                 {},
@@ -74,6 +85,21 @@ var (
 		telemetryStreamStageTerminal:  {},
 	}
 )
+
+const (
+	runOutcomeCompleted = "completed"
+	runOutcomeFailed    = "failed"
+	runOutcomeStopped   = "stopped"
+	// Interrupted runs lost their generator, usually to a restart.
+	runOutcomeInterrupted = "interrupted"
+)
+
+func init() {
+	// Export zeros, or increase() misses the first run after a restart.
+	for _, outcome := range []string{runOutcomeCompleted, runOutcomeFailed, runOutcomeStopped, runOutcomeInterrupted} {
+		aiChatRunsFinishedTotal.WithLabelValues(outcome)
+	}
+}
 
 type ClientTelemetryEvent struct {
 	Category string `json:"category"`
