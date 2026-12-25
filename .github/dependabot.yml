@@ -7,13 +7,31 @@ updates:
       day: "tuesday"
       time: "09:00"
       timezone: "America/New_York"
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 4
     cooldown:
       default-days: 7
       semver-major-days: 14
       semver-minor-days: 7
       semver-patch-days: 3
     groups:
+      # Each update joins the first group it matches.
+      # Radix bumps may also need the matching `overrides` in client/package.json.
+      client-radix:
+        patterns:
+          - "@radix-ui/*"
+        update-types:
+          - "minor"
+          - "patch"
+      # oxfmt bumps may need `bun run --cwd client api:generate`.
+      client-lint-format:
+        patterns:
+          - "oxfmt"
+          - "oxlint"
+          - "@oxlint/*"
+          - "knip"
+        update-types:
+          - "minor"
+          - "patch"
       client-minor-patch:
         update-types:
           - "minor"
@@ -24,6 +42,14 @@ updates:
       - dependency-name: "@stackframe/react"
         versions:
           - ">= 2.8.79"
+      # TypeScript 7 crashes @hey-api/openapi-ts 0.99.0, which generates the API client.
+      - dependency-name: "typescript"
+        versions:
+          - ">= 7"
+      # Keep Node types on the major pinned in .node-version.
+      - dependency-name: "@types/node"
+        update-types:
+          - "version-update:semver-major"
     commit-message:
       prefix: "chore"
       include: "scope"
