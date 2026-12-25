@@ -9,10 +9,15 @@ import {
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode, Suspense } from "react";
+import { Toaster } from "sonner";
 import { afterEach, expect, it, vi } from "vitest";
 import { queryClient } from "@/lib/api/api";
 import "../test/preload-workout-fields";
-import { createWorkoutDraftStorage } from "@/lib/local-storage";
+import {
+  createWorkoutDraftStorage,
+  workoutDraftStorage,
+} from "@/lib/local-storage";
+import { WorkoutDetailEditable } from "../components/workout-detail";
 import { NewWorkoutPage } from "./new-workout-page";
 import { EditWorkoutPage } from "./edit-workout-page";
 
@@ -38,6 +43,84 @@ const user = {
 afterEach(() => {
   queryClient.clear();
   vi.restoreAllMocks();
+});
+
+it("keeps the workout details and existing draft when Repeat cannot save", async () => {
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  expect(workoutDraftStorage.save(workout, user.id)).toBe(true);
+  const existingDraft = workoutDraftStorage.load(user.id);
+  const root = createRootRoute();
+  const layout = createRoute({
+    getParentRoute: () => root,
+    id: "_layout",
+    beforeLoad: () => ({ user }),
+  });
+  const detail = createRoute({
+    getParentRoute: () => layout,
+    path: "/workouts/$workoutId/",
+    component: () => (
+      <WorkoutDetailEditable
+        workoutId={1}
+        recommendations={[]}
+        workout={[
+          {
+            workout_id: 1,
+            workout_date: workout.date,
+            exercise_id: 1,
+            exercise_name: "Squats",
+            set_id: 1,
+            reps: 5,
+            set_type: "working",
+            volume: 0,
+          },
+        ]}
+      />
+    ),
+  });
+  const editor = createRoute({
+    getParentRoute: () => layout,
+    path: "/workouts/new",
+    component: () => <h1>New workout</h1>,
+  });
+  const url = "/workouts/1";
+  const router = createRouter({
+    routeTree: root.addChildren([layout.addChildren([detail, editor])]),
+    history: createMemoryHistory({ initialEntries: [url] }),
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+      <Toaster />
+    </QueryClientProvider>,
+  );
+  const repeat = await screen.findByRole("button", { name: "Repeat" });
+  vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+    throw new DOMException("Storage full", "QuotaExceededError");
+  });
+  const visitor = userEvent.setup();
+  await visitor.click(repeat);
+
+  expect(router.state.location.pathname).toBe(url);
+  expect(
+    await screen.findByText(
+      "Could not store the workout draft on this device.",
+    ),
+  ).toBeVisible();
+  expect(
+    screen.queryByText("Workout copied into a new draft"),
+  ).not.toBeInTheDocument();
+  expect(workoutDraftStorage.load(user.id)).toEqual(existingDraft);
+
+  await visitor.click(repeat);
+  expect(
+    await screen.findByRole("heading", { name: "New workout" }),
+  ).toBeVisible();
+  expect(
+    await screen.findByText("Workout copied into a new draft"),
+  ).toBeVisible();
+  expect(workoutDraftStorage.load(user.id)?.exercises[0]?.name).toBe("Squats");
 });
 
 it("asks before discarding workout edits, restores focus, and resets only on confirmation", async () => {

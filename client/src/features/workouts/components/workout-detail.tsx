@@ -134,7 +134,10 @@ export function WorkoutDetailEditable({
     }
 
     const nextDraft = buildWorkoutDraftFromHistory(workout);
-    draftStorage.save(nextDraft, user?.id);
+    if (!draftStorage.save(nextDraft, user?.id)) {
+      toast.error("Could not store the workout draft on this device.");
+      return;
+    }
     toast.success("Workout copied into a new draft");
     navigate({ to: "/workouts/new" });
   };
