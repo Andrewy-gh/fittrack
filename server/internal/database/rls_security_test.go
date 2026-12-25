@@ -258,7 +258,6 @@ func setupSecurityTestDatabase(t *testing.T) (*pgxpool.Pool, func()) {
 	err = pool.Ping(ctx)
 	require.NoError(t, err, "Failed to ping database")
 
-	// Ensure RLS is set up
 	setupSecurityRLS(t, pool)
 
 	return pool, func() {
@@ -267,64 +266,25 @@ func setupSecurityTestDatabase(t *testing.T) (*pgxpool.Pool, func()) {
 	}
 }
 
+// The migrated RLS settings and policies are what these tests check, so never
+// recreate them here. FORCE only makes a table owner obey them, like the
+// non-owner production runtime role.
 func setupSecurityRLS(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	ctx := context.Background()
-
-	// Ensure current_user_id function exists
-	var exists bool
-	err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM pg_proc WHERE proname = 'current_user_id')").Scan(&exists)
+	_, err := pool.Exec(context.Background(), "ALTER TABLE users FORCE ROW LEVEL SECURITY; ALTER TABLE workout FORCE ROW LEVEL SECURITY")
 	require.NoError(t, err)
-
-	if !exists {
-		_, err = pool.Exec(ctx, `
-			CREATE OR REPLACE FUNCTION current_user_id() 
-			RETURNS TEXT AS $$
-			    SELECT current_setting('app.current_user_id', true);
-			$$ LANGUAGE SQL STABLE;
-		`)
-		require.NoError(t, err)
-	}
-
-	// Ensure RLS is enabled
-	_, err = pool.Exec(ctx, "ALTER TABLE users ENABLE ROW LEVEL SECURITY")
-	require.NoError(t, err)
-
-	_, err = pool.Exec(ctx, "ALTER TABLE workout ENABLE ROW LEVEL SECURITY")
-	require.NoError(t, err)
-
-	// Local tests commonly run as the table owner. FORCE makes that owner exercise
-	// the same policies as the non-owner production runtime role.
-	_, err = pool.Exec(ctx, "ALTER TABLE users FORCE ROW LEVEL SECURITY; ALTER TABLE workout FORCE ROW LEVEL SECURITY")
-	require.NoError(t, err)
-
-	// Ensure policies exist
-	policies := []struct{ target, create string }{
-		{"users_policy ON users", `CREATE POLICY users_policy ON users FOR ALL TO PUBLIC USING (user_id = current_user_id()) WITH CHECK (user_id = current_user_id())`},
-		{"workout_select_policy ON workout", `CREATE POLICY workout_select_policy ON workout FOR SELECT TO PUBLIC USING (user_id = current_user_id())`},
-		{"workout_insert_policy ON workout", `CREATE POLICY workout_insert_policy ON workout FOR INSERT TO PUBLIC WITH CHECK (user_id = current_user_id())`},
-	}
-
-	for _, policy := range policies {
-		_, err = pool.Exec(ctx, "DROP POLICY IF EXISTS "+policy.target)
-		_, err = pool.Exec(ctx, policy.create)
-		require.NoError(t, err, "Failed to create policy")
-	}
 }
 
 func setupSecurityTestUser(t *testing.T, pool *pgxpool.Pool, userID string) {
 	t.Helper()
 	ctx := context.Background()
-
-	// Temporarily disable RLS for setup
-	_, err := pool.Exec(ctx, "ALTER TABLE users DISABLE ROW LEVEL SECURITY")
+	conn, err := pool.Acquire(ctx)
 	require.NoError(t, err)
+	defer conn.Release()
 
-	_, err = pool.Exec(ctx, "INSERT INTO users (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING", userID)
+	_, err = conn.Exec(ctx, "SELECT set_config('app.current_user_id', $1, false)", userID)
 	require.NoError(t, err)
-
-	// Re-enable RLS
-	_, err = pool.Exec(ctx, "ALTER TABLE users ENABLE ROW LEVEL SECURITY")
+	_, err = conn.Exec(ctx, "INSERT INTO users (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING", userID)
 	require.NoError(t, err)
 }
 
@@ -348,30 +308,22 @@ func setupSecurityTestWorkout(t *testing.T, pool *pgxpool.Pool, userID, notes st
 }
 
 func cleanupSecurityTestData(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
 	ctx := context.Background()
 
-	// Disable RLS for cleanup
-	_, err := pool.Exec(ctx, "ALTER TABLE users DISABLE ROW LEVEL SECURITY; ALTER TABLE workout DISABLE ROW LEVEL SECURITY")
-	if err != nil {
-		t.Logf("Warning: Failed to disable RLS for cleanup: %v", err)
+	// Delete as each user, so cleanup never turns RLS off.
+	for _, userID := range []string{"bypass-test-user-a", "bypass-test-user-b", "edge-case-user"} {
+		for _, table := range []string{"workout", "users"} {
+			_, err := pool.Exec(ctx, fmt.Sprintf(
+				"DO $$ BEGIN PERFORM set_config('app.current_user_id', '%[1]s', true); DELETE FROM %[2]s WHERE user_id = '%[1]s'; END $$",
+				userID, table))
+			assert.NoError(t, err, "clean up %s for %s", table, userID)
+		}
 	}
 
-	// Clean up test data
-	_, err = pool.Exec(ctx, "DELETE FROM workout WHERE user_id LIKE 'bypass-test-user-%' OR user_id LIKE 'pool-pressure-user-%' OR user_id = 'perf-test-user' OR user_id = 'edge-case-user'")
-	if err != nil {
-		t.Logf("Warning: Failed to clean up workout data: %v", err)
-	}
-
-	_, err = pool.Exec(ctx, "DELETE FROM users WHERE user_id LIKE 'bypass-test-user-%' OR user_id LIKE 'pool-pressure-user-%' OR user_id = 'perf-test-user' OR user_id = 'edge-case-user'")
-	if err != nil {
-		t.Logf("Warning: Failed to clean up user data: %v", err)
-	}
-
-	// Re-enable RLS and restore the migrated owner behavior.
-	_, err = pool.Exec(ctx, "ALTER TABLE users ENABLE ROW LEVEL SECURITY; ALTER TABLE workout ENABLE ROW LEVEL SECURITY; ALTER TABLE users NO FORCE ROW LEVEL SECURITY; ALTER TABLE workout NO FORCE ROW LEVEL SECURITY")
-	if err != nil {
-		t.Logf("Warning: Failed to re-enable RLS after cleanup: %v", err)
-	}
+	// Restore the migrated owner behavior.
+	_, err := pool.Exec(ctx, "ALTER TABLE users NO FORCE ROW LEVEL SECURITY; ALTER TABLE workout NO FORCE ROW LEVEL SECURITY")
+	assert.NoError(t, err)
 }
 
 func min(a, b int) int {

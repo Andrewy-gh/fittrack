@@ -10,8 +10,6 @@ const nodeTests = [
   "src/components/nav/use-active-path.test.ts",
   "src/features/analytics/api/documented-api-contract.test.ts",
   "src/features/analytics/utils/analytics-workouts.test.ts",
-  "src/features/chat/api/billing.test.ts",
-  "src/features/chat/api/feature-access.test.ts",
   "src/features/chat/utils/ai-workout-draft.test.ts",
   "src/features/chat/utils/chat-draft-store.test.ts",
   "src/features/chat/utils/chat-operation-controller.test.ts",
