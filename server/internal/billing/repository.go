@@ -45,11 +45,7 @@ type repository struct {
 }
 
 func NewRepository(logger *slog.Logger, queries *db.Queries, pool *pgxpool.Pool) Repository {
-	r := &repository{logger: logger, queries: queries}
-	if pool != nil {
-		r.pool = pool
-	}
-	return r
+	return &repository{logger: logger, queries: queries, pool: pool}
 }
 
 func (r *repository) beginBillingWrite(ctx context.Context) (pgx.Tx, error) {
@@ -106,13 +102,6 @@ func (r *repository) GetStripeCustomerUserIDByCustomerID(ctx context.Context, st
 func (r *repository) UpsertStripeCustomer(ctx context.Context, userID string, stripeCustomerID string) (db.StripeCustomers, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-
-	if r.pool == nil {
-		return r.queries.UpsertStripeCustomer(ctx, db.UpsertStripeCustomerParams{
-			UserID:           userID,
-			StripeCustomerID: stripeCustomerID,
-		})
-	}
 
 	tx, err := r.beginBillingWrite(ctx)
 	if err != nil {

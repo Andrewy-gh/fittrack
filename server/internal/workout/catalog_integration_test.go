@@ -20,7 +20,7 @@ func TestWorkoutCatalogSelection(t *testing.T) {
 	defer cleanup()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	queries := db.New(pool)
-	exerciseRepo := exercise.NewRepository(logger, queries, pool)
+	exerciseRepo := exercise.NewRepository(logger, queries)
 	service := NewService(logger, NewRepository(logger, queries, pool, exerciseRepo))
 	ctx := user.WithContext(context.Background(), "test-user-a")
 	catalogID := "Pushups"

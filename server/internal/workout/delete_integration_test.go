@@ -39,7 +39,7 @@ func TestWorkoutDeletionIntegration(t *testing.T) {
 	queries := db.New(pool)
 
 	// Initialize repositories
-	exerciseRepo := exercise.NewRepository(logger, queries, pool)
+	exerciseRepo := exercise.NewRepository(logger, queries)
 	workoutRepo := NewRepository(logger, queries, pool, exerciseRepo)
 	workoutService := NewService(logger, workoutRepo)
 	handler := NewHandler(logger, validator, workoutService)
@@ -54,7 +54,7 @@ func TestWorkoutDeletionIntegration(t *testing.T) {
 		ctx := testutils.SetTestUserContext(context.Background(), t, pool, userID)
 
 		// Check workout exists
-		_, err := workoutRepo.GetWorkout(ctx, workoutID, userID)
+		err := workoutRepo.GetWorkout(ctx, workoutID, userID)
 		require.NoError(t, err, "Workout should exist before deletion")
 
 		// Check sets exist
@@ -68,7 +68,7 @@ func TestWorkoutDeletionIntegration(t *testing.T) {
 		require.NoError(t, err, "Deletion should succeed")
 
 		// Verify workout is deleted
-		_, err = workoutRepo.GetWorkout(ctx, workoutID, userID)
+		err = workoutRepo.GetWorkout(ctx, workoutID, userID)
 		assert.Error(t, err, "Workout should not exist after deletion")
 
 		// Verify sets are deleted (cascade)
@@ -213,7 +213,7 @@ func TestWorkoutDeletionRLSSecurity(t *testing.T) {
 		logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 		validator := validator.New()
 		queries := db.New(pool)
-		exerciseRepo := exercise.NewRepository(logger, queries, pool)
+		exerciseRepo := exercise.NewRepository(logger, queries)
 		workoutRepo := NewRepository(logger, queries, pool, exerciseRepo)
 		workoutService := NewService(logger, workoutRepo)
 		handler := NewHandler(logger, validator, workoutService)

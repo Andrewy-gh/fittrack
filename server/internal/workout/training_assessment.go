@@ -87,7 +87,6 @@ func (s *AssessmentService) Assess(ctx context.Context, exerciseID int32, reques
 	}
 	days := map[string]bool{}
 	indices := map[int32]int{}
-	invalid := map[int32]bool{}
 	for _, row := range rows {
 		index, exists := indices[row.WorkoutID]
 		if !exists {
@@ -111,7 +110,6 @@ func (s *AssessmentService) Assess(ctx context.Context, exerciseID int32, reques
 			return nil, fmt.Errorf("read assessment weight: %w", err)
 		}
 		if row.Reps <= 0 || (weight.Valid && (weight.Float64 < 0 || math.IsNaN(weight.Float64) || math.IsInf(weight.Float64, 0))) {
-			invalid[row.WorkoutID] = true
 			session.InvalidWorkingSets++
 			continue
 		}
@@ -130,7 +128,7 @@ func (s *AssessmentService) Assess(ctx context.Context, exerciseID int32, reques
 		case period.Partial:
 			session.ReasonCode = "period_in_progress"
 			session.State, session.Reason = "cannot_assess", "Week in progress. Counts so far only."
-		case invalid[session.WorkoutID]:
+		case session.InvalidWorkingSets > 0:
 			session.ReasonCode = "invalid_set_data"
 			session.State, session.Reason = "cannot_assess", "Check invalid working-set entries."
 		case session.WorkingSets == 0:

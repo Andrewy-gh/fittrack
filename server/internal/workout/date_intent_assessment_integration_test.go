@@ -32,8 +32,8 @@ func TestAssessmentAndEvidenceCalendarIntentBoundaries(t *testing.T) {
 		calendar    *string
 		count       int
 	}{
-		{"calendar-inside", "2026-03-09T02:00:00Z", stringPtrForIntentTest("2026-03-09"), 2},
-		{"calendar-outside", "2026-03-10T04:00:00Z", stringPtrForIntentTest("2026-03-08"), 4},
+		{"calendar-inside", "2026-03-09T02:00:00Z", new("2026-03-09"), 2},
+		{"calendar-outside", "2026-03-10T04:00:00Z", new("2026-03-08"), 4},
 		{"legacy", "2026-03-10T04:00:00Z", nil, 1},
 		{"instant", "2026-03-10T04:00:00Z", nil, 1},
 	} {
@@ -100,5 +100,3 @@ func TestAssessmentAndEvidenceCalendarIntentBoundaries(t *testing.T) {
 		assert.Equal(t, 4, got.Classification.TotalWorkingSetCount)
 	})
 }
-
-func stringPtrForIntentTest(value string) *string { return &value }

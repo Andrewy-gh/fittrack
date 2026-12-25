@@ -28,7 +28,7 @@ func TestSaveDraftRejectsUnrepresentableSetAtomically(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	q := db.New(pool)
 	repo := NewRepository(logger, q, pool)
-	saver := workout.NewTxSaver(logger, exercise.NewRepository(logger, q, pool))
+	saver := workout.NewTxSaver(logger, exercise.NewRepository(logger, q))
 	conv, err := repo.CreateConversation(ctx, owner)
 	require.NoError(t, err)
 	prepared, err := repo.PrepareMessageStream(ctx, conv.ID, owner, "Build a workout", defaultModelName, "numeric-draft")

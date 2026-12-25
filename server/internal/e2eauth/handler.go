@@ -1,7 +1,6 @@
 package e2eauth
 
 import (
-	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -10,17 +9,12 @@ import (
 	"github.com/Andrewy-gh/fittrack/server/internal/response"
 )
 
-type bootstrapService interface {
-	Bootstrap(ctx context.Context) (*BootstrapResponse, error)
-	SeedConversation(ctx context.Context, request SeedConversationRequest) (*SeedConversationResponse, error)
-}
-
 type Handler struct {
 	logger  *slog.Logger
-	service bootstrapService
+	service *Service
 }
 
-func NewHandler(logger *slog.Logger, service bootstrapService) *Handler {
+func NewHandler(logger *slog.Logger, service *Service) *Handler {
 	return &Handler{
 		logger:  logger,
 		service: service,

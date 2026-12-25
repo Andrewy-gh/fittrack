@@ -25,7 +25,7 @@ func TestAssistantWorkoutSave(t *testing.T) {
 	defer cleanup()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	q := db.New(pool)
-	h := NewHandler(logger, validator.New(), NewService(logger, NewRepository(logger, q, pool, exercise.NewRepository(logger, q, pool))))
+	h := NewHandler(logger, validator.New(), NewService(logger, NewRepository(logger, q, pool, exercise.NewRepository(logger, q))))
 	const owner = "test-user-a"
 	ctx := user.WithContext(context.Background(), owner)
 	var id string

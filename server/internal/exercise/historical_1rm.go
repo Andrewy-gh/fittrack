@@ -29,7 +29,7 @@ func (es *ExerciseService) UpdateExerciseHistorical1RM(ctx context.Context, id i
 		return &apperrors.Unauthorized{Resource: "exercise", UserID: ""}
 	}
 
-	_, err := es.repo.GetExercise(ctx, id, userID)
+	err := es.repo.GetExercise(ctx, id, userID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return &apperrors.NotFound{Resource: "exercise", ID: fmt.Sprintf("%d", id)}
 	}

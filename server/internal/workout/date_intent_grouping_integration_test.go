@@ -29,9 +29,9 @@ func TestWorkoutDayGroupingMixedIntentHTTP(t *testing.T) {
 	ctx := user.WithContext(context.Background(), "test-user-a")
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	queries := db.New(pool)
-	exRepo := exercise.NewRepository(logger, queries, pool)
+	exRepo := exercise.NewRepository(logger, queries)
 	workouts := NewHandler(logger, validator.New(), NewService(logger, NewRepository(logger, queries, pool, exRepo)))
-	exercises := exercise.NewHandler(logger, validator.New(), exercise.NewService(logger, exRepo))
+	exercises := exercise.NewHandler(logger, validator.New(), exercise.NewService(exRepo))
 	var exerciseID int32
 	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO exercise(name,user_id) VALUES ('Mixed day','test-user-a') RETURNING id`).Scan(&exerciseID))
 	var legacyDay string
@@ -41,7 +41,7 @@ func TestWorkoutDayGroupingMixedIntentHTTP(t *testing.T) {
 		name        string
 		intent, day *string
 	}{
-		{"legacy", nil, nil}, {"calendar", pointerString("calendar"), pointerString("2026-03-08")}, {"instant", pointerString("instant"), nil},
+		{"legacy", nil, nil}, {"calendar", new("calendar"), new("2026-03-08")}, {"instant", new("instant"), nil},
 	} {
 		var id int32
 		require.NoError(t, pool.QueryRow(ctx, `INSERT INTO workout(user_id,date,date_intent,calendar_date) VALUES ('test-user-a','2026-03-08T05:00:00Z',$1,$2::date) RETURNING id`, tc.intent, tc.day).Scan(&id))
@@ -109,5 +109,3 @@ func TestWorkoutDayGroupingMixedIntentHTTP(t *testing.T) {
 		})
 	}
 }
-
-func pointerString(value string) *string { return &value }

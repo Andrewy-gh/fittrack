@@ -72,9 +72,7 @@ func (a *Authenticator) Middleware(next http.Handler) http.Handler {
 			response.ErrorJSON(w, r, a.logger, http.StatusUnauthorized, "invalid local e2e auth header", err)
 			return
 		} else if ok {
-			if !a.authenticateUser(w, r, next, userID) {
-				return
-			}
+			a.authenticateUser(w, r, next, userID)
 			return
 		}
 
@@ -103,7 +101,7 @@ func (a *Authenticator) Middleware(next http.Handler) http.Handler {
 	})
 }
 
-func (a *Authenticator) authenticateUser(w http.ResponseWriter, r *http.Request, next http.Handler, userID string) bool {
+func (a *Authenticator) authenticateUser(w http.ResponseWriter, r *http.Request, next http.Handler, userID string) {
 	// Put the authenticated identity on the context before the first database call.
 	// The connection pool uses it to establish the RLS session for every acquired
 	// connection, including the EnsureUser query below.
@@ -123,13 +121,12 @@ func (a *Authenticator) authenticateUser(w http.ResponseWriter, r *http.Request,
 			"error_present", true,
 			"error_type", fmt.Sprintf("%T", err))
 		response.ErrorJSON(w, r, a.logger, http.StatusInternalServerError, "failed to ensure user", err)
-		return false
+		return
 	}
 
 	ctx := user.WithContext(authCtx, dbUser.UserID)
 	*r = *r.WithContext(ctx)
 	next.ServeHTTP(w, r)
-	return true
 }
 
 func (a *Authenticator) resolveLocalE2EUserID(r *http.Request) (string, bool, error) {
@@ -148,8 +145,6 @@ func (a *Authenticator) resolveLocalE2EUserID(r *http.Request) (string, bool, er
 
 type JWKSCache struct {
 	keySet    jwk.Set
-	cache     *jwk.Cache
-	jwksURL   string
 	projectID string
 }
 
@@ -179,7 +174,7 @@ func NewJWKSCache(ctx context.Context, projectID, localE2EJWKSURL string) (*JWKS
 		return nil, fmt.Errorf("failed to get cached key set: %w", err)
 	}
 
-	return &JWKSCache{keySet: cachedSet, cache: cache, jwksURL: jwksURL, projectID: projectID}, nil
+	return &JWKSCache{keySet: cachedSet, projectID: projectID}, nil
 }
 
 func (j *JWKSCache) GetUserIDFromToken(tokenString string) (string, error) {

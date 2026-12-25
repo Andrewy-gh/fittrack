@@ -56,7 +56,7 @@ func TestRecommendationPersistenceWithRLS(t *testing.T) {
 	_, err = queries.CreateUser(ctx, owner)
 	require.NoError(t, err)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	exerciseRepo := exercise.NewRepository(logger, queries, pool)
+	exerciseRepo := exercise.NewRepository(logger, queries)
 	press, err := exerciseRepo.GetOrCreateExerciseTx(ctx, queries, "Recommendation press", owner)
 	require.NoError(t, err)
 	now := time.Now().UTC().Truncate(time.Second)
@@ -88,20 +88,19 @@ func TestRecommendationPersistenceWithRLS(t *testing.T) {
 
 	snapshot := recommendation.Snapshot{ExerciseName: press.Name, Recommendation: result}
 	workoutID := save(now, []workout.SetInput{loaded}, []recommendation.Snapshot{snapshot})
-	raw, err := queries.GetWorkoutRecommendationContext(ctx, db.GetWorkoutRecommendationContextParams{ID: workoutID, UserID: owner})
-	require.NoError(t, err)
-	var recorded []recommendation.Snapshot
-	require.NoError(t, json.Unmarshal(raw, &recorded))
-	require.Equal(t, []recommendation.Snapshot{snapshot}, recorded)
 	sets, err := queries.GetWorkoutWithSets(ctx, db.GetWorkoutWithSetsParams{ID: workoutID, UserID: owner})
 	require.NoError(t, err)
 	require.Len(t, sets, 1, "guidance must never insert actual sets")
+	var recorded []recommendation.Snapshot
+	require.NoError(t, json.Unmarshal(sets[0].RecommendationContext, &recorded))
+	require.Equal(t, []recommendation.Snapshot{snapshot}, recorded)
 
 	setOwner(other)
 	_, err = queries.CreateUser(ctx, other)
 	require.NoError(t, err)
 	_, err = service.Get(user.WithContext(ctx, other), press.ID, "normal")
 	require.ErrorIs(t, err, recommendation.ErrNotFound)
-	_, err = queries.GetWorkoutRecommendationContext(ctx, db.GetWorkoutRecommendationContextParams{ID: workoutID, UserID: other})
-	require.Error(t, err)
+	sets, err = queries.GetWorkoutWithSets(ctx, db.GetWorkoutWithSetsParams{ID: workoutID, UserID: other})
+	require.NoError(t, err)
+	require.Empty(t, sets)
 }

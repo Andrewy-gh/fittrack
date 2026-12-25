@@ -2,7 +2,6 @@ package webvitals
 
 import (
 	"bytes"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -20,7 +19,6 @@ func TestHandler_RecordsValidBatchAndNormalizesUnknownRoute(t *testing.T) {
 	webVitalsFCPSeconds.Reset()
 	webVitalsTTFBSeconds.Reset()
 
-	handler := NewHandler(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	body := `{"metrics":[
 		{"name":"LCP","value":2100,"rating":"good","route":"/workouts/$workoutId","navigationType":"navigate"},
 		{"name":"INP","value":180,"rating":"good","route":"/chat","navigationType":"soft-navigation"},
@@ -31,7 +29,7 @@ func TestHandler_RecordsValidBatchAndNormalizesUnknownRoute(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodPost, "/telemetry/web-vitals", strings.NewReader(body))
 	rr := httptest.NewRecorder()
-	handler.ServeHTTP(rr, req)
+	Ingest(rr, req)
 
 	if rr.Code != http.StatusAccepted {
 		t.Fatalf("status = %d, want %d; body=%s", rr.Code, http.StatusAccepted, rr.Body.String())
@@ -56,7 +54,9 @@ func TestHandler_RejectsInvalidPayloadsWithoutEchoingOrErrorLogging(t *testing.T
 	webVitalsRejectedTotal.Reset()
 
 	var logBuf bytes.Buffer
-	handler := NewHandler(slog.New(slog.NewJSONHandler(&logBuf, nil)))
+	previousLogger := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logBuf, nil)))
+	t.Cleanup(func() { slog.SetDefault(previousLogger) })
 
 	cases := []struct {
 		name   string
@@ -82,7 +82,7 @@ func TestHandler_RejectsInvalidPayloadsWithoutEchoingOrErrorLogging(t *testing.T
 		t.Run(tc.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, "/telemetry/web-vitals", strings.NewReader(tc.body))
 			rr := httptest.NewRecorder()
-			handler.ServeHTTP(rr, req)
+			Ingest(rr, req)
 			if rr.Code != tc.status {
 				t.Fatalf("status = %d, want %d; body=%s", rr.Code, tc.status, rr.Body.String())
 			}

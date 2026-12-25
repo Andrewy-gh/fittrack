@@ -38,29 +38,6 @@ type workoutListItem struct {
 	DateIntent            *DateIntent        `json:"dateIntent"`
 }
 
-// SetResponse represents a set response for swagger documentation
-type SetResponse struct {
-	ID            int32     `json:"id" example:"1"`
-	ExerciseID    int32     `json:"exercise_id" example:"1"`
-	WorkoutID     int32     `json:"workout_id" example:"1"`
-	Weight        *float64  `json:"weight,omitempty" example:"225.5"`
-	Reps          int32     `json:"reps" example:"10"`
-	SetType       string    `json:"set_type" example:"working"`
-	ExerciseOrder *int32    `json:"exercise_order,omitempty" example:"0"`
-	SetOrder      *int32    `json:"set_order,omitempty" example:"1"`
-	CreatedAt     time.Time `json:"created_at" example:"2023-01-01T15:04:05Z"`
-	UpdatedAt     time.Time `json:"updated_at" example:"2023-01-01T15:04:05Z"`
-}
-
-// ExerciseResponse represents an exercise response for swagger documentation
-type ExerciseResponse struct {
-	ID        int32     `json:"id" validate:"required" example:"1"`
-	Name      string    `json:"name" validate:"required" example:"Bench Press"`
-	CreatedAt time.Time `json:"created_at" validate:"required" example:"2023-01-01T15:04:05Z"`
-	UpdatedAt time.Time `json:"updated_at" validate:"required" example:"2023-01-01T15:04:05Z"`
-	UserID    string    `json:"user_id" validate:"required" example:"user-123"`
-}
-
 // WorkoutWithSetsResponse represents a workout with sets response for swagger documentation
 type WorkoutWithSetsResponse struct {
 	Timing        *settiming.Timing `json:"timing,omitempty"`

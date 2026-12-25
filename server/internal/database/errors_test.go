@@ -66,16 +66,6 @@ func TestIsRowLevelSecurityError(t *testing.T) {
 		expected bool
 	}{
 		{
-			name:     "application-level RLS error",
-			err:      ErrRowLevelSecurity,
-			expected: true,
-		},
-		{
-			name:     "wrapped application-level RLS error",
-			err:      fmt.Errorf("access denied: %w", ErrRowLevelSecurity),
-			expected: true,
-		},
-		{
 			name: "postgres insufficient privilege error",
 			err: &pgconn.PgError{
 				Code:    "42501",

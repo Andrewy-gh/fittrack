@@ -27,8 +27,8 @@ func TestExerciseListAndCreateReturnPersistedTimestamps(t *testing.T) {
 	pool, cleanup := setupTestDatabase(t)
 	defer cleanup()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	repo := NewRepository(logger, db.New(pool), pool)
-	handler := NewHandler(logger, validator.New(), NewService(logger, repo))
+	repo := NewRepository(logger, db.New(pool))
+	handler := NewHandler(logger, validator.New(), NewService(repo))
 	ctx := user.WithContext(context.Background(), exerciseTestUserA)
 	type exerciseJSON struct {
 		ID        int32     `json:"id"`

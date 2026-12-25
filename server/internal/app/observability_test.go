@@ -52,14 +52,14 @@ func (observationUsers) EnsureUser(ctx context.Context, id string) (db.Users, er
 
 type observationWorkouts struct{ workout.WorkoutRepository }
 
-func (observationWorkouts) GetWorkout(ctx context.Context, id int32, userID string) (db.Workout, error) {
+func (observationWorkouts) GetWorkout(ctx context.Context, id int32, userID string) error {
 	if got, ok := user.Current(ctx); !ok || got != userID || userID != "private-user" {
-		return db.Workout{}, errors.New("wrong request identity")
+		return errors.New("wrong request identity")
 	}
-	return db.Workout{}, nil
+	return nil
 }
 func (o observationWorkouts) GetWorkoutWithSets(ctx context.Context, id int32, userID string) ([]db.GetWorkoutWithSetsRow, error) {
-	if _, err := o.GetWorkout(ctx, id, userID); err != nil {
+	if err := o.GetWorkout(ctx, id, userID); err != nil {
 		return nil, err
 	}
 	return []db.GetWorkoutWithSetsRow{{WorkoutID: id}}, nil

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log/slog"
 	"math"
 	"net/http"
 	"strings"
@@ -154,17 +153,8 @@ type batchPayload struct {
 	Metrics []Sample `json:"metrics"`
 }
 
-// Handler ingests bounded, anonymous Core Web Vitals beacons into Prometheus.
-type Handler struct {
-	logger *slog.Logger
-}
-
-// NewHandler creates a Web Vitals ingestion handler.
-func NewHandler(logger *slog.Logger) *Handler {
-	return &Handler{logger: logger}
-}
-
-func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+// Ingest records bounded, anonymous Core Web Vitals beacons in Prometheus.
+func Ingest(w http.ResponseWriter, r *http.Request) {
 	// Check the entire bounded body, including whitespace after the JSON value.
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
 	if err != nil {

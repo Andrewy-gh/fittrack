@@ -59,7 +59,7 @@ func testWorkoutTimingRoundTrip(t *testing.T, mode pgx.QueryExecMode) {
 	ctx := user.WithContext(context.Background(), "test-user-a")
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	q := db.New(pool)
-	repo := exercise.NewRepository(logger, q, pool)
+	repo := exercise.NewRepository(logger, q)
 	svc := NewService(logger, NewRepository(logger, q, pool, repo))
 	var req CreateWorkoutRequest
 	require.NoError(t, json.Unmarshal([]byte(`{"date":"2026-10-01T12:00:00Z","durationSeconds":830,"exercises":[

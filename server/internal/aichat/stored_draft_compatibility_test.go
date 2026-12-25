@@ -63,7 +63,7 @@ func TestPersistedDraftReadAndSaveCompatibility(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	queries := db.New(pool)
 	repo := NewRepository(logger, queries, pool)
-	saver := workout.NewTxSaver(logger, exercise.NewRepository(logger, queries, pool))
+	saver := workout.NewTxSaver(logger, exercise.NewRepository(logger, queries))
 	access := new(mockFeatureAccessService)
 	access.On("HasCurrentUserFeatureAccess", mock.Anything, featureKeyAIChatbot).Return(true, nil)
 	service := NewService(logger, access, nil, repo, saver)

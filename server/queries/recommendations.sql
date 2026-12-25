@@ -26,6 +26,3 @@ ORDER BY recent_sessions.date DESC, recent_sessions.workout_id DESC, working.set
 -- name: SaveWorkoutRecommendationContext :exec
 UPDATE workout SET recommendation_context = sqlc.arg(recommendation_context)::text::jsonb
 WHERE id = sqlc.arg(workout_id) AND user_id = sqlc.arg(user_id);
-
--- name: GetWorkoutRecommendationContext :one
-SELECT recommendation_context FROM workout WHERE id = $1 AND user_id = $2;

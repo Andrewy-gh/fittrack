@@ -10,21 +10,18 @@ import (
 
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type userRepository struct {
 	logger  *slog.Logger
 	queries *db.Queries
-	conn    *pgxpool.Pool
 }
 
 // NewRepository creates a new instance of UserRepository
-func NewRepository(logger *slog.Logger, queries *db.Queries, conn *pgxpool.Pool) UserRepository {
+func NewRepository(logger *slog.Logger, queries *db.Queries) UserRepository {
 	return &userRepository{
 		logger:  logger,
 		queries: queries,
-		conn:    conn,
 	}
 }
 

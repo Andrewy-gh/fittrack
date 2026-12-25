@@ -26,7 +26,7 @@ func TestWorkoutNumericStorageBoundaries(t *testing.T) {
 	defer cleanup()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	q := db.New(pool)
-	svc := NewService(logger, NewRepository(logger, q, pool, exercise.NewRepository(logger, q, pool)))
+	svc := NewService(logger, NewRepository(logger, q, pool, exercise.NewRepository(logger, q)))
 	h := NewHandler(logger, validator.New(), svc)
 	ctx := user.WithContext(context.Background(), "test-user-a")
 	body := func(weight string, reps int64, typ string) string {
@@ -113,7 +113,7 @@ func TestLegacyWorkingPRRecomputationFailsWithoutDataLoss(t *testing.T) {
 	ctx := user.WithContext(context.Background(), owner)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	q := db.New(pool)
-	svc := NewService(logger, NewRepository(logger, q, pool, exercise.NewRepository(logger, q, pool)))
+	svc := NewService(logger, NewRepository(logger, q, pool, exercise.NewRepository(logger, q)))
 	weight := 100.0
 	id, err := svc.CreateWorkoutWithID(ctx, CreateWorkoutRequest{Date: "2026-01-01T00:00:00Z", Exercises: []ExerciseInput{{Name: "Legacy PR", Sets: []SetInput{{Weight: &weight, Reps: 1, SetType: "working"}}}}})
 	require.NoError(t, err)
@@ -131,7 +131,7 @@ func TestLegacyWorkingPRRecomputationFailsWithoutDataLoss(t *testing.T) {
 	require.NoError(t, err)
 	// Exercise recomputation and workout replacement/deletion must report the
 	// same conflict without changing the existing PR, workout, or sets.
-	exerciseHandler := exercise.NewHandler(logger, validator.New(), exercise.NewService(logger, exercise.NewRepository(logger, q, pool)))
+	exerciseHandler := exercise.NewHandler(logger, validator.New(), exercise.NewService(exercise.NewRepository(logger, q)))
 	recompute := httptest.NewRequest(http.MethodPatch, "/api/exercises/1/historical-1rm", strings.NewReader(`{"mode":"recompute"}`)).WithContext(ctx)
 	recompute.SetPathValue("id", fmt.Sprint(exerciseID))
 	response := httptest.NewRecorder()

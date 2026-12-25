@@ -33,7 +33,7 @@ func TestLogEditedChatWorkout(t *testing.T) {
 	repo := NewRepository(logger, queries, pool)
 	access := new(mockFeatureAccessService)
 	access.On("HasCurrentUserFeatureAccess", mock.Anything, featureKeyAIChatbot).Return(true, nil)
-	service := NewService(logger, access, nil, repo, workout.NewTxSaver(logger, exercise.NewRepository(logger, queries, pool)))
+	service := NewService(logger, access, nil, repo, workout.NewTxSaver(logger, exercise.NewRepository(logger, queries)))
 
 	conversation, err := repo.CreateConversation(ctx, owner)
 	require.NoError(t, err)
@@ -111,7 +111,7 @@ func TestLogEditedChatWorkout(t *testing.T) {
 
 	// Deleting the history row removes the link, not the fact that this
 	// suggestion was logged. A still-open editor must not recreate it.
-	workouts := workout.NewService(logger, workout.NewRepository(logger, queries, pool, exercise.NewRepository(logger, queries, pool)))
+	workouts := workout.NewService(logger, workout.NewRepository(logger, queries, pool, exercise.NewRepository(logger, queries)))
 	require.NoError(t, workouts.DeleteWorkout(user.WithContext(ctx, owner), saved.WorkoutID))
 	withoutLink, err := service.SaveEditedWorkoutDraft(user.WithContext(ctx, owner), conversation.ID, input)
 	require.NoError(t, err)

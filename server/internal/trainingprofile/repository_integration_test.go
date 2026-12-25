@@ -2,8 +2,6 @@ package trainingprofile
 
 import (
 	"context"
-	"io"
-	"log/slog"
 	"os"
 	"testing"
 
@@ -26,7 +24,7 @@ func TestRepositoryGetReturnsEmptyProfileForFirstTimeUser(t *testing.T) {
 	const userID = "training-profile-empty-user"
 	seedTrainingProfileRepositoryTestUser(t, pool, userID)
 
-	repo := NewRepository(slog.New(slog.NewTextHandler(io.Discard, nil)), db.New(pool), pool)
+	repo := NewRepository(db.New(pool))
 	profile, err := repo.Get(context.Background(), userID)
 
 	require.NoError(t, err)
@@ -47,7 +45,7 @@ func TestRepositoryUpsertFullReplacementAndMovementTriState(t *testing.T) {
 	const userID = "training-profile-upsert-user"
 	seedTrainingProfileRepositoryTestUser(t, pool, userID)
 
-	repo := NewRepository(slog.New(slog.NewTextHandler(io.Discard, nil)), db.New(pool), pool)
+	repo := NewRepository(db.New(pool))
 	goal := "hypertrophy"
 	experience := "intermediate"
 	duration := int32(60)
@@ -168,7 +166,7 @@ func TestRepositoryMultipleGoalsPersistAndClear(t *testing.T) {
 	defer cleanup()
 	const userID = "training-profile-upsert-user"
 	seedTrainingProfileRepositoryTestUser(t, pool, userID)
-	repo := NewRepository(slog.New(slog.NewTextHandler(io.Discard, nil)), db.New(pool), pool)
+	repo := NewRepository(db.New(pool))
 	req, err := validateProfileRequest(UpdateProfileRequest{Goals: []string{"strength", "mobility"}})
 	require.NoError(t, err)
 	_, err = repo.Upsert(context.Background(), userID, *req)

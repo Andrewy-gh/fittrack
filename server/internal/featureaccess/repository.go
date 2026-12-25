@@ -2,7 +2,6 @@ package featureaccess
 
 import (
 	"context"
-	"log/slog"
 	"time"
 
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
@@ -14,13 +13,11 @@ type Repository interface {
 }
 
 type repository struct {
-	logger  *slog.Logger
 	queries *db.Queries
 }
 
-func NewRepository(logger *slog.Logger, queries *db.Queries) Repository {
+func NewRepository(queries *db.Queries) Repository {
 	return &repository{
-		logger:  logger,
 		queries: queries,
 	}
 }

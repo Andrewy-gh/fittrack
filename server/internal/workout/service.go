@@ -25,12 +25,11 @@ var ErrInvalidDateIntent = errors.New("invalid workout date intent")
 type WorkoutRepository interface {
 	ListWorkouts(ctx context.Context, userID string) ([]db.Workout, error)
 	GetLatestWorkoutNote(ctx context.Context, userID string) (db.GetLatestWorkoutNoteRow, error)
-	GetWorkout(ctx context.Context, id int32, userID string) (db.Workout, error)
+	GetWorkout(ctx context.Context, id int32, userID string) error
 	GetWorkoutWithSets(ctx context.Context, id int32, userID string) ([]db.GetWorkoutWithSetsRow, error)
 	RenameWorkoutFocus(context.Context, string, RenameFocusRequest) (int64, error)
 	ListWorkoutFocusValues(ctx context.Context, userID string) ([]string, error)
 	GetContributionData(ctx context.Context, userID string) ([]db.GetContributionDataRow, error)
-	SaveWorkout(ctx context.Context, reformatted *ReformattedRequest, userID string) error
 	SaveWorkoutWithID(ctx context.Context, reformatted *ReformattedRequest, userID string) (int32, error)
 	UpdateWorkout(ctx context.Context, id int32, reformatted *ReformattedRequest, userID string) error
 	DeleteWorkout(ctx context.Context, id int32, userID string) error
@@ -172,7 +171,7 @@ func (ws *WorkoutService) UpdateWorkout(ctx context.Context, id int32, req Updat
 
 	// First, validate that the workout exists and belongs to the user
 	// This helps provide better error messages (404 vs generic error)
-	_, err := ws.repo.GetWorkout(ctx, id, userID)
+	err := ws.repo.GetWorkout(ctx, id, userID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return &apperrors.NotFound{Resource: "workout", ID: fmt.Sprintf("%d", id)}
 	}
@@ -204,7 +203,7 @@ func (ws *WorkoutService) DeleteWorkout(ctx context.Context, id int32) error {
 
 	// First, validate that the workout exists and belongs to the user
 	// This helps provide better error messages (404 vs generic error)
-	_, err := ws.repo.GetWorkout(ctx, id, userID)
+	err := ws.repo.GetWorkout(ctx, id, userID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return &apperrors.NotFound{Resource: "workout", ID: fmt.Sprintf("%d", id)}
 	}
@@ -466,10 +465,6 @@ func transformWorkoutRequest(logger *slog.Logger, request workoutRequestDraft) (
 		Exercises: exercises,
 		Sets:      sets,
 	}, nil
-}
-
-func (ws *WorkoutService) transformRequest(request CreateWorkoutRequest) (*ReformattedRequest, error) {
-	return ws.transformCreateWithIntent(request, nil)
 }
 
 func (ws *WorkoutService) transformCreateWithIntent(request CreateWorkoutRequest, intent *DateIntent) (*ReformattedRequest, error) {

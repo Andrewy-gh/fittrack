@@ -177,7 +177,7 @@ func (d contractDocument) check(schema contractSchema, value interface{}) error 
 func TestExerciseHandlerResponsesMatchContract(t *testing.T) {
 	document := loadContract(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	handler := exercise.NewHandler(logger, validator.New(), exercise.NewService(logger, contractExerciseRepository{}))
+	handler := exercise.NewHandler(logger, validator.New(), exercise.NewService(contractExerciseRepository{}))
 	for _, tc := range []struct {
 		path, method, body string
 		serve              http.HandlerFunc

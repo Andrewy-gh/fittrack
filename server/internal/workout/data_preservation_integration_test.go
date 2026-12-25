@@ -26,7 +26,7 @@ func TestWorkoutHandler_DataPreservation(t *testing.T) {
 	defer cleanup()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	queries := db.New(pool)
-	service := NewService(logger, NewRepository(logger, queries, pool, exercise.NewRepository(logger, queries, pool)))
+	service := NewService(logger, NewRepository(logger, queries, pool, exercise.NewRepository(logger, queries)))
 	handler := NewHandler(logger, validator.New(), service)
 	ctx := user.WithContext(context.Background(), "test-user-a")
 	call := func(method, path, body string, handle http.HandlerFunc) *httptest.ResponseRecorder {

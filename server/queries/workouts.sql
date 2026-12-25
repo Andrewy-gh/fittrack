@@ -1,5 +1,5 @@
 -- name: GetWorkout :one
-SELECT id, date, notes, workout_focus, created_at, updated_at, date_intent, calendar_date, duration_seconds FROM workout WHERE id = $1 AND user_id = $2;
+SELECT id FROM workout WHERE id = $1 AND user_id = $2;
 
 -- name: ListWorkouts :many
 SELECT assistant_draft_id, id, date, notes, workout_focus, created_at, updated_at, date_intent, calendar_date, duration_seconds FROM workout WHERE user_id = $1 ORDER BY date DESC, id DESC;
@@ -16,11 +16,6 @@ LIMIT 1;
 -- name: CreateWorkout :one
 INSERT INTO workout (date, notes, workout_focus, user_id, date_intent, calendar_date, duration_seconds)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id;
-
--- name: CreateSet :one
-INSERT INTO "set" (exercise_id, workout_id, weight, reps, set_type, user_id, exercise_order, set_order)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING id;
 
 -- Complex queries for joining data

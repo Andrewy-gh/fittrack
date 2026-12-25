@@ -7,8 +7,11 @@ import (
 	"net/http"
 
 	apperrors "github.com/Andrewy-gh/fittrack/server/internal/errors"
+	"github.com/Andrewy-gh/fittrack/server/internal/request"
 	"github.com/Andrewy-gh/fittrack/server/internal/response"
 )
+
+const maxTrainingProfileJSONBodyBytes = 32 << 10
 
 type profileService interface {
 	Get(ctx context.Context) (*ProfileResponse, error)
@@ -64,7 +67,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 // @Router /training-profile [put]
 func (h *Handler) Upsert(w http.ResponseWriter, r *http.Request) {
 	var req UpdateProfileRequest
-	if err := decodeStrictJSON(w, r, &req); err != nil {
+	if err := request.DecodeStrictJSON(w, r, &req, maxTrainingProfileJSONBodyBytes); err != nil {
 		response.InvalidRequestJSON(w, r, h.logger, "failed to decode request body", err)
 		return
 	}

@@ -72,13 +72,6 @@ func (wr *workoutRepository) ListWorkouts(ctx context.Context, userId string) ([
 		}
 	}
 
-	// Log empty results that might indicate RLS filtering
-	if len(workouts) == 0 {
-		wr.logger.Debug("list workouts returned empty results",
-			"user_id", userId,
-			"potential_rls_filtering", true)
-	}
-
 	return workouts, nil
 }
 
@@ -101,7 +94,7 @@ func (wr *workoutRepository) GetLatestWorkoutNote(ctx context.Context, userID st
 }
 
 // MARK: GetWorkout
-func (wr *workoutRepository) GetWorkout(ctx context.Context, id int32, userID string) (db.Workout, error) {
+func (wr *workoutRepository) GetWorkout(ctx context.Context, id int32, userID string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
@@ -109,7 +102,7 @@ func (wr *workoutRepository) GetWorkout(ctx context.Context, id int32, userID st
 		ID:     id,
 		UserID: userID,
 	}
-	workoutRow, err := wr.queries.GetWorkout(ctx, params)
+	_, err := wr.queries.GetWorkout(ctx, params)
 	if err != nil {
 		// Check if this might be an RLS-related error
 		if db.IsRowLevelSecurityError(err) {
@@ -124,25 +117,10 @@ func (wr *workoutRepository) GetWorkout(ctx context.Context, id int32, userID st
 				"user_id", userID,
 				"error", err)
 		}
-		return db.Workout{}, fmt.Errorf("failed to get workout (id: %d): %w", id, err)
+		return fmt.Errorf("failed to get workout (id: %d): %w", id, err)
 	}
 
-	// Convert GetWorkoutRow to Workout
-	workout := db.Workout{
-		DurationSeconds: workoutRow.DurationSeconds,
-		ID:              workoutRow.ID,
-		Date:            workoutRow.Date,
-		Notes:           workoutRow.Notes,
-		WorkoutFocus:    workoutRow.WorkoutFocus,
-		CreatedAt:       workoutRow.CreatedAt,
-		UpdatedAt:       workoutRow.UpdatedAt,
-		DateIntent:      workoutRow.DateIntent,
-		CalendarDate:    workoutRow.CalendarDate,
-		// UserID is not returned by optimized query but was used for filtering
-		UserID: userID,
-	}
-
-	return workout, nil
+	return nil
 }
 
 // MARK: GetWorkoutWithSets
@@ -185,12 +163,6 @@ func (wr *workoutRepository) GetWorkoutWithSets(ctx context.Context, id int32, u
 	}
 
 	return workoutWithSets, nil
-}
-
-// MARK: SaveWorkout
-func (wr *workoutRepository) SaveWorkout(ctx context.Context, reformatted *ReformattedRequest, userID string) error {
-	_, err := wr.SaveWorkoutWithID(ctx, reformatted, userID)
-	return err
 }
 
 var errDraftUnavailable = errors.New("This suggestion was already logged or removed. Check Workouts before discarding your edits.")
@@ -360,7 +332,7 @@ func (wr *workoutRepository) UpdateWorkout(ctx context.Context, id int32, reform
 		}
 
 		// Update historical 1RM from this workout (auto PR detection).
-		if err := wr.updateHistorical1rmFromWorkout(ctx, qtx, id, userID); err != nil {
+		if err := updateHistorical1rmFromWorkout(ctx, qtx, id, userID); err != nil {
 			wr.logger.Error("failed to update historical 1RM from workout", "error", err, "workout_id", id)
 			return fmt.Errorf("failed to update historical 1RM from workout: %w", err)
 		}

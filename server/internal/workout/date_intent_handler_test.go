@@ -9,7 +9,6 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	db "github.com/Andrewy-gh/fittrack/server/internal/database"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
 	"github.com/go-playground/validator/v10"
 	"github.com/stretchr/testify/mock"
@@ -28,7 +27,7 @@ func TestUpdateWorkoutDateIntentPresenceHTTP(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := &MockWorkoutRepository{}
-			repo.On("GetWorkout", mock.Anything, int32(1), "owner").Return(db.Workout{}, nil).Once()
+			repo.On("GetWorkout", mock.Anything, int32(1), "owner").Return(nil).Once()
 			repo.On("UpdateWorkout", mock.Anything, int32(1), mock.MatchedBy(func(r *ReformattedRequest) bool {
 				if r.Workout.DateIntentPresent != tc.present {
 					return false

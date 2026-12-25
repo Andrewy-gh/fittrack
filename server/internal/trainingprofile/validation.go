@@ -49,11 +49,7 @@ func validateProfileRequest(req UpdateProfileRequest) (*UpdateProfileRequest, er
 	}
 	for _, goal := range normalized.Goals {
 		if _, ok := allowedGoals[goal]; !ok {
-			field := "goals"
-			if req.Goals == nil {
-				field = "primary_goal"
-			}
-			return nil, &ValidationError{Field: field, Message: "contains an unsupported training goal"}
+			return nil, &ValidationError{Field: "goals", Message: "contains an unsupported training goal"}
 		}
 	}
 	if req.Goals != nil {
@@ -61,8 +57,7 @@ func validateProfileRequest(req UpdateProfileRequest) (*UpdateProfileRequest, er
 		if len(normalized.Goals) > 0 {
 			normalized.PrimaryGoal = &normalized.Goals[0]
 		}
-	}
-	if normalized.PrimaryGoal != nil {
+	} else if normalized.PrimaryGoal != nil {
 		if _, ok := allowedGoals[*normalized.PrimaryGoal]; !ok {
 			return nil, &ValidationError{Field: "primary_goal", Message: "must be strength, hypertrophy, endurance, general_fitness, weight_loss, mobility, or null"}
 		}

@@ -12,39 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const createSet = `-- name: CreateSet :one
-INSERT INTO "set" (exercise_id, workout_id, weight, reps, set_type, user_id, exercise_order, set_order)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id
-`
-
-type CreateSetParams struct {
-	ExerciseID    int32          `json:"exercise_id"`
-	WorkoutID     int32          `json:"workout_id"`
-	Weight        pgtype.Numeric `json:"weight"`
-	Reps          int32          `json:"reps"`
-	SetType       string         `json:"set_type"`
-	UserID        string         `json:"user_id"`
-	ExerciseOrder int32          `json:"exercise_order"`
-	SetOrder      int32          `json:"set_order"`
-}
-
-func (q *Queries) CreateSet(ctx context.Context, arg CreateSetParams) (int32, error) {
-	row := q.db.QueryRow(ctx, createSet,
-		arg.ExerciseID,
-		arg.WorkoutID,
-		arg.Weight,
-		arg.Reps,
-		arg.SetType,
-		arg.UserID,
-		arg.ExerciseOrder,
-		arg.SetOrder,
-	)
-	var id int32
-	err := row.Scan(&id)
-	return id, err
-}
-
 const createWorkout = `-- name: CreateWorkout :one
 INSERT INTO workout (date, notes, workout_focus, user_id, date_intent, calendar_date, duration_seconds)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -213,7 +180,7 @@ func (q *Queries) GetLatestWorkoutNote(ctx context.Context, userID string) (GetL
 }
 
 const getWorkout = `-- name: GetWorkout :one
-SELECT id, date, notes, workout_focus, created_at, updated_at, date_intent, calendar_date, duration_seconds FROM workout WHERE id = $1 AND user_id = $2
+SELECT id FROM workout WHERE id = $1 AND user_id = $2
 `
 
 type GetWorkoutParams struct {
@@ -221,33 +188,11 @@ type GetWorkoutParams struct {
 	UserID string `json:"user_id"`
 }
 
-type GetWorkoutRow struct {
-	ID              int32              `json:"id"`
-	Date            pgtype.Timestamptz `json:"date"`
-	Notes           pgtype.Text        `json:"notes"`
-	WorkoutFocus    pgtype.Text        `json:"workout_focus"`
-	CreatedAt       pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
-	DateIntent      pgtype.Text        `json:"date_intent"`
-	CalendarDate    pgtype.Date        `json:"calendar_date"`
-	DurationSeconds *int32             `json:"duration_seconds"`
-}
-
-func (q *Queries) GetWorkout(ctx context.Context, arg GetWorkoutParams) (GetWorkoutRow, error) {
+func (q *Queries) GetWorkout(ctx context.Context, arg GetWorkoutParams) (int32, error) {
 	row := q.db.QueryRow(ctx, getWorkout, arg.ID, arg.UserID)
-	var i GetWorkoutRow
-	err := row.Scan(
-		&i.ID,
-		&i.Date,
-		&i.Notes,
-		&i.WorkoutFocus,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DateIntent,
-		&i.CalendarDate,
-		&i.DurationSeconds,
-	)
-	return i, err
+	var id int32
+	err := row.Scan(&id)
+	return id, err
 }
 
 const getWorkoutWithSets = `-- name: GetWorkoutWithSets :many

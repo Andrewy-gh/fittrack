@@ -44,7 +44,7 @@ func saveReformattedWorkoutTx(ctx context.Context, qtx *db.Queries, logger *slog
 		return 0, fmt.Errorf("failed to convert to PG types: %w", err)
 	}
 
-	workoutRow, err := insertWorkout(ctx, qtx, pgData.Workout, userID)
+	workoutID, err := insertWorkout(ctx, qtx, pgData.Workout, userID)
 	if err != nil {
 		logger.Error("failed to insert workout", "error", err)
 		return 0, fmt.Errorf("failed to insert workout: %w", err)
@@ -56,20 +56,20 @@ func saveReformattedWorkoutTx(ctx context.Context, qtx *db.Queries, logger *slog
 		return 0, fmt.Errorf("failed to get/create exercises: %w", err)
 	}
 
-	if err := insertSets(ctx, logger, qtx, pgData.Sets, workoutRow.ID, exerciseMap, userID); err != nil {
+	if err := insertSets(ctx, logger, qtx, pgData.Sets, workoutID, exerciseMap, userID); err != nil {
 		logger.Error("failed to insert sets", "error", err)
 		return 0, fmt.Errorf("failed to insert sets: %w", err)
 	}
 
-	if err := recommendation.SaveContext(ctx, qtx, userID, workoutRow.ID, exerciseMap, reformatted.Recommendations); err != nil {
+	if err := recommendation.SaveContext(ctx, qtx, userID, workoutID, exerciseMap, reformatted.Recommendations); err != nil {
 		return 0, fmt.Errorf("save recommendation context: %w", err)
 	}
-	if err := updateHistorical1rmFromWorkout(ctx, qtx, workoutRow.ID, userID); err != nil {
-		logger.Error("failed to update historical 1RM from workout", "error", err, "workout_id", workoutRow.ID)
+	if err := updateHistorical1rmFromWorkout(ctx, qtx, workoutID, userID); err != nil {
+		logger.Error("failed to update historical 1RM from workout", "error", err, "workout_id", workoutID)
 		return 0, fmt.Errorf("failed to update historical 1RM from workout: %w", err)
 	}
 
-	return workoutRow.ID, nil
+	return workoutID, nil
 }
 
 var _ TxSaver = (*txSaver)(nil)
