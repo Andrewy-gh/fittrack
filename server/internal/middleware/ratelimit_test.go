@@ -128,3 +128,40 @@ func TestRateLimit_DifferentUsers(t *testing.T) {
 	handler.ServeHTTP(rr, req)
 	assert.Equal(t, http.StatusOK, rr.Code, "user 2 should not be rate limited")
 }
+
+func TestRateLimitByPeerClientIP(t *testing.T) {
+	const peer = "192.0.2.1:1234"
+	for _, tc := range []struct {
+		name    string
+		fly     bool
+		remote  string
+		headers []string
+		want    []int
+	}{
+		{"Fly clients have separate budgets", true, peer, []string{"198.51.100.1", "198.51.100.2", "198.51.100.1"}, []int{204, 204, 429}},
+		{"non-Fly ignores spoofed headers", false, peer, []string{"198.51.100.1", "198.51.100.2"}, []int{204, 429}},
+		{"missing and invalid headers use the peer", true, peer, []string{"", "invalid", "198.51.100.1, 198.51.100.2", "192.0.2.1"}, []int{204, 429, 429, 429}},
+		{"IPv6 addresses share a prefix budget", true, peer, []string{"2001:db8:1:2::1", "2001:db8:1:2::abcd", "2001:db8:1:3::1"}, []int{204, 429, 204}},
+		{"mapped IPv4 uses the same budget", true, peer, []string{"198.51.100.1", "::ffff:198.51.100.1"}, []int{204, 429}},
+		{"Fly private IPv6 peers ignore supplied headers", true, "[fdaa::1]:1234", []string{"198.51.100.1", "198.51.100.2"}, []int{204, 429}},
+		{"Fly loopback ignores supplied headers", true, "127.0.0.1:1234", []string{"198.51.100.1", "198.51.100.2"}, []int{204, 429}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			handler := RateLimitByPeerQuiet(1, tc.fly, nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			for i, header := range tc.headers {
+				req := httptest.NewRequest(http.MethodPost, "/", nil)
+				req.RemoteAddr = tc.remote
+				if header != "" {
+					req.Header.Set("Fly-Client-IP", header)
+				}
+				rec := httptest.NewRecorder()
+				handler.ServeHTTP(rec, req)
+				if rec.Code != tc.want[i] {
+					t.Errorf("request %d with Fly-Client-IP %q: got %d, want %d", i, header, rec.Code, tc.want[i])
+				}
+			}
+		})
+	}
+}

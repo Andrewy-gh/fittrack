@@ -1547,7 +1547,7 @@ paths:
       consumes:
       - application/json
       description: Records authenticated client-observed AI chat outcomes for observability
-        and rollout gating.
+        and rollout gating. The body is limited to 1024 bytes.
       parameters:
       - description: Telemetry event
         in: body

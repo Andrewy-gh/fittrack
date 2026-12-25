@@ -233,7 +233,7 @@ export const deleteAccountMutation = (
 /**
  * Record AI chat telemetry
  *
- * Records authenticated client-observed AI chat outcomes for observability and rollout gating.
+ * Records authenticated client-observed AI chat outcomes for observability and rollout gating. The body is limited to 1024 bytes.
  */
 export const postAiChatTelemetryMutation = (
   options?: Partial<Options<PostAiChatTelemetryData>>,

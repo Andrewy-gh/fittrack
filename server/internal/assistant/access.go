@@ -46,7 +46,7 @@ func secureURL(raw string) bool {
 
 // Register binds account operations behind the normal Stack middleware and separately
 // authenticates the remote MCP resource. Client IDs are trusted operator labels.
-func Register(mux *http.ServeMux, pool *pgxpool.Pool, profile *trainingprofile.Service, origin, rawClients string, logger *slog.Logger, rpm int) error {
+func Register(mux *http.ServeMux, pool *pgxpool.Pool, profile *trainingprofile.Service, origin, rawClients string, logger *slog.Logger, rpm int, trustFlyProxy bool) error {
 	s := &server{pool: pool, profile: profile, origin: strings.TrimRight(origin, "/"), now: time.Now, clients: map[string]string{}}
 	mux.HandleFunc("GET /api/exercise-targets", s.listTargets)
 	mux.HandleFunc("PUT /api/exercise-targets/{id}", s.saveTarget)
@@ -82,14 +82,16 @@ func Register(mux *http.ServeMux, pool *pgxpool.Pool, profile *trainingprofile.S
 	// Installed workers already send /handler/ navigations to the network.
 	// Both the OAuth request and the consent shell must bypass an old app shell.
 	mux.HandleFunc("GET /handler/fittrack/authorize", s.authorize)
-	mux.Handle("POST /oauth/token", middleware.RateLimitByPeer(logger, int64(rpm))(http.HandlerFunc(s.token)))
+	mux.Handle("POST /oauth/token", middleware.RateLimitByPeer(logger, int64(rpm), trustFlyProxy)(http.HandlerFunc(s.token)))
 	handler := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		g := r.Context().Value(grantKey{}).(grant)
 		return s.tools(g, db.New(pool))
 	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 	// Method-qualified patterns coexist with the application's GET / SPA fallback.
+	// Bound credential lookups per source before authentication, including shared
+	// provider egress. After authentication, also apply the owner’s budget.
 	byOwner := middleware.RateLimit(logger, int64(rpm))(handler)
-	remote := middleware.RateLimitByPeer(logger, int64(rpm))(s.bearer(byOwner))
+	remote := middleware.RateLimitByPeer(logger, int64(rpm), trustFlyProxy)(s.bearer(byOwner))
 	for _, method := range []string{"GET", "POST", "DELETE"} {
 		mux.Handle(method+" /mcp", remote)
 	}

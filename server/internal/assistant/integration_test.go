@@ -33,11 +33,11 @@ func TestSameSet(t *testing.T) {
 }
 func TestAccessBoundary(t *testing.T) {
 	for _, bad := range []string{`{"app":"http://outside.invalid"}`, `{"app":"https://example.org/#fragment"}`, `{"app":"https://example.org/?redirect="}`} {
-		require.Error(t, Register(http.NewServeMux(), nil, nil, "https://fit.test", bad, slog.Default(), 100))
+		require.Error(t, Register(http.NewServeMux(), nil, nil, "https://fit.test", bad, slog.Default(), 100, false))
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
-	require.NoError(t, Register(mux, nil, nil, "https://fit.test", `{"app":"https://trusted.test/callback"}`, slog.Default(), 100))
+	require.NoError(t, Register(mux, nil, nil, "https://fit.test", `{"app":"https://trusted.test/callback"}`, slog.Default(), 100, false))
 	for _, test := range []struct {
 		method, path, body string
 		want               int
@@ -60,7 +60,7 @@ func TestAccessBoundary(t *testing.T) {
 }
 func TestCredentialLookupBudget(t *testing.T) {
 	mux := http.NewServeMux()
-	require.NoError(t, Register(mux, nil, nil, "https://fit.test", `{"app":"https://trusted.test/callback"}`, slog.Default(), 1))
+	require.NoError(t, Register(mux, nil, nil, "https://fit.test", `{"app":"https://trusted.test/callback"}`, slog.Default(), 1, false))
 	check := func(address string, status int) {
 		t.Helper()
 		req := httptest.NewRequest("POST", "/mcp", nil)
@@ -119,7 +119,7 @@ func TestRemoteAssistant(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	profile := trainingprofile.NewService(trainingprofile.NewRepository(db.New(pool)))
-	require.NoError(t, Register(mux, pool, profile, "https://fit.test", `{"alpha":"https://alpha.test/cb","beta":"https://beta.test/cb"}`, slog.Default(), 100))
+	require.NoError(t, Register(mux, pool, profile, "https://fit.test", `{"alpha":"https://alpha.test/cb","beta":"https://beta.test/cb"}`, slog.Default(), 100, false))
 	call := func(method, path, body, token string, status int) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(method, path, strings.NewReader(body))

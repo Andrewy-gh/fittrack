@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"time"
 
@@ -20,23 +21,44 @@ func RateLimit(logger *slog.Logger, requestsPerMinute int64) func(http.Handler) 
 }
 
 // RateLimitByPeer bounds credential lookups before a principal is available.
-// Ignore forwarding headers. Connections behind a proxy share its budget.
-func RateLimitByPeer(logger *slog.Logger, requestsPerMinute int64) func(http.Handler) http.Handler {
-	return rateLimit(logger, requestsPerMinute, peerHostKey, nil)
+// It uses the socket peer unless trustFlyProxy enables Fly-Client-IP for
+// public HTTP routed through Fly Proxy. IPv6 keys share a budget per /64.
+func RateLimitByPeer(logger *slog.Logger, requestsPerMinute int64, trustFlyProxy bool) func(http.Handler) http.Handler {
+	return rateLimit(logger, requestsPerMinute, peerHostKey(trustFlyProxy), nil)
 }
 
 // RateLimitByPeerQuiet behaves like RateLimitByPeer but responds 429 without
 // emitting ERROR logs (for public best-effort endpoints such as RUM beacons).
-func RateLimitByPeerQuiet(requestsPerMinute int64, onExceeded func()) func(http.Handler) http.Handler {
-	return rateLimit(nil, requestsPerMinute, peerHostKey, onExceeded)
+func RateLimitByPeerQuiet(requestsPerMinute int64, trustFlyProxy bool, onExceeded func()) func(http.Handler) http.Handler {
+	return rateLimit(nil, requestsPerMinute, peerHostKey(trustFlyProxy), onExceeded)
 }
 
-func peerHostKey(r *http.Request) (string, bool) {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
+func peerHostKey(trustFlyProxy bool) func(*http.Request) (string, bool) {
+	return func(r *http.Request) (string, bool) {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			host = r.RemoteAddr
+		}
+		peer, _ := netip.ParseAddr(host)
+		ip := peer.Unmap()
+		// Fly HTTP ingress uses IPv4 connections to the Machine. Direct
+		// connections over Fly's private IPv6 network bypass the proxy.
+		if trustFlyProxy && ip.Is4() && !ip.IsLoopback() {
+			values := r.Header.Values("Fly-Client-IP")
+			if len(values) == 1 {
+				if client, err := netip.ParseAddr(values[0]); err == nil && client.Zone() == "" {
+					ip = client.Unmap()
+				}
+			}
+		}
+		if ip.Is6() {
+			return netip.PrefixFrom(ip, 64).Masked().String(), true
+		}
+		if ip.Is4() {
+			return ip.String(), true
+		}
+		return host, true
 	}
-	return host, true
 }
 
 func rateLimit(logger *slog.Logger, requestsPerMinute int64, key func(*http.Request) (string, bool), onExceeded func()) func(http.Handler) http.Handler {

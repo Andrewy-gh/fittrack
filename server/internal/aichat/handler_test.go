@@ -504,3 +504,29 @@ func preparedStreamFixture() *PreparedMessageStream {
 		Prompt: "prove streaming",
 	}
 }
+
+func TestRecordTelemetryBodyLimit(t *testing.T) {
+	const event = `{"category":"stream","outcome":"completed","stage":"terminal"}`
+	for _, tc := range []struct {
+		name string
+		body string
+		want int
+	}{
+		{"normal", event, http.StatusAccepted},
+		{"oversized JSON", strings.Repeat(" ", 1024) + event, http.StatusBadRequest},
+		{"oversized suffix", event + strings.Repeat(" ", 1024), http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service := new(mockChatService)
+			service.On("CurrentUserHasFeatureAccess", mock.Anything).Return(false, nil)
+			handler := NewHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), service)
+			req := httptest.NewRequest(http.MethodPost, "/api/ai/chat/telemetry", strings.NewReader(tc.body))
+			rec := httptest.NewRecorder()
+			handler.RecordTelemetry(rec, req)
+			require.Equal(t, tc.want, rec.Code)
+			if tc.want == http.StatusBadRequest {
+				service.AssertNotCalled(t, "CurrentUserHasFeatureAccess", mock.Anything)
+			}
+		})
+	}
+}

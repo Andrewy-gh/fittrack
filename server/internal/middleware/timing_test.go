@@ -149,7 +149,7 @@ func TestServerTiming_WritesHeaderBeforeFlushFirstResponse(t *testing.T) {
 
 func TestRateLimitByPeerQuiet_ThrottlesWithoutErrorLogs(t *testing.T) {
 	var exceeded int
-	handler := RateLimitByPeerQuiet(1, func() { exceeded++ })(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := RateLimitByPeerQuiet(1, false, func() { exceeded++ })(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 	}))
 
