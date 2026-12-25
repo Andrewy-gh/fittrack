@@ -72,6 +72,26 @@ func (r *repository) PrepareMessageStream(ctx context.Context, conversationID in
 		return nil, fmt.Errorf("serialize ai chat stream start: %w", err)
 	}
 
+	// Recovery, completion and stop lock a run before its conversation. Lock a
+	// stale run in that order too, or replacing it here can deadlock with them.
+	now := time.Now().UTC()
+	staleRun, err := qtx.GetActiveAIChatRunForConversation(ctx, db.GetActiveAIChatRunForConversationParams{
+		ConversationID: conversationID,
+		UserID:         userID,
+	})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("find stale ai chat run: %w", err)
+	}
+	if err == nil && isStreamingRunStale(staleRun.UpdatedAt.Time, now) {
+		if _, err := qtx.GetAIChatRunForUpdate(ctx, db.GetAIChatRunForUpdateParams{
+			ID:             staleRun.ID,
+			ConversationID: conversationID,
+			UserID:         userID,
+		}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("lock stale ai chat run: %w", err)
+		}
+	}
+
 	conversationRow, err := qtx.GetAIChatConversationForUpdate(ctx, db.GetAIChatConversationForUpdateParams{
 		ID:     conversationID,
 		UserID: userID,
@@ -98,7 +118,7 @@ func (r *repository) PrepareMessageStream(ctx context.Context, conversationID in
 		if err != nil {
 			return nil, err
 		}
-		if !isStreamingRunStale(activeRun.UpdatedAt, time.Now().UTC()) {
+		if !isStreamingRunStale(activeRun.UpdatedAt, now) {
 			return nil, ErrConversationBusy
 		}
 		if err := r.failStaleRun(ctx, qtx, conversation, activeRun); err != nil {
@@ -181,7 +201,7 @@ func (r *repository) PrepareMessageStream(ctx context.Context, conversationID in
 		return nil, fmt.Errorf("create ai chat run: %w", err)
 	}
 
-	now := time.Now().UTC()
+	now = time.Now().UTC()
 	if err := qtx.TouchAIChatConversation(ctx, db.TouchAIChatConversationParams{
 		ID:            conversationID,
 		UserID:        userID,

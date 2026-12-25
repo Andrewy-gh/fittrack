@@ -12,23 +12,13 @@ import (
 	"strconv"
 	"testing"
 
-	db "github.com/Andrewy-gh/fittrack/server/internal/database"
+	apperrors "github.com/Andrewy-gh/fittrack/server/internal/errors"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
 	"github.com/go-playground/validator/v10"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
-
-func mustNumeric(t *testing.T, s string) pgtype.Numeric {
-	t.Helper()
-	var n pgtype.Numeric
-	if err := n.Scan(s); err != nil {
-		t.Fatalf("failed to scan numeric %q: %v", s, err)
-	}
-	return n
-}
 
 func TestExerciseHandler_UpdateExerciseHistorical1RM(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -64,25 +54,17 @@ func TestExerciseHandler_UpdateExerciseHistorical1RM(t *testing.T) {
 		repo.AssertExpectations(t)
 	})
 
-	t.Run("recompute_sets_source_workout", func(t *testing.T) {
+	t.Run("recompute", func(t *testing.T) {
 		repo := new(MockExerciseRepository)
 		service := NewService(repo)
 		handler := NewHandler(logger, validator, service)
 
 		userID := "user-123"
 		exerciseID := int32(7)
-		workoutID := int32(55)
 
 		repo.On("GetExercise", mock.Anything, exerciseID, userID).
 			Return(nil)
-		repo.On("GetExerciseBestE1rmWithWorkout", mock.Anything, exerciseID, userID).
-			Return(db.GetExerciseBestE1rmWithWorkoutRow{WorkoutID: workoutID, E1rm: mustNumeric(t, "300.00")}, nil)
-		repo.On("SetExerciseHistorical1RM", mock.Anything, exerciseID, mock.AnythingOfType("*float64"), &workoutID, userID).
-			Return(nil).
-			Run(func(args mock.Arguments) {
-				p := args.Get(2).(*float64)
-				assert.InDelta(t, 300.0, *p, 0.001)
-			})
+		repo.On("RecomputeExerciseHistorical1RM", mock.Anything, exerciseID, userID).Return(nil)
 
 		body, _ := json.Marshal(UpdateExerciseHistorical1RMRequest{Mode: "recompute"})
 		ctx := context.WithValue(context.Background(), user.UserIDKey, userID)
@@ -99,17 +81,16 @@ func TestExerciseHandler_UpdateExerciseHistorical1RM(t *testing.T) {
 	t.Run("recompute distinguishes out of range from database errors", func(t *testing.T) {
 		for _, tc := range []struct {
 			name   string
-			row    db.GetExerciseBestE1rmWithWorkoutRow
 			err    error
 			status int
 		}{
-			{name: "unrepresentable result", row: db.GetExerciseBestE1rmWithWorkoutRow{E1rmOutOfRange: true}, status: http.StatusConflict},
+			{name: "unrepresentable result", err: &apperrors.Historical1RMConflict{}, status: http.StatusConflict},
 			{name: "query failure", err: errors.New("database failure"), status: http.StatusInternalServerError},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				repo := new(MockExerciseRepository)
 				repo.On("GetExercise", mock.Anything, int32(7), "user-123").Return(nil)
-				repo.On("GetExerciseBestE1rmWithWorkout", mock.Anything, int32(7), "user-123").Return(tc.row, tc.err)
+				repo.On("RecomputeExerciseHistorical1RM", mock.Anything, int32(7), "user-123").Return(tc.err)
 				handler := NewHandler(logger, validator, NewService(repo))
 				ctx := user.WithContext(context.Background(), "user-123")
 				req := httptest.NewRequest(http.MethodPatch, "/api/exercises/7/historical-1rm", bytes.NewBufferString(`{"mode":"recompute"}`)).WithContext(ctx)
