@@ -30,6 +30,10 @@ const (
 	providerTimedOut
 )
 
+// primaryFirstResponseTimeout is how long the primary may stay silent before
+// the turn switches to the fallback.
+const primaryFirstResponseTimeout = 20 * time.Second
+
 var errPrimarySlow = errors.New("primary did not start responding in time")
 
 // Once the model emits text or hands a tool call to Genkit, replay could
@@ -81,7 +85,7 @@ func (r *GenkitRuntime) streamWithFallback(ctx context.Context, prompt string, h
 	primary, stopPrimary := context.WithCancelCause(turn)
 	defer stopPrimary(nil)
 	attempt := &fallbackAttempt{}
-	timer := time.AfterFunc(20*time.Second, func() {
+	timer := time.AfterFunc(r.firstResponseTimeout, func() {
 		if attempt.phase.CompareAndSwap(waitingForOutput, providerTimedOut) {
 			stopPrimary(errPrimarySlow)
 		}
