@@ -12,9 +12,9 @@ updates:
       default-days: 7
       semver-major-days: 14
       semver-minor-days: 7
-      semver-patch-days: 3
+      # At least minimumReleaseAge in client/bunfig.toml, or Bun rejects the update.
+      semver-patch-days: 7
     groups:
-      # Each update joins the first group it matches.
       # Radix bumps may also need the matching `overrides` in client/package.json.
       client-radix:
         patterns:
@@ -33,6 +33,15 @@ updates:
           - "minor"
           - "patch"
       client-minor-patch:
+        patterns:
+          - "*"
+        # Without these, Dependabot prefers this group over the wildcard ones above.
+        exclude-patterns:
+          - "@radix-ui/*"
+          - "oxfmt"
+          - "oxlint"
+          - "@oxlint/*"
+          - "knip"
         update-types:
           - "minor"
           - "patch"
