@@ -30,6 +30,28 @@ func TestValidateProfileRequest(t *testing.T) {
 	assert.Equal(t, []string{"knee pain", strings.Repeat("x", 120)}, *req.MovementLimitations)
 }
 
+func TestCleanStringListKeepsWholeCharacters(t *testing.T) {
+	prefix := strings.Repeat("x", 119)
+	for name, tc := range map[string]struct{ in, want string }{
+		"accent fits":         {strings.Repeat("x", 118) + "é", strings.Repeat("x", 118) + "é"},
+		"accent crosses":      {prefix + "é", prefix},
+		"emoji crosses":       {strings.Repeat("x", 117) + "💪", strings.Repeat("x", 117)},
+		"plain text at limit": {prefix + "xy", prefix + "x"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, []string{tc.want}, CleanStringList([]string{tc.in}))
+		})
+	}
+}
+
+func TestCleanStringListCapsItems(t *testing.T) {
+	values := make([]string, 25)
+	for i := range values {
+		values[i] = strings.Repeat("x", i+1)
+	}
+	assert.Equal(t, values[:20], CleanStringList(values))
+}
+
 func TestValidateProfileRequestRejectsInvalidValues(t *testing.T) {
 	tests := []struct {
 		name string

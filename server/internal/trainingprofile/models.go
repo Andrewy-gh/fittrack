@@ -93,5 +93,5 @@ func decodeStringArray(raw []byte) ([]string, error) {
 	if err := json.Unmarshal(raw, &values); err != nil {
 		return nil, err
 	}
-	return cleanStringList(values), nil
+	return CleanStringList(values), nil
 }

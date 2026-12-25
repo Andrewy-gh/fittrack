@@ -2,13 +2,14 @@ package trainingprofile
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const (
 	maxProfileListItems = 20
-	maxProfileListChars = 120
+	maxProfileListBytes = 120
 )
 
 var allowedGoals = map[string]struct{}{
@@ -39,13 +40,13 @@ func validateProfileRequest(req UpdateProfileRequest) (*UpdateProfileRequest, er
 		ExperienceLevel:                 normalizeOptionalText(req.ExperienceLevel),
 		PreferredSessionDurationMinutes: req.PreferredSessionDurationMinutes,
 		UsualTrainingLocation:           normalizeOptionalText(req.UsualTrainingLocation),
-		AvailableEquipment:              cleanStringList(req.AvailableEquipment),
-		AvoidedExercises:                cleanStringList(req.AvoidedExercises),
+		AvailableEquipment:              CleanStringList(req.AvailableEquipment),
+		AvoidedExercises:                CleanStringList(req.AvoidedExercises),
 		MovementLimitations:             nil,
 	}
 
 	if req.Goals != nil {
-		normalized.Goals = cleanStringList(req.Goals)
+		normalized.Goals = CleanStringList(req.Goals)
 	}
 	for _, goal := range normalized.Goals {
 		if _, ok := allowedGoals[goal]; !ok {
@@ -79,7 +80,7 @@ func validateProfileRequest(req UpdateProfileRequest) (*UpdateProfileRequest, er
 		}
 	}
 	if req.MovementLimitations != nil {
-		values := cleanStringList(*req.MovementLimitations)
+		values := CleanStringList(*req.MovementLimitations)
 		normalized.MovementLimitations = &values
 	}
 
@@ -108,7 +109,9 @@ func pgTextPtr(value pgtype.Text) *string {
 	return &trimmed
 }
 
-func cleanStringList(values []string) []string {
+// CleanStringList trims, deduplicates and bounds profile list entries. Entries
+// over the byte limit end at the last whole character that fits.
+func CleanStringList(values []string) []string {
 	cleaned := make([]string, 0, len(values))
 	seen := make(map[string]struct{}, len(values))
 	for _, value := range values {
@@ -116,8 +119,12 @@ func cleanStringList(values []string) []string {
 		if trimmed == "" {
 			continue
 		}
-		if len(trimmed) > maxProfileListChars {
-			trimmed = trimmed[:maxProfileListChars]
+		if len(trimmed) > maxProfileListBytes {
+			cut := maxProfileListBytes
+			for cut > 0 && !utf8.RuneStart(trimmed[cut]) {
+				cut--
+			}
+			trimmed = trimmed[:cut]
 		}
 		key := strings.ToLower(trimmed)
 		if _, ok := seen[key]; ok {
