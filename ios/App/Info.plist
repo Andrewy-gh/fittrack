@@ -20,6 +20,14 @@
     <string>$(MARKETING_VERSION)</string>
     <key>CFBundleVersion</key>
     <string>$(CURRENT_PROJECT_VERSION)</string>
+    <key>FitTrackAPIBaseURL</key>
+    <string>https://fittrack.fly.dev/api</string>
+    <key>StackProjectID</key>
+    <string>5d9ec16c-1975-40fe-85be-6c75d11b64d6</string>
+    <key>StackPublishableClientKey</key>
+    <string>pck_a66vgw55yfn6wwmr9h97vcs9zy3qep8kmpwhexgq1r0xg</string>
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
     <key>NSSupportsLiveActivities</key>
     <true/>
     <key>UIApplicationSceneManifest</key>

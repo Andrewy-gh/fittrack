@@ -3,21 +3,13 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 56;
+	objectVersion = 77;
 	objects = {
 
 /* Begin PBXBuildFile section */
-		123D74B922DB812E8F35508B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = DFA5BB3326107C53EB511A61 /* Assets.xcassets */; };
-		493398434C86783C68FC39F0 /* SetActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF46A4C94A917EF9FC97B534 /* SetActivity.swift */; };
-		4E69C048FFAF4D7E37690886 /* Workout.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEB81A5BD23841CA3B4C8B8D /* Workout.swift */; };
-		6AD772DB2403404BB110CABD /* WorkoutSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F72BE15F36B3D1965AB094D /* WorkoutSession.swift */; };
-		852154866A2955CA51D003F4 /* SetActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF46A4C94A917EF9FC97B534 /* SetActivity.swift */; };
 		94DACA62D08710BF9BD36045 /* FitTrackLive.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = D8A62D0C2DE7EA72F984AB4E /* FitTrackLive.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C7CBD0F0953A4FF7D132AB02 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 964427C0CF7240DD320E8A57 /* Foundation.framework */; };
-		EA7E1049922B90783E0991F6 /* FitTrackApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 160ED1CEFC9C187CDD441C1C /* FitTrackApp.swift */; };
 		EBF6E7040B261B094907A24D /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 964427C0CF7240DD320E8A57 /* Foundation.framework */; };
-		F06D336E95EEC3BDDD234AFE /* RestAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61B2F6915A9CECC817E85AAE /* RestAlerts.swift */; };
-		F848A137301E62FF14F88E71 /* WorkoutLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F3E852A84EFE5DF2F61180C /* WorkoutLiveActivity.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -45,20 +37,57 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		160ED1CEFC9C187CDD441C1C /* FitTrackApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FitTrackApp.swift; sourceTree = "<group>"; };
-		61B2F6915A9CECC817E85AAE /* RestAlerts.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RestAlerts.swift; sourceTree = "<group>"; };
-		657B96EE06F726521736ECF7 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		6F72BE15F36B3D1965AB094D /* WorkoutSession.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WorkoutSession.swift; sourceTree = "<group>"; };
-		8F3E852A84EFE5DF2F61180C /* WorkoutLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WorkoutLiveActivity.swift; sourceTree = "<group>"; };
 		964427C0CF7240DD320E8A57 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
-		BEB81A5BD23841CA3B4C8B8D /* Workout.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Workout.swift; sourceTree = "<group>"; };
-		BF46A4C94A917EF9FC97B534 /* SetActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SetActivity.swift; sourceTree = "<group>"; };
-		D822F7F6FFD5A6AB0AE6173A /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D8A62D0C2DE7EA72F984AB4E /* FitTrackLive.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FitTrackLive.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		DFA5BB3326107C53EB511A61 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		E14B34748B9A9685BBF3518B /* FitTrack.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FitTrack.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F94E445A62F339EAC3DE4F2E /* Signing.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		5C1E0A7D3B9F42D6A8E7F101 /* Exceptions for "App" folder in "FitTrack" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 95E08C67B567B862D5A8E607 /* FitTrack */;
+		};
+		5C1E0A7D3B9F42D6A8E7F102 /* Exceptions for "Live" folder in "FitTrackLive" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = A03EEEE8373443255BA2D8C8 /* FitTrackLive */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		8BB0F3F5B7707E3EA4F0DD56 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		C23A83B75252DF75C5659C54 /* Live */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5C1E0A7D3B9F42D6A8E7F102 /* Exceptions for "Live" folder */,
+			);
+			path = Live;
+			sourceTree = "<group>";
+		};
+		DBEAB8D4323C0C3AC43B6657 /* Core */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Core;
+			sourceTree = "<group>";
+		};
+		E2F090ED0C2484B4CD4475BF /* App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5C1E0A7D3B9F42D6A8E7F101 /* Exceptions for "App" folder */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		2FAEEE18DD25900BB3B6E8CA /* Frameworks */ = {
@@ -97,7 +126,7 @@
 				E2F090ED0C2484B4CD4475BF /* App */,
 				C23A83B75252DF75C5659C54 /* Live */,
 				8BB0F3F5B7707E3EA4F0DD56 /* Shared */,
-				DBEAB8D4323C0C3AC43B6657 /* Clock */,
+				DBEAB8D4323C0C3AC43B6657 /* Core */,
 			);
 			sourceTree = "<group>";
 		};
@@ -110,53 +139,12 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
-		8BB0F3F5B7707E3EA4F0DD56 /* Shared */ = {
-			isa = PBXGroup;
-			children = (
-				BF46A4C94A917EF9FC97B534 /* SetActivity.swift */,
-			);
-			name = Shared;
-			path = Shared;
-			sourceTree = "<group>";
-		};
 		BF20FD0ED383F6494CC6ED78 /* iOS */ = {
 			isa = PBXGroup;
 			children = (
 				964427C0CF7240DD320E8A57 /* Foundation.framework */,
 			);
 			name = iOS;
-			sourceTree = "<group>";
-		};
-		C23A83B75252DF75C5659C54 /* Live */ = {
-			isa = PBXGroup;
-			children = (
-				D822F7F6FFD5A6AB0AE6173A /* Info.plist */,
-				8F3E852A84EFE5DF2F61180C /* WorkoutLiveActivity.swift */,
-			);
-			name = Live;
-			path = Live;
-			sourceTree = "<group>";
-		};
-		DBEAB8D4323C0C3AC43B6657 /* Clock */ = {
-			isa = PBXGroup;
-			children = (
-				BEB81A5BD23841CA3B4C8B8D /* Workout.swift */,
-			);
-			name = Clock;
-			path = Clock;
-			sourceTree = "<group>";
-		};
-		E2F090ED0C2484B4CD4475BF /* App */ = {
-			isa = PBXGroup;
-			children = (
-				DFA5BB3326107C53EB511A61 /* Assets.xcassets */,
-				160ED1CEFC9C187CDD441C1C /* FitTrackApp.swift */,
-				657B96EE06F726521736ECF7 /* Info.plist */,
-				61B2F6915A9CECC817E85AAE /* RestAlerts.swift */,
-				6F72BE15F36B3D1965AB094D /* WorkoutSession.swift */,
-			);
-			name = App;
-			path = App;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -176,6 +164,11 @@
 			dependencies = (
 				1680EEE6EE55F06D64E6769B /* PBXTargetDependency */,
 			);
+			fileSystemSynchronizedGroups = (
+				E2F090ED0C2484B4CD4475BF /* App */,
+				DBEAB8D4323C0C3AC43B6657 /* Core */,
+				8BB0F3F5B7707E3EA4F0DD56 /* Shared */,
+			);
 			name = FitTrack;
 			productName = FitTrack;
 			productReference = E14B34748B9A9685BBF3518B /* FitTrack.app */;
@@ -193,6 +186,10 @@
 			);
 			dependencies = (
 			);
+			fileSystemSynchronizedGroups = (
+				C23A83B75252DF75C5659C54 /* Live */,
+				8BB0F3F5B7707E3EA4F0DD56 /* Shared */,
+			);
 			name = FitTrackLive;
 			productName = FitTrackLive;
 			productReference = D8A62D0C2DE7EA72F984AB4E /* FitTrackLive.appex */;
@@ -208,7 +205,6 @@
 				LastUpgradeCheck = 1600;
 			};
 			buildConfigurationList = 20073616545A54CB096EE754 /* Build configuration list for PBXProject "FitTrack" */;
-			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -233,7 +229,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				123D74B922DB812E8F35508B /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -251,11 +246,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				EA7E1049922B90783E0991F6 /* FitTrackApp.swift in Sources */,
-				F06D336E95EEC3BDDD234AFE /* RestAlerts.swift in Sources */,
-				6AD772DB2403404BB110CABD /* WorkoutSession.swift in Sources */,
-				852154866A2955CA51D003F4 /* SetActivity.swift in Sources */,
-				4E69C048FFAF4D7E37690886 /* Workout.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -263,8 +253,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				F848A137301E62FF14F88E71 /* WorkoutLiveActivity.swift in Sources */,
-				493398434C86783C68FC39F0 /* SetActivity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

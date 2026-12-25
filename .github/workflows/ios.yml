@@ -1,0 +1,42 @@
+name: iOS
+
+on:
+  push:
+    branches: ["claude/**", "prototype/ios-swiftui"]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+      - name: Show Xcode
+        run: xcodebuild -version
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild -project FitTrack.xcodeproj -scheme FitTrack \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || {
+              grep -E "error:|BUILD FAILED" build.log | sort -u | head -150
+              tail -30 build.log
+              exit 1
+            }
+          grep -E "warning:" build.log | sort -u | head -60 || true
+      - name: Core tests
+        run: swift test

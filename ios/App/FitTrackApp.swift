@@ -1,243 +1,214 @@
 import SwiftUI
-import UIKit
-import UserNotifications
 
 @main
 struct FitTrackApp: App {
-    @UIApplicationDelegateAdaptor(RestAlerts.self) private var alerts
-    @Environment(\.scenePhase) private var scenePhase
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @State private var app = AppModel()
+    @State private var toaster = Toaster()
+    @AppStorage(Appearance.key) private var appearance = Appearance.system
 
     var body: some Scene {
         WindowGroup {
-            WorkoutView(session: .shared)
-                .preferredColorScheme(.dark)
-                .tint(.fitPink)
-                .task(id: scenePhase) {
-                    if scenePhase == .active {
-                        await WorkoutSession.shared.refresh()
-                    }
-                }
+            RootView()
+                .environment(app)
+                .environment(toaster)
+                .environment(AppRouter.shared)
+                .tint(.brandText)
+                .preferredColorScheme(appearance.scheme)
         }
     }
 }
 
-private extension Color {
-    static let fitPink = Color(red: 1, green: 0.39, blue: 0.59)
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        // The delegate must be set before launch ends, or iOS drops the action
+        // that launched the app.
+        AlertCenter.shared.activate()
+        return true
+    }
 }
 
-private struct WorkoutView: View {
-    @ObservedObject var session: WorkoutSession
-    @State private var editing = false
-    @State private var confirmingReset = false
-    @Environment(\.openURL) private var openURL
-
-    private var workout: Workout { session.workout }
+private struct RootView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        let current = workout
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(current.plan.exercise)
-                            .font(.largeTitle.bold())
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text("\(current.plan.prescription)  ·  \(current.plan.sets) sets  ·  \(current.plan.restSeconds)s rest")
-                            .foregroundStyle(.secondary)
+        ZStack {
+            Rectangle().fill(.page).ignoresSafeArea()
+            if let training = app.training {
+                MainView().environment(training).id(ObjectIdentifier(training))
+            } else if app.isReady {
+                WelcomePage()
+            }
+        }
+        .overlay(alignment: .top) { ToastOverlay() }
+        .task { await app.start() }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            Task { await WorkoutSession.shared.refresh() }
+        }
+    }
+}
+
+private struct MainView: View {
+    @Environment(AppRouter.self) private var router
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        @Bindable var router = router
+        ZStack(alignment: .bottom) {
+            TabView(selection: $router.tab) {
+                ForEach(AppTab.allCases) { tab in
+                    NavigationStack(path: router.path(tab)) {
+                        root(tab).navigationDestination(for: Route.self) { destination($0) }
                     }
-                    timer(current)
-                    notices
-                    if !current.completed.isEmpty { history(current) }
-                }
-                .padding(20)
-            }
-            .background(Color(uiColor: .systemGroupedBackground))
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Label("FitTrack", systemImage: "dumbbell.fill")
-                        .labelStyle(.titleAndIcon)
-                        .font(.headline)
-                        .foregroundStyle(Color.fitPink)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    if current.inProgress {
-                        Button("Reset", role: .destructive) { confirmingReset = true }
-                    } else if current.phase == .ready {
-                        Button("Edit plan") { editing = true }
-                    }
+                    .toolbar(.hidden, for: .tabBar)
+                    .tag(tab)
                 }
             }
-            .navigationBarTitleDisplayMode(.inline)
-            .safeAreaInset(edge: .bottom) {
-                primaryButton(current)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
-                    .background(.bar)
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                BottomBar()
             }
-            .sheet(isPresented: $editing) {
-                PlanEditor(plan: current.plan) { plan in
-                    Task { await session.reset(plan: plan) }
-                }
+            // The keyboard slides over the bar instead of pushing it up.
+            .ignoresSafeArea(.keyboard, edges: .bottom)
+        }
+    }
+
+    @ViewBuilder private func root(_ tab: AppTab) -> some View {
+        switch tab {
+        case .workouts: WorkoutsPage()
+        case .exercises: ExercisesPage()
+        case .analytics: AnalyticsPage()
+        case .chat:
+            if let account = app.account {
+                ChatPage(store: account.chat)
+            } else {
+                SignInPrompt(
+                    title: "AI Chat", text: "Sign in to ask about your training and get workout drafts you can save."
+                )
             }
-            .confirmationDialog("Discard this workout?", isPresented: $confirmingReset, titleVisibility: .visible) {
-                Button("Discard workout", role: .destructive) {
-                    Task { await session.reset(plan: current.plan) }
-                }
-            } message: {
-                Text("This clears the sets, Lock Screen timer and rest alert.")
+        case .account: AccountPage()
+        }
+    }
+
+    @ViewBuilder private func destination(_ route: Route) -> some View {
+        switch route {
+        case .newWorkout: NewWorkoutPage()
+        case .chooseExercise: ChooseExerciseRoute()
+        case .draftExercise(let id): ExerciseTimerPage(id: id)
+        case .workout(let id): WorkoutDetailPage(id: id)
+        case .exercise(let id): ExerciseDetailPage(id: id)
+        case .alerts: AlertSettingsPage()
+        case .trainingProfile: if let account = app.account { TrainingProfilePage(api: account.api) }
+        case .assistants: if let account = app.account { AssistantsPage(account: account) }
+        }
+    }
+}
+
+struct SignInPrompt: View {
+    let title: String
+    let text: String
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Page {
+            PageTitle(title)
+            Text(text).caption()
+            Button("Sign in") { app.leave() }.buttonStyle(.fit(.primary, large: true))
+        }
+    }
+}
+
+// MARK: Floating bar
+
+private struct BottomBar: View {
+    @Environment(AppRouter.self) private var router
+    @Namespace private var selection
+
+    var body: some View {
+        VStack(spacing: 10) {
+            if let draft = WorkoutSession.shared.draft, draft.hasContent, !router.isShowingWorkout {
+                ResumeBar(draft: draft).transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            HStack(spacing: 2) {
+                ForEach(AppTab.allCases) { tab in item(tab) }
+            }
+            .padding(5)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay { Capsule().strokeBorder(.line) }
+            .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
+            .scaleEffect(router.isBarCompact ? 0.84 : 1, anchor: .bottom)
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 4)
+        .animation(.snappy(duration: 0.25), value: router.isBarCompact)
+        .animation(.snappy(duration: 0.25), value: router.isShowingWorkout)
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { router.barHeight = proxy.size.height }
+                    .onChange(of: proxy.size.height) { router.barHeight = $1 }
             }
         }
     }
 
-    private func timer(_ current: Workout) -> some View {
-        TimelineView(.periodic(from: .now, by: 1)) { tick in
-            VStack(spacing: 10) {
-                switch current.phase {
-                case .ready:
-                    Text("Set 1 of \(current.plan.sets)").font(.headline)
-                    digits("0:00")
-                    Text("Ready to start")
-                case .working(let start):
-                    Text("Set \(current.setNumber) of \(current.plan.sets) · Work").font(.headline)
-                    digits(duration(Int(tick.date.timeIntervalSince(start)))).foregroundStyle(.mint)
-                    Text(current.plan.prescription)
-                case .resting(let start, let deadline):
-                    let left = Int(ceil(deadline.timeIntervalSince(tick.date)))
-                    Text(left > 0 ? "Rest" : "Rest over").font(.headline)
-                    digits(duration(left)).foregroundStyle(Color.fitPink)
-                    Text("Rested \(duration(Int(tick.date.timeIntervalSince(start)))) · Next: set \(current.setNumber)")
-                case .complete:
-                    Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundStyle(.mint)
-                    Text("Exercise complete").font(.title2.bold())
-                    Text("\(current.completed.count) sets finished")
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 26)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24))
-        }
-    }
-
-    private func digits(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 76, weight: .semibold, design: .rounded))
-            .monospacedDigit()
-            .lineLimit(1)
-            .minimumScaleFactor(0.55)
-    }
-
-    @ViewBuilder
-    private var notices: some View {
-        if session.authorization == .notDetermined {
-            Button {
-                Task { await session.enableAlerts() }
-            } label: {
-                Label("Enable rest alerts", systemImage: "bell.badge")
-                    .frame(minHeight: 44)
-            }
-        } else if session.authorization == .denied {
-            Button("Rest alerts off · Open Settings") {
-                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-            }
-        }
-        if let error = session.saveError { Text(error).foregroundStyle(.orange) }
-        if let error = session.alertError { Text(error).foregroundStyle(.orange) }
-        if let error = session.activityError { Text(error).foregroundStyle(.orange) }
-    }
-
-    private func history(_ current: Workout) -> some View {
-        Grid(horizontalSpacing: 12, verticalSpacing: 12) {
-            GridRow {
-                Text("Set").gridColumnAlignment(.leading)
-                Text("Work").gridColumnAlignment(.trailing)
-                Text("Rest").gridColumnAlignment(.trailing)
-            }
-            .foregroundStyle(.secondary)
-            ForEach(current.completed.indices, id: \.self) { index in
-                let set = current.completed[index]
-                Divider()
-                GridRow {
-                    Text("\(index + 1)").frame(maxWidth: .infinity, alignment: .leading)
-                    Text(duration(set.work))
-                    Text(set.rest.map(duration) ?? "—").frame(minWidth: 80, alignment: .trailing)
-                }
-            }
-        }
-        .monospacedDigit()
-    }
-
-    private func duration(_ seconds: Int) -> String {
-        let value = max(0, seconds)
-        return String(format: "%d:%02d", value / 60, value % 60)
-    }
-
-    private func primaryButton(_ current: Workout) -> some View {
-        let working: Bool
-        if case .working = current.phase { working = true } else { working = false }
-        let done = current.phase == .complete
+    private func item(_ tab: AppTab) -> some View {
+        let isSelected = router.tab == tab
         return Button {
-            Task {
-                if done {
-                    await session.reset(plan: current.plan)
-                } else {
-                    await session.advance(token: current.token)
-                }
-            }
+            withAnimation(.snappy(duration: 0.25)) { router.select(tab) }
         } label: {
-            Label(done ? "New Workout" : working ? "Finish Set" : "Start Set",
-                  systemImage: done ? "arrow.clockwise" : working ? "stop.fill" : "play.fill")
-                .font(.title3.bold())
-                .frame(maxWidth: .infinity, minHeight: 58)
-                .background(working ? Color.white : Color.fitPink, in: Capsule())
-                .foregroundStyle(.black)
+            VStack(spacing: 3) {
+                Image(systemName: tab.icon).font(.system(size: 18, weight: .medium)).frame(height: 21)
+                Text(tab.rawValue).font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(isSelected ? .white : .faint)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background {
+                if isSelected { Capsule().fill(.brand).matchedGeometryEffect(id: "selection", in: selection) }
+            }
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
-private struct PlanEditor: View {
-    @State var plan: Plan
-    let save: (Plan) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    private var name: String { String(plan.exercise.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60)) }
+private struct ResumeBar: View {
+    let draft: WorkoutDraft
+    @Environment(AppRouter.self) private var router
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Exercise") {
-                    TextField("Exercise name", text: $plan.exercise)
-                    LabeledContent("Weight (lb)") {
-                        TextField("Pounds", value: $plan.pounds, format: .number)
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    Stepper("Reps: \(plan.reps)", value: $plan.reps, in: 1...100)
-                    Stepper("Sets: \(plan.sets)", value: $plan.sets, in: 1...20)
+        Button { router.openTimer() } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "clock").foregroundStyle(.brandText)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(draft.title).font(.subheadline.weight(.semibold)).foregroundStyle(.ink).lineLimit(1)
+                    status.font(.caption).foregroundStyle(.faint).lineLimit(1)
                 }
-                Section {
-                    Picker("Rest", selection: $plan.restSeconds) {
-                        ForEach([10, 15, 30, 45, 60, 90, 120, 150, 180, 240, 300], id: \.self) { seconds in
-                            Text("\(seconds) seconds").tag(seconds)
-                        }
-                    }
-                } footer: {
-                    Text("Rest starts when you finish a set. Only Start Set begins the next one.")
-                }
+                Spacer(minLength: 0)
+                Text("Resume").font(.subheadline.weight(.semibold)).foregroundStyle(.brandText)
             }
-            .navigationTitle("Edit plan")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        plan.exercise = name
-                        save(plan)
-                        dismiss()
-                    }
-                    .disabled(name.isEmpty || !(0...5000).contains(plan.pounds))
-                }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 54)
+            .background(.popover, in: RoundedRectangle(cornerRadius: 16))
+            .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.brand.opacity(0.4)) }
+            .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
+        }
+        .buttonStyle(.row)
+    }
+
+    @ViewBuilder private var status: some View {
+        if let clock = draft.clock, let rest = clock.rest, !clock.isPaused {
+            TimelineView(.periodic(from: clock.date(rest.end), by: 1)) { context in
+                let left = Double(rest.target) - (clock.elapsed(at: context.date) - rest.end)
+                Text(left > 0 ? "Resting · \(clockText(left.rounded(.up))) left" : "Rest over")
+                    .foregroundStyle(.rest).monospacedDigit()
             }
+        } else {
+            Text(draft.clock?.isPaused == true ? "Paused" : "In progress")
         }
     }
 }
