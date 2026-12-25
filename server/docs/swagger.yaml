@@ -1404,6 +1404,12 @@ definitions:
     type: object
   workout.WorkoutSummary:
     properties:
+      dateIntent:
+        allOf:
+        - $ref: '#/definitions/workout.DateIntent'
+        description: Calendar intent means only a day was chosen, so Time is not a
+          real clock time.
+        x-nullable: true
       focus:
         type: string
       id:

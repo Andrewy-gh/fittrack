@@ -83,6 +83,8 @@ WITH workout_totals AS (
              -- A leading colon selects tzdata rules, bypassing PostgreSQL abbreviation lookup.
              WHEN w.date_intent = 'instant' AND $1::text IS NOT NULL THEN (w.date AT TIME ZONE (':' || $1::text))::date
              ELSE w.date::date END AS workout_day,
+        CASE WHEN w.date_intent IS NOT NULL
+             THEN JSONB_BUILD_OBJECT('kind', w.date_intent, 'date', w.calendar_date) END AS date_intent,
         w.workout_focus,
         COUNT(s.id) FILTER (WHERE s.set_type = 'working')::INTEGER AS working_set_count,
         COALESCE(
@@ -105,6 +107,7 @@ SELECT
     JSON_AGG(JSONB_BUILD_OBJECT(
         'id', wt.id,
         'time', wt.date,
+        'dateIntent', wt.date_intent,
         'focus', wt.workout_focus,
         'volume', wt.volume
     ) ORDER BY wt.date, wt.id) as workouts

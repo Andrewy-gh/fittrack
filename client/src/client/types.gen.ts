@@ -610,6 +610,10 @@ export type WorkoutWorkoutResponse = {
 };
 
 export type WorkoutWorkoutSummary = {
+  /**
+   * Calendar intent means only a day was chosen, so Time is not a real clock time.
+   */
+  dateIntent?: WorkoutDateIntent | null;
   focus?: string;
   id?: number;
   time?: string;

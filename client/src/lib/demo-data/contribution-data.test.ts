@@ -57,6 +57,11 @@ describe("demo contribution data", () => {
         ["2026-03-11", ["Instant"]],
         ["2026-03-12", ["Tokyo", "Legacy"]],
       ]);
+      // The calendar needs the intent to avoid showing a made-up clock time.
+      expect(days?.[1]?.workouts?.map((w) => w.dateIntent?.kind)).toEqual([
+        "calendar",
+        undefined,
+      ]);
     } finally {
       localStorage.clear();
       vi.unstubAllEnvs();

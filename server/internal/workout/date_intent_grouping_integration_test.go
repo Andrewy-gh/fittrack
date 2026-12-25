@@ -68,14 +68,19 @@ func TestWorkoutDayGroupingMixedIntentHTTP(t *testing.T) {
 			var contribution ContributionDataResponse
 			require.NoError(t, json.Unmarshal(out.Body.Bytes(), &contribution))
 			got := map[int32]string{}
+			intents := map[int32]*DateIntent{}
 			for _, day := range contribution.Days {
 				for _, item := range day.Workouts {
 					got[item.ID] = day.Date
+					intents[item.ID] = item.DateIntent
 				}
 			}
 			require.Equal(t, legacyDay, got[ids["legacy"]])
 			require.Equal(t, "2026-03-08", got[ids["calendar"]])
 			require.Equal(t, tc.instant, got[ids["instant"]])
+			require.Nil(t, intents[ids["legacy"]])
+			require.Equal(t, &DateIntent{Kind: "calendar", Date: new("2026-03-08")}, intents[ids["calendar"]])
+			require.Equal(t, &DateIntent{Kind: "instant"}, intents[ids["instant"]])
 			req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/exercises/%d/metrics-history%s", exerciseID, tc.query), nil).WithContext(ctx)
 			req.SetPathValue("id", fmt.Sprint(exerciseID))
 			response := httptest.NewRecorder()

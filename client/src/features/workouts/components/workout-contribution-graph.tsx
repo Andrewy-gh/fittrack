@@ -83,6 +83,7 @@ export function WorkoutContributionGraph({
           {
             id: workout.id,
             time: workout.time,
+            isDateOnly: workout.dateIntent?.kind === "calendar",
             focus: workout.focus,
           },
         ]) || [],
@@ -201,7 +202,10 @@ export function WorkoutContributionGraph({
                       const workout = workoutDetailsById.get(workoutId);
                       if (!workout || !workout.time) return null;
 
-                      const time = format(parseISO(workout.time), "h:mm a");
+                      // A date-only workout has no real clock time to show.
+                      const label = workout.isDateOnly
+                        ? workout.focus || "Workout"
+                        : format(parseISO(workout.time), "h:mm a");
                       return (
                         <button
                           key={workoutId}
@@ -214,8 +218,8 @@ export function WorkoutContributionGraph({
                           }}
                           className="w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors"
                         >
-                          <div className="font-medium">{time}</div>
-                          {workout.focus && (
+                          <div className="font-medium">{label}</div>
+                          {workout.focus && !workout.isDateOnly && (
                             <div className="text-xs text-muted-foreground">
                               {workout.focus}
                             </div>

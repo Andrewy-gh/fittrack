@@ -1942,6 +1942,16 @@ export const workout_WorkoutResponseSchema = {
 export const workout_WorkoutSummarySchema = {
   type: "object",
   properties: {
+    dateIntent: {
+      description:
+        "Calendar intent means only a day was chosen, so Time is not a real clock time.",
+      allOf: [
+        {
+          $ref: "#/definitions/workout.DateIntent",
+        },
+      ],
+      "x-nullable": true,
+    },
     focus: {
       type: "string",
     },
