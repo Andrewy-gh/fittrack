@@ -363,8 +363,9 @@ func (er *exerciseRepository) GetExerciseBestE1rmWithWorkout(ctx context.Context
 	defer cancel()
 
 	return er.queries.GetExerciseBestE1rmWithWorkout(ctx, db.GetExerciseBestE1rmWithWorkoutParams{
-		UserID:     userID,
-		ExerciseID: exerciseID,
+		UserID:            userID,
+		ExerciseID:        exerciseID,
+		ExcludedWorkoutID: pgtype.Int4{},
 	})
 }
 
@@ -377,10 +378,11 @@ func (er *exerciseRepository) UpdateExerciseHistorical1RMManual(ctx context.Cont
 		return err
 	}
 
-	if err := er.queries.UpdateExerciseHistorical1RMManual(ctx, db.UpdateExerciseHistorical1RMManualParams{
-		ID:            id,
-		Historical1rm: n,
-		UserID:        userID,
+	if err := er.queries.SetExerciseHistorical1RM(ctx, db.SetExerciseHistorical1RMParams{
+		ID:                           id,
+		Historical1rm:                n,
+		Historical1rmSourceWorkoutID: pgtype.Int4{},
+		UserID:                       userID,
 	}); err != nil {
 		return fmt.Errorf("failed to update exercise historical 1rm manual (id: %d): %w", id, err)
 	}

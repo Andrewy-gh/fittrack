@@ -47,29 +47,33 @@ func TestOpenDatabaseSetsRLSContextForEveryAcquisition(t *testing.T) {
 	}
 
 	cfg := databaseTestConfig(databaseURL)
+	cfg.DBMaxConns = 1
 	pool, err := openDatabase(context.Background(), cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatalf("open database: %v", err)
 	}
 	defer pool.Close()
 
-	for _, userID := range []string{"rls-context-user-a", "rls-context-user-b"} {
-		ctx := user.WithContext(context.Background(), userID)
+	var firstPID uint32
+	for _, userID := range []string{"rls-context-user-a", "rls-context-user-b", ""} {
+		ctx := context.Background()
+		if userID != "" {
+			ctx = user.WithContext(ctx, userID)
+		}
 		var got string
-		if err := pool.QueryRow(ctx, "SELECT current_user_id()").Scan(&got); err != nil {
-			t.Fatalf("read current user for %s: %v", userID, err)
+		var pid uint32
+		if err := pool.QueryRow(ctx, "SELECT current_user_id(), pg_backend_pid()").Scan(&got, &pid); err != nil {
+			t.Fatalf("read current user for %q: %v", userID, err)
+		}
+		if firstPID == 0 {
+			firstPID = pid
+		}
+		if pid != firstPID {
+			t.Fatalf("acquisition for %q used backend %d, want reused backend %d", userID, pid, firstPID)
 		}
 		if got != userID {
 			t.Fatalf("current user = %q, want %q", got, userID)
 		}
-	}
-
-	var cleared string
-	if err := pool.QueryRow(context.Background(), "SELECT current_user_id()").Scan(&cleared); err != nil {
-		t.Fatalf("read cleared current user: %v", err)
-	}
-	if cleared != "" {
-		t.Fatalf("unauthenticated acquisition retained user %q", cleared)
 	}
 }
 

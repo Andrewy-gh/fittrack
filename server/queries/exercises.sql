@@ -110,15 +110,6 @@ UPDATE exercise
 SET name = $2, updated_at = NOW()
 WHERE id = $1 AND user_id = $3;
 
--- name: UpdateExerciseHistorical1RMManual :exec
-UPDATE exercise
-SET
-    historical_1rm = $2,
-    historical_1rm_updated_at = NOW(),
-    historical_1rm_source_workout_id = NULL,
-    updated_at = NOW()
-WHERE id = $1 AND user_id = $3;
-
 -- name: SetExerciseHistorical1RM :exec
 UPDATE exercise
 SET
@@ -165,25 +156,7 @@ WITH working AS (
     WHERE s.user_id = $1
       AND s.exercise_id = $2
       AND s.set_type = 'working'
-)
-SELECT workout_id, e1rm,
-       (e1rm <> 'NaN'::numeric AND (e1rm < -999999.99 OR e1rm > 999999.99))::boolean AS e1rm_out_of_range
-FROM working
-ORDER BY e1rm DESC, workout_date DESC, workout_id DESC
-LIMIT 1;
-
--- name: GetExerciseBestE1rmWithWorkoutExcludingWorkout :one
-WITH working AS (
-    SELECT
-        s.workout_id,
-        w.date AS workout_date,
-        ROUND(COALESCE(s.weight, 0)::numeric * (1 + s.reps::numeric / 30), 2) AS e1rm
-    FROM "set" s
-    JOIN workout w ON w.id = s.workout_id
-    WHERE s.user_id = $1
-      AND s.exercise_id = $2
-      AND s.workout_id <> $3
-      AND s.set_type = 'working'
+      AND (sqlc.narg(excluded_workout_id)::integer IS NULL OR s.workout_id <> sqlc.narg(excluded_workout_id)::integer)
 )
 SELECT workout_id, e1rm,
        (e1rm <> 'NaN'::numeric AND (e1rm < -999999.99 OR e1rm > 999999.99))::boolean AS e1rm_out_of_range

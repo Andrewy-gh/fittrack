@@ -384,7 +384,7 @@ func (wr *workoutRepository) DeleteWorkout(ctx context.Context, id int32, userID
 
 	// Clear/recompute PR attribution *before* deleting to satisfy FK constraint.
 	for _, exerciseID := range exerciseIDs {
-		if err := wr.recomputeHistorical1rmForExerciseExcludingWorkout(ctx, qtx, exerciseID, id, userID); err != nil {
+		if err := wr.recomputeHistorical1rmForExercise(ctx, qtx, exerciseID, pgtype.Int4{Int32: id, Valid: true}, userID); err != nil {
 			wr.logger.Error("failed to recompute historical 1RM before workout delete", "error", err, "exercise_id", exerciseID, "workout_id", id)
 			return fmt.Errorf("failed to recompute historical 1RM before workout delete: %w", err)
 		}

@@ -49,7 +49,7 @@ func (wr *workoutRepository) recomputeHistorical1rmForExercisesSourcedFromWorkou
 	}
 
 	for _, exerciseID := range exerciseIDs {
-		if err := wr.recomputeHistorical1rmForExercise(ctx, qtx, exerciseID, userID); err != nil {
+		if err := wr.recomputeHistorical1rmForExercise(ctx, qtx, exerciseID, pgtype.Int4{}, userID); err != nil {
 			return err
 		}
 	}
@@ -57,10 +57,11 @@ func (wr *workoutRepository) recomputeHistorical1rmForExercisesSourcedFromWorkou
 	return nil
 }
 
-func (wr *workoutRepository) recomputeHistorical1rmForExercise(ctx context.Context, qtx *db.Queries, exerciseID int32, userID string) error {
+func (wr *workoutRepository) recomputeHistorical1rmForExercise(ctx context.Context, qtx *db.Queries, exerciseID int32, excludedWorkoutID pgtype.Int4, userID string) error {
 	best, err := qtx.GetExerciseBestE1rmWithWorkout(ctx, db.GetExerciseBestE1rmWithWorkoutParams{
-		UserID:     userID,
-		ExerciseID: exerciseID,
+		UserID:            userID,
+		ExerciseID:        exerciseID,
+		ExcludedWorkoutID: excludedWorkoutID,
 	})
 	switch {
 	case err == nil && best.E1rmOutOfRange:
@@ -83,37 +84,9 @@ func (wr *workoutRepository) recomputeHistorical1rmForExercise(ctx context.Conte
 			UserID:                       userID,
 		})
 	default:
+		if excludedWorkoutID.Valid {
+			return fmt.Errorf("get exercise best e1rm excluding workout failed (exercise_id: %d): %w", exerciseID, err)
+		}
 		return fmt.Errorf("get exercise best e1rm with workout failed (exercise_id: %d): %w", exerciseID, err)
-	}
-}
-
-func (wr *workoutRepository) recomputeHistorical1rmForExerciseExcludingWorkout(ctx context.Context, qtx *db.Queries, exerciseID int32, excludedWorkoutID int32, userID string) error {
-	best, err := qtx.GetExerciseBestE1rmWithWorkoutExcludingWorkout(ctx, db.GetExerciseBestE1rmWithWorkoutExcludingWorkoutParams{
-		UserID:     userID,
-		ExerciseID: exerciseID,
-		WorkoutID:  excludedWorkoutID,
-	})
-	switch {
-	case err == nil && best.E1rmOutOfRange:
-		return &apperrors.Historical1RMConflict{}
-	case err == nil:
-		return qtx.SetExerciseHistorical1RM(ctx, db.SetExerciseHistorical1RMParams{
-			ID:            exerciseID,
-			Historical1rm: best.E1rm,
-			Historical1rmSourceWorkoutID: pgtype.Int4{
-				Int32: best.WorkoutID,
-				Valid: true,
-			},
-			UserID: userID,
-		})
-	case err == pgx.ErrNoRows:
-		return qtx.SetExerciseHistorical1RM(ctx, db.SetExerciseHistorical1RMParams{
-			ID:                           exerciseID,
-			Historical1rm:                pgtype.Numeric{Valid: false},
-			Historical1rmSourceWorkoutID: pgtype.Int4{Valid: false},
-			UserID:                       userID,
-		})
-	default:
-		return fmt.Errorf("get exercise best e1rm excluding workout failed (exercise_id: %d): %w", exerciseID, err)
 	}
 }
