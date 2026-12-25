@@ -11,7 +11,10 @@ RUN bun run build
 FROM golang:1.26.12-alpine AS server-build
 WORKDIR /app
 COPY --link server .
-RUN CGO_ENABLED=0 go build -o api ./cmd/api
+# Keep modules and compiled packages between builds; the builder may drop them.
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -o api ./cmd/api
 
 FROM gcr.io/distroless/base
 WORKDIR /app
