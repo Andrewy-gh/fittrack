@@ -9,11 +9,20 @@ permissions:
   contents: read
 jobs:
   # Same-repository calls use the caller's commit and push context, not a PR result.
+  # Only the current main commit may deploy, so a newer push cancels older
+  # verification. The deploy job stays outside these groups: once it starts,
+  # migrations and releases are never interrupted.
   test:
     uses: ./.github/workflows/test.yml
+    concurrency:
+      group: main-verification-test
+      cancel-in-progress: true
 
   authenticated-e2e:
     uses: ./.github/workflows/authenticated-e2e.yml
+    concurrency:
+      group: main-verification-authenticated-e2e
+      cancel-in-progress: true
 
   deploy:
     name: Deploy app
@@ -48,8 +57,8 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.26.12"
-          cache: true
-          cache-dependency-path: server/go.sum
+          # Only Goose runs here, and its binary is cached below.
+          cache: false
       - name: Cache Go tools
         uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
