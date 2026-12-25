@@ -9,11 +9,20 @@ permissions:
   contents: read
 jobs:
   # Same-repository calls use the caller's commit and push context, not a PR result.
+  # Only the current main commit may deploy, so a newer push cancels older
+  # verification. The deploy job stays outside these groups: once it starts,
+  # migrations and releases are never interrupted.
   test:
     uses: ./.github/workflows/test.yml
+    concurrency:
+      group: main-verification-test
+      cancel-in-progress: true
 
   authenticated-e2e:
     uses: ./.github/workflows/authenticated-e2e.yml
+    concurrency:
+      group: main-verification-authenticated-e2e
+      cancel-in-progress: true
 
   deploy:
     name: Deploy app
