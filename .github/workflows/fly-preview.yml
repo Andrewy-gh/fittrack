@@ -18,12 +18,40 @@ env:
   FLY_ORG: ${{ vars.FLY_ORG }}
 
 jobs:
+  # Runs outside the shared preview queue. Closing always reaches review_app, so
+  # an app deployed before a PR became docs- or test-only is still removed.
+  changes:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      app: ${{ steps.filter.outputs.app }}
+    steps:
+      - name: Check for files that affect the deployed app
+        id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.number }}
+        run: |
+          # Renames count by both names. Anything not listed here deploys.
+          files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)')"
+          if grep -qvE '^(docs|ops|\.husky|client/tests)/|\.md$|_test\.go$|\.test\.tsx?$|^\.github/workflows/(test|authenticated-e2e|release|stack-jwks-smoke)\.yml$' <<<"$files"; then
+            echo "app=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "No deployed files changed; skipping the preview."
+            echo "app=false" >>"$GITHUB_OUTPUT"
+          fi
+
   review_app:
+    needs: changes
     # Forks cannot use deployment secrets. Closing a PR still cleans up its app.
     if: >-
+      !cancelled() &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       (github.event.action == 'closed' ||
-      (github.actor != 'dependabot[bot]' &&
+      (needs.changes.outputs.app != 'false' && github.actor != 'dependabot[bot]' &&
       !contains(github.event.pull_request.body, '<!-- skip-preview -->')))
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -48,8 +76,8 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.26.12"
-          cache: true
-          cache-dependency-path: server/go.sum
+          # Only Goose runs here, and its binary is cached below.
+          cache: false
 
       - name: Cache Go tools
         if: github.event.action != 'closed'

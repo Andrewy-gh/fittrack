@@ -125,7 +125,7 @@ File-based routing via TanStack Router. Routes live in `src/routes/`. The router
 
 ## Testing
 
-- **Unit tests**: Vitest with jsdom - `bun run test`
+- **Unit tests**: Vitest - `bun run test`. DOM-free tests listed in `vitest.config.ts` share a Node worker; the rest use jsdom
 - **E2E tests**: Playwright (Chrome) - `bun run test:e2e`
 - **Project hygiene**: oxlint and knip - `bun run lint` and `bun run knip`
 - E2E tests live in `tests/e2e/`

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+	"time"
 
 	"github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/genkit"
@@ -80,6 +81,12 @@ func TestLunaProviderSwitch(t *testing.T) {
 			})
 			defer func() { http.DefaultClient.Transport = old }()
 			primary := newModelRuntime(ctx, nil, lunaModel)
+			if primary.firstResponseTimeout != 20*time.Second {
+				t.Fatalf("first response timeout = %v, want 20s", primary.firstResponseTimeout)
+			}
+			if tc.status == -1 {
+				primary.firstResponseTimeout = 50 * time.Millisecond
+			}
 			standbyCalls := 0
 			g := genkit.Init(ctx)
 			genkit.DefineModel(g, defaultModelName, &ai.ModelOptions{Supports: &ai.ModelSupports{Tools: true, Multiturn: true, SystemRole: true}}, func(ctx context.Context, req *ai.ModelRequest, cb ai.ModelStreamCallback) (*ai.ModelResponse, error) {

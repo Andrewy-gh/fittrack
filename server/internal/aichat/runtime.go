@@ -35,6 +35,7 @@ var genkitInit = func(ctx context.Context, opts ...genkit.GenkitOption) *genkit.
 
 type GenkitRuntime struct {
 	fallback             *GenkitRuntime
+	firstResponseTimeout time.Duration
 	available            bool
 	modelName            string
 	g                    *genkit.Genkit
@@ -63,8 +64,9 @@ func NewGenkitRuntime(ctx context.Context, reader ChatDataReader, settings confi
 
 func newModelRuntime(ctx context.Context, reader ChatDataReader, modelName string) *GenkitRuntime {
 	runtime := &GenkitRuntime{
-		modelName:  modelName,
-		dataReader: reader,
+		modelName:            modelName,
+		dataReader:           reader,
+		firstResponseTimeout: primaryFirstResponseTimeout,
 	}
 
 	if _, ok := config.ChatContextBudget(modelName); !ok {
