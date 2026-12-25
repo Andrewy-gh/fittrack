@@ -548,6 +548,11 @@ export class ChatOperationController {
       return;
     }
 
+    // Persisted IDs increase with each turn. Optimistic messages have negative IDs.
+    const lastMessageId = this.snapshot.session.messages.reduce(
+      (highestId, message) => Math.max(highestId, message.id),
+      0,
+    );
     const baseTimestamp = new Date().toISOString();
     const tempUserId = -Date.now();
     const tempAssistantId = tempUserId - 1;
@@ -673,6 +678,7 @@ export class ChatOperationController {
       await this.handleStreamFailureRecovery({
         activeConversationId,
         nextPrompt,
+        lastMessageId,
         streamStarted,
         tempAssistantId,
         error,
@@ -692,6 +698,7 @@ export class ChatOperationController {
   private async handleStreamFailureRecovery({
     activeConversationId,
     nextPrompt,
+    lastMessageId,
     streamStarted,
     tempAssistantId,
     error,
@@ -700,6 +707,7 @@ export class ChatOperationController {
   }: {
     activeConversationId: number;
     nextPrompt: string;
+    lastMessageId: number;
     streamStarted: boolean;
     tempAssistantId: number;
     error: unknown;
@@ -719,7 +727,7 @@ export class ChatOperationController {
     const submitFailure = recoveryError ?? error;
     const recoveryOutcome = classifyRecoveryOutcome({
       messages: recoveredDetail?.messages,
-      prompt: nextPrompt,
+      submittedPrompt: { text: nextPrompt, afterMessageId: lastMessageId },
       aborted: recoveryAborted,
       error: recoveryError,
     });

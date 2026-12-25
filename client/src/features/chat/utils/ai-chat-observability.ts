@@ -4,9 +4,14 @@ import type {
   AIChatTelemetryStage,
 } from "@/features/chat/api/ai-chat";
 
+type SubmittedPrompt = {
+  text: string;
+  afterMessageId: number;
+};
+
 type RecoveryTelemetryInput = {
   messages?: AIChatMessage[];
-  prompt?: string;
+  submittedPrompt?: SubmittedPrompt;
   aborted?: boolean;
   error?: unknown;
 };
@@ -34,7 +39,7 @@ export function classifyLoadOutcome(
 
 export function classifyRecoveryOutcome({
   messages = [],
-  prompt,
+  submittedPrompt,
   aborted,
   error,
 }: RecoveryTelemetryInput): AIChatTelemetryEvent["outcome"] {
@@ -46,7 +51,7 @@ export function classifyRecoveryOutcome({
     return "recovery_timeout";
   }
 
-  const status = findRecoveredAssistantStatus(messages, prompt);
+  const status = findRecoveredAssistantStatus(messages, submittedPrompt);
   if (status === "completed" || status === "stopped") {
     return "recovered_completed";
   }
@@ -76,13 +81,14 @@ export function terminalStreamStage(): AIChatTelemetryStage {
 
 function findRecoveredAssistantStatus(
   messages: AIChatMessage[],
-  prompt?: string,
+  submittedPrompt?: SubmittedPrompt,
 ): AIChatMessage["status"] | null {
-  const normalizedPrompt = prompt?.trim();
-  if (normalizedPrompt) {
+  if (submittedPrompt) {
+    const normalizedPrompt = submittedPrompt.text.trim();
     for (let index = messages.length - 1; index >= 0; index -= 1) {
       const message = messages[index];
       if (
+        message.id <= submittedPrompt.afterMessageId ||
         message.role !== "user" ||
         message.content.trim() !== normalizedPrompt
       ) {
@@ -96,6 +102,8 @@ function findRecoveredAssistantStatus(
 
       return null;
     }
+
+    return null;
   }
 
   for (let index = messages.length - 1; index >= 0; index -= 1) {

@@ -551,6 +551,53 @@ describe("ChatRouteComponent", () => {
     });
   });
 
+  it.each(["new prompt", "earlier prompt"])(
+    "keeps the draft when recovery returns only the earlier turn after sending %s",
+    async (prompt) => {
+      const user = userEvent.setup();
+      const timestamp = "2026-03-26T17:00:01Z";
+      const message = {
+        conversation_id: 41,
+        status: "completed",
+        created_at: timestamp,
+        updated_at: timestamp,
+        completed_at: timestamp,
+      } as const;
+      const detail = conversationDetail([
+        { ...message, id: 71, role: "user", content: "earlier prompt" },
+        { ...message, id: 72, role: "assistant", content: "Earlier answer" },
+      ]);
+      const error = new TypeError("Failed to fetch");
+      mockGetConversation.mockResolvedValue(detail);
+      mockStreamMessage.mockRejectedValue(error);
+      mockRequestRecovery.mockResolvedValue({ status: "not_needed" });
+      mockPollConversation.mockResolvedValue(detail);
+
+      render(<ChatRouteComponent />);
+
+      expect(await screen.findByText("Earlier answer")).toBeVisible();
+      const composer = screen.getByPlaceholderText(
+        "Ask about training, recovery, exercise choices, or FitTrack usage...",
+      );
+      await user.type(composer, prompt);
+      await user.click(screen.getByRole("button", { name: "Send" }));
+
+      await waitFor(() => {
+        expect(mockShowErrorToast).toHaveBeenCalledWith(
+          error,
+          "Failed to stream AI chat response",
+        );
+      });
+      expect(composer).toHaveValue(prompt);
+      expect(
+        getRenderedChatDraftStore().getDraft({
+          type: "conversation",
+          conversationId: 41,
+        }),
+      ).toBe(prompt);
+    },
+  );
+
   it("recovers a completed reply when the stream dies before the start event reaches the client", async () => {
     const user = userEvent.setup();
     mockGetConversation.mockResolvedValue(conversationDetail([]));
