@@ -280,6 +280,13 @@ actor StackAuth {
         return try await result(request)
     }
 
+    private struct Rejection: Decodable {
+        struct Details: Decodable { var attempt_code: String? }
+        var message: String?
+        var error_description: String?
+        var details: Details?
+    }
+
     private func result<T: Decodable>(_ request: URLRequest) async throws -> T {
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
@@ -291,13 +298,7 @@ actor StackAuth {
         }
         // An outage is not a rejected session.
         if status >= 500 || status == 429 { throw URLError(.badServerResponse) }
-        struct Body: Decodable {
-            struct Details: Decodable { var attempt_code: String? }
-            var message: String?
-            var error_description: String?
-            var details: Details?
-        }
-        let body = try? JSONDecoder().decode(Body.self, from: data)
+        let body = try? JSONDecoder().decode(Rejection.self, from: data)
         throw Failure(
             code: known ?? "http_\(status)",
             message: body?.message ?? body?.error_description ?? "Couldn’t sign in. Try again.",

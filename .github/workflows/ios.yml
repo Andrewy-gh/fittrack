@@ -32,11 +32,22 @@ jobs:
           set -o pipefail
           xcodebuild -project FitTrack.xcodeproj -scheme FitTrack \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || {
+            CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS=arm64 build > build.log 2>&1 || {
               grep -E "error:|BUILD FAILED" build.log | sort -u | head -150
               tail -30 build.log
               exit 1
             }
           grep -E "warning:" build.log | sort -u | head -60 || true
-      - name: Core tests
-        run: swift test
+
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: swift:6.0-jammy
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+      - run: swift test

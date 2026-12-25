@@ -25,7 +25,7 @@ extension Error {
     }
 }
 
-/// Values set in Signing.xcconfig and read through Info.plist.
+/// The FitTrack server and sign-in project, set in Info.plist.
 enum AppConfiguration {
     static let api = URL(string: string("FitTrackAPIBaseURL")) ?? URL(string: "https://fittrack.fly.dev/api")!
     static let web = api.deletingLastPathComponent()

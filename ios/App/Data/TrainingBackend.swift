@@ -13,7 +13,7 @@ protocol TrainingBackend: Sendable {
 
     func exercises() async throws -> [ExerciseSummary]
     func exercise(_ id: Int) async throws -> ExerciseDetail
-    func createExercise(_ name: String) async throws -> Exercise
+    func createExercise(_ name: String) async throws -> ExerciseSummary
     func renameExercise(_ id: Int, to name: String) async throws
     func deleteExercise(_ id: Int) async throws
     func recentSets(_ id: Int) async throws -> [LoggedSet]
