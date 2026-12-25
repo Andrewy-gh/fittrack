@@ -647,7 +647,7 @@ func (s *Service) snapshotGrantsAccess(snapshot StripeSubscriptionSnapshot) bool
 }
 
 func (s *Service) subscriptionRowGrantsAccess(subscription db.StripeSubscriptions) bool {
-	return statusAllowsAccess(subscription.Status) && textFromPg(subscription.StripePriceID) == s.premiumPriceID
+	return statusAllowsAccess(subscription.Status) && db.TrimmedText(subscription.StripePriceID) == s.premiumPriceID
 }
 
 func subscriptionAccessPeriodOpen(subscription db.StripeSubscriptions, now time.Time) bool {
@@ -713,13 +713,6 @@ func timePtrFromPg(value pgtype.Timestamptz) *time.Time {
 	}
 	t := value.Time.UTC()
 	return &t
-}
-
-func textFromPg(value pgtype.Text) string {
-	if !value.Valid {
-		return ""
-	}
-	return strings.TrimSpace(value.String)
 }
 
 func currentUserID(ctx context.Context) (string, error) {

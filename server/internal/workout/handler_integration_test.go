@@ -4,17 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	db "github.com/Andrewy-gh/fittrack/server/internal/database"
-	"github.com/Andrewy-gh/fittrack/server/internal/exercise"
-	"github.com/Andrewy-gh/fittrack/server/internal/user"
-	"github.com/go-playground/validator/v10"
-	"github.com/stretchr/testify/assert"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"sync"
 	"testing"
+
+	db "github.com/Andrewy-gh/fittrack/server/internal/database"
+	"github.com/Andrewy-gh/fittrack/server/internal/exercise"
+	"github.com/Andrewy-gh/fittrack/server/internal/user"
+	"github.com/go-playground/validator/v10"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/assert"
 )
 
 func TestWorkoutHandler_Integration_ListWorkouts_RLS(t *testing.T) {
@@ -26,16 +28,7 @@ func TestWorkoutHandler_Integration_ListWorkouts_RLS(t *testing.T) {
 	pool, cleanup := setupTestDatabase(t)
 	defer cleanup()
 
-	// Initialize components with real database
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	validator := validator.New()
-	queries := db.New(pool)
-
-	// Initialize repositories
-	exerciseRepo := exercise.NewRepository(logger, queries)
-	workoutRepo := NewRepository(logger, queries, pool, exerciseRepo)
-	workoutService := NewService(logger, workoutRepo)
-	handler := NewHandler(logger, validator, workoutService)
+	handler := newIntegrationWorkoutHandler(pool)
 
 	// Test data
 	userAID := "test-user-a"
@@ -194,4 +187,14 @@ func TestWorkoutHandler_Integration_ListWorkouts_RLS(t *testing.T) {
 		assert.Equal(t, workoutBID, results[userBID][0].ID)
 		assert.Equal(t, userBID, results[userBID][0].UserID)
 	})
+}
+
+func newIntegrationWorkoutHandler(pool *pgxpool.Pool) *WorkoutHandler {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	validator := validator.New()
+	queries := db.New(pool)
+	exerciseRepo := exercise.NewRepository(logger, queries)
+	workoutRepo := NewRepository(logger, queries, pool, exerciseRepo)
+	workoutService := NewService(logger, workoutRepo)
+	return NewHandler(logger, validator, workoutService)
 }

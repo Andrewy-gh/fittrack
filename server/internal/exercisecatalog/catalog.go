@@ -21,7 +21,7 @@ type Entry struct {
 
 var entries = mustParseEntries(source)
 
-var catalogVersion = mustCatalogVersion(source)
+var catalogVersion = catalogVersionForEntries(entries)
 
 func All() []Entry { return entries }
 
@@ -44,22 +44,6 @@ func parseEntries(contents []byte) ([]Entry, error) {
 		return nil, err
 	}
 	return result, nil
-}
-
-func mustCatalogVersion(contents []byte) string {
-	version, err := catalogVersionForJSON(contents)
-	if err != nil {
-		panic(err)
-	}
-	return version
-}
-
-func catalogVersionForJSON(contents []byte) (string, error) {
-	entries, err := parseEntries(contents)
-	if err != nil {
-		return "", err
-	}
-	return catalogVersionForEntries(entries), nil
 }
 
 func catalogVersionForEntries(entries []Entry) string {

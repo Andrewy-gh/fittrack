@@ -85,7 +85,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		timers:        timers,
 		logger:        logger,
 		pool:          pool,
-		apiServer:     newHTTPServer(cfg, apiHandler, logger),
+		apiServer:     newHTTPServer(cfg, cfg.Port, apiHandler, logger),
 		metricsServer: newMetricsServer(cfg, metricsHandler, logger),
 	}, nil
 }
@@ -370,11 +370,11 @@ func listenAddress(cfg *config.Config, port int) string {
 	return fmt.Sprintf(":%d", port)
 }
 
-func newHTTPServer(cfg *config.Config, handler http.Handler, logger *slog.Logger) *http.Server {
+func newHTTPServer(cfg *config.Config, port int, handler http.Handler, logger *slog.Logger) *http.Server {
 	return &http.Server{
 		// net/http diagnostics must survive warn/error application log levels.
 		ErrorLog:     slog.NewLogLogger(logger.Handler(), slog.LevelError),
-		Addr:         listenAddress(cfg, cfg.Port),
+		Addr:         listenAddress(cfg, port),
 		Handler:      handler,
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 10 * time.Second,
@@ -386,14 +386,7 @@ func newMetricsServer(cfg *config.Config, handler http.Handler, logger *slog.Log
 	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", handler)
 
-	return &http.Server{
-		ErrorLog:     slog.NewLogLogger(logger.Handler(), slog.LevelError),
-		Addr:         listenAddress(cfg, cfg.MetricsPort),
-		Handler:      mux,
-		ReadTimeout:  10 * time.Second,
-		WriteTimeout: 10 * time.Second,
-		IdleTimeout:  120 * time.Second,
-	}
+	return newHTTPServer(cfg, cfg.MetricsPort, mux, logger)
 }
 
 // Run starts all application servers and blocks until cancellation or failure.

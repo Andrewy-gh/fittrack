@@ -13,9 +13,9 @@ import (
 	"github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/genkit"
 	"github.com/firebase/genkit/go/plugins/googlegenai"
-	"github.com/joho/godotenv"
 	"google.golang.org/genai"
 
+	"github.com/Andrewy-gh/fittrack/server/cmd/internal/localenv"
 	"github.com/Andrewy-gh/fittrack/server/internal/aichat"
 	"github.com/Andrewy-gh/fittrack/server/internal/aichateval"
 	"github.com/Andrewy-gh/fittrack/server/internal/config"
@@ -72,11 +72,8 @@ func main() {
 		fail("invalid scenario selection: %v", err)
 	}
 	runTimeout := selectedRunTimeout(*timeout, timeoutExplicit, len(scenarios), *scenarioDelay, *mode)
-	if runTimeout <= 0 {
-		fail("timeout must be greater than zero")
-	}
 	fmt.Fprintf(os.Stderr, "Using sweep timeout %s (source=%s, scenarios=%d, mode=%s, scenario_delay=%s)\n", runTimeout, timeoutSource(timeoutExplicit), len(scenarios), *mode, *scenarioDelay)
-	if err := loadLocalEnv(); err != nil {
+	if err := localenv.Load(); err != nil {
 		fail("failed to load local env files: %v", err)
 	}
 
@@ -126,27 +123,6 @@ func main() {
 
 	fmt.Printf("Wrote scenario report to %s\n", outPath)
 	fmt.Printf("Appended sweep log to %s\n", logPath)
-}
-
-func loadLocalEnv() error {
-	files := existingEnvFiles(".env", "setenv.sh")
-	if len(files) == 0 {
-		return nil
-	}
-	if err := godotenv.Load(files...); err != nil {
-		return fmt.Errorf("load %v: %w", files, err)
-	}
-	return nil
-}
-
-func existingEnvFiles(paths ...string) []string {
-	files := make([]string, 0, len(paths))
-	for _, path := range paths {
-		if _, err := os.Stat(path); err == nil {
-			files = append(files, path)
-		}
-	}
-	return files
 }
 
 func resolveOutputPath() string {

@@ -126,7 +126,7 @@ func TestServerPanicDiagnosticsSurviveLogFiltering(t *testing.T) {
 					panic("diagnostic-test-panic")
 				})
 				cfg := &config.Config{}
-				srv := newHTTPServer(cfg, panicHandler, logger)
+				srv := newHTTPServer(cfg, cfg.Port, panicHandler, logger)
 				path := "/panic"
 				if kind == "metrics" {
 					srv = newMetricsServer(cfg, panicHandler, logger)
@@ -162,7 +162,8 @@ func TestServerPanicDiagnosticsSurviveLogFiltering(t *testing.T) {
 }
 
 func TestNewHTTPServerUsesBoundedWriteTimeout(t *testing.T) {
-	srv := newHTTPServer(&config.Config{Port: 8080}, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}), slog.Default())
+	cfg := &config.Config{Port: 8080}
+	srv := newHTTPServer(cfg, cfg.Port, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}), slog.Default())
 
 	if srv.WriteTimeout != 10*time.Second {
 		t.Fatalf("WriteTimeout = %v, want %v", srv.WriteTimeout, 10*time.Second)

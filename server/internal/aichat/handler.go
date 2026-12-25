@@ -314,8 +314,9 @@ func (h *Handler) RecordTelemetryBatch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) recordTelemetryEvents(w http.ResponseWriter, r *http.Request, events []ClientTelemetryEvent) {
-	for _, event := range events {
-		if err := validateClientTelemetryEvent(event); err != nil {
+	for i, event := range events {
+		events[i] = normalizeClientTelemetryEvent(event)
+		if err := validateClientTelemetryEvent(events[i]); err != nil {
 			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, "invalid ai chat telemetry event", err)
 			return
 		}

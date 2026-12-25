@@ -11,8 +11,8 @@ import (
 	"github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/genkit"
 	"github.com/firebase/genkit/go/plugins/googlegenai"
-	"github.com/joho/godotenv"
 
+	"github.com/Andrewy-gh/fittrack/server/cmd/internal/localenv"
 	"github.com/Andrewy-gh/fittrack/server/internal/config"
 )
 
@@ -25,7 +25,7 @@ const (
 )
 
 func main() {
-	if err := loadLocalEnv(); err != nil {
+	if err := localenv.Load(); err != nil {
 		fmt.Fprintf(os.Stderr, "failed to load local env files: %v\n", err)
 		os.Exit(1)
 	}
@@ -60,33 +60,6 @@ func main() {
 	}
 
 	fmt.Println(text)
-}
-
-func loadLocalEnv() error {
-	files := existingEnvFiles(localEnvFiles()...)
-	if len(files) == 0 {
-		return nil
-	}
-
-	if err := godotenv.Load(files...); err != nil {
-		return fmt.Errorf("load %v: %w", files, err)
-	}
-
-	return nil
-}
-
-func localEnvFiles() []string {
-	return []string{".env", "setenv.sh"}
-}
-
-func existingEnvFiles(paths ...string) []string {
-	files := make([]string, 0, len(paths))
-	for _, path := range paths {
-		if _, err := os.Stat(path); err == nil {
-			files = append(files, path)
-		}
-	}
-	return files
 }
 
 func formatResponse(text string) string {

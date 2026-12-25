@@ -186,7 +186,7 @@ func (r *repository) PollStream(ctx context.Context, conversationID, runID int32
 	state := &ChatRun{
 		Status: first.Status, GenerationStatus: first.GenerationStatus,
 		UpdatedAt: first.UpdatedAt.Time, LeaseExpiresAt: lease,
-		GenerationOwner: textPtr(first.GenerationOwner),
+		GenerationOwner: db.TextPtr(first.GenerationOwner),
 	}
 	var chunks []StreamChunk
 	for _, row := range rows {

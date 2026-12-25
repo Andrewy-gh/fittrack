@@ -89,8 +89,6 @@ func normalizeClientTelemetryEvent(event ClientTelemetryEvent) ClientTelemetryEv
 }
 
 func validateClientTelemetryEvent(event ClientTelemetryEvent) error {
-	event = normalizeClientTelemetryEvent(event)
-
 	outcomes, ok := validTelemetryOutcomes[event.Category]
 	if !ok {
 		return fmt.Errorf("unsupported telemetry category %q", event.Category)
@@ -115,8 +113,6 @@ func validateClientTelemetryEvent(event ClientTelemetryEvent) error {
 }
 
 func recordClientTelemetry(hasFeatureAccess bool, event ClientTelemetryEvent) {
-	event = normalizeClientTelemetryEvent(event)
-
 	stage := event.Stage
 	if stage == "" {
 		stage = telemetryStageNotApplicable

@@ -20,7 +20,8 @@ import (
 	"github.com/stripe/stripe-go/v83"
 )
 
-func TestRepositoryGetStripeCustomerUserIDByCustomerID_ForWebhookContext(t *testing.T) {
+func setupBillingIntegrationPool(t *testing.T) (context.Context, *pgxpool.Pool) {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("Skipping integration test in short mode")
 	}
@@ -31,8 +32,13 @@ func TestRepositoryGetStripeCustomerUserIDByCustomerID_ForWebhookContext(t *test
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
 	require.NoError(t, err)
-	defer pool.Close()
+	t.Cleanup(pool.Close)
 	require.NoError(t, pool.Ping(ctx))
+	return ctx, pool
+}
+
+func TestRepositoryGetStripeCustomerUserIDByCustomerID_ForWebhookContext(t *testing.T) {
+	ctx, pool := setupBillingIntegrationPool(t)
 
 	userID := "billing-webhook-lookup-user"
 	customerID := "cus_webhook_lookup"
@@ -41,7 +47,7 @@ func TestRepositoryGetStripeCustomerUserIDByCustomerID_ForWebhookContext(t *test
 	seedBillingUser(t, pool, userID)
 
 	repo := NewRepository(slog.New(slog.NewTextHandler(io.Discard, nil)), db.New(pool), pool)
-	_, err = repo.UpsertStripeCustomer(ctx, userID, customerID)
+	_, err := repo.UpsertStripeCustomer(ctx, userID, customerID)
 	require.NoError(t, err)
 
 	got, err := repo.GetStripeCustomerUserIDByCustomerID(context.Background(), customerID)
@@ -50,18 +56,7 @@ func TestRepositoryGetStripeCustomerUserIDByCustomerID_ForWebhookContext(t *test
 }
 
 func TestRepositoryWebhookEventFunctionsAreRestrictedAndIdempotent(t *testing.T) {
-	if testing.Short() {
-		t.Skip("Skipping integration test in short mode")
-	}
-	if os.Getenv("DATABASE_URL") == "" {
-		t.Skip("Skipping database-backed billing integration test without DATABASE_URL")
-	}
-
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
-	require.NoError(t, err)
-	defer pool.Close()
-	require.NoError(t, pool.Ping(ctx))
+	ctx, pool := setupBillingIntegrationPool(t)
 
 	eventID := "evt_webhook_function_idempotency"
 	cleanupStripeWebhookEvent(t, pool, eventID)
@@ -93,18 +88,7 @@ func TestRepositoryWebhookEventFunctionsAreRestrictedAndIdempotent(t *testing.T)
 }
 
 func TestRepositoryUpsertSubscriptionFromWebhook_SourceScopedFeatureAccess(t *testing.T) {
-	if testing.Short() {
-		t.Skip("Skipping integration test in short mode")
-	}
-	if os.Getenv("DATABASE_URL") == "" {
-		t.Skip("Skipping database-backed billing integration test without DATABASE_URL")
-	}
-
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
-	require.NoError(t, err)
-	defer pool.Close()
-	require.NoError(t, pool.Ping(ctx))
+	ctx, pool := setupBillingIntegrationPool(t)
 
 	userID := "billing-source-scope-user"
 	subscriptionID := "sub_source_scope"
@@ -120,7 +104,7 @@ func TestRepositoryUpsertSubscriptionFromWebhook_SourceScopedFeatureAccess(t *te
 	activeEventCreatedAt := periodStart.Add(time.Minute)
 	canceledEventCreatedAt := activeEventCreatedAt.Add(time.Minute)
 
-	_, err = repo.UpsertSubscriptionFromWebhook(ctx, StripeSubscriptionSnapshot{
+	_, err := repo.UpsertSubscriptionFromWebhook(ctx, StripeSubscriptionSnapshot{
 		StripeSubscriptionID: subscriptionID,
 		UserID:               userID,
 		StripeCustomerID:     customerID,
@@ -154,18 +138,7 @@ func TestRepositoryUpsertSubscriptionFromWebhook_SourceScopedFeatureAccess(t *te
 }
 
 func TestRepositoryUpsertSubscriptionFromWebhook_GrantExpiresAtCancelAtWhenEarlier(t *testing.T) {
-	if testing.Short() {
-		t.Skip("Skipping integration test in short mode")
-	}
-	if os.Getenv("DATABASE_URL") == "" {
-		t.Skip("Skipping database-backed billing integration test without DATABASE_URL")
-	}
-
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
-	require.NoError(t, err)
-	defer pool.Close()
-	require.NoError(t, pool.Ping(ctx))
+	ctx, pool := setupBillingIntegrationPool(t)
 
 	userID := "billing-cancel-at-expiry-user"
 	subscriptionID := "sub_cancel_at_expiry"
@@ -180,7 +153,7 @@ func TestRepositoryUpsertSubscriptionFromWebhook_GrantExpiresAtCancelAtWhenEarli
 	periodEnd := periodStart.Add(30 * 24 * time.Hour)
 	eventCreatedAt := periodStart.Add(time.Minute)
 
-	_, err = repo.UpsertSubscriptionFromWebhook(ctx, StripeSubscriptionSnapshot{
+	_, err := repo.UpsertSubscriptionFromWebhook(ctx, StripeSubscriptionSnapshot{
 		StripeSubscriptionID: subscriptionID,
 		UserID:               userID,
 		StripeCustomerID:     customerID,
@@ -198,18 +171,7 @@ func TestRepositoryUpsertSubscriptionFromWebhook_GrantExpiresAtCancelAtWhenEarli
 }
 
 func TestRepositoryUpsertSubscriptionFromWebhook_IgnoresOlderGrantingEvents(t *testing.T) {
-	if testing.Short() {
-		t.Skip("Skipping integration test in short mode")
-	}
-	if os.Getenv("DATABASE_URL") == "" {
-		t.Skip("Skipping database-backed billing integration test without DATABASE_URL")
-	}
-
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
-	require.NoError(t, err)
-	defer pool.Close()
-	require.NoError(t, pool.Ping(ctx))
+	ctx, pool := setupBillingIntegrationPool(t)
 
 	tests := []struct {
 		name         string
@@ -275,18 +237,7 @@ func TestRepositoryUpsertSubscriptionFromWebhook_IgnoresOlderGrantingEvents(t *t
 }
 
 func TestRepositoryUpsertSubscriptionFromWebhook_AppliesSameSecondEvent(t *testing.T) {
-	if testing.Short() {
-		t.Skip("Skipping integration test in short mode")
-	}
-	if os.Getenv("DATABASE_URL") == "" {
-		t.Skip("Skipping database-backed billing integration test without DATABASE_URL")
-	}
-
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
-	require.NoError(t, err)
-	defer pool.Close()
-	require.NoError(t, pool.Ping(ctx))
+	ctx, pool := setupBillingIntegrationPool(t)
 
 	userID := "billing-same-second-user"
 	subscriptionID := "sub_same_second"
@@ -300,7 +251,7 @@ func TestRepositoryUpsertSubscriptionFromWebhook_AppliesSameSecondEvent(t *testi
 	periodEnd := periodStart.Add(30 * 24 * time.Hour)
 	eventCreatedAt := periodStart.Add(time.Minute).Truncate(time.Second)
 
-	_, err = repo.UpsertSubscriptionFromWebhook(ctx, StripeSubscriptionSnapshot{
+	_, err := repo.UpsertSubscriptionFromWebhook(ctx, StripeSubscriptionSnapshot{
 		StripeSubscriptionID: subscriptionID,
 		UserID:               userID,
 		StripeCustomerID:     customerID,
@@ -331,18 +282,7 @@ func TestRepositoryUpsertSubscriptionFromWebhook_AppliesSameSecondEvent(t *testi
 }
 
 func TestRepositoryUpsertSubscriptionFromWebhook_SameSecondRevocationBeatsGrantingEvent(t *testing.T) {
-	if testing.Short() {
-		t.Skip("Skipping integration test in short mode")
-	}
-	if os.Getenv("DATABASE_URL") == "" {
-		t.Skip("Skipping database-backed billing integration test without DATABASE_URL")
-	}
-
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
-	require.NoError(t, err)
-	defer pool.Close()
-	require.NoError(t, pool.Ping(ctx))
+	ctx, pool := setupBillingIntegrationPool(t)
 
 	tests := []struct {
 		name   string
@@ -372,7 +312,7 @@ func TestRepositoryUpsertSubscriptionFromWebhook_SameSecondRevocationBeatsGranti
 			periodEnd := periodStart.Add(30 * 24 * time.Hour)
 			eventCreatedAt := periodStart.Add(time.Minute).Truncate(time.Second)
 
-			_, err = repo.UpsertSubscriptionFromWebhook(ctx, StripeSubscriptionSnapshot{
+			_, err := repo.UpsertSubscriptionFromWebhook(ctx, StripeSubscriptionSnapshot{
 				StripeSubscriptionID: subscriptionID,
 				UserID:               userID,
 				StripeCustomerID:     customerID,
@@ -404,18 +344,7 @@ func TestRepositoryUpsertSubscriptionFromWebhook_SameSecondRevocationBeatsGranti
 }
 
 func TestRepositoryUpsertSubscriptionFromWebhook_DoesNotGrantWithoutPremiumPrice(t *testing.T) {
-	if testing.Short() {
-		t.Skip("Skipping integration test in short mode")
-	}
-	if os.Getenv("DATABASE_URL") == "" {
-		t.Skip("Skipping database-backed billing integration test without DATABASE_URL")
-	}
-
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
-	require.NoError(t, err)
-	defer pool.Close()
-	require.NoError(t, pool.Ping(ctx))
+	ctx, pool := setupBillingIntegrationPool(t)
 
 	tests := []struct {
 		name         string
@@ -470,18 +399,7 @@ func TestRepositoryUpsertSubscriptionFromWebhook_DoesNotGrantWithoutPremiumPrice
 }
 
 func TestServiceHandleWebhook_RollbackThenConcurrentRetryCommitsOnce(t *testing.T) {
-	if testing.Short() {
-		t.Skip("Skipping integration test in short mode")
-	}
-	if os.Getenv("DATABASE_URL") == "" {
-		t.Skip("Skipping database-backed billing integration test without DATABASE_URL")
-	}
-
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
-	require.NoError(t, err)
-	defer pool.Close()
-	require.NoError(t, pool.Ping(ctx))
+	ctx, pool := setupBillingIntegrationPool(t)
 
 	userID := "billing-concurrent-webhook-user"
 	subscriptionID := "sub_concurrent_webhook"

@@ -3,7 +3,6 @@ package recommendation
 
 import (
 	"fmt"
-	"math"
 )
 
 const PolicyVersion = "exercise-plan-v2"
@@ -44,7 +43,7 @@ func ValidateSnapshot(snapshot Snapshot) error {
 	if plan.Sets < 1 || plan.Sets > MaxSets || plan.Reps < 1 || plan.Reps > 100 {
 		return fmt.Errorf("invalid plan")
 	}
-	if plan.Weight != nil && (math.IsNaN(*plan.Weight) || math.IsInf(*plan.Weight, 0) || *plan.Weight < 0 || *plan.Weight > 10000) {
+	if plan.Weight != nil && !validWeight(plan.Weight) {
 		return fmt.Errorf("invalid weight")
 	}
 	return nil

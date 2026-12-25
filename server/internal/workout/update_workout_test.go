@@ -13,8 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	db "github.com/Andrewy-gh/fittrack/server/internal/database"
-	"github.com/Andrewy-gh/fittrack/server/internal/exercise"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
 	"github.com/go-playground/validator/v10"
 	"github.com/stretchr/testify/assert"
@@ -68,16 +66,7 @@ func TestWorkoutHandler_UpdateWorkout_Integration(t *testing.T) {
 	// Create test workout for User A
 	workoutID := setupTestWorkout(t, pool, userAID, "Original workout")
 
-	// Initialize components with real database
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	validator := validator.New()
-	queries := db.New(pool)
-
-	// Initialize repositories
-	exerciseRepo := exercise.NewRepository(logger, queries)
-	workoutRepo := NewRepository(logger, queries, pool, exerciseRepo)
-	workoutService := NewService(logger, workoutRepo)
-	handler := NewHandler(logger, validator, workoutService)
+	handler := newIntegrationWorkoutHandler(pool)
 
 	t.Run("UserA_CanUpdateOwnWorkout", func(t *testing.T) {
 		ctx := setTestUserContext(context.Background(), t, pool, userAID)
