@@ -5,17 +5,16 @@ import {
   OctagonXIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useTheme } from "next-themes";
 import type { CSSProperties } from "react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
+import { useTheme } from "@/components/theme-provider";
 
 type ToasterStyle = CSSProperties & {
   [property: `--${string}`]: string | number;
 };
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { theme = "system" } = useTheme();
-  const toasterTheme = theme === "light" || theme === "dark" ? theme : "system";
+  const { theme } = useTheme();
   const toasterStyle: ToasterStyle = {
     "--normal-bg": "var(--popover)",
     "--normal-text": "var(--popover-foreground)",
@@ -37,7 +36,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
 
   return (
     <Sonner
-      theme={toasterTheme}
+      theme={theme}
       className="toaster group"
       richColors
       icons={{
