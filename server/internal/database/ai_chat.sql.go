@@ -1455,6 +1455,32 @@ func (q *Queries) PollAIChatStream(ctx context.Context, arg PollAIChatStreamPara
 	return items, nil
 }
 
+const pruneAIChatStreamChunks = `-- name: PruneAIChatStreamChunks :exec
+DELETE FROM ai_chat_stream_chunk c
+USING (
+    SELECT r.id FROM ai_chat_run r
+    WHERE r.user_id = $1
+      AND r.status <> 'streaming'
+      AND r.completed_at < $2
+      AND EXISTS (SELECT 1 FROM ai_chat_stream_chunk kept WHERE kept.run_id = r.id)
+    ORDER BY r.id
+    LIMIT 100
+) finished
+WHERE c.run_id = finished.id AND c.user_id = $1
+`
+
+type PruneAIChatStreamChunksParams struct {
+	UserID          string             `json:"user_id"`
+	CompletedBefore pgtype.Timestamptz `json:"completed_before"`
+}
+
+// Chunks replay an answer to a reader who reconnects. The message keeps the full
+// text, so old finished runs do not need them. The limit bounds one cleanup.
+func (q *Queries) PruneAIChatStreamChunks(ctx context.Context, arg PruneAIChatStreamChunksParams) error {
+	_, err := q.db.Exec(ctx, pruneAIChatStreamChunks, arg.UserID, arg.CompletedBefore)
+	return err
+}
+
 const restoreUnusedTrialPrompt = `-- name: RestoreUnusedTrialPrompt :exec
 UPDATE ai_chat_trial_prompt_usage u
 SET prompt_count = u.prompt_count - 1, updated_at = CURRENT_TIMESTAMP

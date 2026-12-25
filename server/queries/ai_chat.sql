@@ -340,6 +340,21 @@ WHERE r.id = sqlc.arg(run_id) AND r.user_id = sqlc.arg(user_id)
     AND r.conversation_id = sqlc.arg(conversation_id)
 ORDER BY c.sequence;
 
+-- name: PruneAIChatStreamChunks :exec
+-- Chunks replay an answer to a reader who reconnects. The message keeps the full
+-- text, so old finished runs do not need them. The limit bounds one cleanup.
+DELETE FROM ai_chat_stream_chunk c
+USING (
+    SELECT r.id FROM ai_chat_run r
+    WHERE r.user_id = sqlc.arg(user_id)
+      AND r.status <> 'streaming'
+      AND r.completed_at < sqlc.arg(completed_before)
+      AND EXISTS (SELECT 1 FROM ai_chat_stream_chunk kept WHERE kept.run_id = r.id)
+    ORDER BY r.id
+    LIMIT 100
+) finished
+WHERE c.run_id = finished.id AND c.user_id = sqlc.arg(user_id);
+
 -- name: CreateAIChatStreamChunk :one
 INSERT INTO ai_chat_stream_chunk (
     run_id,

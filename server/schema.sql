@@ -462,12 +462,9 @@ ALTER TABLE ai_chat_conversation
 -- Indexes for foreign keys
 CREATE INDEX idx_set_exercise_id ON "set"(exercise_id);
 CREATE INDEX idx_set_workout_id ON "set"(workout_id);
-CREATE INDEX idx_set_user_id ON "set"(user_id);
 CREATE INDEX idx_set_user_exercise_id ON "set"(user_id, exercise_id);
 
 -- Additional indexes for performance
-CREATE INDEX idx_workout_user_id ON workout(user_id);
-CREATE INDEX idx_exercise_user_id ON exercise(user_id);
 CREATE INDEX idx_exercise_historical_1rm_source_workout_id ON exercise(historical_1rm_source_workout_id) WHERE historical_1rm_source_workout_id IS NOT NULL;
 CREATE INDEX idx_workout_user_date ON workout(user_id, date);
 CREATE INDEX idx_workout_user_focus ON workout(user_id, workout_focus);
