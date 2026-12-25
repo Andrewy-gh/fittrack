@@ -39,6 +39,7 @@ type App struct {
 	pool          *pgxpool.Pool
 	apiServer     *http.Server
 	metricsServer *http.Server
+	aiChat        *aichat.Service
 }
 
 type api struct {
@@ -76,7 +77,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		pool.Close()
 		return nil, err
 	}
-	apiHandler, metricsHandler, err := buildHandlers(ctx, cfg, logger, pool, timers)
+	apiHandler, metricsHandler, aiChatService, err := buildHandlers(ctx, cfg, logger, pool, timers)
 	if err != nil {
 		pool.Close()
 		return nil, err
@@ -88,6 +89,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		pool:          pool,
 		apiServer:     newHTTPServer(cfg, cfg.Port, apiHandler, logger),
 		metricsServer: newMetricsServer(cfg, metricsHandler, logger),
+		aiChat:        aiChatService,
 	}, nil
 }
 
@@ -234,7 +236,7 @@ func validateProductionDatabaseRole(ctx context.Context, pool *pgxpool.Pool) err
 	return nil
 }
 
-func buildHandlers(ctx context.Context, cfg *config.Config, logger *slog.Logger, pool *pgxpool.Pool, timers *workouttimer.Service) (http.Handler, http.Handler, error) {
+func buildHandlers(ctx context.Context, cfg *config.Config, logger *slog.Logger, pool *pgxpool.Pool, timers *workouttimer.Service) (http.Handler, http.Handler, *aichat.Service, error) {
 	queries := db.New(pool)
 	validate := validator.New()
 
@@ -272,7 +274,7 @@ func buildHandlers(ctx context.Context, cfg *config.Config, logger *slog.Logger,
 	case cfg.AIChatRecoveryConfigured():
 		inngestRecovery, err = aichat.NewInngestRecovery(logger, aiChatService)
 		if err != nil {
-			return nil, nil, fmt.Errorf("initialize Inngest recovery: %w", err)
+			return nil, nil, nil, fmt.Errorf("initialize Inngest recovery: %w", err)
 		}
 		aiChatService.SetRecoveryDispatcher(inngestRecovery)
 	case strings.TrimSpace(cfg.InngestEventKey) != "" || strings.TrimSpace(cfg.InngestSigningKey) != "":
@@ -315,7 +317,7 @@ func buildHandlers(ctx context.Context, cfg *config.Config, logger *slog.Logger,
 
 	jwks, err := auth.NewJWKSCache(ctx, cfg.ProjectID, cfg.LocalE2EJWKSURL)
 	if err != nil {
-		return nil, nil, fmt.Errorf("create JWKS cache: %w", err)
+		return nil, nil, nil, fmt.Errorf("create JWKS cache: %w", err)
 	}
 	authenticator := auth.NewAuthenticator(logger, jwks, userService)
 	if cfg.LocalE2EAuthConfigured() {
@@ -338,10 +340,10 @@ func buildHandlers(ctx context.Context, cfg *config.Config, logger *slog.Logger,
 	)
 
 	if err := assistant.Register(router, pool, trainingProfileService, cfg.AppBaseURL, cfg.MCPClients, logger, cfg.RateLimitRPM, api.trustFlyProxy); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	timers.Register(router)
-	return newAPIHandler(cfg, logger, router, authenticator), api.metricsHandler(), nil
+	return newAPIHandler(cfg, logger, router, authenticator), api.metricsHandler(), aiChatService, nil
 }
 
 // newAPIHandler composes the shared HTTP boundary without changing auth-before-routing ordering.
@@ -424,18 +426,24 @@ func (a *App) Run(ctx context.Context) error {
 	}
 }
 
+// shutdownDrain must stay below kill_timeout in fly.toml.
+const shutdownDrain = 30 * time.Second
+
 func (a *App) shutdown() error {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownDrain)
 	defer cancel()
 
 	a.logger.Info("draining connections")
 	apiErr := a.apiServer.Shutdown(ctx)
+	// A chat answer keeps generating after its reader disconnects, so closing
+	// HTTP connections does not mean the work is done.
+	chatErr := a.aiChat.WaitForGenerations(ctx)
 	metricsErr := a.metricsServer.Shutdown(ctx)
-	if apiErr == nil && metricsErr == nil {
+	if apiErr == nil && chatErr == nil && metricsErr == nil {
 		a.logger.Info("shutdown complete")
 	}
 
-	return errors.Join(apiErr, metricsErr)
+	return errors.Join(apiErr, chatErr, metricsErr)
 }
 
 // Close releases resources owned by the application.

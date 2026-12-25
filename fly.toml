@@ -5,6 +5,9 @@
 
 app = 'fittrack'
 primary_region = 'ewr'
+# Fly kills a machine 5 seconds after its stop signal by default. Leave room for
+# the server's 30-second drain, so a deploy does not cut off chat answers.
+kill_timeout = '35s'
 
 [build]
 
