@@ -51,6 +51,7 @@ export function buildDemoContributionData(
           id: workout.id,
           focus: workout.workout_focus ?? undefined,
           time: workout.date,
+          dateIntent: workout.dateIntent,
           volume: workout.volume,
         })),
       };

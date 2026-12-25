@@ -129,10 +129,12 @@ type UpdateWorkoutRequest struct {
 
 // Contribution Graph types for GET /api/workouts/contribution-data
 type WorkoutSummary struct {
-	ID     int32   `json:"id"`
-	Time   string  `json:"time"`
-	Focus  *string `json:"focus"`
-	Volume float64 `json:"volume"`
+	ID   int32  `json:"id"`
+	Time string `json:"time"`
+	// Calendar intent means only a day was chosen, so Time is not a real clock time.
+	DateIntent *DateIntent `json:"dateIntent,omitempty" extensions:"x-nullable"`
+	Focus      *string     `json:"focus"`
+	Volume     float64     `json:"volume"`
 }
 
 type ContributionDay struct {
