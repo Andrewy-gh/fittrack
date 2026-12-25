@@ -976,6 +976,7 @@ func cleanupAIChatRepositoryTestUsers(t *testing.T, pool *pgxpool.Pool) {
 		"aichat-data-reader-user",
 		"aichat-data-reader-other-user",
 		"aichat-data-reader-limit-user",
+		"aichat-legacy-numeric-user",
 		"aichat-exercise-stats-user",
 		"aichat-exercise-stats-other-user",
 		"aichat-profile-user",

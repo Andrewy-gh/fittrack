@@ -132,9 +132,8 @@ func TestLoad_RLSEnforcementRejectsInvalidValues(t *testing.T) {
 
 func TestLoad_MissingDatabaseURL(t *testing.T) {
 	// Only set PROJECT_ID, leave DATABASE_URL empty
-	os.Setenv("PROJECT_ID", "test-project-123")
-	os.Unsetenv("DATABASE_URL")
-	defer cleanupEnv()
+	t.Setenv("PROJECT_ID", "test-project-123")
+	t.Setenv("DATABASE_URL", "")
 
 	_, err := Load()
 	if err == nil {
@@ -144,9 +143,8 @@ func TestLoad_MissingDatabaseURL(t *testing.T) {
 
 func TestLoad_MissingProjectID(t *testing.T) {
 	// Only set DATABASE_URL, leave PROJECT_ID empty
-	os.Setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/testdb")
-	os.Unsetenv("PROJECT_ID")
-	defer cleanupEnv()
+	t.Setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/testdb")
+	t.Setenv("PROJECT_ID", "")
 
 	_, err := Load()
 	if err == nil {
@@ -156,9 +154,8 @@ func TestLoad_MissingProjectID(t *testing.T) {
 
 func TestLoad_InvalidDatabaseURL(t *testing.T) {
 	// Set invalid URL format
-	os.Setenv("DATABASE_URL", "not-a-valid-url")
-	os.Setenv("PROJECT_ID", "test-project-123")
-	defer cleanupEnv()
+	t.Setenv("DATABASE_URL", "not-a-valid-url")
+	t.Setenv("PROJECT_ID", "test-project-123")
 
 	_, err := Load()
 	if err == nil {
@@ -167,10 +164,9 @@ func TestLoad_InvalidDatabaseURL(t *testing.T) {
 }
 
 func TestLoad_InvalidEnvironment(t *testing.T) {
-	os.Setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/testdb")
-	os.Setenv("PROJECT_ID", "test-project-123")
-	os.Setenv("ENVIRONMENT", "invalid-env")
-	defer cleanupEnv()
+	t.Setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/testdb")
+	t.Setenv("PROJECT_ID", "test-project-123")
+	t.Setenv("ENVIRONMENT", "invalid-env")
 
 	_, err := Load()
 	if err == nil {
@@ -274,33 +270,4 @@ func TestGetAllowedOrigins_WithEmptyValues(t *testing.T) {
 			t.Errorf("expected origins[%d] to be '%s', got: %s", i, exp, origins[i])
 		}
 	}
-}
-
-// Test that invalid integer values are logged and default is used
-// Test that Load() with invalid integer env vars still succeeds (uses defaults)
-// cleanupEnv removes all test environment variables
-func cleanupEnv() {
-	os.Unsetenv("DATABASE_URL")
-	os.Unsetenv("PROJECT_ID")
-	os.Unsetenv("PORT")
-	os.Unsetenv("METRICS_PORT")
-	os.Unsetenv("LOG_LEVEL")
-	os.Unsetenv("ENVIRONMENT")
-	os.Unsetenv("RATE_LIMIT_RPM")
-	os.Unsetenv("ALLOWED_ORIGINS")
-	os.Unsetenv("DB_MAX_CONNS")
-	os.Unsetenv("DB_MIN_CONNS")
-	os.Unsetenv("DB_MAX_CONN_IDLE")
-	os.Unsetenv("DB_MAX_CONN_LIFE")
-	os.Unsetenv("DB_HEALTHCHECK")
-	os.Unsetenv("RLS_ENFORCEMENT_REQUIRED")
-	os.Unsetenv("METRICS_USERNAME")
-	os.Unsetenv("METRICS_PASSWORD")
-	os.Unsetenv("INNGEST_EVENT_KEY")
-	os.Unsetenv("INNGEST_SIGNING_KEY")
-	os.Unsetenv("E2E_LOCAL_JWKS_URL")
-	os.Unsetenv("E2E_LOCAL_AUTH_ENABLED")
-	os.Unsetenv("E2E_LOCAL_AUTH_USER_ID")
-	os.Unsetenv("E2E_LOCAL_AUTH_EMAIL")
-	os.Unsetenv("E2E_LOCAL_AUTH_DISPLAY_NAME")
 }

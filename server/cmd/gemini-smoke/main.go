@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/genkit"
@@ -70,7 +71,11 @@ func formatResponse(text string) string {
 		return cleaned
 	}
 
-	return strings.TrimSpace(cleaned[:maxLen-3]) + "..."
+	cut := maxLen - len("...")
+	for !utf8.RuneStart(cleaned[cut]) {
+		cut--
+	}
+	return strings.TrimSpace(cleaned[:cut]) + "..."
 }
 
 func configuredAPIKeyEnvVar() string {

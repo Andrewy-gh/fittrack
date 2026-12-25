@@ -56,9 +56,6 @@ report performs no fixture writes or role provisioning. Interpret it manually:
   restricted tables need their grants and intended access reviewed.
 - RLS without policies denies access only to roles subject to RLS; owners and
   bypass roles may behave differently.
-- The disabled-table section matches table names without schema qualification;
-  duplicate table names across schemas can hide a disabled table. Check the
-  schema-qualified first section instead when multiple schemas are present.
 - Command counts and clause-presence labels do not validate policy expressions,
   ownership, grants or cross-user behavior. Use the restricted-role checks above.
 
