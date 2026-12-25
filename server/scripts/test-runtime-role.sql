@@ -36,6 +36,11 @@ BEGIN
     END IF;
     INSERT INTO assistant_draft(user_id, client_id, fingerprint, proposal)
         VALUES (user_a, 'fixture', 'fixture', '{}'::jsonb);
+    -- AI chat history and logged-weight queries resolve workout days here.
+    PERFORM chat_workout_day(date, date_intent, calendar_date, 'UTC') FROM workout WHERE id = workout_a;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'chat workout-day query cannot see its own workout';
+    END IF;
     PERFORM set_config('app.current_user_id', user_b, true);
     IF EXISTS (SELECT 1 FROM workout_timer) THEN
         RAISE EXCEPTION 'user B can see user A timers';

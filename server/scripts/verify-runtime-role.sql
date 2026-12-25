@@ -133,6 +133,7 @@ BEGIN
 
     IF NOT has_table_privilege(current_user, 'workout', 'SELECT')
        OR NOT has_function_privilege(current_user, 'current_user_id()', 'EXECUTE')
+       OR NOT has_function_privilege(current_user, 'chat_workout_day(timestamptz,text,date,text)', 'EXECUTE')
        OR NOT has_function_privilege(current_user, 'lookup_stripe_customer_user_id(text)', 'EXECUTE') THEN
         RAISE EXCEPTION 'runtime role is missing required privileges';
     END IF;
