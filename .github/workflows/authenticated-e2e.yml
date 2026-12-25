@@ -95,9 +95,11 @@ jobs:
       - name: Install dependencies
         working-directory: client
         run: bun install --frozen-lockfile --ignore-scripts
-      - name: Install Chromium
+      # Headless Chromium's libraries are already on the runner. --with-deps adds
+      # only fonts and Xvfb through apt, whose mirror has stalled this job for minutes.
+      - name: Install headless Chromium
         working-directory: client
-        run: bunx playwright install --with-deps chromium
+        run: bunx playwright install --only-shell chromium
       - name: Verify required-suite exit gate
         run: node --test scripts/required-auth-gate.test.mjs
       - name: Migrate isolated database
