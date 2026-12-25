@@ -9,6 +9,7 @@ final class WorkoutFlowTests: XCTestCase {
 
     override func setUp() async throws {
         continueAfterFailure = false
+        XCUIDevice.shared.appearance = .dark
         app.launchArguments = ["-demo"]
         app.launch()
     }

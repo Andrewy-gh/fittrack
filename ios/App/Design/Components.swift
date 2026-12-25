@@ -105,6 +105,7 @@ struct Badge: View {
             .background(.wash, in: Capsule())
             .overlay { Capsule().strokeBorder(.line) }
             .foregroundStyle(.ink)
+            .accessibilityLabel(text)
     }
 }
 
@@ -215,6 +216,7 @@ struct LabeledField: View {
             Text(label).font(.subheadline.weight(.medium))
             TextField(label, text: $text, prompt: Text(prompt))
                 .keyboardType(keyboard)
+                .accessibilityLabel(label)
                 .input(isInvalid: error != nil)
             if let error { ErrorText(error) }
         }
