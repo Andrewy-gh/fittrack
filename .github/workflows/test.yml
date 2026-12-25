@@ -35,8 +35,17 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.26.12"
-          cache: true
-          cache-dependency-path: server/go.sum
+          cache: false
+
+      # Filled by backend-test, which compiles every package and dependency.
+      - name: Restore Go build cache
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+            ~/go/bin
+          key: ${{ runner.os }}-go-1.26.12-backend-${{ hashFiles('server/go.sum', 'scripts/ensure-goose.sh', 'scripts/ensure-sqlc.sh') }}-govulncheck-v1.3.0
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
@@ -86,23 +95,24 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.26.12"
-          cache: true
-          cache-dependency-path: server/go.sum
+          cache: false
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version-file: .node-version
 
-      - name: Cache Go build and tools
+      # setup-go's own cache is keyed only by go.sum, so whichever job finishes
+      # first (often one that builds nothing but Goose) decides its contents.
+      # Save from the job that compiles everything; other jobs only restore it.
+      - name: Cache Go modules, build output and tools
         uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
           path: |
+            ~/go/pkg/mod
             ~/.cache/go-build
             ~/go/bin
-          key: ${{ runner.os }}-go-tools-goose-sqlc-${{ hashFiles('scripts/ensure-goose.sh', 'scripts/ensure-sqlc.sh') }}-govulncheck-v1.3.0
-          restore-keys: |
-            ${{ runner.os }}-go-tools-
+          key: ${{ runner.os }}-go-1.26.12-backend-${{ hashFiles('server/go.sum', 'scripts/ensure-goose.sh', 'scripts/ensure-sqlc.sh') }}-govulncheck-v1.3.0
 
       - name: Install and verify Goose
         run: bash scripts/ensure-goose.sh
