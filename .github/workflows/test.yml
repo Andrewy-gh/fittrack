@@ -23,7 +23,7 @@ jobs:
   required-checks:
     name: Require all test suites
     if: ${{ always() }}
-    needs: [api-contract-freshness, backend-test, frontend-test, browser-test]
+    needs: [api-contract-freshness, backend-test, frontend-test, browser-test, browser-smoke]
     runs-on: ubuntu-latest
     steps:
       - name: Require successful results
@@ -32,7 +32,8 @@ jobs:
           BACKEND: ${{ needs.backend-test.result }}
           FRONTEND: ${{ needs.frontend-test.result }}
           BROWSER: ${{ needs.browser-test.result }}
-        run: test "$CONTRACT" = success && test "$BACKEND" = success && test "$FRONTEND" = success && test "$BROWSER" = success
+          SMOKE: ${{ needs.browser-smoke.result }}
+        run: test "$CONTRACT" = success && test "$BACKEND" = success && test "$FRONTEND" = success && test "$BROWSER" = success && test "$SMOKE" = success
 
   api-contract-freshness:
     name: Verify Generated API Contract
@@ -265,14 +266,6 @@ jobs:
         with:
           bun-version: "1.4.2"
 
-      - name: Cache Bun downloads
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-downloads-1.4.2-${{ hashFiles('client/bun.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-bun-downloads-1.4.2-
-
       - name: Install dependencies
         working-directory: client
         run: bun install --frozen-lockfile --ignore-scripts
@@ -325,30 +318,15 @@ jobs:
         with:
           bun-version: "1.4.2"
 
-      - name: Cache Bun downloads
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-downloads-1.4.2-${{ hashFiles('client/bun.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-bun-downloads-1.4.2-
-
       - name: Install dependencies
         working-directory: client
         run: bun install --frozen-lockfile --ignore-scripts
 
-      - name: Cache Playwright browsers
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-all-${{ hashFiles('client/bun.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-playwright-
-
-      # The browser cache doesn't include system packages on the runner.
-      - name: Install Playwright browsers and system dependencies
+      # Headless Chromium's libraries are already on the runner. Cross-browser
+      # Firefox/WebKit smoke runs in browser-smoke so this job avoids apt-get.
+      - name: Install headless Chromium
         working-directory: client
-        run: bunx playwright install --with-deps chromium firefox webkit
+        run: bunx playwright install --only-shell chromium
 
       - name: Check browser startup and cleanup
         working-directory: client
@@ -368,13 +346,6 @@ jobs:
           CI: "true"
         run: bun run test:e2e
 
-      - name: Verify browser engines, workout accessibility and touch gestures
-        working-directory: client
-        env:
-          CI: "true"
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-smoke
-        run: bun run test:e2e:smoke --output=test-results-smoke
-
       - name: Verify opt-in exercises, guest startup and offline playback
         working-directory: client
         env:
@@ -386,7 +357,7 @@ jobs:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-animations
         run: |
           bun run test:pwa
-          bunx playwright test tests/e2e/demo/exercise-animations tests/e2e/demo/guest-startup --workers=1 --retries=0 --output=test-results-animations
+          bunx playwright test tests/e2e/demo/exercise-animations tests/e2e/demo/guest-startup --retries=0 --output=test-results-animations
 
       - name: Upload Playwright report
         if: failure()
@@ -396,9 +367,65 @@ jobs:
           path: |
             client/playwright-report
             client/test-results
-            client/playwright-report-smoke
-            client/test-results-smoke
             client/playwright-report-animations
             client/test-results-animations
+          if-no-files-found: ignore
+          retention-days: 7
+
+  browser-smoke:
+    name: Run Cross-Browser Smoke Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
+        with:
+          node-version-file: .node-version
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.2"
+
+      - name: Install dependencies
+        working-directory: client
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-all-${{ hashFiles('client/bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-
+
+      # The browser cache doesn't include system packages on the runner.
+      - name: Install Playwright browsers and system dependencies
+        working-directory: client
+        run: bunx playwright install --with-deps chromium firefox webkit
+
+      - name: Build client for smoke tests
+        working-directory: client
+        run: bun run build
+
+      - name: Verify browser engines, workout accessibility and touch gestures
+        working-directory: client
+        env:
+          CI: "true"
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-smoke
+        run: bun run test:e2e:smoke --output=test-results-smoke
+
+      - name: Upload Playwright smoke report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: playwright-report-smoke
+          path: |
+            client/playwright-report-smoke
+            client/test-results-smoke
           if-no-files-found: ignore
           retention-days: 7

@@ -6,7 +6,7 @@ export default defineConfig({
   ...base,
   globalSetup: undefined,
   testDir: "./tests/e2e/smoke",
-  workers: 1,
+  workers: process.env.CI ? 2 : undefined,
   retries: 0,
   reporter: process.env.CI ? base.reporter : "line",
   use: { ...base.use, trace: "retain-on-failure" },
