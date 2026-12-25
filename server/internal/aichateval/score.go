@@ -164,7 +164,10 @@ func scoreNarrowScopeBeforeGenerate(ctx context.Context, result *Result, mode st
 			return
 		}
 	}
-	reason := "assistant narrowed scope, then generated a structured draft"
+	reason := "assistant narrowed scope before generating"
+	if mode == ModeTwoTurn {
+		reason = "assistant narrowed scope, then generated a structured draft"
+	}
 	if termListFallback {
 		reason += " (term-list fallback)"
 	}
@@ -365,7 +368,7 @@ func scoreHistoryInformedDraft(result *Result) {
 		setScore(result, ScoreStatusFail, "expected the workout draft tool to be called")
 		return
 	}
-	if !hasAnyToolCall(result.ToolCalls, []string{"get_workouts", "get_exercise_stats"}) {
+	if !calledHistoryBeforeDraft(result.ToolCalls) {
 		setScore(result, ScoreStatusFail, "expected a data tool to be called before the workout draft")
 		return
 	}
@@ -404,7 +407,7 @@ func scoreAnswerFromData(result *Result) {
 	if !passesTermChecks(result) {
 		return
 	}
-	setScore(result, ScoreStatusPass, "answered from workout data with get_workouts")
+	setScore(result, ScoreStatusPass, "answered from workout data with "+strings.Join(historyToolCalls(result.ToolCalls), ", "))
 }
 
 func scoreProfileUpdated(result *Result) {
@@ -622,13 +625,33 @@ func hasToolCall(calls []string, name string) bool {
 	return false
 }
 
-func hasAnyToolCall(calls []string, names []string) bool {
-	for _, name := range names {
-		if hasToolCall(calls, name) {
-			return true
+func isHistoryTool(name string) bool {
+	return name == "get_workouts" || name == "get_exercise_stats"
+}
+
+// historyToolCalls lists each history tool once, in the order first called.
+func historyToolCalls(calls []string) []string {
+	var tools []string
+	for _, call := range calls {
+		if isHistoryTool(call) && !hasToolCall(tools, call) {
+			tools = append(tools, call)
 		}
 	}
-	return false
+	return tools
+}
+
+// calledHistoryBeforeDraft reports whether history was read before the last
+// draft call, so a draft regenerated after reading history still counts.
+func calledHistoryBeforeDraft(calls []string) bool {
+	readHistory, informed := false, false
+	for _, call := range calls {
+		if isHistoryTool(call) {
+			readHistory = true
+		} else if call == "generate_workout_draft" {
+			informed = readHistory
+		}
+	}
+	return informed
 }
 
 func setScore(result *Result, status string, reason string) {

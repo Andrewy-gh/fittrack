@@ -130,8 +130,20 @@ func (r *fixtureChatDataReader) UpdateTrainingProfile(ctx context.Context, userI
 	if r.profile == nil {
 		r.profile = &aichat.TrainingProfile{}
 	}
-	if update.PrimaryGoal != nil {
+	// Match the stored profile: a goals list also sets the primary goal, and a
+	// changed primary goal on its own replaces the list.
+	if update.Goals != nil {
+		r.profile.Goals = append([]string(nil), (*update.Goals)...)
+		r.profile.PrimaryGoal = ""
+		if len(r.profile.Goals) > 0 {
+			r.profile.PrimaryGoal = r.profile.Goals[0]
+		}
+	} else if update.PrimaryGoal != nil && *update.PrimaryGoal != r.profile.PrimaryGoal {
 		r.profile.PrimaryGoal = *update.PrimaryGoal
+		r.profile.Goals = nil
+		if r.profile.PrimaryGoal != "" {
+			r.profile.Goals = []string{r.profile.PrimaryGoal}
+		}
 	}
 	if update.ExperienceLevel != nil {
 		r.profile.ExperienceLevel = *update.ExperienceLevel
@@ -229,6 +241,7 @@ func cloneTrainingProfile(profile *aichat.TrainingProfile) *aichat.TrainingProfi
 		return nil
 	}
 	clone := *profile
+	clone.Goals = append([]string(nil), profile.Goals...)
 	clone.AvailableEquipment = append([]string(nil), profile.AvailableEquipment...)
 	clone.AvoidedExercises = append([]string(nil), profile.AvoidedExercises...)
 	clone.MovementLimitations = append([]string(nil), profile.MovementLimitations...)
