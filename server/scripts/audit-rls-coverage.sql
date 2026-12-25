@@ -33,12 +33,7 @@ SELECT
     'NO RLS - SECURITY RISK!' as issue
 FROM pg_tables 
 WHERE schemaname NOT IN ('information_schema', 'pg_catalog', 'pg_toast')
-AND tablename NOT IN (
-    SELECT tablename 
-    FROM pg_tables t
-    JOIN pg_class c ON c.relname = t.tablename
-    WHERE c.relrowsecurity = true
-);
+AND NOT rowsecurity;
 
 \echo ''
 \echo '3. Current RLS Policies:'
