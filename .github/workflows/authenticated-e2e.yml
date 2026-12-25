@@ -79,7 +79,7 @@ jobs:
       VITE_PUBLISHABLE_CLIENT_KEY: pck_a66vgw55yfn6wwmr9h97vcs9zy3qep8kmpwhexgq1r0xg
     steps:
       - name: Checkout code
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -87,7 +87,7 @@ jobs:
           cache: false
       # Filled by backend-test in test.yml, which compiles every package and dependency.
       - name: Restore Go build cache
-        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/go/pkg/mod
@@ -95,7 +95,7 @@ jobs:
             ~/go/bin
           key: ${{ runner.os }}-go-1.26.12-backend-${{ hashFiles('server/go.sum', 'scripts/ensure-goose.sh', 'scripts/ensure-sqlc.sh') }}-govulncheck-v1.3.0
       - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
       - name: Set up Bun
