@@ -7,6 +7,7 @@ struct WelcomePage: View {
         ScrollView {
             VStack(spacing: 28) {
                 VStack(spacing: 12) {
+                    Text("FITTRACK").font(.headline.weight(.heavy)).kerning(1).foregroundStyle(.brandText)
                     Text("Lift. Log. Rest.").font(.system(size: 36, weight: .bold)).accessibilityAddTraits(.isHeader)
                     Text("Track history and goals, with rest timers that reach your Lock Screen.")
                         .foregroundStyle(.faint).multilineTextAlignment(.center)

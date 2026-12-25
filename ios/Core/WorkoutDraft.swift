@@ -110,11 +110,15 @@ struct WorkoutDraft: Codable, Equatable, Sendable {
             ?? fallback
     }
 
+    /// Also moves a rest already running after this exercise.
     mutating func setRestTarget(_ seconds: Int, for id: UUID) {
         restTargets[id] = seconds
         if var active = clock?.active, active.exercise == id {
             active.restTarget = seconds
             clock?.phase = .active(active)
+        } else if var rest = clock?.rest, rest.exercise == id {
+            rest.target = seconds
+            clock?.phase = .rest(rest)
         }
     }
 

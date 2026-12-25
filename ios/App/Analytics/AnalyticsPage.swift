@@ -104,23 +104,10 @@ private struct ActivityHeatmap: View {
     var body: some View {
         let known = Dictionary(days.compactMap { day in day.date.flatMap(parseDay).map { ($0, day) } }) { first, _ in first }
         VStack(alignment: .leading, spacing: 12) {
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: 4) {
-                    ForEach(weeks(known)) { week in
-                        VStack(spacing: 4) {
-                            // The label is wider than its column, so it must not size it.
-                            Color.clear.frame(width: 16, height: 14).overlay(alignment: .leading) {
-                                if let month = week.month { Text(month).font(.caption2).foregroundStyle(.faint).fixedSize() }
-                            }
-                            ForEach(0..<7, id: \.self) { index in square(week.days[index], known) }
-                        }
-                    }
-                }
-                .scrollTargetLayout()
+            ViewThatFits(in: .horizontal) {
+                grid(known)
+                ScrollView(.horizontal) { grid(known) }.scrollIndicators(.hidden).defaultScrollAnchor(.trailing)
             }
-            .scrollIndicators(.hidden)
-            .defaultScrollAnchor(.trailing)
-            .frame(height: 156)
             HStack(spacing: 4) {
                 Text("Less")
                 ForEach(0..<5, id: \.self) { RoundedRectangle(cornerRadius: 3).fill(color($0)).frame(width: 12, height: 12) }
@@ -132,6 +119,20 @@ private struct ActivityHeatmap: View {
         }
     }
 
+    private func grid(_ known: [Date: ContributionData.Day]) -> some View {
+        HStack(alignment: .top, spacing: 4) {
+            ForEach(weeks(known)) { week in
+                VStack(spacing: 4) {
+                    // The label is wider than its column, so it must not size it.
+                    Color.clear.frame(width: 16, height: 14).overlay(alignment: .leading) {
+                        if let month = week.month { Text(month).font(.caption2).foregroundStyle(.faint).fixedSize() }
+                    }
+                    ForEach(0..<7, id: \.self) { index in square(week.days[index], known) }
+                }
+            }
+        }
+    }
+
     private func weeks(_ known: [Date: ContributionData.Day]) -> [Week] {
         let calendar = trainingCalendar
         let today = calendar.startOfDay(for: .now)
@@ -140,7 +141,7 @@ private struct ActivityHeatmap: View {
         let span = calendar.dateComponents([.weekOfYear], from: earliest, to: current).weekOfYear ?? 0
         let total = min(52, max(12, span))
         var lastMonth: Int?
-        return (0...total).reversed().map { back in
+        var weeks: [Week] = (0...total).reversed().map { back in
             let monday = calendar.date(byAdding: .weekOfYear, value: -back, to: current)!
             let days = (0..<7).map { calendar.date(byAdding: .day, value: $0, to: monday).flatMap { $0 <= today ? $0 : nil } }
             let month = calendar.component(.month, from: monday)
@@ -149,6 +150,9 @@ private struct ActivityHeatmap: View {
                 id: monday, days: days, month: month == lastMonth ? nil : monday.formatted(.dateTime.month(.abbreviated))
             )
         }
+        // The first month may have only a week or two on the chart, too narrow for its name.
+        if weeks.dropFirst().prefix(2).contains(where: { $0.month != nil }) { weeks[0].month = nil }
+        return weeks
     }
 
     @ViewBuilder private func square(_ date: Date?, _ known: [Date: ContributionData.Day]) -> some View {

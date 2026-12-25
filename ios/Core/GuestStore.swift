@@ -74,6 +74,24 @@ struct GuestStore: Codable, Equatable, Sendable {
             entries: request.exercises.map { Entry(exercise: exercise(named: $0.name).id, sets: $0.sets) }
         )
         if let existing { workouts[existing] = workout } else { workouts.append(workout) }
+        forgetRecords(from: workout.id)
+        for id in Set(workout.entries.map(\.exercise)) {
+            guard let best = best(id), best.workout == workout.id else { continue }
+            updateExercise(id) { if best.value > $0.historical ?? 0 { $0.setHistorical(best.value, workout: best.workout) } }
+        }
+    }
+
+    mutating func deleteWorkout(_ id: Int) {
+        workouts.removeAll { $0.id == id }
+        forgetRecords(from: id)
+    }
+
+    /// A max taken from a workout falls back to the next best when it changes.
+    private mutating func forgetRecords(from workout: Int) {
+        for exercise in exercises where exercise.historicalWorkout == workout {
+            let best = best(exercise.id)
+            updateExercise(exercise.id) { $0.setHistorical(best?.value, workout: best?.workout) }
+        }
     }
 
     mutating func renameFocus(_ source: String, to destination: String) {

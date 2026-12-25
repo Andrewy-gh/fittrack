@@ -30,6 +30,8 @@ jobs:
       - name: Build and test in the simulator
         run: |
           set -o pipefail
+          # Booting takes minutes, so it overlaps the build.
+          xcrun simctl boot 'iPhone 16 Pro' &
           xcodebuild -project FitTrack.xcodeproj -scheme FitTrack \
             -destination 'platform=iOS Simulator,name=iPhone 16 Pro' -derivedDataPath build \
             -resultBundlePath result.xcresult CODE_SIGNING_ALLOWED=NO test > build.log 2>&1 || {

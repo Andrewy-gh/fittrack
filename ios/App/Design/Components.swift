@@ -18,6 +18,8 @@ struct Page<Content: View>: View {
         .scrollDismissesKeyboard(.interactively)
         .contentMargins(.bottom, router.barHeight + 16, for: .scrollContent)
         .background(.page)
+        // Keeps content from showing behind the status bar on pages without a title bar.
+        .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 0).background(.page) }
         .modifier(OptionalRefresh(action: refresh))
         .modifier(BarCompaction())
         .toolbarBackground(.page, for: .navigationBar)

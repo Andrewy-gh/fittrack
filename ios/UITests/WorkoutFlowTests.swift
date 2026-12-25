@@ -35,8 +35,9 @@ final class WorkoutFlowTests: XCTestCase {
         capture("set-running")
         button("Finish set").tap()
         XCTAssertTrue(app.staticTexts["185 lb × 8 reps"].firstMatch.waitForExistence(timeout: 5))
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Clock' OR label CONTAINS 'Rest target'")).firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Rest target'")).firstMatch.tap()
         button("0:30").tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '0:30 target'")).firstMatch.waitForExistence(timeout: 5))
         capture("resting")
 
         XCTAssertTrue(notification("10 seconds left").waitForExistence(timeout: 40), "The heads-up never arrived")
@@ -46,11 +47,18 @@ final class WorkoutFlowTests: XCTestCase {
         XCTAssertTrue(notification("Rest over").waitForExistence(timeout: 30), "The rest alert never arrived")
         capture("rest-over")
 
+        lockAndWake()
+        capture("lock-screen")
+        // The Live Activity starts the set without opening the app.
+        let start = springboard.buttons["Start set"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 5), "The Live Activity isn’t on the Lock Screen")
+        start.tap()
+        Thread.sleep(forTimeInterval: 3)
+        capture("lock-screen-working")
+
         app.activate()
-        XCTAssertTrue(app.staticTexts["Ready"].waitForExistence(timeout: 5))
-        capture("rest-ready")
-        button("Start set").tap()
-        XCTAssertTrue(button("Finish set").waitForExistence(timeout: 5))
+        XCTAssertTrue(button("Finish set").waitForExistence(timeout: 5), "Starting from the Lock Screen did nothing")
+        capture("second-set")
         button("Finish set").tap()
         app.navigationBars.buttons.firstMatch.tap()
         capture("workout-form")
@@ -109,6 +117,13 @@ final class WorkoutFlowTests: XCTestCase {
         capture("choose-exercise")
         bench.tap()
         XCTAssertTrue(app.staticTexts["Today's Sets"].waitForExistence(timeout: 5))
+    }
+
+    private func lockAndWake() {
+        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+        Thread.sleep(forTimeInterval: 2)
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 2)
     }
 
     private func allowNotifications() {

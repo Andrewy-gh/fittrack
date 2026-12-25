@@ -115,7 +115,7 @@ actor GuestBackend: TrainingBackend {
     func workout(_ id: Int) throws -> WorkoutDetail { try found(store.detail(id)) }
     func create(_ workout: WorkoutRequest) throws { try change { $0.save(workout, id: nil) } }
     func update(_ id: Int, _ workout: WorkoutRequest) throws { try change { $0.save(workout, id: id) } }
-    func deleteWorkout(_ id: Int) throws { try change { $0.workouts.removeAll { $0.id == id } } }
+    func deleteWorkout(_ id: Int) throws { try change { $0.deleteWorkout(id) } }
     func latestNote() -> NewWorkoutContext.Note? { store.latestNote }
     func renameFocus(_ source: String, to destination: String, expecting count: Int) throws {
         try change { $0.renameFocus(source, to: destination) }

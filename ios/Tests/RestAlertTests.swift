@@ -32,6 +32,12 @@ final class RestAlertTests: XCTestCase {
         XCTAssertEqual(alerts.map(\.kind), [.reminder(1), .reminder(2)])
     }
 
+    func testChangingTheTargetMovesARunningRest() throws {
+        var draft = try resting()
+        draft.setRestTarget(60, for: draft.exercises[0].id)
+        XCTAssertEqual(AlertSettings().alerts(for: draft, after: at(31)).map(\.date), [at(80), at(90), at(150), at(210)])
+    }
+
     func testPausingStartingOrTurningOffClearsThePlan() throws {
         var draft = try resting()
         var off = AlertSettings()

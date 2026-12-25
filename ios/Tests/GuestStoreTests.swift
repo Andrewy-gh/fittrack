@@ -28,4 +28,12 @@ final class GuestStoreTests: XCTestCase {
         XCTAssertEqual(store.detail(store.summaries[0].id)?.sets.count, 0)
         XCTAssertEqual(try JSONDecoder().decode(GuestStore.self, from: JSONEncoder().encode(store)), store)
     }
+
+    func testMaxesFollowTheWorkoutsTheyCameFrom() throws {
+        var store = GuestStore.sample()
+        let squat = try XCTUnwrap(store.exercises.first { $0.name == "Barbell Squat" })
+        XCTAssertEqual(try XCTUnwrap(squat.historical), 227.5, accuracy: 0.001)
+        store.deleteWorkout(try XCTUnwrap(squat.historicalWorkout))
+        XCTAssertEqual(try XCTUnwrap(store.exercises.first { $0.id == squat.id }?.historical), 215.83, accuracy: 0.01)
+    }
 }
