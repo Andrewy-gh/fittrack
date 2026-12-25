@@ -7,7 +7,7 @@ FitTrack uses Stripe subscriptions to grant premium access to the AI chat featur
 - The paid feature key is `ai_chatbot`.
 - The first subscription gets a 7-day trial. Prior subscription history on the FitTrack account or its Stripe customer (including canceled subscriptions) makes subsequent checkouts paid immediately.
 - Retrying checkout reuses the open FitTrack session for both trials and paid subscriptions. An abandoned session does not consume trial eligibility.
-- Only `canceled` and `incomplete_expired` subscriptions allow a new paid checkout. An `incomplete` subscription can still receive payment and a `paused` subscription can resume. Both block a second subscription, as do scheduled cancellations until they take effect.
+- Only `canceled` and `incomplete_expired` subscriptions allow a new paid checkout. An `incomplete` subscription can still receive payment, so checkout returns its open Checkout page if there is one. A `paused` subscription can resume. Both block a second subscription, as do scheduled cancellations until they take effect.
 - `trialing` and `active` subscriptions grant access when the subscription is for `STRIPE_PREMIUM_PRICE_ID` and the current billing period has not ended.
 - Scheduled cancellation keeps access until the subscription's `cancel_at` or current period end timestamp.
 - The trial consumes AI chat prompts against `AI_CHAT_TRIAL_PROMPT_CAP`. Failed starts and definitive failures before any useful output restore one prompt to the subscription that was charged. Partial replies, delivered drafts, user stops, and post-admission tool-budget failures retain the charge. Paid resubscriptions do not receive a new trial allowance.
@@ -16,7 +16,7 @@ FitTrack uses Stripe subscriptions to grant premium access to the AI chat featur
 - The chat UI gates composer access on the same active `ai_chatbot` feature grant that the AI chat backend enforces.
 - After Checkout success, the chat UI polls access briefly because Stripe redirects can arrive before subscription webhooks finish.
 - Users with `trialing` or `active` subscriptions can manage the plan or start a Stripe-hosted cancellation flow from the chat billing card.
-- Users with `past_due`, `unpaid`, `paused` or `incomplete` subscriptions can open Stripe's billing portal to review their plan.
+- Users with `past_due`, `unpaid` or `paused` subscriptions can open Stripe's billing portal to review their plan. Users with an `incomplete` subscription return to checkout to finish paying, or to the portal if that page has expired.
 - Deleting a FitTrack account checks every Stripe customer ID in the account's current mapping and subscription history. For each customer, FitTrack expires all open Checkout Sessions, then immediately cancels every subscription except `canceled` and `incomplete_expired`. If a Stripe list request returns `resource_missing` for `customer`, deletion can skip that customer only when no local subscription under that ID could still bill. Other Stripe errors stop local deletion. Retrying reads Stripe again and skips work already completed. Accounts without a Stripe customer need no Stripe configuration to delete.
 
 ## Required Stripe Setup
@@ -35,7 +35,7 @@ AI_CHAT_TRIAL_PROMPT_CAP=30
 
 ## Backend Endpoints
 
-- `POST /api/billing/checkout-session`: authenticated endpoint that creates or reuses the current user's Stripe customer, then returns a hosted checkout URL. A non-terminal subscription returns `409` even when the webhook is pending. On conflict, chat refreshes access and opens the billing portal.
+- `POST /api/billing/checkout-session`: authenticated endpoint that creates or reuses the current user's Stripe customer, then returns a hosted checkout URL. A non-terminal subscription returns `409` even when the webhook is pending, except an `incomplete` one whose Checkout page is still open. On conflict, chat refreshes access and opens the billing portal.
 - `POST /api/billing/customer-portal-session`: authenticated endpoint that creates a Stripe billing portal session for the current customer, then returns a hosted billing management URL.
 - `POST /api/billing/subscription-cancel-portal-session`: authenticated endpoint that creates a Stripe billing portal deep link for canceling the current AI chat subscription, then redirects back to `/chat?billing=cancelled` after the Stripe flow completes.
 - `GET /api/billing/status`: authenticated endpoint that returns the current user's AI chat billing access, subscription details, and trial prompt usage when applicable.

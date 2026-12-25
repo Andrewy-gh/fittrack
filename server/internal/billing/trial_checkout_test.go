@@ -302,6 +302,41 @@ func TestTrialWebhookChecksStripeHistoryBeforeOpeningWriteTransaction(t *testing
 	}
 }
 
+// A bank confirmation step can leave the subscription incomplete while its
+// Checkout page is still the only place to finish paying.
+func TestCheckoutReturnsToUnfinishedPayment(t *testing.T) {
+	for _, tc := range []struct {
+		name, local, remote, session string
+		want                         int
+	}{
+		{"first trial", subscriptionStatusIncomplete, "incomplete", "", http.StatusOK},
+		{"paid", subscriptionStatusIncomplete, "incomplete", "paid", http.StatusOK},
+		{"before webhook", "", "incomplete", "", http.StatusOK},
+		{"paid in another tab", subscriptionStatusIncomplete, "active", "paid", http.StatusConflict},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &trialLifecycleRepo{}
+			if tc.local != "" {
+				repo.current = db.StripeSubscriptions{StripeSubscriptionID: "sub_open", Status: tc.local}
+			}
+			service := newTrialTestService(t, repo, func(r *http.Request) (int, string) {
+				require.Equal(t, http.MethodGet, r.Method, "must not create or expire a session")
+				if r.URL.Path == "/v1/subscriptions" {
+					return 200, fmt.Sprintf(`{"object":"list","data":[{"id":"sub_open","status":%q}]}`, tc.remote)
+				}
+				return 200, fmt.Sprintf(`{"object":"list","data":[{"id":"cs_open","status":"open","mode":"subscription","client_reference_id":"user-123","metadata":{"feature_key":"ai_chatbot","checkout_type":%q},"url":"https://checkout.example/open"}]}`, tc.session)
+			})
+			req := httptest.NewRequest(http.MethodPost, "/api/billing/checkout-session", nil)
+			recorder := httptest.NewRecorder()
+			NewHandler(service.logger, service).CreateCheckoutSession(recorder, req.WithContext(user.WithContext(req.Context(), "user-123")))
+			require.Equal(t, tc.want, recorder.Code, recorder.Body.String())
+			if tc.want == http.StatusOK {
+				require.Contains(t, recorder.Body.String(), "https://checkout.example/open")
+			}
+		})
+	}
+}
+
 func TestCheckoutRefusesExistingSubscription(t *testing.T) {
 	for _, status := range []string{subscriptionStatusTrialing, subscriptionStatusActive, subscriptionStatusPastDue, subscriptionStatusUnpaid, subscriptionStatusIncomplete, subscriptionStatusPaused, "unknown", "before webhook"} {
 		t.Run(status, func(t *testing.T) {

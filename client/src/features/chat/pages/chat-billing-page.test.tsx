@@ -320,9 +320,12 @@ describe("ChatRouteComponent", () => {
       mockGetConversation.mockResolvedValue(conversationDetail([]));
 
       render(<ChatRouteComponent />);
-      if (status === "stale tab") {
+      if (status !== "paused") {
         await user.click(
-          await screen.findByRole("button", { name: "Start 7-day trial" }),
+          await screen.findByRole("button", {
+            name:
+              status === "incomplete" ? "Finish Checkout" : "Start 7-day trial",
+          }),
         );
         await waitFor(() => expect(mockShowErrorToast).toHaveBeenCalled());
         expect(mockRefetchBillingStatus).toHaveBeenCalled();

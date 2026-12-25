@@ -111,7 +111,8 @@ func (s *Service) createCheckout(ctx context.Context, store checkoutStore, userI
 		return nil, fmt.Errorf("get account subscription history: %w", err)
 	}
 	hasHistory := err == nil
-	if hasHistory && !subscriptionEnded(current.Status) {
+	unfinished := hasHistory && current.Status == subscriptionStatusIncomplete
+	if hasHistory && !unfinished && !subscriptionEnded(current.Status) {
 		return nil, ErrBillingSubscriptionExists
 	}
 	customerID, err := s.ensureStripeCustomer(ctx, store, userID)
@@ -129,8 +130,18 @@ func (s *Service) createCheckout(ctx context.Context, store checkoutStore, userI
 	if err != nil {
 		return nil, err
 	}
-	if len(live) > 0 {
-		return nil, ErrBillingSubscriptionExists
+	if unfinished || len(live) > 0 {
+		// Checkout can wait on a bank confirmation after creating an incomplete
+		// subscription. Its open page is the only place to finish that payment.
+		for _, sub := range live {
+			if sub.Status != stripe.SubscriptionStatusIncomplete {
+				return nil, ErrBillingSubscriptionExists
+			}
+		}
+		if latest == nil || latest.Status != stripe.CheckoutSessionStatusOpen || strings.TrimSpace(latest.URL) == "" {
+			return nil, ErrBillingSubscriptionExists
+		}
+		return &CheckoutSessionResponse{URL: latest.URL}, nil
 	}
 
 	eligible := !hasHistory && !stripeHistory && (latest == nil || latest.Status != stripe.CheckoutSessionStatusComplete)
@@ -448,8 +459,8 @@ func (s *Service) closeCustomerBilling(ctx context.Context, customer db.ListStri
 		}
 		return err
 	}
-	for _, id := range live {
-		if _, err := s.cancelSubscription(id, &stripe.SubscriptionCancelParams{Params: stripe.Params{Context: ctx}}); err != nil {
+	for _, sub := range live {
+		if _, err := s.cancelSubscription(sub.ID, &stripe.SubscriptionCancelParams{Params: stripe.Params{Context: ctx}}); err != nil {
 			return fmt.Errorf("cancel stripe subscription: %w", err)
 		}
 	}
@@ -458,7 +469,7 @@ func (s *Service) closeCustomerBilling(ctx context.Context, customer db.ListStri
 
 // Include terminal subscriptions for trial eligibility, but never cancel them
 // again. Finish pagination before mutating any subscriptions.
-func (s *Service) customerSubscriptions(ctx context.Context, customerID string) (live []string, hasHistory bool, err error) {
+func (s *Service) customerSubscriptions(ctx context.Context, customerID string) (live []*stripe.Subscription, hasHistory bool, err error) {
 	subscriptions := s.listSubscriptions(&stripe.SubscriptionListParams{
 		ListParams: stripe.ListParams{Context: ctx, Limit: stripe.Int64(100)},
 		Customer:   stripe.String(customerID),
@@ -473,7 +484,7 @@ func (s *Service) customerSubscriptions(ctx context.Context, customerID string) 
 		if strings.TrimSpace(sub.ID) == "" {
 			return nil, false, errors.New("stripe subscription did not include an id")
 		}
-		live = append(live, sub.ID)
+		live = append(live, sub)
 	}
 	if err := subscriptions.Err(); err != nil {
 		return nil, false, fmt.Errorf("list stripe customer subscriptions: %w", err)
