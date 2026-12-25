@@ -168,9 +168,6 @@ func warmupRestSeconds(input WorkoutGenerationToolInput) int {
 	if isStrength(input) {
 		return 75
 	}
-	if isHypertrophy(input) {
-		return 45
-	}
 	return 45
 }
 

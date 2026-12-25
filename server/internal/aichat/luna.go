@@ -49,10 +49,8 @@ func defineLuna(g *genkit.Genkit) {
 				if errors.Is(err, errEmptyLunaResponse) {
 					markTransientProviderFailure(ctx)
 				}
-				if err == nil && len(result.Message.Content) > 0 {
-					if !commitProvider(ctx) {
-						return nil, errPrimarySlow
-					}
+				if err == nil && !commitProvider(ctx) {
+					return nil, errPrimarySlow
 				}
 				return result, err
 			case "response.failed", "error":

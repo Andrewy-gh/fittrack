@@ -18,10 +18,6 @@ func buildConversationTitle(prompt string) string {
 	return truncateWithEllipsis(title, 80)
 }
 
-func truncateForStorage(value string, maxLen int) string {
-	return truncateWithEllipsis(value, maxLen)
-}
-
 func truncateWithEllipsis(value string, maxLen int) string {
 	value = strings.TrimSpace(value)
 	if value == "" || maxLen <= 0 {
@@ -82,18 +78,12 @@ func mapConversation(row db.AiChatConversation) (*Conversation, error) {
 	if err != nil {
 		return nil, err
 	}
-	lastMessageAt, err := timePtrFromPg(row.LastMessageAt)
-	if err != nil {
-		return nil, err
-	}
+	lastMessageAt := timePtrFromPg(row.LastMessageAt)
 	latestWorkoutDraft, err := parseStoredWorkoutDraft(row.LatestWorkoutDraft)
 	if err != nil {
 		return nil, err
 	}
-	latestWorkoutDraftStatus, err := draftStatusFromConversationRow(row)
-	if err != nil {
-		return nil, err
-	}
+	latestWorkoutDraftStatus := draftStatusFromConversationRow(row)
 
 	return &Conversation{
 		ID:                       row.ID,
@@ -116,10 +106,7 @@ func mapConversationSummary(row db.ListAIChatConversationsByUserRow) (*Conversat
 	if err != nil {
 		return nil, err
 	}
-	lastMessageAt, err := timePtrFromPg(row.LastMessageAt)
-	if err != nil {
-		return nil, err
-	}
+	lastMessageAt := timePtrFromPg(row.LastMessageAt)
 
 	return &ConversationSummary{
 		ID:            row.ID,
@@ -139,10 +126,7 @@ func mapMessage(row db.AiChatMessage) (*ChatMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	completedAt, err := timePtrFromPg(row.CompletedAt)
-	if err != nil {
-		return nil, err
-	}
+	completedAt := timePtrFromPg(row.CompletedAt)
 
 	return &ChatMessage{
 		ID:             row.ID,
@@ -171,22 +155,10 @@ func mapRun(row db.AiChatRun) (*ChatRun, error) {
 	if err != nil {
 		return nil, err
 	}
-	completedAt, err := timePtrFromPg(row.CompletedAt)
-	if err != nil {
-		return nil, err
-	}
-	leaseExpiresAt, err := timePtrFromPg(row.GenerationLeaseExpiresAt)
-	if err != nil {
-		return nil, err
-	}
-	heartbeatAt, err := timePtrFromPg(row.GenerationHeartbeatAt)
-	if err != nil {
-		return nil, err
-	}
-	interruptedAt, err := timePtrFromPg(row.InterruptedAt)
-	if err != nil {
-		return nil, err
-	}
+	completedAt := timePtrFromPg(row.CompletedAt)
+	leaseExpiresAt := timePtrFromPg(row.GenerationLeaseExpiresAt)
+	heartbeatAt := timePtrFromPg(row.GenerationHeartbeatAt)
+	interruptedAt := timePtrFromPg(row.InterruptedAt)
 	workoutDraft, err := parseStoredWorkoutDraft(row.WorkoutDraft)
 	if err != nil {
 		return nil, err
@@ -251,12 +223,12 @@ func timeFromPg(ts pgtype.Timestamptz) (time.Time, error) {
 	return ts.Time.UTC(), nil
 }
 
-func timePtrFromPg(ts pgtype.Timestamptz) (*time.Time, error) {
+func timePtrFromPg(ts pgtype.Timestamptz) *time.Time {
 	if !ts.Valid {
-		return nil, nil
+		return nil
 	}
 	utc := ts.Time.UTC()
-	return &utc, nil
+	return &utc
 }
 
 func textPtr(txt pgtype.Text) *string {
@@ -285,20 +257,17 @@ func intPtrFromPg(value pgtype.Int4) *int32 {
 	return int32Ptr(value.Int32)
 }
 
-func draftStatusFromConversationRow(row db.AiChatConversation) (*LatestWorkoutDraftStatus, error) {
+func draftStatusFromConversationRow(row db.AiChatConversation) *LatestWorkoutDraftStatus {
 	sourceRunID := intPtrFromPg(row.LatestWorkoutDraftSourceRunID)
 	savedWorkoutID := intPtrFromPg(row.LatestWorkoutDraftSavedWorkoutID)
-	savedAt, err := timePtrFromPg(row.LatestWorkoutDraftSavedAt)
-	if err != nil {
-		return nil, err
-	}
+	savedAt := timePtrFromPg(row.LatestWorkoutDraftSavedAt)
 	if sourceRunID == nil && savedWorkoutID == nil && savedAt == nil {
-		return nil, nil
+		return nil
 	}
 	return &LatestWorkoutDraftStatus{
 		SourceRunID:    sourceRunID,
 		IsSaved:        savedAt != nil || savedWorkoutID != nil,
 		SavedWorkoutID: savedWorkoutID,
 		SavedAt:        savedAt,
-	}, nil
+	}
 }

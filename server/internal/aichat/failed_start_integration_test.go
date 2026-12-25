@@ -18,9 +18,6 @@ func TestFailedStartCleanupPreservesOtherOwnersAndNewRuns(t *testing.T) {
 		t.Skip("requires an isolated test database")
 	}
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 	ctx := context.Background()
 	const userID = "aichat-failed-start-cleanup-user"

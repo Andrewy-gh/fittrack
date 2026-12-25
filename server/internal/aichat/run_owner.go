@@ -35,7 +35,7 @@ func newAPIRunOwner() runOwner {
 	if err != nil || strings.TrimSpace(host) == "" {
 		host = "unknown"
 	}
-	return newRunOwner(runOwnerKindAPI, fmt.Sprintf("%s-%d-%s", truncateForStorage(host, 64), os.Getpid(), uuid.NewString()))
+	return newRunOwner(runOwnerKindAPI, fmt.Sprintf("%s-%d-%s", truncateWithEllipsis(host, 64), os.Getpid(), uuid.NewString()))
 }
 
 func newInngestRunOwner(runID int32) runOwner {

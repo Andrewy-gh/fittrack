@@ -161,9 +161,6 @@ func (s *server) drafts(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, "server_error")
 		return
 	}
-	if drafts == nil {
-		drafts = []Draft{}
-	}
 	send(w, 200, drafts)
 }
 

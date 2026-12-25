@@ -67,7 +67,6 @@ type Scenario struct {
 
 type RunOptions struct {
 	Mode               string
-	MaxAttempts        int
 	InterScenarioDelay time.Duration
 	UserID             string
 	NarrowScopeJudge   NarrowScopeJudge
@@ -290,8 +289,6 @@ func runScenario(ctx context.Context, runtime Runtime, scenario Scenario, mode s
 		aichat.RuntimeChatMessage{Role: "assistant", Text: first.Text},
 	)
 	second := runTurn(ctx, runtime, scenario, scenario.FollowUpAnswer, history, options)
-	second.Turn = 2
-	result.Turns = append(result.Turns, second)
 	applyTurnToResult(&result, second)
 
 	ScoreResultWithJudge(ctx, &result, mode, options.NarrowScopeJudge)
@@ -321,18 +318,13 @@ func applyTurnToResult(result *Result, turn TurnResult) {
 	result.DraftSummary = turn.DraftSummary
 	result.ToolCalls = append(result.ToolCalls, turn.ToolCalls...)
 	result.Attempts += turn.Attempts
-	if len(result.Turns) == 0 {
-		turn.Turn = 1
-		result.Turns = append(result.Turns, turn)
-		return
-	}
-	result.Turns[len(result.Turns)-1] = turn
+	turn.Turn = len(result.Turns) + 1
+	result.Turns = append(result.Turns, turn)
 }
 
 func runTurn(ctx context.Context, runtime Runtime, scenario Scenario, prompt string, history []aichat.RuntimeChatMessage, options RunOptions) TurnResult {
 	started := time.Now()
 	result := TurnResult{
-		Turn:   1,
 		Prompt: prompt,
 	}
 
@@ -340,11 +332,7 @@ func runTurn(ctx context.Context, runtime Runtime, scenario Scenario, prompt str
 		done *aichat.StreamDone
 		err  error
 	)
-	maxAttempts := options.MaxAttempts
-	if maxAttempts <= 0 {
-		maxAttempts = defaultMaxAttempts
-	}
-	for attempt := 1; attempt <= maxAttempts; attempt++ {
+	for attempt := 1; attempt <= defaultMaxAttempts; attempt++ {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			err = ctxErr
 			break
@@ -366,13 +354,13 @@ func runTurn(ctx context.Context, runtime Runtime, scenario Scenario, prompt str
 		}
 
 		retryDelay, ok := ParseRetryDelay(err)
-		if !ok || attempt == maxAttempts {
+		if !ok || attempt == defaultMaxAttempts {
 			break
 		}
 
 		waitFor := time.Duration(math.Ceil(retryDelay.Seconds()+1)) * time.Second
 		if options.OnRetry != nil {
-			options.OnRetry(scenario, waitFor, attempt+1, maxAttempts)
+			options.OnRetry(scenario, waitFor, attempt+1, defaultMaxAttempts)
 		}
 		if waitErr := waitForRetry(ctx, waitFor); waitErr != nil {
 			err = waitErr

@@ -420,7 +420,7 @@ func (r *repository) AppendStreamChunk(ctx context.Context, prepared *PreparedMe
 	return nextSequence, nil
 }
 
-func (r *repository) InterruptRun(ctx context.Context, prepared *PreparedMessageStream, partialText string, reason string, completedAt time.Time) error {
+func (r *repository) InterruptRun(ctx context.Context, prepared *PreparedMessageStream, reason string, completedAt time.Time) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
@@ -432,7 +432,7 @@ func (r *repository) InterruptRun(ctx context.Context, prepared *PreparedMessage
 
 	qtx := r.queries.WithTx(tx)
 	completedTS := pgtype.Timestamptz{Time: completedAt.UTC(), Valid: true}
-	errorText := truncateForStorage(streamInterruptedFailureMessage, 512)
+	errorText := truncateWithEllipsis(streamInterruptedFailureMessage, 512)
 	if _, err := qtx.GetAIChatRunForUpdate(ctx, db.GetAIChatRunForUpdateParams{
 		ID:             prepared.Run.ID,
 		ConversationID: prepared.Conversation.ID,
@@ -445,7 +445,7 @@ func (r *repository) InterruptRun(ctx context.Context, prepared *PreparedMessage
 	if err != nil {
 		return err
 	}
-	partialText = latest.Content
+	partialText := latest.Content
 	rows, err := qtx.PollAIChatStream(ctx, db.PollAIChatStreamParams{RunID: prepared.Run.ID, UserID: prepared.Run.UserID, ConversationID: prepared.Conversation.ID})
 	if err != nil {
 		return err
@@ -522,7 +522,7 @@ func terminalText(ctx context.Context, q *db.Queries, p *PreparedMessageStream, 
 		return "", 0, err
 	}
 	seq, err := q.GetLatestAIChatStreamChunkSequence(ctx, db.GetLatestAIChatStreamChunkSequenceParams{RunID: p.Run.ID, UserID: p.Run.UserID})
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	if err != nil {
 		return "", 0, err
 	}
 	if strings.HasPrefix(m.Content, text) {
@@ -658,7 +658,7 @@ func (r *repository) failRun(ctx context.Context, prepared *PreparedMessageStrea
 
 	qtx := r.queries.WithTx(tx)
 	completedTS := pgtype.Timestamptz{Time: completedAt.UTC(), Valid: true}
-	errorText := truncateForStorage(strings.TrimSpace(failure.Error()), 512)
+	errorText := truncateWithEllipsis(failure.Error(), 512)
 	lockedRow, err := qtx.GetAIChatRunForUpdate(ctx, db.GetAIChatRunForUpdateParams{
 		ID:             prepared.Run.ID,
 		ConversationID: prepared.Conversation.ID,
@@ -764,7 +764,7 @@ func (r *repository) failStaleRun(ctx context.Context, qtx *db.Queries, conversa
 	}
 
 	completedTS := pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}
-	errorText := truncateForStorage(streamInterruptedFailureMessage, 512)
+	errorText := truncateWithEllipsis(streamInterruptedFailureMessage, 512)
 	if _, err := qtx.UpdateAIChatMessageFailed(ctx, db.UpdateAIChatMessageFailedParams{
 		ID:           assistantRow.ID,
 		UserID:       assistantRow.UserID,

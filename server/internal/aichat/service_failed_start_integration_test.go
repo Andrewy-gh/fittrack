@@ -30,9 +30,6 @@ func TestFailedGenerationStartAllowsNextRequest(t *testing.T) {
 		t.Skip("requires an isolated test database")
 	}
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 	const userID = "aichat-failed-start-request-user"
 	const subscriptionID = "sub_aichat_generation_start_failure"
@@ -75,9 +72,6 @@ func TestLosingGenerationStartPreservesActiveOwner(t *testing.T) {
 		t.Skip("requires an isolated test database")
 	}
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 	const userID = "aichat-competing-start-user"
 	seedAIChatRepositoryTestUser(t, pool, userID)

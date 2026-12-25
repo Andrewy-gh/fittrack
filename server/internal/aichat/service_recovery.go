@@ -44,7 +44,7 @@ func (s *Service) RequestMessageRecovery(ctx context.Context, conversationID int
 	case err != nil:
 		return nil, err
 	}
-	if !shouldRecoverRun(run, time.Now().UTC()) {
+	if !newChatRunLifecycle(run, time.Now().UTC()).IsRecoverableStaleRun() {
 		return &RecoverMessageResponse{
 			ConversationID: conversationID,
 			Status:         recoverStatusNotNeeded,
@@ -99,7 +99,6 @@ func (s *Service) RecoverStreamingRun(ctx context.Context, request RunRecoveryRe
 		return s.repo.InterruptRun(
 			context.WithoutCancel(ctx),
 			prepared,
-			decision.text,
 			decision.reason,
 			now,
 		)
@@ -115,7 +114,7 @@ func (s *Service) RecoverStreamingRun(ctx context.Context, request RunRecoveryRe
 		s.unregisterRunCancellation(prepared.Run.ID, owner)
 		claimCancel()
 		if errors.Is(err, errRunHasOutput) {
-			return s.repo.InterruptRun(context.WithoutCancel(ctx), prepared, "", interruptionReasonStalePartial, now)
+			return s.repo.InterruptRun(context.WithoutCancel(ctx), prepared, interruptionReasonStalePartial, now)
 		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
@@ -130,8 +129,4 @@ func (s *Service) RecoverStreamingRun(ctx context.Context, request RunRecoveryRe
 
 	_, err = s.executeOwnedRun(generationCtx, prepared, owner, cancel)
 	return err
-}
-
-func shouldRecoverRun(run *ChatRun, now time.Time) bool {
-	return newChatRunLifecycle(run, now).ShouldRecover()
 }

@@ -43,7 +43,6 @@ type streamResponseRecorder struct {
 
 type failingStreamResponseRecorder struct {
 	*streamResponseRecorder
-	failWrites bool
 }
 
 func newStreamResponseRecorder() *streamResponseRecorder {
@@ -51,18 +50,15 @@ func newStreamResponseRecorder() *streamResponseRecorder {
 }
 
 func newFailingStreamResponseRecorder() *failingStreamResponseRecorder {
-	return &failingStreamResponseRecorder{streamResponseRecorder: newStreamResponseRecorder(), failWrites: true}
+	return &failingStreamResponseRecorder{streamResponseRecorder: newStreamResponseRecorder()}
 }
 
 func (r *streamResponseRecorder) SetWriteDeadline(time.Time) error {
 	return nil
 }
 
-func (r *failingStreamResponseRecorder) Write(p []byte) (int, error) {
-	if r.failWrites {
-		return 0, errors.New("broken pipe")
-	}
-	return r.streamResponseRecorder.Write(p)
+func (r *failingStreamResponseRecorder) Write([]byte) (int, error) {
+	return 0, errors.New("broken pipe")
 }
 
 func (m *mockChatService) CurrentUserHasFeatureAccess(ctx context.Context) (bool, error) {
@@ -91,16 +87,6 @@ func (m *mockChatService) PrepareResumeMessageStream(ctx context.Context, conver
 	args := m.Called(ctx, conversationID, runID, afterSequence)
 	prepared, _ := args.Get(0).(*PreparedResumeStream)
 	return prepared, args.Error(1)
-}
-
-func (m *mockChatService) StreamMessage(ctx context.Context, prepared *PreparedMessageStream, onChunk func(StreamChunk) error) (*StreamDone, error) {
-	args := m.Called(ctx, prepared, onChunk)
-	if args.Error(1) == nil {
-		_ = onChunk(StreamChunk{Delta: "hello ", Sequence: 1})
-		_ = onChunk(StreamChunk{Delta: "world", Sequence: 2})
-	}
-	done, _ := args.Get(0).(*StreamDone)
-	return done, args.Error(1)
 }
 
 func (m *mockChatService) ResumeMessageStream(ctx context.Context, prepared *PreparedResumeStream, onChunk func(StreamChunk) error) (*StreamDone, error) {
@@ -237,7 +223,8 @@ func TestHandlerStreamMessage(t *testing.T) {
 		require.Equal(t, http.StatusServiceUnavailable, rr.Code)
 		assert.Equal(t, "application/json", rr.Header().Get("Content-Type"))
 		assert.NotContains(t, rr.Body.String(), "event: start")
-		service.AssertNotCalled(t, "StreamMessage", mock.Anything, mock.Anything, mock.Anything)
+		service.AssertNotCalled(t, "StartMessageGeneration", mock.Anything, mock.Anything)
+		service.AssertNotCalled(t, "ResumeMessageStream", mock.Anything, mock.Anything, mock.Anything)
 		service.AssertExpectations(t)
 	})
 
@@ -369,7 +356,8 @@ func TestHandlerStreamMessage(t *testing.T) {
 
 		handler.StreamMessage(rr, req)
 
-		service.AssertNotCalled(t, "StreamMessage", mock.Anything, mock.Anything, mock.Anything)
+		service.AssertNotCalled(t, "StartMessageGeneration", mock.Anything, mock.Anything)
+		service.AssertNotCalled(t, "ResumeMessageStream", mock.Anything, mock.Anything, mock.Anything)
 		logOutput := logs.String()
 		assert.Contains(t, logOutput, `"error_category":"service"`)
 		assert.Contains(t, logOutput, `"error_category":"stream_write"`)

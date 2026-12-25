@@ -182,10 +182,7 @@ func (r *repository) PollStream(ctx context.Context, conversationID, runID int32
 		return nil, nil, pgx.ErrNoRows
 	}
 	first := rows[0]
-	lease, err := timePtrFromPg(first.GenerationLeaseExpiresAt)
-	if err != nil {
-		return nil, nil, err
-	}
+	lease := timePtrFromPg(first.GenerationLeaseExpiresAt)
 	state := &ChatRun{
 		Status: first.Status, GenerationStatus: first.GenerationStatus,
 		UpdatedAt: first.UpdatedAt.Time, LeaseExpiresAt: lease,

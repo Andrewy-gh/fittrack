@@ -97,7 +97,7 @@ func main() {
 
 	report := aichateval.Run(runtimeCtx, runtime, scenarios, aichateval.RunOptions{
 		Mode:               *mode,
-		InterScenarioDelay: selectedScenarioDelay(*scenarioDelay, len(scenarios)),
+		InterScenarioDelay: *scenarioDelay,
 		UserID:             evalUserID,
 		NarrowScopeJudge:   judge,
 		OnScenario: func(item aichateval.Scenario) {
@@ -165,13 +165,6 @@ func resolveLogPath() string {
 
 func defaultSweepArtifactPath(name string) string {
 	return filepath.Join(defaultOutputDirName, name)
-}
-
-func selectedScenarioDelay(delay time.Duration, scenarioCount int) time.Duration {
-	if scenarioCount <= 1 {
-		return 0
-	}
-	return delay
 }
 
 func selectedRunTimeout(explicit time.Duration, explicitSet bool, scenarioCount int, delay time.Duration, mode string) time.Duration {

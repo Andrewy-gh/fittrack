@@ -43,10 +43,6 @@ func (l chatRunLifecycle) IsRecoverableStaleRun() bool {
 	return l.state == chatRunLifecycleRecoverableStaleRun
 }
 
-func (l chatRunLifecycle) ShouldRecover() bool {
-	return l.IsRecoverableStaleRun()
-}
-
 func (l chatRunLifecycle) CanClaimGeneration() bool {
 	if l.GenerationAttemptsExhausted() {
 		return false
@@ -102,7 +98,6 @@ type runRecoveryDecision interface{ isRunRecoveryDecision() }
 type keepRunRecovery struct{}
 type claimRunRecovery struct{}
 type interruptRunRecovery struct {
-	text   string
 	reason string
 }
 
@@ -115,15 +110,14 @@ func (interruptRunRecovery) isRunRecoveryDecision() {}
 // be regenerated. Fresh, terminal and invalid runs are left unchanged.
 func decideRunRecovery(prepared *PreparedMessageStream, now time.Time) runRecoveryDecision {
 	lifecycle := newChatRunLifecycle(prepared.Run, now)
-	if !lifecycle.ShouldRecover() {
+	if !lifecycle.IsRecoverableStaleRun() {
 		return keepRunRecovery{}
 	}
-	text := strings.TrimSpace(prepared.AssistantMessage.Content)
-	if prepared.LastSequence > 0 || text != "" {
-		return interruptRunRecovery{text: text, reason: interruptionReasonStalePartial}
+	if prepared.LastSequence > 0 || strings.TrimSpace(prepared.AssistantMessage.Content) != "" {
+		return interruptRunRecovery{reason: interruptionReasonStalePartial}
 	}
 	if lifecycle.GenerationAttemptsExhausted() {
-		return interruptRunRecovery{text: text, reason: interruptionReasonAttemptsExhausted}
+		return interruptRunRecovery{reason: interruptionReasonAttemptsExhausted}
 	}
 	return claimRunRecovery{}
 }

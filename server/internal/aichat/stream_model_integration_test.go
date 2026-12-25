@@ -132,7 +132,7 @@ func exerciseStreamModel(t *testing.T, seed uint64) {
 		case "failed":
 			err = r.FailRun(ctx, writers[w], m.text()+tail, errors.New("provider failed"), now)
 		case "interrupted":
-			err = r.InterruptRun(ctx, writers[w], "", "lease expired", now)
+			err = r.InterruptRun(ctx, writers[w], "lease expired", now)
 		case "stopped":
 			// Stop is a user action, not a writer action. Repeats return the
 			// already-committed result without changing it.

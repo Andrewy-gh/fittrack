@@ -164,7 +164,7 @@ func (s *Service) ResumeMessageStream(ctx context.Context, prepared *PreparedRes
 		if len(chunks) > 0 {
 			delay = streamResumePollInterval
 		}
-		if shouldStopResumeAndRecover(state, time.Now().UTC()) {
+		if newChatRunLifecycle(state, time.Now().UTC()).IsRecoverableStaleRun() {
 			// Flushing deltas can outlast this snapshot's lease. Confirm
 			// recovery from the advanced cursor before closing the stream.
 			if len(chunks) > 0 {
@@ -530,8 +530,4 @@ func toRuntimeHistory(history []ChatMessage) []RuntimeChatMessage {
 	}
 
 	return messages
-}
-
-func shouldStopResumeAndRecover(run *ChatRun, now time.Time) bool {
-	return shouldRecoverRun(run, now)
 }

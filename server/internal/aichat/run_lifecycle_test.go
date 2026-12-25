@@ -123,9 +123,6 @@ func TestChatRunLifecycleStates(t *testing.T) {
 			if lifecycle.IsRecoverableStaleRun() != tt.wantRecoverable {
 				t.Fatalf("IsRecoverableStaleRun = %t, want %t", lifecycle.IsRecoverableStaleRun(), tt.wantRecoverable)
 			}
-			if lifecycle.ShouldRecover() != tt.wantRecoverable {
-				t.Fatalf("ShouldRecover = %t, want %t", lifecycle.ShouldRecover(), tt.wantRecoverable)
-			}
 			if lifecycle.CanClaimGeneration() != tt.wantCanClaim {
 				t.Fatalf("CanClaimGeneration = %t, want %t", lifecycle.CanClaimGeneration(), tt.wantCanClaim)
 			}
