@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
+	"github.com/Andrewy-gh/fittrack/server/internal/exercise"
 	"github.com/Andrewy-gh/fittrack/server/internal/workout"
 	"github.com/jackc/pgx/v5"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -292,29 +294,39 @@ func (r reader) workouts(ctx context.Context, in historyInput) (data, error) {
 	return out, nil
 }
 func (r reader) progress(ctx context.Context, in progressInput) (data, error) {
+	in.Name = strings.TrimSpace(in.Name)
 	if in.ExerciseID < 0 || in.ExerciseID == 0 && (in.Name == "" || len(in.Name) > 256) {
 		return nil, errors.New("supply an exerciseId or name")
-	}
-	rows, err := r.pool.Query(ctx, `SELECT id,name FROM exercise WHERE user_id=$1 AND (CASE WHEN $2::int>0 THEN id=$2 ELSE strpos(lower(name),lower($3))>0 END) ORDER BY (name=$3) DESC,name,id LIMIT 21`, r.owner, in.ExerciseID, in.Name)
-	if err != nil {
-		return nil, unavailable
 	}
 	type choice struct {
 		ID   int32  `json:"exerciseId"`
 		Name string `json:"name"`
 	}
-	matches, err := pgx.CollectRows(rows, pgx.RowToStructByPos[choice])
-	if err != nil {
-		return nil, unavailable
+	var selected choice
+	if in.ExerciseID > 0 {
+		err := r.pool.QueryRow(ctx, `SELECT id,name FROM exercise WHERE user_id=$1 AND id=$2`, r.owner, in.ExerciseID).Scan(&selected.ID, &selected.Name)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, unavailable
+		}
+	} else {
+		rows, err := r.queries.ListExerciseNameMatches(ctx, db.ListExerciseNameMatchesParams{UserID: r.owner, NameQuery: in.Name, RowLimit: 21})
+		if err != nil {
+			return nil, unavailable
+		}
+		choices, names := make([]choice, len(rows)), make([]string, len(rows))
+		for i, row := range rows {
+			choices[i], names[i] = choice{row.ID, row.Name}, row.Name
+		}
+		if i, ok := exercise.MatchName(in.Name, names); ok {
+			selected = choices[i]
+		} else if len(choices) > 0 {
+			return data{"choices": choices, "message": "Choose an exact exercise. At most 21 matches shown."}, nil
+		}
 	}
-	if len(matches) == 0 {
+	if selected.ID == 0 {
 		return data{"message": "No matching exercise in this account."}, nil
 	}
-	if len(matches) > 1 && matches[0].Name != in.Name {
-		return data{"choices": matches, "message": "Choose an exact exercise. At most 21 matches shown."}, nil
-	}
-	exercise := matches[0]
-	out, sessions, err := r.history(ctx, historyInput{ExerciseID: exercise.ID, Start: in.Start, End: in.End}, true)
+	out, sessions, err := r.history(ctx, historyInput{ExerciseID: selected.ID, Start: in.Start, End: in.End}, true)
 	if err != nil {
 		return nil, err
 	}
@@ -325,14 +337,14 @@ func (r reader) progress(ctx context.Context, in progressInput) (data, error) {
 			return nil, unavailable
 		}
 		for _, t := range targets {
-			if t.ExerciseID == exercise.ID {
+			if t.ExerciseID == selected.ID {
 				target = t
 				out["currentTarget"] = t
 				break
 			}
 		}
 	}
-	out["exercise"] = exercise
+	out["exercise"] = selected
 	out["sessions"] = len(sessions)
 	out["recent"] = sessions[:min(8, len(sessions))]
 	out["recentTruncated"] = len(sessions) > 8

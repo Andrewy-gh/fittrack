@@ -519,7 +519,9 @@ func TestRemoteAssistant(t *testing.T) {
 	require.Contains(t, rpc(alpha["access"], "get_workouts", `{"limit":20}`), `"nextOffset":20`)
 	require.Contains(t, rpc(alpha["access"], "get_workouts", `{"offset":20}`), `"complete":true`)
 	require.Contains(t, rpc(alpha["access"], "get_exercise_progress", `{"name":"Bench"}`), "choices")
-	require.Contains(t, rpc(alpha["access"], "get_exercise_progress", `{"name":"Barbell Bench"}`), `"remaining":5`)
+	for _, name := range []string{"Barbell Bench", " barbell bench "} {
+		require.Contains(t, rpc(alpha["access"], "get_exercise_progress", fmt.Sprintf(`{"name":%q}`, name)), `"remaining":5`)
+	}
 	start := time.Now().UTC().AddDate(0, 0, -4).Format(time.DateOnly)
 	summary := rpc(alpha["access"], "get_training_summary", fmt.Sprintf(`{"weeks":1,"startDate":%q}`, start))
 	require.Contains(t, summary, `"workouts":24`)

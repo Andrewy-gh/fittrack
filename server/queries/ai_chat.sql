@@ -54,12 +54,15 @@ LEFT JOIN exercise e ON e.id = s.exercise_id AND e.user_id = w.user_id
 ORDER BY mw.day DESC, w.date DESC, w.id DESC, s.exercise_order, s.set_order, s.id;
 
 -- name: ListExerciseNameMatches :many
+-- Same-name exercises sort first, so the limit cannot hide them.
 SELECT id, name
 FROM exercise
 WHERE user_id = $1
-  AND name ILIKE '%' || sqlc.arg(name_query)::text || '%'
-ORDER BY name
-LIMIT 8;
+  AND strpos(lower(name), lower(sqlc.arg(name_query)::text)) > 0
+ORDER BY (name = sqlc.arg(name_query)::text) DESC,
+         (lower(btrim(name, E' \t\r\n')) = lower(sqlc.arg(name_query)::text)) DESC,
+         name, id
+LIMIT sqlc.arg(row_limit);
 
 -- name: GetChatWorkoutDay :one
 SELECT chat_workout_day(w.date,w.date_intent,w.calendar_date,sqlc.arg(timezone)::text)::date AS workout_day

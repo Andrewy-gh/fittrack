@@ -1038,14 +1038,17 @@ const listExerciseNameMatches = `-- name: ListExerciseNameMatches :many
 SELECT id, name
 FROM exercise
 WHERE user_id = $1
-  AND name ILIKE '%' || $2::text || '%'
-ORDER BY name
-LIMIT 8
+  AND strpos(lower(name), lower($2::text)) > 0
+ORDER BY (name = $2::text) DESC,
+         (lower(btrim(name, E' \t\r\n')) = lower($2::text)) DESC,
+         name, id
+LIMIT $3
 `
 
 type ListExerciseNameMatchesParams struct {
 	UserID    string `json:"user_id"`
 	NameQuery string `json:"name_query"`
+	RowLimit  int32  `json:"row_limit"`
 }
 
 type ListExerciseNameMatchesRow struct {
@@ -1053,8 +1056,9 @@ type ListExerciseNameMatchesRow struct {
 	Name string `json:"name"`
 }
 
+// Same-name exercises sort first, so the limit cannot hide them.
 func (q *Queries) ListExerciseNameMatches(ctx context.Context, arg ListExerciseNameMatchesParams) ([]ListExerciseNameMatchesRow, error) {
-	rows, err := q.db.Query(ctx, listExerciseNameMatches, arg.UserID, arg.NameQuery)
+	rows, err := q.db.Query(ctx, listExerciseNameMatches, arg.UserID, arg.NameQuery, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}

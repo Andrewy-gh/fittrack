@@ -97,10 +97,32 @@ FROM workout_metrics
 ORDER BY workout_day ASC, workout_id ASC;
 
 -- name: GetOrCreateExercise :one
-INSERT INTO exercise (name, user_id)
-VALUES ($1, $2)
-ON CONFLICT (user_id, name) DO UPDATE SET name = EXCLUDED.name
-RETURNING id, name, catalog_id, created_at, updated_at;
+-- Prefer an exact name, then one that differs only in case or outer spaces.
+-- The unique key allows such variants, so callers hold LockTrainingWrites.
+WITH existing AS (
+    SELECT e.id, e.name, e.catalog_id, e.created_at, e.updated_at
+    FROM exercise e
+    WHERE e.user_id = sqlc.arg(user_id)
+      AND lower(btrim(e.name, E' \t\r\n')) = lower(btrim(sqlc.arg(name)::text, E' \t\r\n'))
+    ORDER BY (e.name = sqlc.arg(name)::text) DESC, e.id
+    LIMIT 1
+), created AS (
+    INSERT INTO exercise (name, user_id, catalog_id)
+    SELECT COALESCE(NULLIF(btrim(sqlc.arg(name)::text, E' \t\r\n'), ''), sqlc.arg(name)::text), sqlc.arg(user_id), sqlc.narg(catalog_id)::text
+    WHERE NOT EXISTS (SELECT 1 FROM existing)
+    ON CONFLICT (user_id, name) DO UPDATE SET name = EXCLUDED.name
+    RETURNING id, name, catalog_id, created_at, updated_at
+)
+SELECT id, name, catalog_id, created_at, updated_at FROM existing
+UNION ALL
+SELECT id, name, catalog_id, created_at, updated_at FROM created;
+
+-- name: ExerciseNameTaken :one
+SELECT EXISTS (
+    SELECT 1 FROM exercise
+    WHERE user_id = sqlc.arg(user_id) AND id <> sqlc.arg(id)
+      AND lower(btrim(name, E' \t\r\n')) = lower(btrim(sqlc.arg(name)::text, E' \t\r\n'))
+);
 
 -- name: DeleteExercise :exec
 DELETE FROM exercise WHERE id = $1 AND user_id = $2;
@@ -194,8 +216,3 @@ UPDATE exercise SET catalog_id = $3, updated_at = NOW()
 WHERE id = $1 AND user_id = $2
 RETURNING id;
 
--- name: GetOrCreateCatalogExercise :one
-INSERT INTO exercise (name, user_id, catalog_id)
-VALUES ($1, $2, $3)
-ON CONFLICT (user_id, name) DO UPDATE SET name = EXCLUDED.name
-RETURNING id;

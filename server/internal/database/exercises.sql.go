@@ -26,6 +26,27 @@ func (q *Queries) DeleteExercise(ctx context.Context, arg DeleteExerciseParams) 
 	return err
 }
 
+const exerciseNameTaken = `-- name: ExerciseNameTaken :one
+SELECT EXISTS (
+    SELECT 1 FROM exercise
+    WHERE user_id = $1 AND id <> $2
+      AND lower(btrim(name, E' \t\r\n')) = lower(btrim($3::text, E' \t\r\n'))
+)
+`
+
+type ExerciseNameTakenParams struct {
+	UserID string `json:"user_id"`
+	ID     int32  `json:"id"`
+	Name   string `json:"name"`
+}
+
+func (q *Queries) ExerciseNameTaken(ctx context.Context, arg ExerciseNameTakenParams) (bool, error) {
+	row := q.db.QueryRow(ctx, exerciseNameTaken, arg.UserID, arg.ID, arg.Name)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const getExercise = `-- name: GetExercise :one
 SELECT id, name, catalog_id FROM exercise WHERE id = $1 AND user_id = $2
 `
@@ -351,36 +372,30 @@ func (q *Queries) GetExerciseWithSets(ctx context.Context, arg GetExerciseWithSe
 	return items, nil
 }
 
-const getOrCreateCatalogExercise = `-- name: GetOrCreateCatalogExercise :one
-INSERT INTO exercise (name, user_id, catalog_id)
-VALUES ($1, $2, $3)
-ON CONFLICT (user_id, name) DO UPDATE SET name = EXCLUDED.name
-RETURNING id
-`
-
-type GetOrCreateCatalogExerciseParams struct {
-	Name      string      `json:"name"`
-	UserID    string      `json:"user_id"`
-	CatalogID pgtype.Text `json:"catalog_id"`
-}
-
-func (q *Queries) GetOrCreateCatalogExercise(ctx context.Context, arg GetOrCreateCatalogExerciseParams) (int32, error) {
-	row := q.db.QueryRow(ctx, getOrCreateCatalogExercise, arg.Name, arg.UserID, arg.CatalogID)
-	var id int32
-	err := row.Scan(&id)
-	return id, err
-}
-
 const getOrCreateExercise = `-- name: GetOrCreateExercise :one
-INSERT INTO exercise (name, user_id)
-VALUES ($1, $2)
-ON CONFLICT (user_id, name) DO UPDATE SET name = EXCLUDED.name
-RETURNING id, name, catalog_id, created_at, updated_at
+WITH existing AS (
+    SELECT e.id, e.name, e.catalog_id, e.created_at, e.updated_at
+    FROM exercise e
+    WHERE e.user_id = $1
+      AND lower(btrim(e.name, E' \t\r\n')) = lower(btrim($2::text, E' \t\r\n'))
+    ORDER BY (e.name = $2::text) DESC, e.id
+    LIMIT 1
+), created AS (
+    INSERT INTO exercise (name, user_id, catalog_id)
+    SELECT COALESCE(NULLIF(btrim($2::text, E' \t\r\n'), ''), $2::text), $1, $3::text
+    WHERE NOT EXISTS (SELECT 1 FROM existing)
+    ON CONFLICT (user_id, name) DO UPDATE SET name = EXCLUDED.name
+    RETURNING id, name, catalog_id, created_at, updated_at
+)
+SELECT id, name, catalog_id, created_at, updated_at FROM existing
+UNION ALL
+SELECT id, name, catalog_id, created_at, updated_at FROM created
 `
 
 type GetOrCreateExerciseParams struct {
-	Name   string `json:"name"`
-	UserID string `json:"user_id"`
+	UserID    string      `json:"user_id"`
+	Name      string      `json:"name"`
+	CatalogID pgtype.Text `json:"catalog_id"`
 }
 
 type GetOrCreateExerciseRow struct {
@@ -391,8 +406,10 @@ type GetOrCreateExerciseRow struct {
 	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
+// Prefer an exact name, then one that differs only in case or outer spaces.
+// The unique key allows such variants, so callers hold LockTrainingWrites.
 func (q *Queries) GetOrCreateExercise(ctx context.Context, arg GetOrCreateExerciseParams) (GetOrCreateExerciseRow, error) {
-	row := q.db.QueryRow(ctx, getOrCreateExercise, arg.Name, arg.UserID)
+	row := q.db.QueryRow(ctx, getOrCreateExercise, arg.UserID, arg.Name, arg.CatalogID)
 	var i GetOrCreateExerciseRow
 	err := row.Scan(
 		&i.ID,
