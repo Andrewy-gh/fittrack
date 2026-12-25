@@ -59,6 +59,7 @@ WITH working AS (
     WHERE s.user_id = $1
       AND s.exercise_id = $2
       AND s.set_type = 'working'
+      AND ($3::integer IS NULL OR s.workout_id <> $3::integer)
 )
 SELECT workout_id, e1rm,
        (e1rm <> 'NaN'::numeric AND (e1rm < -999999.99 OR e1rm > 999999.99))::boolean AS e1rm_out_of_range
@@ -68,8 +69,9 @@ LIMIT 1
 `
 
 type GetExerciseBestE1rmWithWorkoutParams struct {
-	UserID     string `json:"user_id"`
-	ExerciseID int32  `json:"exercise_id"`
+	UserID            string      `json:"user_id"`
+	ExerciseID        int32       `json:"exercise_id"`
+	ExcludedWorkoutID pgtype.Int4 `json:"excluded_workout_id"`
 }
 
 type GetExerciseBestE1rmWithWorkoutRow struct {
@@ -79,47 +81,8 @@ type GetExerciseBestE1rmWithWorkoutRow struct {
 }
 
 func (q *Queries) GetExerciseBestE1rmWithWorkout(ctx context.Context, arg GetExerciseBestE1rmWithWorkoutParams) (GetExerciseBestE1rmWithWorkoutRow, error) {
-	row := q.db.QueryRow(ctx, getExerciseBestE1rmWithWorkout, arg.UserID, arg.ExerciseID)
+	row := q.db.QueryRow(ctx, getExerciseBestE1rmWithWorkout, arg.UserID, arg.ExerciseID, arg.ExcludedWorkoutID)
 	var i GetExerciseBestE1rmWithWorkoutRow
-	err := row.Scan(&i.WorkoutID, &i.E1rm, &i.E1rmOutOfRange)
-	return i, err
-}
-
-const getExerciseBestE1rmWithWorkoutExcludingWorkout = `-- name: GetExerciseBestE1rmWithWorkoutExcludingWorkout :one
-WITH working AS (
-    SELECT
-        s.workout_id,
-        w.date AS workout_date,
-        ROUND(COALESCE(s.weight, 0)::numeric * (1 + s.reps::numeric / 30), 2) AS e1rm
-    FROM "set" s
-    JOIN workout w ON w.id = s.workout_id
-    WHERE s.user_id = $1
-      AND s.exercise_id = $2
-      AND s.workout_id <> $3
-      AND s.set_type = 'working'
-)
-SELECT workout_id, e1rm,
-       (e1rm <> 'NaN'::numeric AND (e1rm < -999999.99 OR e1rm > 999999.99))::boolean AS e1rm_out_of_range
-FROM working
-ORDER BY e1rm DESC, workout_date DESC, workout_id DESC
-LIMIT 1
-`
-
-type GetExerciseBestE1rmWithWorkoutExcludingWorkoutParams struct {
-	UserID     string `json:"user_id"`
-	ExerciseID int32  `json:"exercise_id"`
-	WorkoutID  int32  `json:"workout_id"`
-}
-
-type GetExerciseBestE1rmWithWorkoutExcludingWorkoutRow struct {
-	WorkoutID      int32          `json:"workout_id"`
-	E1rm           pgtype.Numeric `json:"e1rm"`
-	E1rmOutOfRange bool           `json:"e1rm_out_of_range"`
-}
-
-func (q *Queries) GetExerciseBestE1rmWithWorkoutExcludingWorkout(ctx context.Context, arg GetExerciseBestE1rmWithWorkoutExcludingWorkoutParams) (GetExerciseBestE1rmWithWorkoutExcludingWorkoutRow, error) {
-	row := q.db.QueryRow(ctx, getExerciseBestE1rmWithWorkoutExcludingWorkout, arg.UserID, arg.ExerciseID, arg.WorkoutID)
-	var i GetExerciseBestE1rmWithWorkoutExcludingWorkoutRow
 	err := row.Scan(&i.WorkoutID, &i.E1rm, &i.E1rmOutOfRange)
 	return i, err
 }
@@ -701,27 +664,6 @@ func (q *Queries) UpdateExerciseHistorical1RMFromWorkoutIfBetter(ctx context.Con
 		arg.Historical1rmSourceWorkoutID,
 		arg.UserID,
 	)
-	return err
-}
-
-const updateExerciseHistorical1RMManual = `-- name: UpdateExerciseHistorical1RMManual :exec
-UPDATE exercise
-SET
-    historical_1rm = $2,
-    historical_1rm_updated_at = NOW(),
-    historical_1rm_source_workout_id = NULL,
-    updated_at = NOW()
-WHERE id = $1 AND user_id = $3
-`
-
-type UpdateExerciseHistorical1RMManualParams struct {
-	ID            int32          `json:"id"`
-	Historical1rm pgtype.Numeric `json:"historical_1rm"`
-	UserID        string         `json:"user_id"`
-}
-
-func (q *Queries) UpdateExerciseHistorical1RMManual(ctx context.Context, arg UpdateExerciseHistorical1RMManualParams) error {
-	_, err := q.db.Exec(ctx, updateExerciseHistorical1RMManual, arg.ID, arg.Historical1rm, arg.UserID)
 	return err
 }
 

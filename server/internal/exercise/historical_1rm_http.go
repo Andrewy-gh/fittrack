@@ -1,10 +1,8 @@
 package exercise
 
 import (
-	"errors"
 	"net/http"
 
-	apperrors "github.com/Andrewy-gh/fittrack/server/internal/errors"
 	"github.com/Andrewy-gh/fittrack/server/internal/response"
 )
 
@@ -43,20 +41,7 @@ func (h *ExerciseHandler) UpdateExerciseHistorical1RM(w http.ResponseWriter, r *
 	}
 
 	if err := h.exerciseService.UpdateExerciseHistorical1RM(r.Context(), exerciseID, req); err != nil {
-		var errUnauthorized *apperrors.Unauthorized
-		var errNotFound *apperrors.NotFound
-		var errConflict *apperrors.Historical1RMConflict
-
-		switch {
-		case errors.As(err, &errUnauthorized):
-			response.ErrorJSON(w, r, h.logger, http.StatusUnauthorized, errUnauthorized.Error(), nil)
-		case errors.As(err, &errNotFound):
-			response.ErrorJSON(w, r, h.logger, http.StatusNotFound, errNotFound.Error(), nil)
-		case errors.As(err, &errConflict):
-			response.ErrorJSON(w, r, h.logger, http.StatusConflict, errConflict.Error(), nil)
-		default:
-			response.ErrorJSON(w, r, h.logger, http.StatusInternalServerError, "failed to update exercise historical 1RM", err)
-		}
+		response.WriteHistorical1RMError(w, r, h.logger, "failed to update exercise historical 1RM", err)
 		return
 	}
 

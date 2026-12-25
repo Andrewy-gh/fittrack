@@ -124,3 +124,58 @@ func TestWorkout_Historical1RM_PR_Lifecycle_Integration(t *testing.T) {
 	assert.InDelta(t, 103.33, hist1rm, 0.02)
 	assert.Equal(t, workoutID, srcWorkoutID)
 }
+
+func TestWorkout_Historical1RM_RecomputeTiedWorkouts_Integration(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping integration test in short mode")
+	}
+
+	pool, cleanup := setupTestDatabase(t)
+	defer cleanup()
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	queries := db.New(pool)
+	exerciseRepo := exercise.NewRepository(logger, queries)
+	exerciseService := exercise.NewService(exerciseRepo)
+	workoutService := NewService(logger, NewRepository(logger, queries, pool, exerciseRepo))
+	const userID = "test-user-a"
+	const exerciseName = "Tied PR press"
+	ctx := user.WithContext(context.Background(), userID)
+
+	create := func(date string) int32 {
+		t.Helper()
+		id, err := workoutService.CreateWorkoutWithID(ctx, CreateWorkoutRequest{
+			Date: date,
+			Exercises: []ExerciseInput{{
+				Name: exerciseName,
+				Sets: []SetInput{{Weight: float64Ptr(100), Reps: 1, SetType: "working"}},
+			}},
+		})
+		require.NoError(t, err)
+		return id
+	}
+
+	first := create("2026-02-11T10:00:00Z")
+	second := create("2026-02-11T10:00:00Z")
+	create("2026-02-10T10:00:00Z") // Higher ID, earlier date.
+
+	var exerciseID int32
+	require.NoError(t, pool.QueryRow(ctx, "SELECT id FROM exercise WHERE user_id = $1 AND name = $2", userID, exerciseName).Scan(&exerciseID))
+
+	assertPR := func(wantValue float64, wantSource *int32) {
+		t.Helper()
+		var value float64
+		var source *int32
+		require.NoError(t, pool.QueryRow(ctx, "SELECT historical_1rm, historical_1rm_source_workout_id FROM exercise WHERE id = $1 AND user_id = $2", exerciseID, userID).Scan(&value, &source))
+		require.InDelta(t, wantValue, value, 0.01)
+		require.Equal(t, wantSource, source)
+	}
+
+	require.NoError(t, exerciseService.UpdateExerciseHistorical1RM(ctx, exerciseID, exercise.UpdateExerciseHistorical1RMRequest{Mode: "recompute"}))
+	assertPR(103.33, &second)
+
+	require.NoError(t, workoutService.DeleteWorkout(ctx, second))
+	assertPR(103.33, &first)
+
+	require.NoError(t, exerciseService.UpdateExerciseHistorical1RM(ctx, exerciseID, exercise.UpdateExerciseHistorical1RMRequest{Mode: "manual", Historical1RM: float64Ptr(120)}))
+	assertPR(120, nil)
+}

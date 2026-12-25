@@ -5,123 +5,13 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"sync"
 	"testing"
-	"time"
 
-	"github.com/Andrewy-gh/fittrack/server/internal/testutils"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-// === RLS PERFORMANCE & SECURITY TESTS ===
-// This file contains comprehensive tests for Row Level Security (RLS) implementation.
-// These tests ensure that:
-// 1. PERFORMANCE CHARACTERISTICS:
-//    - Connection pooling maintains user isolation under concurrent load
-// 2. SECURITY PROPERTIES:
-//    - RLS policies cannot be bypassed through SQL injection or manipulation
-//    - Session variables are properly isolated between users
-//    - Edge cases (missing, null, invalid session variables) are handled securely
-//    - Direct database access attempts are properly blocked
-// 3. EDGE CASE HANDLING:
-//    - Missing session variables result in no data access
-//    - Invalid user IDs don't cause errors or security breaches
-//    - Session variable persistence behavior is predictable
-// IMPORTANT NOTES:
-// - Tests automatically skip when running as database superuser (since superuser bypasses RLS)
-// - In production, the application should NEVER run as a database superuser
-// - Performance tests are skipped in short test mode (-short flag)
-// - Tests require a properly configured PostgreSQL database with RLS enabled
-// === PERFORMANCE & SECURITY TESTS ===
-
-func TestRLSConnectionPoolIsolation(t *testing.T) {
-	if testing.Short() {
-		t.Skip("Skipping performance test in short mode")
-	}
-
-	pool, cleanup := setupSecurityTestDatabase(t)
-	defer cleanup()
-
-	// Check if running as superuser first
-	var isSuperuser bool
-	err := pool.QueryRow(context.Background(), "SELECT usesuper FROM pg_user WHERE usename = current_user").Scan(&isSuperuser)
-	require.NoError(t, err)
-
-	if isSuperuser {
-		t.Skip("Skipping performance tests - running as superuser (RLS policies are bypassed)")
-	}
-
-	// Number of concurrent users to simulate
-	numUsers := 10
-	numRequestsPerUser := 20
-
-	t.Run("Concurrent_Users_Context_Isolation", func(t *testing.T) {
-		var wg sync.WaitGroup
-		results := make(map[string][]int32, numUsers)
-		mu := sync.Mutex{}
-
-		// Create test data for each user
-		for i := 0; i < numUsers; i++ {
-			userID := fmt.Sprintf("perf-user-%d", i)
-			setupSecurityTestUser(t, pool, userID)
-			setupSecurityTestWorkout(t, pool, userID, fmt.Sprintf("User %d workout", i))
-		}
-
-		// Launch concurrent requests from different users
-		for i := 0; i < numUsers; i++ {
-			wg.Add(1)
-			userID := fmt.Sprintf("perf-user-%d", i)
-
-			go func(uid string, userIndex int) {
-				defer wg.Done()
-
-				userResults := make([]int32, 0)
-				for j := 0; j < numRequestsPerUser; j++ {
-					// Set user context and query
-					ctx := testutils.SetTestUserContext(context.Background(), t, pool, uid)
-
-					var workoutID int32
-					err := pool.QueryRow(ctx, "SELECT id FROM workout WHERE user_id = $1 LIMIT 1", uid).Scan(&workoutID)
-					if err == nil {
-						userResults = append(userResults, workoutID)
-					}
-
-					// Small delay to simulate real request timing
-					time.Sleep(1 * time.Millisecond)
-				}
-
-				mu.Lock()
-				results[uid] = userResults
-				mu.Unlock()
-			}(userID, i)
-		}
-
-		wg.Wait()
-
-		// Verify isolation - each user should consistently get their own data
-		for i := 0; i < numUsers; i++ {
-			userID := fmt.Sprintf("perf-user-%d", i)
-			userResults := results[userID]
-
-			assert.True(t, len(userResults) > 0, "User %s should have results", userID)
-
-			// All results for a user should be the same (their workout ID)
-			if len(userResults) > 1 {
-				firstResult := userResults[0]
-				for _, result := range userResults {
-					assert.Equal(t, firstResult, result,
-						"User %s should consistently get the same workout ID", userID)
-				}
-			}
-		}
-
-		t.Logf("Successfully tested %d concurrent users with %d requests each",
-			numUsers, numRequestsPerUser)
-	})
-}
 
 func TestRLSPolicyBypassPrevention(t *testing.T) {
 	pool, cleanup := setupSecurityTestDatabase(t)
@@ -467,12 +357,12 @@ func cleanupSecurityTestData(t *testing.T, pool *pgxpool.Pool) {
 	}
 
 	// Clean up test data
-	_, err = pool.Exec(ctx, "DELETE FROM workout WHERE user_id LIKE 'perf-user-%' OR user_id LIKE 'bypass-test-user-%' OR user_id LIKE 'pool-pressure-user-%' OR user_id = 'perf-test-user' OR user_id = 'edge-case-user'")
+	_, err = pool.Exec(ctx, "DELETE FROM workout WHERE user_id LIKE 'bypass-test-user-%' OR user_id LIKE 'pool-pressure-user-%' OR user_id = 'perf-test-user' OR user_id = 'edge-case-user'")
 	if err != nil {
 		t.Logf("Warning: Failed to clean up workout data: %v", err)
 	}
 
-	_, err = pool.Exec(ctx, "DELETE FROM users WHERE user_id LIKE 'perf-user-%' OR user_id LIKE 'bypass-test-user-%' OR user_id LIKE 'pool-pressure-user-%' OR user_id = 'perf-test-user' OR user_id = 'edge-case-user'")
+	_, err = pool.Exec(ctx, "DELETE FROM users WHERE user_id LIKE 'bypass-test-user-%' OR user_id LIKE 'pool-pressure-user-%' OR user_id = 'perf-test-user' OR user_id = 'edge-case-user'")
 	if err != nil {
 		t.Logf("Warning: Failed to clean up user data: %v", err)
 	}

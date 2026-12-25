@@ -302,21 +302,7 @@ func (h *WorkoutHandler) UpdateWorkout(w http.ResponseWriter, r *http.Request) {
 			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, err.Error(), nil)
 			return
 		}
-		// Handle different error types with appropriate HTTP status codes
-		var errUnauthorized *apperrors.Unauthorized
-		var errNotFound *apperrors.NotFound
-		var errConflict *apperrors.Historical1RMConflict
-
-		switch {
-		case errors.As(err, &errUnauthorized):
-			response.ErrorJSON(w, r, h.logger, http.StatusUnauthorized, errUnauthorized.Error(), nil)
-		case errors.As(err, &errNotFound):
-			response.ErrorJSON(w, r, h.logger, http.StatusNotFound, errNotFound.Error(), nil)
-		case errors.As(err, &errConflict):
-			response.ErrorJSON(w, r, h.logger, http.StatusConflict, errConflict.Error(), nil)
-		default:
-			response.ErrorJSON(w, r, h.logger, http.StatusInternalServerError, "failed to update workout", err)
-		}
+		response.WriteHistorical1RMError(w, r, h.logger, "failed to update workout", err)
 		return
 	}
 
@@ -349,21 +335,7 @@ func (h *WorkoutHandler) DeleteWorkout(w http.ResponseWriter, r *http.Request) {
 
 	// Delegate to service layer for business logic
 	if err := h.workoutService.DeleteWorkout(r.Context(), workoutID); err != nil {
-		// Handle different error types with appropriate HTTP status codes
-		var errUnauthorized *apperrors.Unauthorized
-		var errNotFound *apperrors.NotFound
-		var errConflict *apperrors.Historical1RMConflict
-
-		switch {
-		case errors.As(err, &errUnauthorized):
-			response.ErrorJSON(w, r, h.logger, http.StatusUnauthorized, errUnauthorized.Error(), nil)
-		case errors.As(err, &errNotFound):
-			response.ErrorJSON(w, r, h.logger, http.StatusNotFound, errNotFound.Error(), nil)
-		case errors.As(err, &errConflict):
-			response.ErrorJSON(w, r, h.logger, http.StatusConflict, errConflict.Error(), nil)
-		default:
-			response.ErrorJSON(w, r, h.logger, http.StatusInternalServerError, "failed to delete workout", err)
-		}
+		response.WriteHistorical1RMError(w, r, h.logger, "failed to delete workout", err)
 		return
 	}
 

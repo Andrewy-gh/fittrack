@@ -187,8 +187,9 @@ func (r *repository) ExerciseStats(ctx context.Context, userID string, exerciseN
 	stats.ExerciseName = exerciseRow.Name
 
 	bestRow, err := r.queries.GetExerciseBestE1rmWithWorkout(ctx, db.GetExerciseBestE1rmWithWorkoutParams{
-		UserID:     userID,
-		ExerciseID: exerciseRow.ID,
+		UserID:            userID,
+		ExerciseID:        exerciseRow.ID,
+		ExcludedWorkoutID: pgtype.Int4{},
 	})
 	if err != nil && err != pgx.ErrNoRows {
 		return nil, fmt.Errorf("get exercise best e1rm for ai chat stats: %w", err)

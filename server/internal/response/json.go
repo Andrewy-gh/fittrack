@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
+	apperrors "github.com/Andrewy-gh/fittrack/server/internal/errors"
 	"github.com/Andrewy-gh/fittrack/server/internal/request"
 	"github.com/go-playground/validator/v10"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -49,6 +50,24 @@ func ErrorJSON(w http.ResponseWriter, r *http.Request, logger *slog.Logger, stat
 		message = "internal error"
 	}
 	writeErrorJSON(w, r, logger, status, message, err, category)
+}
+
+// WriteHistorical1RMError writes the public error for an exercise or workout PR mutation.
+func WriteHistorical1RMError(w http.ResponseWriter, r *http.Request, logger *slog.Logger, fallbackMessage string, err error) {
+	var errUnauthorized *apperrors.Unauthorized
+	var errNotFound *apperrors.NotFound
+	var errConflict *apperrors.Historical1RMConflict
+
+	switch {
+	case errors.As(err, &errUnauthorized):
+		ErrorJSON(w, r, logger, http.StatusUnauthorized, errUnauthorized.Error(), nil)
+	case errors.As(err, &errNotFound):
+		ErrorJSON(w, r, logger, http.StatusNotFound, errNotFound.Error(), nil)
+	case errors.As(err, &errConflict):
+		ErrorJSON(w, r, logger, http.StatusConflict, errConflict.Error(), nil)
+	default:
+		ErrorJSON(w, r, logger, http.StatusInternalServerError, fallbackMessage, err)
+	}
 }
 
 // InvalidRequestJSON writes a public 400 for a request body that did not decode.
