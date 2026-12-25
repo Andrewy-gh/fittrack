@@ -562,6 +562,9 @@ func terminalText(ctx context.Context, q *db.Queries, p *PreparedMessageStream, 
 	return text, seq + 1, err
 }
 
+// streamChunkRetention is far longer than a reader can take to reconnect.
+const streamChunkRetention = 24 * time.Hour
+
 func (r *repository) CompleteRun(ctx context.Context, prepared *PreparedMessageStream, assistantText, tail string, workoutDraft *workout.CreateWorkoutRequest, completedAt time.Time) (*ChatMessage, *ChatRun, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -648,6 +651,14 @@ func (r *repository) CompleteRun(ctx context.Context, prepared *PreparedMessageS
 		return nil, nil, fmt.Errorf("commit ai chat completion transaction: %w", err)
 	}
 	aiChatRunsFinishedTotal.WithLabelValues(runOutcomeCompleted).Inc()
+
+	// Best effort: the answer is saved, and the next one retries the cleanup.
+	if err := r.queries.PruneAIChatStreamChunks(ctx, db.PruneAIChatStreamChunksParams{
+		UserID:          prepared.Run.UserID,
+		CompletedBefore: pgtype.Timestamptz{Time: completedAt.UTC().Add(-streamChunkRetention), Valid: true},
+	}); err != nil {
+		r.logger.Warn("failed to prune ai chat stream chunks", "error", err, "run_id", prepared.Run.ID)
+	}
 
 	prepared.LastSequence = seq
 	message, err := mapMessage(messageRow)
