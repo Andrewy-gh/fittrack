@@ -232,6 +232,10 @@ export function EditWorkoutRouteComposition({
   const workoutFormValues: WorkoutUpdateWorkoutRequest =
     transformToWorkoutFormValues(workout.sets, workout.dateIntent);
   workoutFormValues.durationSeconds = workout.durationSeconds;
+  // Travels with the form values, so a background refetch cannot pair a newer
+  // version with older edits. Demo workouts live in one browser and have none.
+  if (user && workout.version)
+    workoutFormValues.expectedVersion = workout.version;
 
   return (
     <Suspense fallback={<WorkoutEditorSkeleton />}>

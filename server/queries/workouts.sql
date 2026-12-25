@@ -30,6 +30,7 @@ SELECT
     w.calendar_date,
     w.recommendation_context,
     w.duration_seconds,
+    w.version,
     s.timing,
     (s.id IS NOT NULL)::boolean as has_set,
     COALESCE(s.id, 0)::integer as set_id,
@@ -54,8 +55,11 @@ SET
     date = COALESCE(sqlc.narg(date)::timestamptz, date),
     notes = CASE WHEN sqlc.arg(update_notes)::boolean THEN sqlc.narg(notes)::text ELSE notes END,
     workout_focus = CASE WHEN sqlc.arg(update_workout_focus)::boolean THEN sqlc.narg(workout_focus)::text ELSE workout_focus END,
+    version = version + 1,
+    edit_hash = sqlc.arg(edit_hash)::bytea,
     updated_at = NOW()
 WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id)
+  AND (sqlc.narg(expected_version)::integer IS NULL OR version = sqlc.narg(expected_version)::integer)
 RETURNING id;
 
 -- name: LockTrainingWrites :exec

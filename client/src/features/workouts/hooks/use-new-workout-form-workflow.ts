@@ -21,6 +21,7 @@ import type {
   RecommendationResult,
   WorkoutCreateWorkoutHttpBody,
   WorkoutNewWorkoutContextResponse,
+  WorkoutUpdateWorkoutRequest,
 } from "@/client";
 import type { DbExercise } from "@/features/exercises/api/exercises";
 import { getExerciseListQueryOptions } from "@/features/exercises/api/exercise-query-options";
@@ -48,6 +49,14 @@ declare module "@tanstack/react-router" {
   interface HistoryState {
     fromWorkoutOverview?: boolean;
   }
+}
+
+/** A rejected request was not saved. Anything else may have been. */
+function saveFailure(error: unknown): "conflict" | "unconfirmed" | null {
+  if (!error) return null;
+  const status = isApiError(error) ? error.status : undefined;
+  if (status === 409) return "conflict";
+  return status !== undefined && status < 500 ? null : "unconfirmed";
 }
 
 type LunaLogState =
@@ -94,15 +103,19 @@ export function useNewWorkoutFormWorkflow({
   const {
     assistantDraftId: sourceId,
     clock: initialClock,
+    saveKey: initialSaveKey,
     importedRecommendationContext: importedContext,
     ...initialFormValues
   } = initialDraft;
   const assistantDraftId = assistantCopy ? sourceId : undefined;
   const [originalContext, setOriginalContext] = useState(importedContext);
-  const [initialValues, setInitialValues] =
-    useState<WorkoutCreateWorkoutHttpBody>(initialFormValues);
+  // Both editors share form components, so both expose the union of fields.
+  const [initialValues, setInitialValues] = useState<
+    WorkoutCreateWorkoutHttpBody & WorkoutUpdateWorkoutRequest
+  >(initialFormValues);
   const [clock, setClock] = useState(initialClock);
   const clockRef = useRef(initialClock);
+  const saveKeyRef = useRef(initialSaveKey);
   // A timer reset can restore the original clock while retaining new sets.
   // Compare the complete persisted draft, including its identity for Luna.
   function snapshot() {
@@ -136,6 +149,7 @@ export function useNewWorkoutFormWorkflow({
     const workout = {
       ...values,
       ...(assistantDraftId && { assistantDraftId }),
+      ...(saveKeyRef.current && { saveKey: saveKeyRef.current }),
       ...(clockRef.current && { clock: clockRef.current }),
       ...(originalContext && {
         importedRecommendationContext: originalContext,
@@ -173,7 +187,7 @@ export function useNewWorkoutFormWorkflow({
       }
       // An unchanged retry must send the same elapsed time, even after reload.
       const submissionClock =
-        assistantDraftId && current && current.pausedAt === undefined
+        user && !lunaEditor && current && current.pausedAt === undefined
           ? { ...current, pausedAt: Date.now() }
           : current;
       const body = buildNewWorkoutRequest(
@@ -213,17 +227,21 @@ export function useNewWorkoutFormWorkflow({
         "yyyy-MM-dd",
       );
 
+      // The server consumes an assistant proposal by its own ID. Any other
+      // draft needs a key that survives a reload before the first attempt.
+      const needsSaveKey = user && !assistantDraftId && !saveKeyRef.current;
+      if (needsSaveKey) saveKeyRef.current = crypto.randomUUID();
       if (submissionClock !== current) {
         clockRef.current = submissionClock;
         setClock(submissionClock);
         alerts?.cancel();
-        persistDraft(value);
       }
+      if (needsSaveKey || submissionClock !== current) persistDraft(value);
       const submitted = saved.current;
       // A rejected mutation already surfaces the API error through the mutation cache.
       // Leave the form mounted and retryable without rejecting the submit event.
       const request = saveWorkout.mutateAsync(
-        { body },
+        { body, saveKey: saveKeyRef.current },
         {
           onSuccess: () => {
             // The request only saved the submitted snapshot. A different tab
@@ -291,13 +309,13 @@ export function useNewWorkoutFormWorkflow({
       );
       try {
         await request;
-      } catch (error) {
-        if (!assistantCopy) throw error;
+      } catch {
         // The write may have committed even though the response was lost.
-        if (user) {
+        if (user)
           void queryClient.invalidateQueries({
             queryKey: getWorkoutListQueryOptions(user).queryKey,
           });
+        if (assistantCopy && user) {
           void queryClient.invalidateQueries({
             queryKey: ["assistant-drafts", user.id],
           });
@@ -451,6 +469,7 @@ export function useNewWorkoutFormWorkflow({
     // reset so an untouched replacement draft is not reverted to the old one.
     alerts?.cancel();
     clockRef.current = undefined;
+    saveKeyRef.current = undefined;
     setClock(undefined);
     saved.current = snapshot();
     setOriginalContext(undefined);
@@ -591,11 +610,7 @@ export function useNewWorkoutFormWorkflow({
 
   return {
     timer,
-    assistantSaveFailed: !!assistantCopy && saveWorkout.isError,
-    assistantConflict:
-      !!assistantCopy &&
-      isApiError(saveWorkout.error) &&
-      saveWorkout.error.status === 409,
+    saveFailure: user ? saveFailure(saveWorkout.error) : null,
     savedLunaWorkout,
     recordRecommendation,
     originalContext,

@@ -100,6 +100,7 @@ func (ws *WorkoutService) GetWorkoutWithSets(ctx context.Context, id int32) (*Wo
 	}
 	header := rows[0]
 	detail := &WorkoutDetailResponse{
+		Version:         header.Version,
 		DurationSeconds: header.DurationSeconds,
 		DateIntent:      workoutday.FromStorage(header.DateIntent, header.CalendarDate),
 		Sets:            []WorkoutWithSetsResponse{},
@@ -123,16 +124,9 @@ func (ws *WorkoutService) GetWorkoutWithSets(ctx context.Context, id int32) (*Wo
 	return detail, nil
 }
 
-func (ws *WorkoutService) CreateWorkout(ctx context.Context, requestBody CreateWorkoutRequest) error {
-	_, err := ws.CreateWorkoutWithID(ctx, requestBody)
-	return err
-}
-
-func (ws *WorkoutService) CreateWorkoutWithID(ctx context.Context, requestBody CreateWorkoutRequest) (int32, error) {
-	return ws.createWorkout(ctx, CreateWorkoutHTTPBody{CreateWorkoutRequest: requestBody})
-}
-
-func (ws *WorkoutService) createWorkout(ctx context.Context, req CreateWorkoutHTTPBody) (int32, error) {
+// createWorkout saves one workout. saveKey, when set, identifies the draft being
+// saved, so an unchanged retry returns the workout from the first save.
+func (ws *WorkoutService) createWorkout(ctx context.Context, req CreateWorkoutHTTPBody, saveKey string) (int32, error) {
 	userID, ok := user.Current(ctx)
 	if !ok {
 		return 0, &apperrors.Unauthorized{Resource: "workout", UserID: ""}
@@ -143,14 +137,20 @@ func (ws *WorkoutService) createWorkout(ctx context.Context, req CreateWorkoutHT
 		return 0, fmt.Errorf("failed to transform request: %w", err)
 	}
 
-	if req.AssistantDraftID != "" {
+	if req.AssistantDraftID != "" || saveKey != "" {
 		payload, err := json.Marshal(req)
 		if err != nil {
 			return 0, err
 		}
 		hash := sha256.Sum256(payload)
-		reformatted.AssistantDraftID = req.AssistantDraftID
-		reformatted.AssistantSaveHash = hash[:]
+		// An assistant proposal is consumed by its own ID.
+		if req.AssistantDraftID != "" {
+			reformatted.AssistantDraftID = req.AssistantDraftID
+			reformatted.AssistantSaveHash = hash[:]
+		} else {
+			reformatted.SaveKey = saveKey
+			reformatted.SaveHash = hash[:]
+		}
 	}
 	// Use repository to save the workout
 	workoutID, err := ws.repo.SaveWorkoutWithID(ctx, reformatted, userID)
@@ -183,6 +183,15 @@ func (ws *WorkoutService) UpdateWorkout(ctx context.Context, id int32, req Updat
 	reformatted, err := ws.transformUpdateRequest(req)
 	if err != nil {
 		return fmt.Errorf("failed to transform update request: %w", err)
+	}
+	if req.ExpectedVersion != nil {
+		payload, err := json.Marshal(req)
+		if err != nil {
+			return err
+		}
+		hash := sha256.Sum256(payload)
+		reformatted.ExpectedVersion = req.ExpectedVersion
+		reformatted.EditHash = hash[:]
 	}
 
 	// Perform the update

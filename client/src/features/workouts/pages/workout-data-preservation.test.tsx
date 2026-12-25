@@ -1688,7 +1688,7 @@ it("reopens an assistant copy untimed after an accidental start at home", async 
   ]);
 }, 40000);
 
-it("asks users to check history before resaving an unlinked assistant copy", async () => {
+it("lets an unlinked assistant copy be saved again after a lost reply", async () => {
   const post = stubParityTransport();
   const copy = await startWorkoutDraft(user.id, parityWorkout(0));
   if (typeof copy === "string") throw new Error(copy);
@@ -1706,11 +1706,76 @@ it("asks users to check history before resaving an unlinked assistant copy", asy
   post.mockRejectedValueOnce(new Error("Connection lost"));
   fireEvent.click(await screen.findByRole("button", { name: "Save" }));
   expect(
-    await screen.findByText(/Check Workouts before saving again/),
+    await screen.findByText(/Saving again won’t log it twice/),
   ).toBeVisible();
-  expect(storage.load()).not.toBeNull();
+  expect(storage.load()?.saveKey).toBeDefined();
   storage.clear();
 });
+
+it("repeats a manual save with one key and time after a lost reply and reload", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const post = stubParityTransport();
+  const storage = createWorkoutDraftStorage(localStorage);
+  storage.save(parityWorkout(0), user.id);
+  const open = () =>
+    mount("/workouts/new", () => (
+      <NewWorkoutPage
+        user={user}
+        exercises={[]}
+        newWorkoutContext={{}}
+        workoutsFocus={[]}
+        search={{}}
+        draftStorage={storage}
+      />
+    ));
+  const click = async (name: string) =>
+    fireEvent.click(
+      await screen.findByRole("button", { name }, { timeout: 15000 }),
+    );
+  await open();
+  await click("Start timer");
+  vi.setSystemTime(Date.now() + 2700000);
+  post.mockRejectedValueOnce(new Error("Connection lost"));
+  await click("Save");
+  expect(
+    await screen.findByText(/Saving again won’t log it twice/),
+  ).toBeVisible();
+
+  cleanup();
+  vi.setSystemTime(Date.now() + 90000);
+  await open();
+  post.mockRejectedValueOnce({ status: 409, message: "Already saved" });
+  await click("Save");
+  expect(
+    await screen.findByText(/This draft has already been saved/),
+  ).toBeVisible();
+  expect(storage.load(user.id)).not.toBeNull();
+
+  await click("Save");
+  await waitFor(() => expect(storage.load(user.id)).toBeNull());
+  const saves = () =>
+    post.mock.calls
+      .map(([request]) => request)
+      .filter(({ url }) => url === "/workouts");
+  const keyOf = (index: number) =>
+    new Headers(saves()[index]?.headers as HeadersInit).get("Idempotency-Key");
+  expect(saves()).toHaveLength(3);
+  expect(saves()[0]?.body).toMatchObject({ durationSeconds: 2700 });
+  expect(saves()[0]?.body).not.toHaveProperty("saveKey");
+  expect(saves()[1]?.body).toEqual(saves()[0]?.body);
+  expect(keyOf(0)).toMatch(/^[0-9a-f-]{36}$/);
+  expect(keyOf(1)).toBe(keyOf(0));
+  expect(keyOf(2)).toBe(keyOf(0));
+
+  // The next workout is a different draft.
+  cleanup();
+  storage.save(parityWorkout(0), user.id);
+  await open();
+  await click("Save");
+  await waitFor(() => expect(saves()).toHaveLength(4));
+  expect(keyOf(3)).toMatch(/^[0-9a-f-]{36}$/);
+  expect(keyOf(3)).not.toBe(keyOf(0));
+}, 60000);
 
 it.each([false, true])(
   "finishes an assistant save after leaving the editor (newer edits: %s)",

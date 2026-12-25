@@ -574,6 +574,10 @@ export type WorkoutUpdateWorkoutRequest = {
   dateIntent?: WorkoutDateIntent | null;
   durationSeconds?: number;
   exercises: Array<WorkoutExerciseInput>;
+  /**
+   * ExpectedVersion is the version the editor loaded. Omit it to replace unconditionally.
+   */
+  expectedVersion?: number;
   notes?: string | null;
   workoutFocus?: string | null;
 };
@@ -584,6 +588,7 @@ export type WorkoutWorkoutDetailResponse = {
   recommendations: Array<RecommendationSnapshot>;
   sets: Array<WorkoutWorkoutWithSetsResponse>;
   summary?: WorkoutWorkoutHeader;
+  version?: number;
 };
 
 export type WorkoutWorkoutHeader = {
@@ -2621,6 +2626,12 @@ export type PostWorkoutsData = {
    * Workout data
    */
   body: WorkoutCreateWorkoutHttpBody;
+  headers?: {
+    /**
+     * UUID of the draft being saved. An unchanged retry returns the first result without logging the workout again.
+     */
+    "Idempotency-Key"?: string;
+  };
   path?: never;
   query?: never;
   url: "/workouts";
@@ -2636,7 +2647,7 @@ export type PostWorkoutsErrors = {
    */
   401: ResponseErrorResponse;
   /**
-   * Suggestion already logged or removed
+   * Suggestion already logged or removed, or draft already saved with different details
    */
   409: ResponseErrorResponse;
   /**
@@ -2908,7 +2919,7 @@ export type PutWorkoutsByIdErrors = {
    */
   404: ResponseErrorResponse;
   /**
-   * Conflict - Historical 1RM cannot represent the best existing set
+   * Conflict - Workout changed since expectedVersion, or historical 1RM cannot represent the best existing set
    */
   409: ResponseErrorResponse;
   /**

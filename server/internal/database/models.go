@@ -223,6 +223,10 @@ type Workout struct {
 	CalendarDate          pgtype.Date        `json:"calendar_date"`
 	AssistantDraftID      pgtype.Text        `json:"assistant_draft_id"`
 	AssistantSaveHash     []byte             `json:"assistant_save_hash"`
+	SaveKey               pgtype.UUID        `json:"save_key"`
+	SaveHash              []byte             `json:"save_hash"`
+	Version               int32              `json:"version"`
+	EditHash              []byte             `json:"edit_hash"`
 }
 
 type WorkoutTimer struct {

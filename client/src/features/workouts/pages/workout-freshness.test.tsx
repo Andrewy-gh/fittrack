@@ -326,3 +326,77 @@ it("keeps Edit available after hover and opens the editor with fresh sets on cli
     releaseResponse();
   }
 });
+
+it("keeps rejected edits on screen, then discards them for the newer version", async () => {
+  let version = 3;
+  const writes: { expectedVersion?: number }[] = [];
+  const fetch = client.getConfig().fetch;
+  if (!fetch) throw new Error("Expected fixture transport");
+  client.setConfig({
+    fetch: async (input, init) => {
+      if (
+        input instanceof Request &&
+        new URL(input.url).pathname === "/api/workouts/42"
+      ) {
+        if (input.method === "GET")
+          return Response.json({
+            sets: serverSets,
+            recommendations: [],
+            version,
+          });
+        const body = await input.json();
+        writes.push(body);
+        return body.expectedVersion === version
+          ? new Response(null, { status: 204 })
+          : Response.json({ message: "Changed elsewhere" }, { status: 409 });
+      }
+      return fetch(input, init);
+    },
+  });
+  const router = createAppRouter(user);
+  router.update({
+    history: createMemoryHistory({ initialEntries: ["/workouts/42/edit"] }),
+    context: { queryClient, user },
+    scrollRestoration: false,
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  const actor = userEvent.setup();
+  await actor.click(
+    await screen.findByRole("button", { name: /^Notes/ }, { timeout: 10000 }),
+  );
+  await actor.type(screen.getByRole("textbox"), "My edit");
+  await actor.keyboard("{Escape}");
+
+  // Another device saves first.
+  version = 4;
+  serverSets = [{ ...row, reps: 8, workout_notes: "Their edit" }];
+  await actor.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0]?.expectedVersion).toBe(3);
+
+  // Refetching the newer version must not make the old edits look current.
+  await waitFor(() =>
+    expect(
+      queryClient.getQueryData(getWorkoutByIdQueryOptions(user, 42).queryKey),
+    ).toMatchObject({ version: 4 }),
+  );
+  expect(screen.getByRole("button", { name: /^Notes My edit/ })).toBeVisible();
+  await actor.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(writes).toHaveLength(2));
+  expect(writes[1]?.expectedVersion).toBe(3);
+
+  await actor.click(screen.getByRole("button", { name: "Clear" }));
+  await actor.click(
+    await screen.findByRole("button", { name: "Discard edits" }),
+  );
+  expect(
+    await screen.findByRole("button", { name: /^Notes Their edit/ }),
+  ).toBeVisible();
+  await actor.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(writes).toHaveLength(3));
+  expect(writes[2]?.expectedVersion).toBe(4);
+}, 30000);
