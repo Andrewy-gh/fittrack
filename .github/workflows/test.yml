@@ -23,7 +23,7 @@ jobs:
   required-checks:
     name: Require all test suites
     if: ${{ always() }}
-    needs: [api-contract-freshness, backend-test, frontend-test]
+    needs: [api-contract-freshness, backend-test, frontend-test, browser-test]
     runs-on: ubuntu-latest
     steps:
       - name: Require successful results
@@ -31,7 +31,8 @@ jobs:
           CONTRACT: ${{ needs.api-contract-freshness.result }}
           BACKEND: ${{ needs.backend-test.result }}
           FRONTEND: ${{ needs.frontend-test.result }}
-        run: test "$CONTRACT" = success && test "$BACKEND" = success && test "$FRONTEND" = success
+          BROWSER: ${{ needs.browser-test.result }}
+        run: test "$CONTRACT" = success && test "$BACKEND" = success && test "$FRONTEND" = success && test "$BROWSER" = success
 
   api-contract-freshness:
     name: Verify Generated API Contract
@@ -203,6 +204,26 @@ jobs:
           # to prevent unrelated cleanup transactions from deadlocking with DDL.
           go test -p 1 -count=1 -v ./...
 
+      - name: Verify row-level security policies
+        working-directory: server
+        env:
+          # Disposable CI credentials, never production secrets.
+          ADMIN_DATABASE_URL: postgresql://test_user:test_password@localhost:5432/fittrack_test?sslmode=disable
+          DATABASE_URL: postgresql://rls_owner:rls_owner_password@localhost:5432/fittrack_rls_owner_test?sslmode=disable
+        run: |
+          # PostgreSQL superusers bypass RLS, so these tests skip in the shared
+          # suite. Run them as an ordinary table owner, and fail if any still skip.
+          set -o pipefail
+          psql "$ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE rls_owner LOGIN CREATEROLE PASSWORD 'rls_owner_password'" \
+            -c "CREATE DATABASE fittrack_rls_owner_test OWNER rls_owner"
+          goose -dir migrations postgres "$DATABASE_URL" up
+          go test ./internal/database -count=1 -v | tee "$RUNNER_TEMP/rls.log"
+          if grep -E -- '--- SKIP|Skipping' "$RUNNER_TEMP/rls.log"; then
+            echo "Row-level security checks were skipped." >&2
+            exit 1
+          fi
+
       - name: Verify restricted runtime role
         working-directory: server
         env:
@@ -259,19 +280,6 @@ jobs:
       - name: Type check worktree scripts
         run: node client/node_modules/typescript/bin/tsc -p scripts/tsconfig.json
 
-      - name: Cache Playwright browsers
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-all-${{ hashFiles('client/bun.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-playwright-
-
-      # The browser cache doesn't include system packages on the runner.
-      - name: Install Playwright browsers and system dependencies
-        working-directory: client
-        run: bunx playwright install --with-deps chromium firefox webkit
-
       - name: Run format check
         working-directory: client
         run: bun run fmt:check
@@ -297,6 +305,50 @@ jobs:
       - name: Run unit tests
         working-directory: client
         run: bun run test
+
+  browser-test:
+    name: Run Browser Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
+        with:
+          node-version-file: .node-version
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.2"
+
+      - name: Cache Bun downloads
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-downloads-1.4.2-${{ hashFiles('client/bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-downloads-1.4.2-
+
+      - name: Install dependencies
+        working-directory: client
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-all-${{ hashFiles('client/bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-
+
+      # The browser cache doesn't include system packages on the runner.
+      - name: Install Playwright browsers and system dependencies
+        working-directory: client
+        run: bunx playwright install --with-deps chromium firefox webkit
 
       - name: Check browser startup and cleanup
         working-directory: client

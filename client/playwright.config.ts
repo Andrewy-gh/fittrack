@@ -29,8 +29,8 @@ export default defineConfig({
   /* Retry on CI only */
   retries: isCI ? 2 : 0,
 
-  /* Prefer stability over throughput in shared CI runners. */
-  workers: isCI || runsExclusiveMutationTests ? 1 : undefined,
+  /* CI runners have four cores; two workers leave room for the browser processes. */
+  workers: runsExclusiveMutationTests ? 1 : isCI ? 2 : undefined,
 
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
   reporter: isCI ? [["line"], ["html", { open: "never" }]] : "html",
