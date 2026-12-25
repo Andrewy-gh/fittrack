@@ -37,7 +37,7 @@ func TestRecoveredGenerationUsesAdmittedSystemPrompt(t *testing.T) {
 	require.NoError(t, err)
 	g := genkit.Init(ctx)
 	var received string
-	genkit.DefineModel(g, defaultModelName, &ai.ModelOptions{Supports: &ai.ModelSupports{SystemRole: true, Tools: true, Multiturn: true}}, func(_ context.Context, req *ai.ModelRequest, _ ai.ModelStreamCallback) (*ai.ModelResponse, error) {
+	genkit.DefineModelAction(g, defaultModelName, &ai.ModelOptions{Supports: &ai.ModelSupports{SystemRole: true, Tools: true, Multiturn: true}}, func(_ context.Context, req *ai.ModelRequest, _ any, _ ai.ModelStreamCallback) (*ai.ModelResponse, error) {
 		received = req.Messages[0].Content[0].Text
 		return &ai.ModelResponse{Message: ai.NewModelMessage(ai.NewTextPart("hello")), FinishReason: ai.FinishReasonStop}, nil
 	})
@@ -52,7 +52,7 @@ func TestStreamChatRejectsOversizedToolContinuationBeforeProvider(t *testing.T) 
 	ctx := context.Background()
 	g := genkit.Init(ctx)
 	calls := 0
-	genkit.DefineModel(g, defaultModelName, &ai.ModelOptions{Supports: &ai.ModelSupports{Tools: true, Multiturn: true, SystemRole: true}}, func(context.Context, *ai.ModelRequest, ai.ModelStreamCallback) (*ai.ModelResponse, error) {
+	genkit.DefineModelAction(g, defaultModelName, &ai.ModelOptions{Supports: &ai.ModelSupports{Tools: true, Multiturn: true, SystemRole: true}}, func(context.Context, *ai.ModelRequest, any, ai.ModelStreamCallback) (*ai.ModelResponse, error) {
 		calls++
 		return &ai.ModelResponse{Message: ai.NewModelMessage(ai.NewToolRequestPart(&ai.ToolRequest{Name: "large_result", Ref: "result", Input: map[string]any{}})), FinishReason: ai.FinishReasonStop}, nil
 	})

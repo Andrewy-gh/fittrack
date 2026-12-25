@@ -1,46 +1,51 @@
 package guardrails
 
 import (
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"io/fs"
-	"path"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 )
 
 func TestHTTPErrorClassification(t *testing.T) {
 	const root = ".."
+	type packageKey struct{ dir, name string }
 	positions := token.NewFileSet()
+	packages := make(map[packageKey][]*ast.File)
 	err := filepath.WalkDir(root, func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if !entry.IsDir() {
+		if entry.IsDir() {
+			if entry.Name() == "testdata" {
+				return filepath.SkipDir
+			}
 			return nil
 		}
-		if entry.Name() == "testdata" {
-			return filepath.SkipDir
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			return nil
 		}
-		packages, err := parser.ParseDir(positions, name, func(info fs.FileInfo) bool {
-			return !strings.HasSuffix(info.Name(), "_test.go")
-		}, 0)
+		file, err := parser.ParseFile(positions, name, nil, 0)
 		if err != nil {
 			return err
 		}
-		for _, pkg := range packages {
-			for _, pos := range errorTextMatchers(pkg, name == filepath.Join(root, "response")) {
-				t.Errorf("%s: classify HTTP errors with errors.Is or errors.As, not Error() text", positions.Position(pos))
-			}
-		}
+		key := packageKey{filepath.Dir(name), file.Name.Name}
+		packages[key] = append(packages[key], file)
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	for key, files := range packages {
+		for _, pos := range errorTextMatchers(positions, files, key.dir == filepath.Join(root, "response")) {
+			t.Errorf("%s: classify HTTP errors with errors.Is or errors.As, not Error() text", positions.Position(pos))
+		}
 	}
 }
 
@@ -103,7 +108,7 @@ func TestHTTPErrorClassificationControls(t *testing.T) {
 		}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			pkg := &ast.Package{Files: map[string]*ast.File{}}
+			var files []*ast.File
 			positions := token.NewFileSet()
 			for name, source := range map[string]string{"handler.go": tc.source, "helper.go": tc.helper} {
 				fixture := `package fixture
@@ -115,9 +120,9 @@ func TestHTTPErrorClassificationControls(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				pkg.Files[name] = file
+				files = append(files, file)
 			}
-			if got := errorTextMatchers(pkg, tc.inResponse); len(got) != tc.want {
+			if got := errorTextMatchers(positions, files, tc.inResponse); len(got) != tc.want {
 				t.Errorf("got %d findings, want %d", len(got), tc.want)
 			}
 		})
@@ -127,15 +132,15 @@ func TestHTTPErrorClassificationControls(t *testing.T) {
 type functionKey struct{ receiver, name string }
 
 type errorClassifier struct {
-	decl    *ast.FuncDecl
-	imports map[string]string
-	params  []parameter
+	decl   *ast.FuncDecl
+	info   *types.Info
+	params []parameter
 	// Incoming text arguments discovered by visiting another classifier.
-	textParams map[*ast.Object]bool
+	textParams map[types.Object]bool
 }
 
 type parameter struct {
-	object *ast.Object
+	object types.Object
 	typ    ast.Expr
 }
 
@@ -143,24 +148,29 @@ type parameter struct {
 // errors or text derived from errors. This is a bounded, syntactic may-analysis:
 // it tracks local bindings and input arguments, not fields, returned text,
 // interface dispatch, or calls across packages.
-func errorTextMatchers(pkg *ast.Package, inResponse bool) []token.Pos {
+func errorTextMatchers(positions *token.FileSet, files []*ast.File, inResponse bool) []token.Pos {
+	// Only names need resolving, so skip imports and ignore the type errors
+	// that causes.
+	info := &types.Info{Defs: make(map[*ast.Ident]types.Object), Uses: make(map[*ast.Ident]types.Object)}
+	config := types.Config{Importer: skipImports{}, Error: func(error) {}}
+	_, _ = config.Check("", positions, files, info)
+
 	functions := make(map[functionKey]*errorClassifier)
 	var queue []*errorClassifier
-	for _, file := range pkg.Files {
-		imports := packageImports(file)
+	for _, file := range files {
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
 			if !ok || fn.Body == nil {
 				continue
 			}
 			key := functionKey{receiverType(fn), fn.Name.Name}
-			classifier := &errorClassifier{decl: fn, imports: imports, textParams: make(map[*ast.Object]bool)}
+			classifier := &errorClassifier{decl: fn, info: info, textParams: make(map[types.Object]bool)}
 			for _, field := range fn.Type.Params.List {
 				if len(field.Names) == 0 {
 					classifier.params = append(classifier.params, parameter{typ: field.Type})
 				}
 				for _, param := range field.Names {
-					classifier.params = append(classifier.params, parameter{param.Obj, field.Type})
+					classifier.params = append(classifier.params, parameter{info.Defs[param], field.Type})
 				}
 			}
 			functions[key] = classifier
@@ -207,7 +217,7 @@ func errorTextMatchers(pkg *ast.Package, inResponse bool) []token.Pos {
 						if i >= len(node.Args) {
 							break
 						}
-						if typ, ok := param.typ.(*ast.Ident); ok && typ.Name == "error" && typ.Obj == nil {
+						if typ, ok := param.typ.(*ast.Ident); ok && info.Uses[typ] == types.Universe.Lookup("error") {
 							followsError = true
 						}
 						if param.object != nil && fn.usesErrorText(node.Args[i], text) && !callee.textParams[param.object] {
@@ -231,22 +241,15 @@ func errorTextMatchers(pkg *ast.Package, inResponse bool) []token.Pos {
 	return ordered
 }
 
-func packageImports(file *ast.File) map[string]string {
-	imports := make(map[string]string)
-	for _, spec := range file.Imports {
-		importPath, _ := strconv.Unquote(spec.Path.Value)
-		name := path.Base(importPath)
-		if spec.Name != nil {
-			name = spec.Name.Name
-		}
-		imports[name] = importPath
-	}
-	return imports
-}
+type skipImports struct{}
+
+func (skipImports) Import(string) (*types.Package, error) { return nil, errors.New("skipped") }
 
 func (fn *errorClassifier) importedFrom(expr ast.Expr) string {
-	if id, ok := expr.(*ast.Ident); ok && id.Obj == nil {
-		return fn.imports[id.Name]
+	if id, ok := expr.(*ast.Ident); ok {
+		if pkg, ok := fn.info.Uses[id].(*types.PkgName); ok {
+			return pkg.Imported().Path()
+		}
 	}
 	return ""
 }
@@ -290,13 +293,13 @@ func receiverType(fn *ast.FuncDecl) string {
 func (fn *errorClassifier) samePackageCall(expr ast.Expr) functionKey {
 	switch expr := expr.(type) {
 	case *ast.Ident:
-		if expr.Obj == nil && fn.importedFrom(expr) == "" || expr.Obj != nil && expr.Obj.Kind == ast.Fun {
+		if _, ok := fn.info.Uses[expr].(*types.Func); ok {
 			return functionKey{name: expr.Name}
 		}
 	case *ast.SelectorExpr:
-		if id, ok := expr.X.(*ast.Ident); ok && id.Obj != nil && fn.decl.Recv != nil {
+		if id, ok := expr.X.(*ast.Ident); ok && fn.info.Uses[id] != nil && fn.decl.Recv != nil {
 			for _, name := range fn.decl.Recv.List[0].Names {
-				if id.Obj == name.Obj {
+				if fn.info.Uses[id] == fn.info.Defs[name] {
 					return functionKey{receiverType(fn.decl), expr.Sel.Name}
 				}
 			}
@@ -305,8 +308,8 @@ func (fn *errorClassifier) samePackageCall(expr ast.Expr) functionKey {
 	return functionKey{}
 }
 
-func (fn *errorClassifier) errorTextBindings() map[*ast.Object]bool {
-	text := make(map[*ast.Object]bool)
+func (fn *errorClassifier) errorTextBindings() map[types.Object]bool {
+	text := make(map[types.Object]bool)
 	for obj := range fn.textParams {
 		text[obj] = true
 	}
@@ -315,8 +318,8 @@ func (fn *errorClassifier) errorTextBindings() map[*ast.Object]bool {
 	for changed := true; changed; {
 		changed = false
 		mark := func(id *ast.Ident, expr ast.Expr) {
-			if id.Obj != nil && id.Obj.Kind == ast.Var && !text[id.Obj] && fn.usesErrorText(expr, text) {
-				text[id.Obj], changed = true, true
+			if obj, ok := fn.info.ObjectOf(id).(*types.Var); ok && !text[obj] && fn.usesErrorText(expr, text) {
+				text[obj], changed = true, true
 			}
 		}
 		ast.Inspect(fn.decl.Body, func(node ast.Node) bool {
@@ -360,10 +363,10 @@ func (fn *errorClassifier) isTextMatcher(sel *ast.SelectorExpr) bool {
 	return false
 }
 
-func (fn *errorClassifier) usesErrorText(expr ast.Expr, text map[*ast.Object]bool) bool {
+func (fn *errorClassifier) usesErrorText(expr ast.Expr, text map[types.Object]bool) bool {
 	switch expr := ast.Unparen(expr).(type) {
 	case *ast.Ident:
-		return text[expr.Obj]
+		return text[fn.info.Uses[expr]]
 	case *ast.BinaryExpr:
 		return expr.Op == token.ADD && (fn.usesErrorText(expr.X, text) || fn.usesErrorText(expr.Y, text))
 	case *ast.CallExpr:

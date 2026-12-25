@@ -77,17 +77,17 @@ func TestBillingDoesNotMutateGlobalStripeKey(t *testing.T) {
 	if stripe.Key != sentinel {
 		t.Fatal("constructing a service changed the global Stripe key")
 	}
-	s.createCheckoutSession = func(*stripe.CheckoutSessionParams) (*stripe.CheckoutSession, error) {
+	s.createCheckoutSession = func(context.Context, *stripe.CheckoutSessionCreateParams) (*stripe.CheckoutSession, error) {
 		return &stripe.CheckoutSession{URL: "https://example.invalid"}, nil
 	}
-	s.createPortalSession = func(params *stripe.BillingPortalSessionParams) (*stripe.BillingPortalSession, error) {
+	s.createPortalSession = func(ctx context.Context, _ *stripe.BillingPortalSessionCreateParams) (*stripe.BillingPortalSession, error) {
 		// Without the request's context, a user who leaves keeps Stripe waiting.
-		if params.Context == nil || params.Context.Value(requestMarker{}) == nil {
+		if ctx.Value(requestMarker{}) == nil {
 			t.Error("portal request does not carry the caller's context")
 		}
 		return &stripe.BillingPortalSession{URL: "https://example.invalid"}, nil
 	}
-	s.cancelSubscription = func(string, *stripe.SubscriptionCancelParams) (*stripe.Subscription, error) {
+	s.cancelSubscription = func(context.Context, string, *stripe.SubscriptionCancelParams) (*stripe.Subscription, error) {
 		return &stripe.Subscription{}, nil
 	}
 	ctx := context.WithValue(user.WithContext(context.Background(), "a"), requestMarker{}, true)

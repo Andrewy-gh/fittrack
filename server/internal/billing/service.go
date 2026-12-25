@@ -16,10 +16,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stripe/stripe-go/v83"
-	portalsession "github.com/stripe/stripe-go/v83/billingportal/session"
-	"github.com/stripe/stripe-go/v83/checkout/session"
-	"github.com/stripe/stripe-go/v83/customer"
-	stripesubscription "github.com/stripe/stripe-go/v83/subscription"
 	"github.com/stripe/stripe-go/v83/webhook"
 )
 
@@ -33,13 +29,13 @@ type Service struct {
 	premiumPriceID        string
 	appBaseURL            string
 	trialPromptCap        int32
-	createCustomer        func(*stripe.CustomerParams) (*stripe.Customer, error)
-	createCheckoutSession func(*stripe.CheckoutSessionParams) (*stripe.CheckoutSession, error)
-	expireCheckoutSession func(string, *stripe.CheckoutSessionExpireParams) (*stripe.CheckoutSession, error)
-	listCheckoutSessions  func(*stripe.CheckoutSessionListParams) *session.Iter
-	listSubscriptions     func(*stripe.SubscriptionListParams) *stripesubscription.Iter
-	createPortalSession   func(*stripe.BillingPortalSessionParams) (*stripe.BillingPortalSession, error)
-	cancelSubscription    func(string, *stripe.SubscriptionCancelParams) (*stripe.Subscription, error)
+	createCustomer        func(context.Context, *stripe.CustomerCreateParams) (*stripe.Customer, error)
+	createCheckoutSession func(context.Context, *stripe.CheckoutSessionCreateParams) (*stripe.CheckoutSession, error)
+	expireCheckoutSession func(context.Context, string, *stripe.CheckoutSessionExpireParams) (*stripe.CheckoutSession, error)
+	listCheckoutSessions  func(context.Context, *stripe.CheckoutSessionListParams) stripe.Seq2[*stripe.CheckoutSession, error]
+	listSubscriptions     func(context.Context, *stripe.SubscriptionListParams) stripe.Seq2[*stripe.Subscription, error]
+	createPortalSession   func(context.Context, *stripe.BillingPortalSessionCreateParams) (*stripe.BillingPortalSession, error)
+	cancelSubscription    func(context.Context, string, *stripe.SubscriptionCancelParams) (*stripe.Subscription, error)
 	constructEvent        func([]byte, string, string) (stripe.Event, error)
 }
 
@@ -52,13 +48,8 @@ const (
 
 func NewService(logger *slog.Logger, repo Repository, stripeSecretKey string, webhookSecret string, premiumPriceID string, appBaseURL string, trialPromptCap int) *Service {
 	key := strings.TrimSpace(stripeSecretKey)
-	backend := stripe.GetBackend(stripe.APIBackend)
-	// Use the same resource clients as the package functions, with a service-local key.
-	// This preserves the SDK's existing parameters and wire behavior.
-	customers := customer.Client{B: backend, Key: key}
-	checkoutSessions := session.Client{B: backend, Key: key}
-	portalSessions := portalsession.Client{B: backend, Key: key}
-	subscriptions := stripesubscription.Client{B: backend, Key: key}
+	// The client keeps the key local to this service, unlike the global stripe.Key.
+	client := stripe.NewClient(key)
 	return &Service{
 		logger:                logger,
 		repo:                  repo,
@@ -67,13 +58,13 @@ func NewService(logger *slog.Logger, repo Repository, stripeSecretKey string, we
 		premiumPriceID:        strings.TrimSpace(premiumPriceID),
 		appBaseURL:            strings.TrimRight(strings.TrimSpace(appBaseURL), "/"),
 		trialPromptCap:        int32(trialPromptCap),
-		createCustomer:        customers.New,
-		createCheckoutSession: checkoutSessions.New,
-		expireCheckoutSession: checkoutSessions.Expire,
-		listCheckoutSessions:  checkoutSessions.List,
-		listSubscriptions:     subscriptions.List,
-		createPortalSession:   portalSessions.New,
-		cancelSubscription:    subscriptions.Cancel,
+		createCustomer:        client.V1Customers.Create,
+		createCheckoutSession: client.V1CheckoutSessions.Create,
+		expireCheckoutSession: client.V1CheckoutSessions.Expire,
+		listCheckoutSessions:  client.V1CheckoutSessions.List,
+		listSubscriptions:     client.V1Subscriptions.List,
+		createPortalSession:   client.V1BillingPortalSessions.Create,
+		cancelSubscription:    client.V1Subscriptions.Cancel,
 		constructEvent: func(payload []byte, header string, secret string) (stripe.Event, error) {
 			return webhook.ConstructEventWithOptions(payload, header, secret, webhook.ConstructEventOptions{
 				IgnoreAPIVersionMismatch: true,
@@ -164,21 +155,20 @@ func (s *Service) createCheckout(ctx context.Context, store checkoutStore, userI
 		}
 	}
 
-	params := &stripe.CheckoutSessionParams{
-		Params:                  stripe.Params{Context: ctx},
+	params := &stripe.CheckoutSessionCreateParams{
 		Mode:                    stripe.String(string(stripe.CheckoutSessionModeSubscription)),
 		Customer:                stripe.String(customerID),
 		ClientReferenceID:       stripe.String(userID),
 		SuccessURL:              stripe.String(s.appBaseURL + "/chat?checkout=success"),
 		CancelURL:               stripe.String(s.appBaseURL + "/chat?checkout=cancelled"),
 		PaymentMethodCollection: stripe.String(string(stripe.CheckoutSessionPaymentMethodCollectionAlways)),
-		LineItems: []*stripe.CheckoutSessionLineItemParams{
+		LineItems: []*stripe.CheckoutSessionCreateLineItemParams{
 			{
 				Price:    stripe.String(s.premiumPriceID),
 				Quantity: stripe.Int64(1),
 			},
 		},
-		SubscriptionData: &stripe.CheckoutSessionSubscriptionDataParams{
+		SubscriptionData: &stripe.CheckoutSessionCreateSubscriptionDataParams{
 			Metadata: map[string]string{
 				"fittrack_user_id": userID,
 				"feature_key":      FeatureKeyAIChatbot,
@@ -201,7 +191,7 @@ func (s *Service) createCheckout(ctx context.Context, store checkoutStore, userI
 	// the list. Rotate the key only when a new attempt is needed.
 	attempt := fmt.Sprintf("%q:%q:%q", customerID, previousCheckoutID, s.premiumPriceID)
 	params.SetIdempotencyKey(fmt.Sprintf("fittrack-%s-checkout-%x", kind, sha256.Sum256([]byte(attempt))))
-	checkoutSession, err := s.createCheckoutSession(params)
+	checkoutSession, err := s.createCheckoutSession(ctx, params)
 	if err != nil {
 		return nil, fmt.Errorf("create stripe checkout session: %w", err)
 	}
@@ -215,13 +205,15 @@ func (s *Service) createCheckout(ctx context.Context, store checkoutStore, userI
 // Stripe lists Checkout Sessions newest first. Include expired sessions so a
 // replacement for an abandoned session gets a different idempotency key.
 func (s *Service) retainLatestCheckout(ctx context.Context, customerID, userID string) (*stripe.CheckoutSession, error) {
-	sessions := s.listCheckoutSessions(&stripe.CheckoutSessionListParams{
-		ListParams: stripe.ListParams{Context: ctx, Limit: stripe.Int64(100)},
+	sessions := s.listCheckoutSessions(ctx, &stripe.CheckoutSessionListParams{
+		ListParams: stripe.ListParams{Limit: stripe.Int64(100)},
 		Customer:   stripe.String(customerID),
 	})
 	var latest *stripe.CheckoutSession
-	for sessions.Next() {
-		checkout := sessions.CheckoutSession()
+	for checkout, err := range sessions {
+		if err != nil {
+			return nil, fmt.Errorf("list stripe checkout sessions: %w", err)
+		}
 		if checkout.Mode != stripe.CheckoutSessionModeSubscription ||
 			checkout.ClientReferenceID != userID || checkout.Metadata["feature_key"] != FeatureKeyAIChatbot {
 			continue
@@ -238,9 +230,6 @@ func (s *Service) retainLatestCheckout(ctx context.Context, customerID, userID s
 			}
 		}
 	}
-	if err := sessions.Err(); err != nil {
-		return nil, fmt.Errorf("list stripe checkout sessions: %w", err)
-	}
 	return latest, nil
 }
 
@@ -248,7 +237,7 @@ func (s *Service) expireCheckout(ctx context.Context, id string) error {
 	if strings.TrimSpace(id) == "" {
 		return errors.New("open stripe checkout session did not include an id")
 	}
-	_, err := s.expireCheckoutSession(id, &stripe.CheckoutSessionExpireParams{Params: stripe.Params{Context: ctx}})
+	_, err := s.expireCheckoutSession(ctx, id, nil)
 	if err != nil {
 		return fmt.Errorf("expire stripe checkout session: %w", err)
 	}
@@ -257,18 +246,18 @@ func (s *Service) expireCheckout(ctx context.Context, id string) error {
 
 func (s *Service) customerHasSubscriptionHistory(ctx context.Context, customerID, excludeSubscriptionID string) (bool, error) {
 	// A webhook can see its own subscription in the list.
-	subscriptions := s.listSubscriptions(&stripe.SubscriptionListParams{
-		ListParams: stripe.ListParams{Context: ctx, Limit: stripe.Int64(2)},
+	subscriptions := s.listSubscriptions(ctx, &stripe.SubscriptionListParams{
+		ListParams: stripe.ListParams{Limit: stripe.Int64(2)},
 		Customer:   stripe.String(customerID),
 		Status:     stripe.String("all"),
 	})
-	for subscriptions.Next() {
-		if subscriptions.Subscription().ID != excludeSubscriptionID {
+	for subscription, err := range subscriptions {
+		if err != nil {
+			return false, fmt.Errorf("list stripe customer subscriptions: %w", err)
+		}
+		if subscription.ID != excludeSubscriptionID {
 			return true, nil
 		}
-	}
-	if err := subscriptions.Err(); err != nil {
-		return false, fmt.Errorf("list stripe customer subscriptions: %w", err)
 	}
 	return false, nil
 }
@@ -287,8 +276,7 @@ func (s *Service) CreateCustomerPortalSession(ctx context.Context, destination P
 		return nil, err
 	}
 
-	portalSession, err := s.createPortalSession(&stripe.BillingPortalSessionParams{
-		Params:    stripe.Params{Context: ctx},
+	portalSession, err := s.createPortalSession(ctx, &stripe.BillingPortalSessionCreateParams{
 		Customer:  stripe.String(customerID),
 		ReturnURL: stripe.String(s.portalReturnURL(destination)),
 	})
@@ -328,19 +316,18 @@ func (s *Service) CreateSubscriptionCancelPortalSession(ctx context.Context) (*C
 		return nil, err
 	}
 
-	portalSession, err := s.createPortalSession(&stripe.BillingPortalSessionParams{
-		Params:    stripe.Params{Context: ctx},
+	portalSession, err := s.createPortalSession(ctx, &stripe.BillingPortalSessionCreateParams{
 		Customer:  stripe.String(customerID),
 		ReturnURL: stripe.String(s.appBaseURL + "/chat?billing=portal-return"),
-		FlowData: &stripe.BillingPortalSessionFlowDataParams{
+		FlowData: &stripe.BillingPortalSessionCreateFlowDataParams{
 			Type: stripe.String(string(stripe.BillingPortalSessionFlowTypeSubscriptionCancel)),
-			AfterCompletion: &stripe.BillingPortalSessionFlowDataAfterCompletionParams{
+			AfterCompletion: &stripe.BillingPortalSessionCreateFlowDataAfterCompletionParams{
 				Type: stripe.String(string(stripe.BillingPortalSessionFlowAfterCompletionTypeRedirect)),
-				Redirect: &stripe.BillingPortalSessionFlowDataAfterCompletionRedirectParams{
+				Redirect: &stripe.BillingPortalSessionCreateFlowDataAfterCompletionRedirectParams{
 					ReturnURL: stripe.String(s.appBaseURL + "/chat?billing=cancelled"),
 				},
 			},
-			SubscriptionCancel: &stripe.BillingPortalSessionFlowDataSubscriptionCancelParams{
+			SubscriptionCancel: &stripe.BillingPortalSessionCreateFlowDataSubscriptionCancelParams{
 				Subscription: stripe.String(subscription.StripeSubscriptionID),
 			},
 		},
@@ -433,20 +420,20 @@ func (s *Service) closeCustomerBilling(ctx context.Context, customer db.ListStri
 	// Collect all pages before expiring anything: mutations remove entries
 	// from the open-session list. A concurrent completion makes expiration
 	// fail, so deletion can retry and see the resulting subscription.
-	sessions := s.listCheckoutSessions(&stripe.CheckoutSessionListParams{
-		ListParams: stripe.ListParams{Context: ctx, Limit: stripe.Int64(100)},
+	sessions := s.listCheckoutSessions(ctx, &stripe.CheckoutSessionListParams{
+		ListParams: stripe.ListParams{Limit: stripe.Int64(100)},
 		Customer:   stripe.String(customerID),
 		Status:     stripe.String("open"),
 	})
 	var open []string
-	for sessions.Next() {
-		open = append(open, sessions.CheckoutSession().ID)
-	}
-	if err := sessions.Err(); err != nil {
-		if canSkipMissingCustomer(err, customer.HasLiveSubscription) {
-			return nil
+	for checkout, err := range sessions {
+		if err != nil {
+			if canSkipMissingCustomer(err, customer.HasLiveSubscription) {
+				return nil
+			}
+			return fmt.Errorf("list open stripe checkout sessions: %w", err)
 		}
-		return fmt.Errorf("list open stripe checkout sessions: %w", err)
+		open = append(open, checkout.ID)
 	}
 	for _, id := range open {
 		if err := s.expireCheckout(ctx, id); err != nil {
@@ -462,7 +449,7 @@ func (s *Service) closeCustomerBilling(ctx context.Context, customer db.ListStri
 		return err
 	}
 	for _, sub := range live {
-		if _, err := s.cancelSubscription(sub.ID, &stripe.SubscriptionCancelParams{Params: stripe.Params{Context: ctx}}); err != nil {
+		if _, err := s.cancelSubscription(ctx, sub.ID, nil); err != nil {
 			return fmt.Errorf("cancel stripe subscription: %w", err)
 		}
 	}
@@ -472,14 +459,16 @@ func (s *Service) closeCustomerBilling(ctx context.Context, customer db.ListStri
 // Include terminal subscriptions for trial eligibility, but never cancel them
 // again. Finish pagination before mutating any subscriptions.
 func (s *Service) customerSubscriptions(ctx context.Context, customerID string) (live []*stripe.Subscription, hasHistory bool, err error) {
-	subscriptions := s.listSubscriptions(&stripe.SubscriptionListParams{
-		ListParams: stripe.ListParams{Context: ctx, Limit: stripe.Int64(100)},
+	subscriptions := s.listSubscriptions(ctx, &stripe.SubscriptionListParams{
+		ListParams: stripe.ListParams{Limit: stripe.Int64(100)},
 		Customer:   stripe.String(customerID),
 		Status:     stripe.String("all"),
 	})
-	for subscriptions.Next() {
+	for sub, err := range subscriptions {
+		if err != nil {
+			return nil, false, fmt.Errorf("list stripe customer subscriptions: %w", err)
+		}
 		hasHistory = true
-		sub := subscriptions.Subscription()
 		if subscriptionEnded(string(sub.Status)) {
 			continue
 		}
@@ -487,9 +476,6 @@ func (s *Service) customerSubscriptions(ctx context.Context, customerID string) 
 			return nil, false, errors.New("stripe subscription did not include an id")
 		}
 		live = append(live, sub)
-	}
-	if err := subscriptions.Err(); err != nil {
-		return nil, false, fmt.Errorf("list stripe customer subscriptions: %w", err)
 	}
 	return live, hasHistory, nil
 }
@@ -637,8 +623,7 @@ func (s *Service) ensureStripeCustomer(ctx context.Context, store checkoutStore,
 		return "", fmt.Errorf("get stripe customer: %w", err)
 	}
 
-	params := &stripe.CustomerParams{
-		Params: stripe.Params{Context: ctx},
+	params := &stripe.CustomerCreateParams{
 		Metadata: map[string]string{
 			"fittrack_user_id": userID,
 		},
@@ -646,7 +631,7 @@ func (s *Service) ensureStripeCustomer(ctx context.Context, store checkoutStore,
 	// Retry against the same Stripe customer if checkout fails before the
 	// transaction can commit the mapping.
 	params.SetIdempotencyKey(fmt.Sprintf("fittrack-customer-%x", sha256.Sum256([]byte(userID))))
-	customer, err := s.createCustomer(params)
+	customer, err := s.createCustomer(ctx, params)
 	if err != nil {
 		return "", fmt.Errorf("create stripe customer: %w", err)
 	}

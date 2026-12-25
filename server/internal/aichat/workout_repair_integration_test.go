@@ -38,9 +38,9 @@ func TestExhaustedWorkoutRepairPreservesEditableDraftAndConversation(t *testing.
 	var rejectedAttempts atomic.Int32
 	var recoveryInHistory atomic.Bool
 	g := genkit.Init(ctx)
-	genkit.DefineModel(g, defaultModelName, &ai.ModelOptions{Supports: &ai.ModelSupports{
+	genkit.DefineModelAction(g, defaultModelName, &ai.ModelOptions{Supports: &ai.ModelSupports{
 		Output: []string{"text", "json"}, Constrained: ai.ConstrainedSupportAll, Multiturn: true, SystemRole: true, Tools: true,
-	}}, func(_ context.Context, req *ai.ModelRequest, _ ai.ModelStreamCallback) (*ai.ModelResponse, error) {
+	}}, func(_ context.Context, req *ai.ModelRequest, _ any, _ ai.ModelStreamCallback) (*ai.ModelResponse, error) {
 		message := req.Messages[len(req.Messages)-1]
 		var part *ai.Part
 		switch {
