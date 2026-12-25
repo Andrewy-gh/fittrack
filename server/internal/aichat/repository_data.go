@@ -147,19 +147,9 @@ func (r *repository) UpdateTrainingProfile(ctx context.Context, userID string, u
 		}
 		params.PrimaryGoal = optionalProfileText(&primary)
 	}
-	var err error
-	params.AvailableEquipment, err = optionalProfileStringArray(update.AvailableEquipment)
-	if err != nil {
-		return nil, fmt.Errorf("encode profile available equipment: %w", err)
-	}
-	params.AvoidedExercises, err = optionalProfileStringArray(update.AvoidedExercises)
-	if err != nil {
-		return nil, fmt.Errorf("encode profile avoided exercises: %w", err)
-	}
-	params.MovementLimitations, err = optionalProfileStringArray(update.MovementLimitations)
-	if err != nil {
-		return nil, fmt.Errorf("encode profile movement limitations: %w", err)
-	}
+	params.AvailableEquipment = optionalProfileStringArray(update.AvailableEquipment)
+	params.AvoidedExercises = optionalProfileStringArray(update.AvoidedExercises)
+	params.MovementLimitations = optionalProfileStringArray(update.MovementLimitations)
 
 	row, err := r.queries.UpsertUserTrainingProfileForChat(ctx, params)
 	if err != nil {
@@ -219,7 +209,7 @@ func (r *repository) ExerciseStats(ctx context.Context, userID string, exerciseN
 		return nil, err
 	}
 	stats.SessionCount = len(points)
-	stats.Trend = compactExerciseStatsTrend(points, maxExerciseStatsTrendPoints)
+	stats.Trend = compactExerciseStatsTrend(points)
 
 	recentSets, err := r.queries.GetLastSessionSetsForExerciseChat(ctx, db.GetLastSessionSetsForExerciseChatParams{
 		Timezone:   runDate(ctx, time.Now()).Location().String(),
@@ -269,16 +259,12 @@ func optionalProfileInt(value *int32) pgtype.Int4 {
 	return pgtype.Int4{Int32: *value, Valid: true}
 }
 
-func optionalProfileStringArray(value *[]string) ([]byte, error) {
+func optionalProfileStringArray(value *[]string) []byte {
 	if value == nil {
-		return nil, nil
+		return nil
 	}
-	cleaned := cleanProfileStringList(*value)
-	raw, err := json.Marshal(cleaned)
-	if err != nil {
-		return nil, err
-	}
-	return raw, nil
+	raw, _ := json.Marshal(cleanProfileStringList(*value))
+	return raw
 }
 
 func trainingProfileFromRow(row db.UserTrainingProfile) (*TrainingProfile, error) {
@@ -482,21 +468,18 @@ func mapExerciseMetricsAllRows(rows []db.GetExerciseMetricsHistoryRawAllRow) []e
 	return points
 }
 
-func compactExerciseStatsTrend(points []exerciseStatsTrendRow, maxPoints int) []ExerciseStatsTrendPoint {
-	if maxPoints <= 0 || len(points) == 0 {
+func compactExerciseStatsTrend(points []exerciseStatsTrendRow) []ExerciseStatsTrendPoint {
+	if len(points) == 0 {
 		return nil
 	}
-	if maxPoints == 1 {
-		return mapExerciseStatsTrendPoints(points[len(points)-1:])
-	}
-	if len(points) <= maxPoints {
+	if len(points) <= maxExerciseStatsTrendPoints {
 		return mapExerciseStatsTrendPoints(points)
 	}
 
-	compact := make([]exerciseStatsTrendRow, 0, maxPoints)
+	compact := make([]exerciseStatsTrendRow, 0, maxExerciseStatsTrendPoints)
 	lastIndex := len(points) - 1
-	for i := 0; i < maxPoints; i++ {
-		index := i * lastIndex / (maxPoints - 1)
+	for i := 0; i < maxExerciseStatsTrendPoints; i++ {
+		index := i * lastIndex / (maxExerciseStatsTrendPoints - 1)
 		compact = append(compact, points[index])
 	}
 	return mapExerciseStatsTrendPoints(compact)

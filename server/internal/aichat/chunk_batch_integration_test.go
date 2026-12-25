@@ -118,7 +118,7 @@ func TestChunkBatchDurability(t *testing.T) {
 						db.call(func() { _, err = r.StopRun(ctx, p.Conversation.ID, p.Run.ID, p.Run.UserID, now) })
 						require.NoError(t, err)
 					case "recovery interruption":
-						db.call(func() { err = r.InterruptRun(ctx, p, "", interruptionReasonStalePartial, now) })
+						db.call(func() { err = r.InterruptRun(ctx, p, interruptionReasonStalePartial, now) })
 						require.NoError(t, err)
 					}
 					return &StreamDone{}, nil
@@ -263,7 +263,7 @@ func TestInterruptLegacyTrimmedSnapshot(t *testing.T) {
 	ctx := context.Background()
 	_, err := r.AppendStreamChunk(ctx, p, "hello ", "hello", time.Now())
 	require.NoError(t, err)
-	require.NoError(t, r.InterruptRun(ctx, p, "hello", interruptionReasonStalePartial, time.Now()))
+	require.NoError(t, r.InterruptRun(ctx, p, interruptionReasonStalePartial, time.Now()))
 	saved, err := r.LoadPreparedRunForRecovery(ctx, p.Run.ID, p.Run.UserID)
 	require.NoError(t, err)
 	require.Equal(t, "hello ", saved.AssistantMessage.Content)

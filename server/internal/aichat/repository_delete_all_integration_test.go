@@ -19,9 +19,6 @@ func TestRepositoryDeleteAllConversations_OwnerScopedCompleteAndIdempotent(t *te
 		t.Skip("Skipping database-backed AI chat repository test in short mode")
 	}
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 
 	const userID = "aichat-delete-all-owner"
@@ -93,9 +90,6 @@ func TestRepositoryDeleteAllConversations_RollsBackStoppedRunsAndProvenanceOnDel
 		t.Skip("Skipping database-backed AI chat repository test in short mode")
 	}
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 
 	const userID = "aichat-delete-all-rollback"
@@ -140,9 +134,6 @@ func TestRepositoryDeleteAllConversations_SerializesWithActiveRunWriter(t *testi
 		t.Skip("Skipping database-backed AI chat repository test in short mode")
 	}
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 
 	const userID = "aichat-delete-all-active-run-race"
@@ -198,9 +189,6 @@ func TestRepositoryDeleteAllConversations_SerializesConcurrentConversationCreati
 		t.Skip("Skipping database-backed AI chat repository test in short mode")
 	}
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 
 	const userID = "aichat-delete-all-create-race"

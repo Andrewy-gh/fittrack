@@ -35,7 +35,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	modelName := getModelName()
+	modelName := config.LoadAIChat().GeminiModel()
 
 	ctx, cancel := context.WithTimeout(context.Background(), smokeTimeout)
 	defer cancel()
@@ -108,10 +108,6 @@ func configuredAPIKeyEnvVar() string {
 		return googleAPIKeyEnvVar
 	}
 	return ""
-}
-
-func getModelName() string {
-	return config.LoadAIChat().GeminiModel()
 }
 
 func formatRunError(err error, modelName string) string {

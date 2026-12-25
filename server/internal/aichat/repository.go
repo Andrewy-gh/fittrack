@@ -50,7 +50,7 @@ type Repository interface {
 	OwnsRunGeneration(ctx context.Context, run *ChatRun, owner runOwner) (bool, error)
 	HeartbeatRunGeneration(ctx context.Context, run *ChatRun, owner runOwner, now time.Time) (bool, error)
 	AppendStreamChunk(ctx context.Context, prepared *PreparedMessageStream, delta string, partialText string, updatedAt time.Time) (int32, error)
-	InterruptRun(ctx context.Context, prepared *PreparedMessageStream, partialText string, reason string, completedAt time.Time) error
+	InterruptRun(ctx context.Context, prepared *PreparedMessageStream, reason string, completedAt time.Time) error
 	SetRunModel(ctx context.Context, prepared *PreparedMessageStream, model string) error
 	CompleteRun(ctx context.Context, prepared *PreparedMessageStream, assistantText, tail string, workoutDraft *workout.CreateWorkoutRequest, completedAt time.Time) (*ChatMessage, *ChatRun, error)
 	FailRun(ctx context.Context, prepared *PreparedMessageStream, partialText string, failure error, completedAt time.Time) error

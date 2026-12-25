@@ -19,9 +19,6 @@ func TestRepositoryChatDataReader_FiltersByUserDateAndExercise(t *testing.T) {
 	}
 
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 
 	const userID = "aichat-data-reader-user"
@@ -135,9 +132,6 @@ func TestRepositoryChatDataReader_ResolveNamesAndSnapshotAreUserScoped(t *testin
 	}
 
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 
 	const userID = "aichat-data-reader-user"
@@ -186,9 +180,6 @@ func TestRepositoryChatDataReader_CapsWorkoutLimit(t *testing.T) {
 	}
 
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 
 	const userID = "aichat-data-reader-limit-user"
@@ -216,9 +207,6 @@ func TestRepositoryChatDataReader_ExerciseStatsAreUserScoped(t *testing.T) {
 	}
 
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 
 	const userID = "aichat-exercise-stats-user"
@@ -266,9 +254,6 @@ func TestRepositoryChatDataReader_LegacyBestAndRoundedTie(t *testing.T) {
 		t.Skip("database integration")
 	}
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		t.Fatal("database unavailable")
-	}
 	defer cleanup()
 	const owner = "aichat-legacy-numeric-user"
 	ctx := context.Background()
@@ -298,9 +283,6 @@ func TestRepositoryChatDataReader_TrainingProfileDecodesArrays(t *testing.T) {
 	}
 
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 
 	const userID = "aichat-profile-user"
@@ -343,9 +325,6 @@ func TestRepositoryChatDataReader_UpdateTrainingProfilePartialUpsert(t *testing.
 	}
 
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 
 	const userID = "aichat-profile-update-user"

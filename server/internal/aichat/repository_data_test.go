@@ -89,7 +89,7 @@ func TestCompactExerciseStatsTrendKeepsFirstAndLast(t *testing.T) {
 		})
 	}
 
-	compact := compactExerciseStatsTrend(points, 8)
+	compact := compactExerciseStatsTrend(points)
 
 	if len(compact) != 8 {
 		t.Fatalf("compact len = %d, want 8", len(compact))
@@ -99,13 +99,8 @@ func TestCompactExerciseStatsTrendKeepsFirstAndLast(t *testing.T) {
 	}
 }
 
-func TestCompactExerciseStatsTrendMaxPointsOneKeepsLast(t *testing.T) {
+func TestCompactExerciseStatsTrendKeepsSinglePoint(t *testing.T) {
 	points := []exerciseStatsTrendRow{
-		{
-			WorkoutID:       1,
-			WorkoutDay:      time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
-			SessionBestE1RM: 100,
-		},
 		{
 			WorkoutID:       2,
 			WorkoutDay:      time.Date(2026, 1, 12, 0, 0, 0, 0, time.UTC),
@@ -113,13 +108,13 @@ func TestCompactExerciseStatsTrendMaxPointsOneKeepsLast(t *testing.T) {
 		},
 	}
 
-	compact := compactExerciseStatsTrend(points, 1)
+	compact := compactExerciseStatsTrend(points)
 
 	if len(compact) != 1 {
 		t.Fatalf("compact len = %d, want 1", len(compact))
 	}
 	if compact[0].WorkoutID != 2 || compact[0].Date != "2026-01-12" {
-		t.Fatalf("compact[0] = %#v, want last point", compact[0])
+		t.Fatalf("compact[0] = %#v, want the single input point", compact[0])
 	}
 }
 

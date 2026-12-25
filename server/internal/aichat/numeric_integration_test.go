@@ -18,9 +18,6 @@ func TestSaveDraftRejectsUnrepresentableSetAtomically(t *testing.T) {
 		t.Skip("database integration")
 	}
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		t.Fatal("database unavailable")
-	}
 	defer cleanup()
 	ctx := context.Background()
 	const owner = "aichat-numeric-user"

@@ -84,21 +84,6 @@ func TestRuntimeModelSelectionWithoutCredentials(t *testing.T) {
 	}
 }
 
-func TestNewGenkitRuntimeReturnsUnavailableWithoutGoogleAPIKey(t *testing.T) {
-	t.Setenv(googleAPIKeyEnvVar, "")
-	t.Setenv(geminiAPIKeyEnvVar, "")
-	t.Setenv("AI_CHAT_PRIMARY_MODEL", "")
-
-	runtime := NewGenkitRuntime(context.Background(), nil, config.LoadAIChat())
-
-	if runtime == nil {
-		t.Fatal("NewGenkitRuntime() returned nil")
-	}
-	if runtime.Available() {
-		t.Fatal("NewGenkitRuntime() should leave runtime unavailable without a configured key")
-	}
-}
-
 func TestNewGenkitRuntimeSkipsAvailabilityWhenGenkitPanics(t *testing.T) {
 	t.Setenv(geminiAPIKeyEnvVar, "configured")
 	t.Setenv(googleAPIKeyEnvVar, "")

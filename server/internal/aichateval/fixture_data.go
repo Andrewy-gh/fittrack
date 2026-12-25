@@ -202,7 +202,7 @@ func (r *fixtureChatDataReader) ExerciseStats(ctx context.Context, userID string
 		return points[i].Date < points[j].Date
 	})
 	stats.SessionCount = len(points)
-	stats.Trend = compactFixtureTrend(points, 8)
+	stats.Trend = points
 	if stats.SessionCount == 0 {
 		stats.Message = fmt.Sprintf("No working-set stats were found for %s.", exerciseName)
 	}
@@ -262,18 +262,6 @@ func parseFixtureSet(set string) (float64, int, bool) {
 		return 0, 0, false
 	}
 	return weight, reps, true
-}
-
-func compactFixtureTrend(points []aichat.ExerciseStatsTrendPoint, maxPoints int) []aichat.ExerciseStatsTrendPoint {
-	if len(points) <= maxPoints {
-		return points
-	}
-	compact := make([]aichat.ExerciseStatsTrendPoint, 0, maxPoints)
-	lastIndex := len(points) - 1
-	for i := 0; i < maxPoints; i++ {
-		compact = append(compact, points[i*lastIndex/(maxPoints-1)])
-	}
-	return compact
 }
 
 func fixtureWorkout(date string, focus string, notes string, exercises ...aichat.ChatExerciseView) aichat.ChatWorkoutView {

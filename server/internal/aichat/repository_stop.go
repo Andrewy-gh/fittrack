@@ -2,12 +2,10 @@ package aichat
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -51,7 +49,7 @@ func (r *repository) StopRun(ctx context.Context, conversationID, runID int32, u
 		return nil, err
 	}
 	sequence, err := qtx.GetLatestAIChatStreamChunkSequence(ctx, db.GetLatestAIChatStreamChunkSequenceParams{RunID: runID, UserID: userID})
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	if err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {

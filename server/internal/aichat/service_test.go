@@ -62,42 +62,6 @@ func (m *mockRepository) ListDraftLoggedWeights(ctx context.Context, userID stri
 	return weights, args.Error(1)
 }
 
-func (m *mockRepository) ListWorkoutsWithSets(ctx context.Context, userID string, filter WorkoutHistoryFilter) ([]ChatWorkoutView, error) {
-	args := m.Called(ctx, userID, filter)
-	workouts, _ := args.Get(0).([]ChatWorkoutView)
-	return workouts, args.Error(1)
-}
-
-func (m *mockRepository) ResolveExerciseNames(ctx context.Context, userID string, query string) ([]string, error) {
-	args := m.Called(ctx, userID, query)
-	names, _ := args.Get(0).([]string)
-	return names, args.Error(1)
-}
-
-func (m *mockRepository) TrainingSnapshot(ctx context.Context, userID string) (*TrainingSnapshot, error) {
-	args := m.Called(ctx, userID)
-	snapshot, _ := args.Get(0).(*TrainingSnapshot)
-	return snapshot, args.Error(1)
-}
-
-func (m *mockRepository) TrainingProfile(ctx context.Context, userID string) (*TrainingProfile, error) {
-	args := m.Called(ctx, userID)
-	profile, _ := args.Get(0).(*TrainingProfile)
-	return profile, args.Error(1)
-}
-
-func (m *mockRepository) UpdateTrainingProfile(ctx context.Context, userID string, update TrainingProfileUpdate) (*TrainingProfile, error) {
-	args := m.Called(ctx, userID, update)
-	profile, _ := args.Get(0).(*TrainingProfile)
-	return profile, args.Error(1)
-}
-
-func (m *mockRepository) ExerciseStats(ctx context.Context, userID string, exerciseName string, window string) (*ExerciseStatsView, error) {
-	args := m.Called(ctx, userID, exerciseName, window)
-	stats, _ := args.Get(0).(*ExerciseStatsView)
-	return stats, args.Error(1)
-}
-
 func (m *mockRepository) GetConversation(ctx context.Context, conversationID int32, userID string) (*Conversation, error) {
 	args := m.Called(ctx, conversationID, userID)
 	conversation, _ := args.Get(0).(*Conversation)
@@ -132,12 +96,6 @@ func (m *mockRepository) LoadPreparedRunForResume(ctx context.Context, conversat
 	args := m.Called(ctx, conversationID, runID, userID, afterSequence)
 	prepared, _ := args.Get(0).(*PreparedResumeStream)
 	return prepared, args.Error(1)
-}
-
-func (m *mockRepository) PrepareResume(ctx context.Context, conversationID, runID int32, userID string, afterSequence int32) (*PreparedResumeStream, error) {
-	args := m.Called(ctx, conversationID, runID, userID, afterSequence)
-	p, _ := args.Get(0).(*PreparedResumeStream)
-	return p, args.Error(1)
 }
 
 func (m *mockRepository) PollStream(ctx context.Context, conversationID, runID int32, userID string, afterSequence int32) (*ChatRun, []StreamChunk, error) {
@@ -177,8 +135,8 @@ func (m *mockRepository) AppendStreamChunk(ctx context.Context, prepared *Prepar
 	return args.Get(0).(int32), args.Error(1)
 }
 
-func (m *mockRepository) InterruptRun(ctx context.Context, prepared *PreparedMessageStream, partialText string, reason string, completedAt time.Time) error {
-	args := m.Called(ctx, prepared, partialText, reason, completedAt)
+func (m *mockRepository) InterruptRun(ctx context.Context, prepared *PreparedMessageStream, reason string, completedAt time.Time) error {
+	args := m.Called(ctx, prepared, reason, completedAt)
 	return args.Error(0)
 }
 
@@ -886,12 +844,11 @@ func TestServiceRecoverStreamingRun_InterruptsStalePartialRun(t *testing.T) {
 		content  string
 		sequence int32
 		attempts int32
-		wantText string
 	}{
-		{name: "text and chunks", content: "partial answer", sequence: 1, wantText: "partial answer"},
-		{name: "text without chunks", content: "  partial answer  ", wantText: "partial answer"},
+		{name: "text and chunks", content: "partial answer", sequence: 1},
+		{name: "text without chunks", content: "  partial answer  "},
 		{name: "chunks without text", sequence: 1},
-		{name: "partial output before exhausted attempts", content: "partial answer", attempts: maxGenerationAttempts, wantText: "partial answer"},
+		{name: "partial output before exhausted attempts", content: "partial answer", attempts: maxGenerationAttempts},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -928,7 +885,7 @@ func TestServiceRecoverStreamingRun_InterruptsStalePartialRun(t *testing.T) {
 
 			runtime.On("Available").Return(true).Once()
 			repo.On("LoadPreparedRunForRecovery", mock.Anything, int32(51), "user-123").Return(prepared, nil).Once()
-			repo.On("InterruptRun", mock.Anything, prepared, tc.wantText, interruptionReasonStalePartial, mock.AnythingOfType("time.Time")).Return(nil).Once()
+			repo.On("InterruptRun", mock.Anything, prepared, interruptionReasonStalePartial, mock.AnythingOfType("time.Time")).Return(nil).Once()
 
 			err := service.RecoverStreamingRun(context.Background(), RunRecoveryRequest{
 				ConversationID: 41,
@@ -978,7 +935,7 @@ func TestServiceRecoverStreamingRun_InterruptsRunWhenGenerationAttemptsExhausted
 
 	runtime.On("Available").Return(true).Once()
 	repo.On("LoadPreparedRunForRecovery", mock.Anything, int32(51), "user-123").Return(prepared, nil).Once()
-	repo.On("InterruptRun", mock.Anything, prepared, "", interruptionReasonAttemptsExhausted, mock.AnythingOfType("time.Time")).Return(nil).Once()
+	repo.On("InterruptRun", mock.Anything, prepared, interruptionReasonAttemptsExhausted, mock.AnythingOfType("time.Time")).Return(nil).Once()
 
 	err := service.RecoverStreamingRun(context.Background(), RunRecoveryRequest{
 		ConversationID: 41,

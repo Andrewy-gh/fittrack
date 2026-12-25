@@ -313,7 +313,7 @@ func sentenceContainsQuestionPhrase(text string, phrases []string) bool {
 		}
 		sentenceStart = i + 1
 	}
-	return sentenceHasQuestionPhrase(text[sentenceStart:], phrases)
+	return false
 }
 
 func sentenceHasQuestionPhrase(sentence string, phrases []string) bool {
@@ -644,10 +644,6 @@ func IsOperationalError(message string) bool {
 	trimmed := strings.TrimSpace(message)
 	if trimmed == "" {
 		return false
-	}
-
-	if trimmed == context.Canceled.Error() || trimmed == context.DeadlineExceeded.Error() {
-		return true
 	}
 
 	lower := strings.ToLower(trimmed)

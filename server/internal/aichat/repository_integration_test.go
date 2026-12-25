@@ -31,9 +31,6 @@ func TestRepositoryRunTimezoneSurvivesRecovery(t *testing.T) {
 		t.Skip("database integration")
 	}
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		t.Fatal("database unavailable")
-	}
 	defer cleanup()
 	const userID = "aichat-zone-recovery"
 	seedAIChatRepositoryTestUser(t, pool, userID)
@@ -64,9 +61,6 @@ func TestRepositoryCompleteRun_PersistsWorkoutDraftJSONB(t *testing.T) {
 	}
 
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 
 	const userID = "aichat-complete-run-user"
@@ -134,9 +128,6 @@ func TestRepositoryStopRun_SerializesWithConcurrentCompletion(t *testing.T) {
 	}
 
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 
 	const (
@@ -231,9 +222,6 @@ func TestRepositoryPrepareMessageStream_AllowsNextPromptWhenStopFinishesStaleCle
 	}
 
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 
 	const (
@@ -393,9 +381,6 @@ func TestRepositoryInterruptRun_RequiresLoadedGenerationSnapshot(t *testing.T) {
 	}
 
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 
 	const userID = "aichat-interrupt-snapshot-user"
@@ -432,7 +417,7 @@ func TestRepositoryInterruptRun_RequiresLoadedGenerationSnapshot(t *testing.T) {
 	`, renewedLease, heartbeatAt, prepared.Run.ID, userID)
 	require.NoError(t, err)
 
-	err = repo.InterruptRun(ctx, prepared, "partial", interruptionReasonStalePartial, claimAt.Add(10*time.Second))
+	err = repo.InterruptRun(ctx, prepared, interruptionReasonStalePartial, claimAt.Add(10*time.Second))
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, pgx.ErrNoRows), "expected stale interrupt to miss the renewed run, got %v", err)
 
@@ -463,9 +448,6 @@ func TestRepositoryCompleteRun_PersistsWorkoutDraftWithNullByteText(t *testing.T
 	}
 
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 
 	const userID = "aichat-complete-run-null-byte-draft-user"
@@ -511,9 +493,6 @@ func TestRepositorySaveLatestWorkoutDraft_ConcurrentCallsCreateOneWorkout(t *tes
 	}
 
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 
 	const userID = "aichat-save-draft-race-user"
@@ -600,9 +579,6 @@ func TestRepositoryListConversations_OrdersByRecentActivityAndScopesToUser(t *te
 	}
 
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 
 	const userID = "aichat-list-conversations-user"
@@ -650,9 +626,6 @@ func TestRepositoryDeleteConversation_CascadesAndRejectsActiveRun(t *testing.T) 
 	}
 
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 
 	const userID = "aichat-delete-conversation-user"
@@ -726,9 +699,6 @@ func TestRepositoryPrepareMessageStream_TrialCapAllowsTwoStartsAndBlocksThird(t 
 	}
 
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 
 	const userID = "aichat-trial-cap-user"
@@ -769,9 +739,6 @@ func TestRepositoryPrepareMessageStream_DoesNotConsumeTrialPromptWhenStartFails(
 	}
 
 	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
-	if pool == nil {
-		return
-	}
 	defer cleanup()
 
 	const userID = "aichat-trial-failed-start-user"
@@ -921,7 +888,7 @@ func TestRunFailureTrialCharge(t *testing.T) {
 				err = repo.FailRun(ctx, p, "", ErrGenerationTimeout, now)
 				want = 1
 			case "interrupted":
-				err = repo.InterruptRun(ctx, p, "", "lease expired", now)
+				err = repo.InterruptRun(ctx, p, "lease expired", now)
 				want = 1
 			}
 			require.NoError(t, err)
