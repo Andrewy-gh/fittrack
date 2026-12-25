@@ -11,6 +11,12 @@ on:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
+concurrency:
+  # A newer push to the same PR makes this run's result irrelevant. Calls from
+  # Fly Deploy get a unique group here; that workflow handles its own cancellation.
+  group: authenticated-e2e-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   required-check:
     name: Require authenticated E2E
