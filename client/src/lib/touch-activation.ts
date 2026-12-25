@@ -56,9 +56,15 @@ function consumePendingTouchClick(target: HTMLElement) {
   return true;
 }
 
+function readNumberAttribute(target: HTMLElement, name: string) {
+  const value = target.getAttribute(name);
+  // Number(null) is 0, which would pass for a real coordinate or timestamp.
+  return value === null ? Number.NaN : Number(value);
+}
+
 function readTouchStart(target: HTMLElement) {
-  const startX = Number(target.getAttribute(TOUCH_START_X_ATTR));
-  const startY = Number(target.getAttribute(TOUCH_START_Y_ATTR));
+  const startX = readNumberAttribute(target, TOUCH_START_X_ATTR);
+  const startY = readNumberAttribute(target, TOUCH_START_Y_ATTR);
 
   if (!Number.isFinite(startX) || !Number.isFinite(startY)) {
     return null;
@@ -85,8 +91,9 @@ export function hasRecentTouchActivation(
     return false;
   }
 
-  const lastTouchActivation = Number(
-    target.getAttribute(RECENT_TOUCH_ACTIVATION_ATTR),
+  const lastTouchActivation = readNumberAttribute(
+    target,
+    RECENT_TOUCH_ACTIVATION_ATTR,
   );
 
   return (

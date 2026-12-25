@@ -88,6 +88,23 @@ describe("touch activation helpers", () => {
     );
   });
 
+  it("does not treat a canceled touch near the top-left corner as a tap", () => {
+    const element = document.createElement("div");
+
+    beginTouchTapTracking(element, createTouchEvent(3, 4));
+    cancelTouchTapTracking(element);
+
+    expect(finishTouchTapTracking(element, createTouchEvent(3, 4))).toBe(false);
+  });
+
+  it("allows an early click on an element that was never touched", () => {
+    const { clickSpy, element } = createTouchTarget("button");
+
+    dispatchClick(element, 500);
+
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+  });
+
   it("tracks recent touch activation windows", () => {
     const element = document.createElement("div");
 
