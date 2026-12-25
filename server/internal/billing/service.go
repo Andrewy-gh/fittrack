@@ -35,6 +35,7 @@ type Service struct {
 	trialPromptCap        int32
 	createCustomer        func(*stripe.CustomerParams) (*stripe.Customer, error)
 	createCheckoutSession func(*stripe.CheckoutSessionParams) (*stripe.CheckoutSession, error)
+	expireCheckoutSession func(string, *stripe.CheckoutSessionExpireParams) (*stripe.CheckoutSession, error)
 	listCheckoutSessions  func(*stripe.CheckoutSessionListParams) *session.Iter
 	listSubscriptions     func(*stripe.SubscriptionListParams) *stripesubscription.Iter
 	createPortalSession   func(*stripe.BillingPortalSessionParams) (*stripe.BillingPortalSession, error)
@@ -68,6 +69,7 @@ func NewService(logger *slog.Logger, repo Repository, stripeSecretKey string, we
 		trialPromptCap:        int32(trialPromptCap),
 		createCustomer:        customers.New,
 		createCheckoutSession: checkoutSessions.New,
+		expireCheckoutSession: checkoutSessions.Expire,
 		listCheckoutSessions:  checkoutSessions.List,
 		listSubscriptions:     subscriptions.List,
 		createPortalSession:   portalSessions.New,
@@ -91,7 +93,7 @@ func (s *Service) CreateCheckoutSession(ctx context.Context) (*CheckoutSessionRe
 	}
 
 	var checkout *CheckoutSessionResponse
-	err = s.repo.WithCheckoutLock(ctx, userID, func(ctx context.Context, store checkoutStore) error {
+	err = s.repo.WithCheckoutLock(ctx, userID, func(ctx context.Context, store checkoutStore, _ pgx.Tx) error {
 		var err error
 		checkout, err = s.createCheckout(ctx, store, userID)
 		return err
@@ -103,41 +105,63 @@ func (s *Service) CreateCheckoutSession(ctx context.Context) (*CheckoutSessionRe
 }
 
 func (s *Service) createCheckout(ctx context.Context, store checkoutStore, userID string) (*CheckoutSessionResponse, error) {
+	// Local history follows the account even if its Stripe customer changes.
+	current, err := store.GetCurrentSubscriptionByUserID(ctx, userID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("get account subscription history: %w", err)
+	}
+	hasHistory := err == nil
+	unfinished := hasHistory && current.Status == subscriptionStatusIncomplete
+	if hasHistory && !unfinished && !subscriptionEnded(current.Status) {
+		return nil, ErrBillingSubscriptionExists
+	}
 	customerID, err := s.ensureStripeCustomer(ctx, store, userID)
 	if err != nil {
 		return nil, err
 	}
 
-	// The local table retains canceled subscriptions and covers account history
-	// even if the Stripe customer mapping has changed.
-	_, err = store.GetCurrentSubscriptionByUserID(ctx, userID)
-	eligible := false
+	latest, err := s.retainLatestCheckout(ctx, customerID, userID)
+	if err != nil {
+		return nil, err
+	}
+	// List after sessions: a just-completed checkout can already have a
+	// subscription even if its webhook hasn't arrived. Check every page.
+	live, stripeHistory, err := s.customerSubscriptions(ctx, customerID)
+	if err != nil {
+		return nil, err
+	}
+	if unfinished || len(live) > 0 {
+		// Checkout can wait on a bank confirmation after creating an incomplete
+		// subscription. Its open page is the only place to finish that payment.
+		for _, sub := range live {
+			if sub.Status != stripe.SubscriptionStatusIncomplete {
+				return nil, ErrBillingSubscriptionExists
+			}
+		}
+		if latest == nil || latest.Status != stripe.CheckoutSessionStatusOpen || strings.TrimSpace(latest.URL) == "" {
+			return nil, ErrBillingSubscriptionExists
+		}
+		return &CheckoutSessionResponse{URL: latest.URL}, nil
+	}
+
+	eligible := !hasHistory && !stripeHistory && (latest == nil || latest.Status != stripe.CheckoutSessionStatusComplete)
 	var previousCheckoutID string
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		latest, err := s.findLatestCheckout(ctx, customerID, userID)
-		if err != nil {
-			return nil, err
-		}
-		// Check Stripe after looking for an open checkout: a session that just
-		// completed might no longer be open but will have a subscription, even
-		// if its webhook has not arrived. Listing all statuses includes canceled.
-		hasHistory, err := s.customerHasSubscriptionHistory(ctx, customerID, "")
-		if err != nil {
-			return nil, err
-		}
-		eligible = !hasHistory && (latest == nil || latest.Status != stripe.CheckoutSessionStatusComplete)
-		if latest != nil {
-			if eligible && latest.Status == stripe.CheckoutSessionStatusOpen {
+	if latest != nil {
+		previousCheckoutID = latest.ID
+		if latest.Status == stripe.CheckoutSessionStatusOpen {
+			// Unmarked legacy sessions may offer a trial. Never reuse one for
+			// a paid resubscription or change a trial retry's original params.
+			trialSession := latest.Metadata["checkout_type"] != "paid"
+			if trialSession == eligible {
 				if strings.TrimSpace(latest.URL) == "" {
 					return nil, errors.New("open stripe checkout session did not include a hosted url")
 				}
 				return &CheckoutSessionResponse{URL: latest.URL}, nil
 			}
-			previousCheckoutID = latest.ID
+			if err := s.expireCheckout(ctx, latest.ID); err != nil {
+				return nil, err
+			}
 		}
-	case err != nil:
-		return nil, fmt.Errorf("get account subscription history: %w", err)
 	}
 
 	params := &stripe.CheckoutSessionParams{
@@ -166,14 +190,17 @@ func (s *Service) createCheckout(ctx context.Context, store checkoutStore, userI
 		},
 	}
 
+	kind := "paid"
 	if eligible {
+		kind = "trial"
 		params.SubscriptionData.TrialPeriodDays = stripe.Int64(7)
-		// If Stripe is still processing an earlier POST, the list may not show
-		// it yet. Reuse the same key until the latest session changes; an
-		// expired session naturally gives the next attempt a new key.
-		attempt := fmt.Sprintf("%q:%q:%q", customerID, previousCheckoutID, s.premiumPriceID)
-		params.SetIdempotencyKey(fmt.Sprintf("fittrack-trial-checkout-%x", sha256.Sum256([]byte(attempt))))
+	} else {
+		params.Metadata["checkout_type"] = kind
 	}
+	// A timed-out POST can still succeed before its session is visible in
+	// the list. Rotate the key only when a new attempt is needed.
+	attempt := fmt.Sprintf("%q:%q:%q", customerID, previousCheckoutID, s.premiumPriceID)
+	params.SetIdempotencyKey(fmt.Sprintf("fittrack-%s-checkout-%x", kind, sha256.Sum256([]byte(attempt))))
 	checkoutSession, err := s.createCheckoutSession(params)
 	if err != nil {
 		return nil, fmt.Errorf("create stripe checkout session: %w", err)
@@ -187,39 +214,56 @@ func (s *Service) createCheckout(ctx context.Context, store checkoutStore, userI
 
 // Stripe lists Checkout Sessions newest first. Include expired sessions so a
 // replacement for an abandoned session gets a different idempotency key.
-func (s *Service) findLatestCheckout(ctx context.Context, customerID, userID string) (*stripe.CheckoutSession, error) {
+func (s *Service) retainLatestCheckout(ctx context.Context, customerID, userID string) (*stripe.CheckoutSession, error) {
 	sessions := s.listCheckoutSessions(&stripe.CheckoutSessionListParams{
-		ListParams: stripe.ListParams{Context: ctx},
+		ListParams: stripe.ListParams{Context: ctx, Limit: stripe.Int64(100)},
 		Customer:   stripe.String(customerID),
 	})
+	var latest *stripe.CheckoutSession
 	for sessions.Next() {
 		checkout := sessions.CheckoutSession()
-		if checkout.Mode == stripe.CheckoutSessionModeSubscription &&
-			checkout.ClientReferenceID == userID && checkout.Metadata["feature_key"] == FeatureKeyAIChatbot {
-			if strings.TrimSpace(checkout.ID) == "" {
-				return nil, errors.New("listed stripe checkout session did not include an id")
+		if checkout.Mode != stripe.CheckoutSessionModeSubscription ||
+			checkout.ClientReferenceID != userID || checkout.Metadata["feature_key"] != FeatureKeyAIChatbot {
+			continue
+		}
+		if strings.TrimSpace(checkout.ID) == "" {
+			return nil, errors.New("listed stripe checkout session did not include an id")
+		}
+		if latest == nil {
+			latest = checkout
+		} else if checkout.Status == stripe.CheckoutSessionStatusOpen {
+			// Older URLs issued before paid retries were serialized can still be payable.
+			if err := s.expireCheckout(ctx, checkout.ID); err != nil {
+				return nil, err
 			}
-			return checkout, nil
 		}
 	}
 	if err := sessions.Err(); err != nil {
 		return nil, fmt.Errorf("list stripe checkout sessions: %w", err)
 	}
-	return nil, nil
+	return latest, nil
+}
+
+func (s *Service) expireCheckout(ctx context.Context, id string) error {
+	if strings.TrimSpace(id) == "" {
+		return errors.New("open stripe checkout session did not include an id")
+	}
+	_, err := s.expireCheckoutSession(id, &stripe.CheckoutSessionExpireParams{Params: stripe.Params{Context: ctx}})
+	if err != nil {
+		return fmt.Errorf("expire stripe checkout session: %w", err)
+	}
+	return nil
 }
 
 func (s *Service) customerHasSubscriptionHistory(ctx context.Context, customerID, excludeSubscriptionID string) (bool, error) {
-	limit := int64(1)
-	if excludeSubscriptionID != "" {
-		limit = 2 // A webhook can see its own subscription in the list.
-	}
+	// A webhook can see its own subscription in the list.
 	subscriptions := s.listSubscriptions(&stripe.SubscriptionListParams{
-		ListParams: stripe.ListParams{Context: ctx, Limit: stripe.Int64(limit)},
+		ListParams: stripe.ListParams{Context: ctx, Limit: stripe.Int64(2)},
 		Customer:   stripe.String(customerID),
 		Status:     stripe.String("all"),
 	})
 	for subscriptions.Next() {
-		if excludeSubscriptionID == "" || subscriptions.Subscription().ID != excludeSubscriptionID {
+		if subscriptions.Subscription().ID != excludeSubscriptionID {
 			return true, nil
 		}
 	}
@@ -345,32 +389,107 @@ func (s *Service) CurrentStatus(ctx context.Context) (*StatusResponse, error) {
 	return resp, nil
 }
 
-func (s *Service) CancelCurrentSubscriptionImmediately(ctx context.Context) error {
+// WithBillingClosed keeps checkout excluded until the local deletion commits.
+// Re-read Stripe on every attempt so a partial failure can be retried safely.
+func (s *Service) WithBillingClosed(ctx context.Context, deleteLocal func(context.Context, pgx.Tx) error) error {
 	userID, err := currentUserID(ctx)
 	if err != nil {
 		return err
 	}
+	return s.repo.WithCheckoutLock(ctx, userID, func(ctx context.Context, store checkoutStore, tx pgx.Tx) error {
+		// A later webhook can replace the mapping while an earlier customer
+		// still has a subscription. Check each recorded customer once.
+		customers, err := store.ListStripeCustomersForDeletion(ctx, userID)
+		if err != nil {
+			return fmt.Errorf("list stripe customers for deletion: %w", err)
+		}
+		for _, customer := range customers {
+			if err := s.closeCustomerBilling(ctx, customer); err != nil {
+				return err
+			}
+		}
+		return deleteLocal(ctx, tx)
+	})
+}
 
-	subscription, err := s.repo.GetCurrentSubscriptionByUserID(ctx, userID)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return nil
-	case err != nil:
-		return fmt.Errorf("get current billing subscription: %w", err)
-	}
+// A customer invisible to this key may still be billing elsewhere. Only
+// tolerate this specific list error if no local subscription could still bill.
+func canSkipMissingCustomer(err error, hasLiveSubscription bool) bool {
+	var stripeErr *stripe.Error
+	return !hasLiveSubscription && errors.As(err, &stripeErr) &&
+		stripeErr.Code == stripe.ErrorCodeResourceMissing && stripeErr.Param == "customer"
+}
 
-	if !statusCanBeCanceledImmediately(subscription.Status) {
-		return nil
-	}
-	if strings.TrimSpace(s.stripeSecretKey) == "" {
+func (s *Service) closeCustomerBilling(ctx context.Context, customer db.ListStripeCustomersForDeletionRow) error {
+	customerID := customer.StripeCustomerID
+	if s.stripeSecretKey == "" {
 		return ErrBillingNotConfigured
 	}
+	if strings.TrimSpace(customerID) == "" {
+		return ErrBillingCustomerMissing
+	}
+	// Collect all pages before expiring anything: mutations remove entries
+	// from the open-session list. A concurrent completion makes expiration
+	// fail, so deletion can retry and see the resulting subscription.
+	sessions := s.listCheckoutSessions(&stripe.CheckoutSessionListParams{
+		ListParams: stripe.ListParams{Context: ctx, Limit: stripe.Int64(100)},
+		Customer:   stripe.String(customerID),
+		Status:     stripe.String("open"),
+	})
+	var open []string
+	for sessions.Next() {
+		open = append(open, sessions.CheckoutSession().ID)
+	}
+	if err := sessions.Err(); err != nil {
+		if canSkipMissingCustomer(err, customer.HasLiveSubscription) {
+			return nil
+		}
+		return fmt.Errorf("list open stripe checkout sessions: %w", err)
+	}
+	for _, id := range open {
+		if err := s.expireCheckout(ctx, id); err != nil {
+			return err
+		}
+	}
 
-	_, err = s.cancelSubscription(subscription.StripeSubscriptionID, &stripe.SubscriptionCancelParams{})
+	live, _, err := s.customerSubscriptions(ctx, customerID)
 	if err != nil {
-		return fmt.Errorf("cancel stripe subscription: %w", err)
+		if canSkipMissingCustomer(err, customer.HasLiveSubscription) {
+			return nil
+		}
+		return err
+	}
+	for _, sub := range live {
+		if _, err := s.cancelSubscription(sub.ID, &stripe.SubscriptionCancelParams{Params: stripe.Params{Context: ctx}}); err != nil {
+			return fmt.Errorf("cancel stripe subscription: %w", err)
+		}
 	}
 	return nil
+}
+
+// Include terminal subscriptions for trial eligibility, but never cancel them
+// again. Finish pagination before mutating any subscriptions.
+func (s *Service) customerSubscriptions(ctx context.Context, customerID string) (live []*stripe.Subscription, hasHistory bool, err error) {
+	subscriptions := s.listSubscriptions(&stripe.SubscriptionListParams{
+		ListParams: stripe.ListParams{Context: ctx, Limit: stripe.Int64(100)},
+		Customer:   stripe.String(customerID),
+		Status:     stripe.String("all"),
+	})
+	for subscriptions.Next() {
+		hasHistory = true
+		sub := subscriptions.Subscription()
+		if subscriptionEnded(string(sub.Status)) {
+			continue
+		}
+		if strings.TrimSpace(sub.ID) == "" {
+			return nil, false, errors.New("stripe subscription did not include an id")
+		}
+		live = append(live, sub)
+	}
+	if err := subscriptions.Err(); err != nil {
+		return nil, false, fmt.Errorf("list stripe customer subscriptions: %w", err)
+	}
+	return live, hasHistory, nil
 }
 
 func (s *Service) HandleWebhook(ctx context.Context, payload []byte, signatureHeader string) error {

@@ -177,6 +177,8 @@ func (h *Handler) writeServiceError(w http.ResponseWriter, r *http.Request, err 
 		response.ErrorJSON(w, r, h.logger, http.StatusNotFound, "billing customer was not found", nil)
 	case errors.Is(err, ErrBillingSubscriptionMissing):
 		response.ErrorJSON(w, r, h.logger, http.StatusNotFound, "billing subscription was not found", nil)
+	case errors.Is(err, ErrBillingSubscriptionExists):
+		response.ErrorJSON(w, r, h.logger, http.StatusConflict, "You already have a subscription. Manage your plan in billing.", nil)
 	case errors.Is(err, ErrBillingSubscriptionNotCancelable):
 		response.ErrorJSON(w, r, h.logger, http.StatusConflict, "billing subscription cannot be canceled", nil)
 	default:

@@ -16,7 +16,7 @@ import (
 type Repository interface {
 	checkoutStore
 	webhookWrites
-	WithCheckoutLock(ctx context.Context, userID string, create func(context.Context, checkoutStore) error) error
+	WithCheckoutLock(ctx context.Context, userID string, run func(context.Context, checkoutStore, pgx.Tx) error) error
 	GetTrialPromptUsage(ctx context.Context, userID string, stripeSubscriptionID string) (db.AiChatTrialPromptUsage, error)
 	NeedsStripeTrialHistory(ctx context.Context, eventID string, snapshot StripeSubscriptionSnapshot) (bool, error)
 	// ProcessWebhookEvent reports whether this delivery claimed and committed the event.
@@ -24,6 +24,7 @@ type Repository interface {
 }
 
 type checkoutStore interface {
+	ListStripeCustomersForDeletion(ctx context.Context, userID string) ([]db.ListStripeCustomersForDeletionRow, error)
 	GetStripeCustomerByUserID(ctx context.Context, userID string) (db.StripeCustomers, error)
 	UpsertStripeCustomer(ctx context.Context, userID string, stripeCustomerID string) (db.StripeCustomers, error)
 	GetCurrentSubscriptionByUserID(ctx context.Context, userID string) (db.StripeSubscriptions, error)
@@ -56,10 +57,9 @@ func (r *repository) beginBillingWrite(ctx context.Context) (pgx.Tx, error) {
 	return r.pool.BeginTx(ctx, pgx.TxOptions{})
 }
 
-// WithCheckoutLock keeps two requests for one account from issuing competing
-// trial URLs, including across API instances. Stripe owns the open session, so
-// this lock need not live beyond the request or require another table.
-func (r *repository) WithCheckoutLock(ctx context.Context, userID string, create func(context.Context, checkoutStore) error) error {
+// Serialize checkout and account deletion across API instances. The delete
+// uses this transaction so a waiting checkout sees the committed deletion.
+func (r *repository) WithCheckoutLock(ctx context.Context, userID string, run func(context.Context, checkoutStore, pgx.Tx) error) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
@@ -76,13 +76,25 @@ func (r *repository) WithCheckoutLock(ctx context.Context, userID string, create
 	}
 
 	scoped := &repository{logger: r.logger, queries: r.queries.WithTx(tx), pool: r.pool, tx: tx}
-	if err := create(ctx, scoped); err != nil {
+	if _, err := scoped.queries.GetUserByUserID(ctx, userID); errors.Is(err, pgx.ErrNoRows) {
+		return ErrBillingAccountDeleted
+	} else if err != nil {
+		return fmt.Errorf("check billing account: %w", err)
+	}
+	if err := run(ctx, scoped, tx); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit stripe checkout transaction: %w", err)
 	}
 	return nil
+}
+
+func (r *repository) ListStripeCustomersForDeletion(ctx context.Context, userID string) ([]db.ListStripeCustomersForDeletionRow, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	return r.queries.ListStripeCustomersForDeletion(ctx, userID)
 }
 
 func (r *repository) GetStripeCustomerByUserID(ctx context.Context, userID string) (db.StripeCustomers, error) {

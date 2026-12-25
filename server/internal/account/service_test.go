@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -18,7 +19,7 @@ type stubRepository struct {
 	deletedUserID string
 }
 
-func (s *stubRepository) DeleteUser(ctx context.Context, userID string) error {
+func (s *stubRepository) DeleteUser(ctx context.Context, userID string, tx pgx.Tx) error {
 	s.deleteCalled = true
 	s.deletedUserID = userID
 	return s.deleteErr
@@ -29,9 +30,12 @@ type stubBillingCanceler struct {
 	called bool
 }
 
-func (s *stubBillingCanceler) CancelCurrentSubscriptionImmediately(ctx context.Context) error {
+func (s *stubBillingCanceler) WithBillingClosed(ctx context.Context, deleteLocal func(context.Context, pgx.Tx) error) error {
 	s.called = true
-	return s.err
+	if s.err != nil {
+		return s.err
+	}
+	return deleteLocal(ctx, nil)
 }
 
 func TestServiceDeleteCurrentUser_CancelsSubscriptionImmediatelyBeforeDeleting(t *testing.T) {

@@ -16,6 +16,7 @@ import {
   mockRefetchBillingStatus,
   mockRefetchFeatureAccess,
   mockSearch,
+  mockShowErrorToast,
   resetChatRouteMocks,
 } from "../test/chat-page-test-utils";
 
@@ -283,6 +284,64 @@ describe("ChatRouteComponent", () => {
       ),
     ).toBeDisabled();
   });
+
+  it.each(["stale tab", "incomplete", "paused"])(
+    "opens the existing billing portal for %s",
+    async (status) => {
+      const user = userEvent.setup();
+      const conflict = {
+        status: 409,
+        message: "You already have a subscription.",
+      };
+      mockCreateBillingCheckoutSession.mockRejectedValue(conflict);
+      mockBillingQueryResult.value = {
+        data: {
+          feature_key: "ai_chatbot",
+          has_access: false,
+          subscription:
+            status === "stale tab"
+              ? undefined
+              : {
+                  stripe_subscription_id: "sub_existing",
+                  status,
+                  cancellation_scheduled: false,
+                },
+        },
+        isLoading: false,
+        isPending: false,
+        refetch: mockRefetchBillingStatus,
+      };
+      mockFeatureAccessQueryResult.value = {
+        data: [],
+        isLoading: false,
+        isPending: false,
+        refetch: mockRefetchFeatureAccess,
+      };
+      mockGetConversation.mockResolvedValue(conversationDetail([]));
+
+      render(<ChatRouteComponent />);
+      if (status !== "paused") {
+        await user.click(
+          await screen.findByRole("button", {
+            name:
+              status === "incomplete" ? "Finish Checkout" : "Start 7-day trial",
+          }),
+        );
+        await waitFor(() => expect(mockShowErrorToast).toHaveBeenCalled());
+        expect(mockRefetchBillingStatus).toHaveBeenCalled();
+        expect(mockRefetchFeatureAccess).toHaveBeenCalled();
+      } else {
+        await user.click(
+          await screen.findByRole("button", { name: "Manage plan" }),
+        );
+        expect(mockCreateBillingCheckoutSession).not.toHaveBeenCalled();
+      }
+      await waitFor(() =>
+        expect(mockRedirectToBillingPortal).toHaveBeenCalled(),
+      );
+      expect(mockRedirectToBillingCheckout).not.toHaveBeenCalled();
+    },
+  );
 
   it("keeps the trial CTA hidden while feature access is still loading", async () => {
     mockBillingQueryResult.value = {

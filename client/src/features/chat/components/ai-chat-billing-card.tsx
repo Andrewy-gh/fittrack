@@ -46,6 +46,7 @@ const checkoutBlockedStatuses = new Set<BillingSubscriptionStatus>([
 const billingPortalStatuses = new Set<BillingSubscriptionStatus>([
   "past_due",
   "unpaid",
+  "paused",
 ]);
 
 const planManagementStatuses = new Set<BillingSubscriptionStatus>([
@@ -446,6 +447,8 @@ function blockedStatusMessage(status?: BillingSubscriptionStatus): string {
       return "AI chat is blocked because the subscription is canceled.";
     case "incomplete":
       return "AI chat is blocked until Checkout is completed.";
+    case "paused":
+      return "Your subscription is paused. Review your plan in billing.";
     case "incomplete_expired":
       return "AI chat is blocked because the Checkout session expired.";
     default:
