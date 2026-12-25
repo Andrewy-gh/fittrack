@@ -63,7 +63,7 @@
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "date-fns": "^4.4.0",
-    "lucide-react": "^0.525.0",
+    "lucide-react": "^1.94.0",
     "react": "19.3.1",
     "react-day-picker": "10.0.3",
     "react-dom": "19.3.1",
