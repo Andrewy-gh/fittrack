@@ -8,7 +8,7 @@ RUN bun install --frozen-lockfile --ignore-scripts
 COPY --link client .
 RUN bun run build
 
-FROM golang:1.26.12-alpine AS server-build
+FROM golang:1.27.5-alpine AS server-build
 WORKDIR /app
 COPY --link server .
 # Keep modules and compiled packages between builds; the builder may drop them.

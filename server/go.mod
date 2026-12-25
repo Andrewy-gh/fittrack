@@ -1,6 +1,6 @@
 module github.com/Andrewy-gh/fittrack/server
 
-go 1.26.12
+go 1.27.5
 
 require (
 	github.com/SherClockHolmes/webpush-go v1.4.0

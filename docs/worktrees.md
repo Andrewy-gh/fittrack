@@ -105,7 +105,7 @@ these commands from that worktree's root in PowerShell 7:
 
 ```powershell
 $env:WORKTREE_RUNTIME = "$HOME\go\bin\worktree-runtime.exe"
-$env:GOTOOLCHAIN = 'go1.26.12'
+$env:GOTOOLCHAIN = 'go1.27.5'
 $oldGobin = $env:GOBIN
 try {
   $env:GOBIN = Join-Path $PWD.Path '.worktree\bin'
@@ -136,7 +136,7 @@ For a provisioned PG17 worktree, run from its root in PowerShell:
 ```powershell
 $env:WORKTREE_RUNTIME = "$HOME\go\bin\worktree-runtime.exe"
 $env:WORKTREE_PROFILE = (Resolve-Path .worktree/pg17-profile.json).Path
-$env:GOTOOLCHAIN = 'go1.26.12'
+$env:GOTOOLCHAIN = 'go1.27.5'
 # Only when the dedicated container is stopped:
 docker --host npipe:////./pipe/docker_engine start ((Get-Content $env:WORKTREE_PROFILE -Raw | ConvertFrom-Json).environment.FITTRACK_LOCAL_POSTGRES_CONTAINER)
 node scripts/worktree.ts doctor --mode dev --major 17 --json
@@ -251,7 +251,7 @@ FitTrack retains policy and actual native/DB integration coverage.
 
 ## Prerequisites and version gate
 
-- Node **24.22.1**, Go **1.26.12**, Bun **1.4.5**, Goose **v3.24.3**.
+- Node **24.22.1**, Go **1.27.5**, Bun **1.4.5**, Goose **v3.24.3**.
 - A separately built/installed **worktree-runtime protocol 1** native executable,
   available on PATH or selected with `WORKTREE_RUNTIME`. Its Go source, OS tests
   and install lifecycle live outside this repository. Build from that tool's
