@@ -615,7 +615,9 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
   function start(e: Effort, targetIndex = position) {
     const now = Date.now();
     const c = clock ?? { origin: now, phase: { type: "ready" } };
-    const start = elapsed(c, now) + (e.kind === "carry" && lead ? 5 : 0);
+    const opened = elapsed(c, now);
+    if (opened > maxSeconds) return;
+    const start = opened + (e.kind === "carry" && lead ? 5 : 0);
     change({
       ...c,
       phase: {
@@ -942,7 +944,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
                   size="icon"
                   variant="ghost"
                   aria-label={"Time set " + (i + 1)}
-                  disabled={timer.saving || paused}
+                  disabled={timer.saving || paused || time > maxSeconds}
                   onClick={() => start(fromSet(set), i)}
                 >
                   <Timer />
