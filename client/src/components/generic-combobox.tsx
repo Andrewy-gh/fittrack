@@ -101,11 +101,9 @@ function GenericList<T extends { name: string }>({
   createError?: string;
 }) {
   function handleSelect(option: T) {
-    if (onChange) {
-      onChange(option);
-      setOpen(false);
-      setQuery("");
-    }
+    onChange(option);
+    setOpen(false);
+    setQuery("");
   }
 
   function handleCreate() {

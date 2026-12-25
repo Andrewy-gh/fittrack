@@ -12,25 +12,8 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { LogOut, Sun, Moon, Settings } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import React from "react";
 import { useTheme } from "@/components/theme-provider";
 import type { ApplicationUser } from "@/lib/application-user";
-
-// Simple Typography component since we don't have one from shadcn
-const Typography: React.FC<{
-  children: React.ReactNode;
-  className?: string;
-  variant?: "secondary";
-}> = ({ children, className = "", variant }) => {
-  const baseClasses = "text-sm";
-  const variantClasses = variant === "secondary" ? "text-gray-500" : "";
-
-  return (
-    <span className={`${baseClasses} ${variantClasses} ${className}`}>
-      {children}
-    </span>
-  );
-};
 
 export function CustomUserButton({ user }: { user: ApplicationUser }) {
   const { theme, setTheme } = useTheme();
@@ -83,15 +66,12 @@ export function CustomUserButton({ user }: { user: ApplicationUser }) {
               </AvatarFallback>
             </Avatar>
             <div className="flex flex-col">
-              <Typography className="max-w-40 truncate">
+              <span className="text-sm max-w-40 truncate">
                 {user.displayName}
-              </Typography>
-              <Typography
-                variant="secondary"
-                className="max-w-40 truncate"
-              >
+              </span>
+              <span className="text-sm text-gray-500 max-w-40 truncate">
                 {user.primaryEmail}
-              </Typography>
+              </span>
             </div>
           </div>
         </DropdownMenuLabel>
@@ -105,7 +85,9 @@ export function CustomUserButton({ user }: { user: ApplicationUser }) {
             ) : (
               <Sun {...iconProps} />
             )}
-            <Typography>{theme === "light" ? "Dark" : "Light"}</Typography>
+            <span className="text-sm">
+              {theme === "light" ? "Dark" : "Light"}
+            </span>
           </div>
         </DropdownMenuItem>
 
@@ -115,7 +97,7 @@ export function CustomUserButton({ user }: { user: ApplicationUser }) {
             className="flex gap-2 items-center"
           >
             <Settings {...iconProps} />
-            <Typography>Settings</Typography>
+            <span className="text-sm">Settings</span>
           </Link>
         </DropdownMenuItem>
 
@@ -123,9 +105,9 @@ export function CustomUserButton({ user }: { user: ApplicationUser }) {
         <DropdownMenuItem onClick={() => signOutWithReminders(user)}>
           <div className="flex gap-2 items-center">
             <LogOut {...iconProps} />
-            <Typography>
+            <span className="text-sm">
               {user.localDev ? "Exit local E2E session" : "Sign out"}
-            </Typography>
+            </span>
           </div>
         </DropdownMenuItem>
       </DropdownMenuContent>

@@ -1,7 +1,6 @@
 import type {
   AIChatMessage,
   AIChatTelemetryEvent,
-  AIChatTelemetryStage,
 } from "@/features/chat/api/ai-chat";
 
 type SubmittedPrompt = {
@@ -55,9 +54,6 @@ export function classifyRecoveryOutcome({
   if (status === "completed" || status === "stopped") {
     return "recovered_completed";
   }
-  if (status === "failed") {
-    return "recovered_failed";
-  }
 
   return "recovered_failed";
 }
@@ -73,10 +69,6 @@ export function isRecoveryTimeoutError(error: unknown): boolean {
   return (
     error instanceof Error && error.message.includes(recoveryTimeoutMessage)
   );
-}
-
-export function terminalStreamStage(): AIChatTelemetryStage {
-  return "terminal";
 }
 
 function findRecoveredAssistantStatus(

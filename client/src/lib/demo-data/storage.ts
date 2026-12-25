@@ -1,7 +1,5 @@
+import type { StoredExercise, StoredSet, StoredWorkout } from "./types";
 import type {
-  StoredExercise,
-  StoredSet,
-  StoredWorkout,
   WorkoutWorkoutResponse,
   WorkoutWorkoutDetailResponse,
   ExerciseExerciseResponse,
@@ -9,7 +7,7 @@ import type {
   ExerciseExerciseDetailResponse,
   ExerciseExerciseWithSetsResponse,
   ExerciseRecentSetsResponse,
-} from "./types";
+} from "@/client";
 import { STORAGE_KEYS, DEMO_USER_ID } from "./types";
 import { timingSchema } from "@/features/workouts/utils/timing";
 import { WorkoutDateIntentSchema } from "@/features/workouts/utils/workout-day";

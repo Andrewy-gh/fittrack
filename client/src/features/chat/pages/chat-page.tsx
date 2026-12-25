@@ -203,12 +203,11 @@ export function ChatPage({
   const currentUserId = userId;
 
   const hasChatAccess = billingAccess.hasChatAccess;
-  const isComposerDisabled =
-    isSubmitting || billingAccess.isCheckingAccess || !hasChatAccess;
+  const isComposerDisabled = isSubmitting || !hasChatAccess;
   const showBillingAccessPanel = billingAccess.accessState !== "ready";
 
   function handleNewChat() {
-    if (!hasChatAccess || billingAccess.isCheckingAccess) {
+    if (!hasChatAccess) {
       return;
     }
 
@@ -324,10 +323,6 @@ export function ChatPage({
       }
     }
     void navigate({ to: "/workouts/new", search: { lunaDraft: id } });
-  }
-
-  async function handleSaveWorkoutDraft() {
-    await saveLatestWorkoutDraft();
   }
 
   function handleOpenSavedWorkout(workoutId: number) {
@@ -457,10 +452,7 @@ export function ChatPage({
 
       {/* Symmetric gutter (history rail width + 2rem, see --spacing-chat-gutter)
           keeps the reading column centered in the viewport and clear of the rail. */}
-      <div
-        data-testid="chat-page-layout"
-        className="w-full px-4 lg:px-chat-gutter"
-      >
+      <div className="w-full px-4 lg:px-chat-gutter">
         <ChatHistoryEntry
           historyState={historyState}
           isCollapsed={historyEntry.isCollapsed}
@@ -474,14 +466,11 @@ export function ChatPage({
             hasChatAccess ? handleDeleteConversation : undefined
           }
           onNewChat={handleNewChat}
-          isNewChatDisabled={billingAccess.isCheckingAccess || !hasChatAccess}
+          isNewChatDisabled={!hasChatAccess}
           mobileTriggerRef={mobileHistoryTriggerRef}
         />
 
-        <div
-          data-testid="chat-main-pane"
-          className="mx-auto w-full min-w-0 max-w-3xl"
-        >
+        <div className="mx-auto w-full min-w-0 max-w-3xl">
           {conversationId === null && historyEntry.error ? (
             <div className="flex flex-col gap-4">
               <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
@@ -492,10 +481,7 @@ export function ChatPage({
           ) : showEmptyState ? (
             emptyState
           ) : (
-            <div
-              data-testid="chat-conversation-body"
-              className="flex flex-col gap-6 pt-4"
-            >
+            <div className="flex flex-col gap-6 pt-4">
               {loadError ? (
                 <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
                   {loadError}
@@ -528,11 +514,7 @@ export function ChatPage({
                           );
                         }
                       }}
-                      onSaveWorkoutDraft={() => {
-                        if (latestWorkoutDraft) {
-                          void handleSaveWorkoutDraft();
-                        }
-                      }}
+                      onSaveWorkoutDraft={saveLatestWorkoutDraft}
                       workoutDraftSaveState={workoutDraftSaveState}
                     />
                   ))}
@@ -543,7 +525,7 @@ export function ChatPage({
                 <ChatWorkoutDraftCard
                   draft={latestWorkoutDraft}
                   saveState={workoutDraftSaveState}
-                  onSave={() => void handleSaveWorkoutDraft()}
+                  onSave={saveLatestWorkoutDraft}
                   onEdit={() => handleEditInWorkoutForm(latestWorkoutDraft)}
                 />
               ) : null}
@@ -722,7 +704,6 @@ function getWorkoutDraftSaveState({
 
   return {
     status: "savedWithWorkout",
-    workoutId: savedWorkoutId,
     onOpenSavedWorkout: () => onOpenSavedWorkout(savedWorkoutId),
   };
 }

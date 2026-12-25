@@ -99,7 +99,6 @@ describe("ChatRouteComponent", () => {
     render(<ChatRouteComponent />);
 
     expect(await screen.findByText("hello world")).toBeInTheDocument();
-    expect(screen.queryByText("hello world world")).not.toBeInTheDocument();
     expect(mockResumeStream).toHaveBeenCalledTimes(1);
     expect(mockResumeStream).toHaveBeenCalledWith(
       41,

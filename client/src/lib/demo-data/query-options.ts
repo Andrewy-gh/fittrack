@@ -11,7 +11,7 @@ import type {
   WorkoutCreateWorkoutHttpBody,
   WorkoutUpdateWorkoutRequest,
   ResponseSuccessResponse,
-} from "./types";
+} from "@/client";
 import { buildDemoContributionData } from "@/lib/demo-data/contribution-data";
 import {
   getAllExercises,

@@ -34,10 +34,12 @@ export type ConversationRequestResult =
 export type ConversationResumeResult =
   | { readonly kind: "cancelled" }
   | { readonly kind: "failed"; readonly error: ChatRequestFailure }
-  | { readonly kind: "not-needed"; readonly detail: AIChatConversationDetail }
   | {
       readonly kind: "finished";
-      readonly reload: ConversationRequestResult;
+      readonly reload: Exclude<
+        ConversationRequestResult,
+        { kind: "cancelled" }
+      >;
       readonly stream:
         | {
             readonly kind: "terminal";

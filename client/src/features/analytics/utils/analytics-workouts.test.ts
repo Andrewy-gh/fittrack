@@ -5,16 +5,10 @@ import {
   getWorkoutSummary,
 } from "@/features/analytics/utils/analytics-workouts";
 
-function contributionDays(
-  days: WorkoutContributionDataResponse["days"],
-): WorkoutContributionDataResponse["days"] {
-  return days;
-}
-
 describe("analytics workout helpers", () => {
   it("builds workout volume buckets for focus-filtered chart ranges", () => {
     const today = new Date(2026, 2, 23, 12); // March 23 at local noon.
-    const days = contributionDays([
+    const days: WorkoutContributionDataResponse["days"] = [
       {
         date: "2026-03-21",
         count: 3,
@@ -54,7 +48,7 @@ describe("analytics workout helpers", () => {
           },
         ],
       },
-    ]);
+    ];
 
     expect(buildWorkoutVolumeChartData(days, "W", "Push", today)).toEqual([
       {
@@ -109,7 +103,7 @@ describe("analytics workout helpers", () => {
   });
 
   it("adds focus types to all-focus daily workout volume buckets", () => {
-    const days = contributionDays([
+    const days: WorkoutContributionDataResponse["days"] = [
       {
         date: "2026-03-21",
         count: 7,
@@ -142,7 +136,7 @@ describe("analytics workout helpers", () => {
           },
         ],
       },
-    ]);
+    ];
 
     expect(
       buildWorkoutVolumeChartData(
@@ -177,7 +171,7 @@ describe("analytics workout helpers", () => {
   });
 
   it("omits focus types from weekly and monthly volume buckets", () => {
-    const days = contributionDays([
+    const days: WorkoutContributionDataResponse["days"] = [
       {
         date: "2026-03-16",
         count: 3,
@@ -217,7 +211,7 @@ describe("analytics workout helpers", () => {
           },
         ],
       },
-    ]);
+    ];
 
     expect(
       buildWorkoutVolumeChartData(
@@ -278,7 +272,7 @@ describe("analytics workout helpers", () => {
 
   it("builds a continuous yearly timeline back to the first workout month", () => {
     const chartData = buildWorkoutVolumeChartData(
-      contributionDays([
+      [
         {
           date: "2024-01-15",
           count: 1,
@@ -292,7 +286,7 @@ describe("analytics workout helpers", () => {
             },
           ],
         },
-      ]),
+      ],
       "Y",
       undefined,
       new Date("2026-04-05T12:00:00.000Z"),
@@ -309,7 +303,7 @@ describe("analytics workout helpers", () => {
   });
 
   it("starts bounded-range timelines at the first workout while keeping their default visible spans", () => {
-    const days = contributionDays([
+    const days: WorkoutContributionDataResponse["days"] = [
       {
         date: "2025-01-15",
         count: 1,
@@ -323,7 +317,7 @@ describe("analytics workout helpers", () => {
           },
         ],
       },
-    ]);
+    ];
     const today = new Date("2026-04-05T12:00:00.000Z");
 
     expect(
@@ -338,7 +332,7 @@ describe("analytics workout helpers", () => {
   });
 
   it("starts the yearly timeline at the first workout month for recent and filtered data", () => {
-    const days = contributionDays([
+    const days: WorkoutContributionDataResponse["days"] = [
       {
         date: "2026-03-15",
         count: 1,
@@ -365,7 +359,7 @@ describe("analytics workout helpers", () => {
           },
         ],
       },
-    ]);
+    ];
     const today = new Date("2026-04-05T12:00:00.000Z");
 
     expect(

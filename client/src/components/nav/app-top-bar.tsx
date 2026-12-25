@@ -52,14 +52,13 @@ function MobileNavigation({
         align="end"
         onCloseAutoFocus={() => setMenuActive(false)}
       >
-        {navItems.map(({ to, label, search }) => (
+        {navItems.map(({ to, label }) => (
           <DropdownMenuItem
             key={to}
             asChild
           >
             <Link
               to={to}
-              search={search}
               aria-current={isActivePath(pathname, to) ? "page" : undefined}
             >
               {label}
@@ -99,14 +98,13 @@ export function AppTopBar({ user }: AppTopBarProps) {
         aria-label="Primary navigation"
         className="hidden flex-wrap items-center gap-1 md:flex"
       >
-        {navItems.map(({ to, label, search }) => {
+        {navItems.map(({ to, label }) => {
           const active = isActivePath(pathname, to);
 
           return (
             <Link
               key={to}
               to={to}
-              search={search}
               aria-current={active ? "page" : undefined}
               className={cn(
                 "rounded-md px-3 py-2 text-sm font-medium transition-colors",

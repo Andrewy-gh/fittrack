@@ -52,7 +52,6 @@ export function AnalyticsPage({
 
   return (
     <AnalyticsDashboard
-      isLoadingExercises={false}
       exercises={exercises}
       selectedExerciseId={selectedExerciseId}
       onSelectExercise={(id) =>

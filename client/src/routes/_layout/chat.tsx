@@ -58,11 +58,7 @@ function normalizeConversationSearchValue(value: unknown): string | undefined {
     return trimmed ? trimmed : undefined;
   }
 
-  if (
-    typeof value === "number" &&
-    Number.isInteger(value) &&
-    Number.isFinite(value)
-  ) {
+  if (typeof value === "number" && Number.isInteger(value)) {
     return String(value);
   }
 

@@ -9,7 +9,6 @@ export function ChatTypingIndicator({ className }: ChatTypingIndicatorProps) {
     <span
       role="status"
       aria-label="Assistant is typing"
-      data-testid="chat-typing-indicator"
       className={cn("inline-flex items-center gap-1 align-middle", className)}
     >
       {[0, 1, 2].map((dot) => (

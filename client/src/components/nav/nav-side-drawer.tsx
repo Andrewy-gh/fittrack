@@ -1,7 +1,7 @@
 import type { ApplicationUser } from "@/lib/application-user";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Menu, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Drawer,
@@ -18,10 +18,9 @@ import { cn } from "@/lib/utils";
 
 interface NavSideDrawerProps {
   user: ApplicationUser | null;
-  children?: ReactNode;
 }
 
-export function NavSideDrawer({ user, children }: NavSideDrawerProps) {
+export function NavSideDrawer({ user }: NavSideDrawerProps) {
   const [open, setOpen] = useState(false);
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
@@ -34,15 +33,13 @@ export function NavSideDrawer({ user, children }: NavSideDrawerProps) {
       direction="left"
     >
       <DrawerTrigger asChild>
-        {children ?? (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Open navigation menu"
-          >
-            <Menu className="h-5 w-5" />
-          </Button>
-        )}
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Open navigation menu"
+        >
+          <Menu className="h-5 w-5" />
+        </Button>
       </DrawerTrigger>
 
       <DrawerContent className="h-full max-w-[280px] p-0">
@@ -67,7 +64,7 @@ export function NavSideDrawer({ user, children }: NavSideDrawerProps) {
           aria-label="Main navigation"
           className="flex flex-col p-3"
         >
-          {navItems.map(({ to, label, icon: Icon, search }) => {
+          {navItems.map(({ to, label, icon: Icon }) => {
             const active = isActivePath(pathname, to);
 
             return (
@@ -77,7 +74,6 @@ export function NavSideDrawer({ user, children }: NavSideDrawerProps) {
               >
                 <Link
                   to={to}
-                  search={search}
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors",

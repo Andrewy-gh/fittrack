@@ -60,7 +60,6 @@ export function AppBottomBar({ user }: AppBottomBarProps) {
           ? "border-b bg-background pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
           : "pointer-events-none fixed inset-x-0 bottom-0 z-50 px-4"
       }
-      data-app-bottom-bar={keyboardVisible ? undefined : true}
       style={
         keyboardVisible
           ? undefined
@@ -76,14 +75,13 @@ export function AppBottomBar({ user }: AppBottomBarProps) {
           !keyboardVisible && (compact ? "w-[84%] py-1" : "w-full py-1.5"),
         )}
       >
-        {navItems.map(({ to, label, icon: Icon, search }) => {
+        {navItems.map(({ to, label, icon: Icon }) => {
           const active = isActivePath(pathname, to);
 
           return (
             <Link
               key={to}
               to={to}
-              search={search}
               aria-current={active ? "page" : undefined}
               aria-label={label}
               title={label}

@@ -12,7 +12,6 @@ export type ChatWorkoutDraftSaveState =
   | { readonly status: "saved" }
   | {
       readonly status: "savedWithWorkout";
-      readonly workoutId: number;
       readonly onOpenSavedWorkout: () => void;
     };
 
