@@ -9,17 +9,9 @@ import {
   type Readiness,
 } from "@/features/workouts/utils/recommendation-context";
 
-class RecommendationRequestFailed extends Error {
-  readonly _tag = "RecommendationRequestFailed" as const;
-
-  constructor() {
-    super("We couldn’t load your exercise suggestion. Please try again.");
-  }
-}
-
 type Outcome<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: RecommendationRequestFailed };
+  | { readonly ok: false };
 
 /** Network boundary used by exercise guidance and its behavioral tests. */
 export type RecommendationApi = {
@@ -43,9 +35,9 @@ export const recommendationApi: RecommendationApi = {
       const parsed = v.safeParse(recommendationSchema, response.data);
       return parsed.success
         ? { ok: true, value: parsed.output }
-        : { ok: false, error: new RecommendationRequestFailed() };
+        : { ok: false };
     } catch {
-      return { ok: false, error: new RecommendationRequestFailed() };
+      return { ok: false };
     }
   },
 };

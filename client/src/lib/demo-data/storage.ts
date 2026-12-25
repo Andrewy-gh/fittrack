@@ -83,55 +83,15 @@ const StoredSetSchema = v.object({
   created_at: v.string(),
 });
 
+const StoredExercisesSchema = v.array(StoredExerciseSchema);
+const StoredWorkoutsSchema = v.array(StoredWorkoutSchema);
+const StoredSetsSchema = v.array(StoredSetSchema);
+
 function parseWithSchema<
   TSchema extends v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>,
 >(schema: TSchema, input: unknown): v.InferOutput<TSchema> | null {
   const result = v.safeParse(schema, input);
   return result.success ? result.output : null;
-}
-
-function parseStoredExercise(input: unknown): StoredExercise | null {
-  return parseWithSchema(StoredExerciseSchema, input);
-}
-
-function parseStoredWorkout(input: unknown): StoredWorkout | null {
-  return parseWithSchema(StoredWorkoutSchema, input);
-}
-
-function parseStoredSet(input: unknown): StoredSet | null {
-  return parseWithSchema(StoredSetSchema, input);
-}
-
-function parseArray<T>(
-  input: unknown,
-  parseItem: StorageParser<T>,
-): T[] | null {
-  if (!Array.isArray(input)) {
-    return null;
-  }
-
-  const items: T[] = [];
-  for (const itemInput of input) {
-    const item = parseItem(itemInput);
-    if (item === null) {
-      return null;
-    }
-    items.push(item);
-  }
-
-  return items;
-}
-
-function parseStoredExercises(input: unknown): StoredExercise[] | null {
-  return parseArray(input, parseStoredExercise);
-}
-
-function parseStoredWorkouts(input: unknown): StoredWorkout[] | null {
-  return parseArray(input, parseStoredWorkout);
-}
-
-function parseStoredSets(input: unknown): StoredSet[] | null {
-  return parseArray(input, parseStoredSet);
 }
 
 function getFromStorage<T>(
@@ -153,15 +113,21 @@ function getFromStorage<T>(
 }
 
 function getStoredExercises(): StoredExercise[] {
-  return getFromStorage(STORAGE_KEYS.EXERCISES, [], parseStoredExercises);
+  return getFromStorage(STORAGE_KEYS.EXERCISES, [], (input) =>
+    parseWithSchema(StoredExercisesSchema, input),
+  );
 }
 
 function getStoredWorkouts(): StoredWorkout[] {
-  return getFromStorage(STORAGE_KEYS.WORKOUTS, [], parseStoredWorkouts);
+  return getFromStorage(STORAGE_KEYS.WORKOUTS, [], (input) =>
+    parseWithSchema(StoredWorkoutsSchema, input),
+  );
 }
 
 function getStoredSets(): StoredSet[] {
-  return getFromStorage(STORAGE_KEYS.SETS, [], parseStoredSets);
+  return getFromStorage(STORAGE_KEYS.SETS, [], (input) =>
+    parseWithSchema(StoredSetsSchema, input),
+  );
 }
 
 function setInStorage<T>(key: string, value: T): void {
@@ -535,7 +501,6 @@ export function getAllWorkoutsForContribution(): DemoContributionWorkout[] {
     return {
       id: workout.id,
       date: workout.date,
-      durationSeconds: workout.durationSeconds,
       dateIntent: workout.dateIntent,
       workout_focus: workout.workout_focus,
       volume: workingSets.reduce(

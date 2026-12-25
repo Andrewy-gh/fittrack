@@ -1,7 +1,11 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
-function ExerciseContextCard({ goalSummary }: { goalSummary: string | null }) {
+export function ExerciseContextPanel({
+  goalSummary,
+}: {
+  goalSummary: string | null;
+}) {
   if (!goalSummary) {
     return null;
   }
@@ -21,12 +25,4 @@ function ExerciseContextCard({ goalSummary }: { goalSummary: string | null }) {
       </CardContent>
     </Card>
   );
-}
-
-export function ExerciseContextPanel({
-  goalSummary,
-}: {
-  goalSummary: string | null;
-}) {
-  return <ExerciseContextCard goalSummary={goalSummary} />;
 }

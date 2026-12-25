@@ -88,8 +88,6 @@ function GoalCard({ scope, exerciseId, exerciseName, sync }: Props) {
     ReturnType<typeof validateExerciseGoalFields>
   >({ weight: undefined, reps: undefined, frequency: undefined });
   const opener = useRef<HTMLButtonElement>(null);
-  const [revision, setRevision] = useState(0);
-  void revision;
   const localSummary = getExerciseGoalSummary(scope, lookup);
   const summary = sync?.target ? targetSummary(sync.target) : localSummary;
   const version = useRef(0);
@@ -284,7 +282,6 @@ function GoalCard({ scope, exerciseId, exerciseName, sync }: Props) {
                 frequency,
               });
               if (result === "ok") {
-                setRevision((value) => value + 1);
                 setEdit(null);
                 setMessage("");
               } else {

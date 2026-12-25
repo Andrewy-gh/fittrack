@@ -71,15 +71,6 @@ export function useExerciseReorder<T extends object>(exercises: T[]) {
     setDraftEntries(createEntries(exercises));
   }, [draftEntries, exercises, isReorderMode]);
 
-  useEffect(() => {
-    if (canReorder) {
-      return;
-    }
-
-    setIsReorderMode(false);
-    setDraftEntries(createEntries(exercises));
-  }, [canReorder, exercises]);
-
   const displayEntries = isReorderMode
     ? draftEntries
     : createEntries(exercises);

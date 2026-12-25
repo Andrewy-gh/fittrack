@@ -220,11 +220,12 @@ export const patchDemoExercisesByIdMutation = (): UseMutationOptions<
   },
 });
 
-export const deleteDemoExercisesByIdMutation = (): UseMutationOptions<
+export const deleteDemoExercisesByIdMutationWithMeta = (): UseMutationOptions<
   void,
   Error,
   { path: { id: number } }
 > => ({
+  meta: { skipGlobalErrorHandler: true },
   mutationFn: async ({ path: { id } }) => {
     await startDemoRequest(100);
     const success = deleteExercise(id);
@@ -240,16 +241,6 @@ export const deleteDemoExercisesByIdMutation = (): UseMutationOptions<
       queryKey: getDemoExercisesByIdQueryKey(id),
     });
   },
-});
-
-// Delete mutation without automatic error toasts (for manual error handling)
-export const deleteDemoExercisesByIdMutationWithMeta = (): UseMutationOptions<
-  void,
-  Error,
-  { path: { id: number } }
-> => ({
-  ...deleteDemoExercisesByIdMutation(),
-  meta: { skipGlobalErrorHandler: true },
 });
 
 // ===========================
@@ -300,11 +291,12 @@ export const putDemoWorkoutsByIdMutation = (): UseMutationOptions<
   },
 });
 
-export const deleteDemoWorkoutsByIdMutation = (): UseMutationOptions<
+export const deleteDemoWorkoutsByIdMutationWithMeta = (): UseMutationOptions<
   void,
   Error,
   { path: { id: number } }
 > => ({
+  meta: { skipGlobalErrorHandler: true },
   mutationFn: async ({ path: { id } }) => {
     await startDemoRequest(100);
     const success = deleteWorkout(id);
@@ -321,14 +313,4 @@ export const deleteDemoWorkoutsByIdMutation = (): UseMutationOptions<
     });
     invalidateDemoWorkoutAnalyticsQueries();
   },
-});
-
-// Delete mutation without automatic error toasts (for manual error handling)
-export const deleteDemoWorkoutsByIdMutationWithMeta = (): UseMutationOptions<
-  void,
-  Error,
-  { path: { id: number } }
-> => ({
-  ...deleteDemoWorkoutsByIdMutation(),
-  meta: { skipGlobalErrorHandler: true },
 });

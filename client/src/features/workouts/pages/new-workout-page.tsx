@@ -13,7 +13,6 @@ import {
 } from "@/lib/local-storage";
 import { type DbExercise } from "@/features/exercises/api/exercises";
 import { toast } from "sonner";
-import { formatWeight } from "@/lib/utils";
 import {
   ErrorBoundary,
   FullScreenErrorFallback,
@@ -64,13 +63,11 @@ function WorkoutExerciseSection({
   timer,
   field,
   form,
-  formatVolume,
   renderExerciseGoalSummary,
 }: {
   timer: ClockControl;
   field: WorkoutExerciseArrayField;
   form: WorkoutFormSectionApi<WorkoutCreateWorkoutHttpBody>;
-  formatVolume: (value: number) => string;
   renderExerciseGoalSummary: (exercise: { name: string }) => ReactNode;
 }) {
   const active = timer.clock?.phase.type === "active";
@@ -117,7 +114,6 @@ function WorkoutExerciseSection({
           updateOrder(exerciseReorder.commitReorder());
           toast.success("Exercise order saved");
         }}
-        formatVolume={formatVolume}
         renderNameSupplement={renderExerciseGoalSummary}
       />
 
@@ -454,7 +450,6 @@ export function NewWorkoutPage({
                     timer={workoutForm.timer}
                     field={field}
                     form={form}
-                    formatVolume={formatWeight}
                     renderExerciseGoalSummary={renderExerciseGoalSummary}
                   />
                 );
