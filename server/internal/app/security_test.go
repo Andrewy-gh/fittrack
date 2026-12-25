@@ -25,7 +25,7 @@ func TestAssistantHTTPBoundary(t *testing.T) {
 	cfg := &config.Config{Environment: "production", AppBaseURL: "https://fit.test", MCPClients: `{"Fixture":"https://fixture.test/cb"}`, RateLimitRPM: 10000}
 	app := &api{logger: logger, cfg: cfg}
 	router := app.routes(&workout.WorkoutHandler{}, &exercise.ExerciseHandler{}, &featureaccess.Handler{}, health.NewHandler(logger, nil), aichat.NewHandler(logger, nil), nil, nil, nil, nil)
-	if err := assistant.Register(router, nil, nil, cfg.AppBaseURL, cfg.MCPClients, logger, cfg.RateLimitRPM); err != nil {
+	if err := assistant.Register(router, nil, nil, cfg.AppBaseURL, cfg.MCPClients, logger, cfg.RateLimitRPM, false); err != nil {
 		t.Fatal(err)
 	}
 	handler := newAPIHandler(cfg, logger, router, auth.NewAuthenticator(logger, observationTokens{}, observationUsers{}))

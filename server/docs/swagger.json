@@ -55,7 +55,7 @@
                         "StackAuth": []
                     }
                 ],
-                "description": "Records authenticated client-observed AI chat outcomes for observability and rollout gating.",
+                "description": "Records authenticated client-observed AI chat outcomes for observability and rollout gating. The body is limited to 1024 bytes.",
                 "consumes": [
                     "application/json"
                 ],

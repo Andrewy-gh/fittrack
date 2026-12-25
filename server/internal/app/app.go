@@ -47,6 +47,7 @@ type api struct {
 	pool           *pgxpool.Pool
 	cfg            *config.Config
 	inngestHandler http.Handler
+	trustFlyProxy  bool
 }
 
 // New configures process-wide logging and constructs the complete API application
@@ -302,10 +303,11 @@ func buildHandlers(ctx context.Context, cfg *config.Config, logger *slog.Logger,
 	}
 
 	api := &api{
-		logger:  logger,
-		queries: queries,
-		pool:    pool,
-		cfg:     cfg,
+		logger:        logger,
+		queries:       queries,
+		pool:          pool,
+		cfg:           cfg,
+		trustFlyProxy: os.Getenv("FLY_APP_NAME") != "",
 	}
 	if inngestRecovery != nil {
 		api.inngestHandler = inngestRecovery.Handler()
@@ -335,7 +337,7 @@ func buildHandlers(ctx context.Context, cfg *config.Config, logger *slog.Logger,
 		e2eAuthHandler,
 	)
 
-	if err := assistant.Register(router, pool, trainingProfileService, cfg.AppBaseURL, cfg.MCPClients, logger, cfg.RateLimitRPM); err != nil {
+	if err := assistant.Register(router, pool, trainingProfileService, cfg.AppBaseURL, cfg.MCPClients, logger, cfg.RateLimitRPM, api.trustFlyProxy); err != nil {
 		return nil, nil, err
 	}
 	timers.Register(router)

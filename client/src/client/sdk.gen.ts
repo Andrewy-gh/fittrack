@@ -215,7 +215,7 @@ export const deleteAccount = <ThrowOnError extends boolean = false>(
 /**
  * Record AI chat telemetry
  *
- * Records authenticated client-observed AI chat outcomes for observability and rollout gating.
+ * Records authenticated client-observed AI chat outcomes for observability and rollout gating. The body is limited to 1024 bytes.
  */
 export const postAiChatTelemetry = <ThrowOnError extends boolean = false>(
   options: Options<PostAiChatTelemetryData, ThrowOnError>,

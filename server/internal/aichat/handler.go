@@ -255,9 +255,11 @@ func (h *Handler) SaveLatestWorkoutDraft(w http.ResponseWriter, r *http.Request)
 	}
 }
 
+const telemetryBodyLimit = 1024
+
 // RecordTelemetry godoc
 // @Summary Record AI chat telemetry
-// @Description Records authenticated client-observed AI chat outcomes for observability and rollout gating.
+// @Description Records authenticated client-observed AI chat outcomes for observability and rollout gating. The body is limited to 1024 bytes.
 // @Tags ai-chat
 // @Accept json
 // @Produce json
@@ -271,10 +273,15 @@ func (h *Handler) SaveLatestWorkoutDraft(w http.ResponseWriter, r *http.Request)
 func (h *Handler) RecordTelemetry(w http.ResponseWriter, r *http.Request) {
 	var event ClientTelemetryEvent
 
-	decoder := json.NewDecoder(r.Body)
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, telemetryBodyLimit))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&event); err != nil {
 		response.InvalidRequestJSON(w, r, h.logger, "failed to decode request body", err)
+		return
+	}
+
+	if err := decoder.Decode(new(json.RawMessage)); err != io.EOF {
+		response.InvalidRequestJSON(w, r, h.logger, "expected a single telemetry event", err)
 		return
 	}
 
@@ -296,7 +303,7 @@ func (h *Handler) RecordTelemetry(w http.ResponseWriter, r *http.Request) {
 // @Router /ai/chat/telemetry/batch [post]
 func (h *Handler) RecordTelemetryBatch(w http.ResponseWriter, r *http.Request) {
 	var events []ClientTelemetryEvent
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, telemetryBodyLimit))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&events); err != nil {
 		response.InvalidRequestJSON(w, r, h.logger, "failed to decode request body", err)
