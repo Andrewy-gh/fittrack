@@ -10,6 +10,7 @@ import (
 
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -21,8 +22,8 @@ type mockRepository struct {
 	mock.Mock
 }
 
-func (m *mockRepository) WithCheckoutLock(ctx context.Context, _ string, create func(context.Context, checkoutStore) error) error {
-	return create(ctx, m)
+func (m *mockRepository) WithCheckoutLock(ctx context.Context, _ string, create func(context.Context, checkoutStore, pgx.Tx) error) error {
+	return create(ctx, m, nil)
 }
 
 func (m *mockRepository) GetStripeCustomerByUserID(ctx context.Context, userID string) (db.StripeCustomers, error) {

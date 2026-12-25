@@ -307,15 +307,28 @@ export function useAIChatBillingAccess({
     ...checkoutPollRetryOptions,
   });
 
-  const checkoutMutation = useMutation({
-    mutationFn: createBillingCheckoutSession,
-    onSuccess: (session) => redirectToBillingCheckout(session.url),
-    onError: (error) => showErrorToast(error, "Could not open Checkout"),
-  });
   const billingPortalMutation = useMutation({
     mutationFn: () => createBillingCustomerPortalSession(),
     onSuccess: (session) => redirectToBillingPortal(session.url),
     onError: (error) => showErrorToast(error, "Could not open billing"),
+  });
+  const checkoutMutation = useMutation({
+    mutationFn: createBillingCheckoutSession,
+    onSuccess: (session) => redirectToBillingCheckout(session.url),
+    onError: (error) => {
+      showErrorToast(error, "Could not open Checkout");
+      if (
+        error &&
+        typeof error === "object" &&
+        "status" in error &&
+        error.status === 409
+      ) {
+        // The Stripe subscription can predate the webhook and the current tab's data.
+        void billingQuery.refetch();
+        void featureAccessQuery.refetch();
+        billingPortalMutation.mutate();
+      }
+    },
   });
   const hasOrdinaryGrant = hasAIChatFeatureAccess(featureAccessQuery.data);
   useEffect(() => {
@@ -451,7 +464,8 @@ export function useAIChatBillingAccess({
     isBillingCardLoading: accessView.state === "checking",
     isBillingError: isAIChatAccessErrorState(accessView.state),
     isRefreshingAccess,
-    isCheckoutLoading: checkoutMutation.isPending,
+    isCheckoutLoading:
+      checkoutMutation.isPending || billingPortalMutation.isPending,
     isBillingPortalLoading: billingPortalMutation.isPending,
     startCheckout: () => checkoutMutation.mutate(),
     manageBilling: () => billingPortalMutation.mutate(),

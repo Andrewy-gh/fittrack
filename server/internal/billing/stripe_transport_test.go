@@ -42,8 +42,8 @@ func (r *stripeTransportRepo) UpsertStripeCustomer(_ context.Context, _, id stri
 	r.created.Store(true)
 	return db.StripeCustomers{StripeCustomerID: id}, nil
 }
-func (r *stripeTransportRepo) WithCheckoutLock(ctx context.Context, _ string, create func(context.Context, checkoutStore) error) error {
-	return create(ctx, r)
+func (r *stripeTransportRepo) WithCheckoutLock(ctx context.Context, _ string, create func(context.Context, checkoutStore, pgx.Tx) error) error {
+	return create(ctx, r, nil)
 }
 func (r *stripeTransportRepo) GetCurrentSubscriptionByUserID(context.Context, string) (db.StripeSubscriptions, error) {
 	if !r.active {
@@ -62,7 +62,12 @@ func TestBillingDoesNotMutateGlobalStripeKey(t *testing.T) {
 
 	repo := &stripeTransportRepo{id: "a", active: true}
 	repo.created.Store(true)
-	s := NewService(slog.New(slog.NewTextHandler(io.Discard, nil)), repo, "synthetic_service", "", "price_premium", "https://example.invalid", 30)
+	s := newTrialTestService(t, repo, func(r *http.Request) (int, string) {
+		if r.URL.Path == "/v1/subscriptions" && repo.active {
+			return 200, `{"object":"list","data":[{"id":"sub_a","status":"active"}]}`
+		}
+		return 200, emptyStripeList
+	})
 	if stripe.Key != sentinel {
 		t.Fatal("constructing a service changed the global Stripe key")
 	}
@@ -80,10 +85,15 @@ func TestBillingDoesNotMutateGlobalStripeKey(t *testing.T) {
 		name string
 		run  func() error
 	}{
-		{"checkout", func() error { _, err := s.CreateCheckoutSession(ctx); return err }},
+		{"checkout", func() error {
+			repo.active = false
+			defer func() { repo.active = true }()
+			_, err := s.CreateCheckoutSession(ctx)
+			return err
+		}},
 		{"portal", func() error { _, err := s.CreateCustomerPortalSession(ctx, PortalReturnChat); return err }},
 		{"cancel portal", func() error { _, err := s.CreateSubscriptionCancelPortalSession(ctx); return err }},
-		{"immediate cancellation", func() error { return s.CancelCurrentSubscriptionImmediately(ctx) }},
+		{"immediate cancellation", func() error { return s.WithBillingClosed(ctx, allowDeletion) }},
 	}
 	for _, op := range operations {
 		t.Run(op.name, func(t *testing.T) {
@@ -103,6 +113,7 @@ func TestStripeRequestsAreScopedToEachService(t *testing.T) {
 	var mu sync.Mutex
 	var failures []string
 	var requests int
+	active := make(map[string]bool)
 	client := &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
 		body, _ := io.ReadAll(r.Body)
 		form, _ := url.ParseQuery(string(body))
@@ -135,13 +146,20 @@ func TestStripeRequestsAreScopedToEachService(t *testing.T) {
 		if strings.HasPrefix(r.URL.Path, "/v1/subscriptions/") && r.Method != http.MethodDelete {
 			failures = append(failures, "incorrect immediate cancellation method")
 		}
-		if r.Method == http.MethodGet && ((r.URL.Path == "/v1/checkout/sessions" && form.Get("status") != "") || (r.URL.Path == "/v1/subscriptions" && form.Get("status") != "all")) {
+		if r.Method == http.MethodGet && ((r.URL.Path == "/v1/checkout/sessions" && form.Get("status") != "" && form.Get("status") != "open") || (r.URL.Path == "/v1/subscriptions" && form.Get("status") != "all")) {
 			failures = append(failures, "incorrect Stripe list status filter")
 		}
+		if r.URL.Path == "/v1/billing_portal/sessions" {
+			active[id] = true
+		}
+		hasSubscription := active[id]
 		mu.Unlock()
 		response := `{"id":"cus_` + id + `","url":"https://example.invalid/session"}`
 		if r.Method == http.MethodGet {
-			response = `{"object":"list","data":[],"has_more":false}`
+			response = emptyStripeList
+			if r.URL.Path == "/v1/subscriptions" && hasSubscription {
+				response = `{"object":"list","data":[{"id":"sub_` + id + `","status":"active"}]}`
+			}
 		}
 		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(response)), Request: r}, nil
 	})}
@@ -168,7 +186,7 @@ func TestStripeRequestsAreScopedToEachService(t *testing.T) {
 				_, err = s.CreateSubscriptionCancelPortalSession(ctx)
 			}
 			if err == nil {
-				err = s.CancelCurrentSubscriptionImmediately(ctx)
+				err = s.WithBillingClosed(ctx, allowDeletion)
 			}
 			if err != nil {
 				mu.Lock()
@@ -181,7 +199,7 @@ func TestStripeRequestsAreScopedToEachService(t *testing.T) {
 	for _, failure := range failures {
 		t.Error(failure)
 	}
-	if requests != 14 {
-		t.Errorf("got %d requests, want 14", requests)
+	if requests != 18 {
+		t.Errorf("got %d requests, want 18", requests)
 	}
 }

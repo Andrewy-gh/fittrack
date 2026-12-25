@@ -21,6 +21,7 @@ const (
 var (
 	ErrBillingNotConfigured             = errors.New("billing is not configured")
 	ErrBillingCustomerMissing           = errors.New("billing customer is missing")
+	ErrBillingSubscriptionExists        = errors.New("billing subscription already exists")
 	ErrBillingSubscriptionMissing       = errors.New("billing subscription is missing")
 	ErrBillingSubscriptionNotCancelable = errors.New("billing subscription cannot be canceled")
 	ErrTrialPromptLimitExceeded         = errors.New("ai chat trial prompt limit exceeded")
@@ -78,21 +79,10 @@ func statusAllowsAccess(status string) bool {
 	return status == subscriptionStatusTrialing || status == subscriptionStatusActive
 }
 
-func statusCanBeCanceledImmediately(status string) bool {
-	switch status {
-	case subscriptionStatusTrialing,
-		subscriptionStatusActive,
-		subscriptionStatusPastDue,
-		subscriptionStatusIncomplete,
-		subscriptionStatusPaused:
-		return true
-	case subscriptionStatusCanceled,
-		subscriptionStatusIncompleteExpired,
-		subscriptionStatusUnpaid:
-		return false
-	default:
-		return false
-	}
+// Incomplete subscriptions can still be paid, and paused subscriptions can
+// resume. Only these two terminal states are safe to leave behind.
+func subscriptionEnded(status string) bool {
+	return status == subscriptionStatusCanceled || status == subscriptionStatusIncompleteExpired
 }
 
 func statusConsumesTrialPrompts(status string) bool {

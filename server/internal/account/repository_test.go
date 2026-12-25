@@ -35,7 +35,7 @@ func TestRepositoryDeleteUser_ReturnsErrorWhenNoRowsDeleted(t *testing.T) {
 		db.New(fakeDeleteDB{commandTag: pgconn.NewCommandTag("DELETE 0")}),
 	)
 
-	err := repo.DeleteUser(context.Background(), "user-123")
+	err := repo.DeleteUser(context.Background(), "user-123", nil)
 
 	require.ErrorIs(t, err, ErrUserNotDeleted)
 }

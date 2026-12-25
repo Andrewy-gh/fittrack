@@ -39,13 +39,14 @@ export type AIChatBillingCardAccessState =
 
 const checkoutBlockedStatuses = new Set<BillingSubscriptionStatus>([
   "canceled",
-  "incomplete",
   "incomplete_expired",
 ]);
 
 const billingPortalStatuses = new Set<BillingSubscriptionStatus>([
   "past_due",
   "unpaid",
+  "incomplete",
+  "paused",
 ]);
 
 const planManagementStatuses = new Set<BillingSubscriptionStatus>([
@@ -373,8 +374,6 @@ function billingActionLabel(
   }
 
   switch (status.subscription.status) {
-    case "incomplete":
-      return "Finish Checkout";
     case "incomplete_expired":
       return "Restart Checkout";
     case "canceled":
@@ -445,7 +444,9 @@ function blockedStatusMessage(status?: BillingSubscriptionStatus): string {
     case "canceled":
       return "AI chat is blocked because the subscription is canceled.";
     case "incomplete":
-      return "AI chat is blocked until Checkout is completed.";
+      return "Your first payment is incomplete. Review your plan in billing.";
+    case "paused":
+      return "Your subscription is paused. Review your plan in billing.";
     case "incomplete_expired":
       return "AI chat is blocked because the Checkout session expired.";
     default:
