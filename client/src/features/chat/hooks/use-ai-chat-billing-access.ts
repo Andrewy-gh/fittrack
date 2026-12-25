@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useReducer } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { NavigateFn } from "@tanstack/react-router";
 import {
   billingStatusQueryOptions,
@@ -235,6 +235,9 @@ export function useAIChatBillingAccess({
     { checkout, billing },
     createInitialStripeReturnState,
   );
+  // Once the ordinary grant has been seen, a finished checkout result is old
+  // news and must not hide a later revocation.
+  const [ordinaryGrantSeen, setOrdinaryGrantSeen] = useState(false);
   const checkoutNotice: CheckoutSearch | null =
     returnState.kind === "checkout-success"
       ? "success"
@@ -256,6 +259,7 @@ export function useAIChatBillingAccess({
       ? returnState.settledView
       : IDLE_CHECKOUT_POLLING_VIEW;
   const isSignedIn = Boolean(userId);
+  const queryClient = useQueryClient();
 
   const billingQuery = useQuery({
     ...billingStatusQueryOptions(userId),
@@ -273,7 +277,20 @@ export function useAIChatBillingAccess({
       userId,
       conversationId,
     ],
-    queryFn: waitForCheckoutAccess,
+    queryFn: async ({ signal }) => {
+      const result = await waitForCheckoutAccess({ signal });
+      // Hand the result to the ordinary queries, so their next refresh decides
+      // access. Requests already in flight may predate the grant.
+      const billingKey = billingStatusQueryOptions(userId).queryKey;
+      const grantsKey = featureAccessQueryOptions(userId).queryKey;
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: billingKey, exact: true }),
+        queryClient.cancelQueries({ queryKey: grantsKey, exact: true }),
+      ]);
+      queryClient.setQueryData(billingKey, result.billingStatus);
+      queryClient.setQueryData(grantsKey, result.featureAccess);
+      return result;
+    },
     enabled: isSignedIn && shouldPollCheckoutAccess,
     ...checkoutPollRetryOptions,
   });
@@ -300,7 +317,14 @@ export function useAIChatBillingAccess({
     onSuccess: (session) => redirectToBillingPortal(session.url),
     onError: (error) => showErrorToast(error, "Could not open billing"),
   });
+  const hasOrdinaryGrant = hasAIChatFeatureAccess(featureAccessQuery.data);
+  useEffect(() => {
+    if (hasOrdinaryGrant && !shouldPollCheckoutAccess) {
+      setOrdinaryGrantSeen(true);
+    }
+  }, [hasOrdinaryGrant, shouldPollCheckoutAccess]);
   const restartCheckoutAccessPolling = useCallback(() => {
+    setOrdinaryGrantSeen(false);
     dispatchReturn({ type: "restart_access_polling" });
     void billingQuery.refetch();
     void featureAccessQuery.refetch();
@@ -312,6 +336,7 @@ export function useAIChatBillingAccess({
     }
 
     if (checkout) {
+      setOrdinaryGrantSeen(false);
       dispatchReturn({ type: "checkout_returned", checkout });
     } else if (billing) {
       dispatchReturn({ type: "billing_returned", billing });
@@ -380,6 +405,7 @@ export function useAIChatBillingAccess({
     billingNotice,
     currentCheckoutPollingView,
     settledCheckoutPollingView,
+    ordinaryGrantSeen,
     billingQuery,
     featureAccessQuery,
     checkoutAccessQuery,
@@ -460,6 +486,7 @@ function resolveBillingAccess({
   billingNotice,
   currentCheckoutPollingView,
   settledCheckoutPollingView,
+  ordinaryGrantSeen,
   billingQuery,
   featureAccessQuery,
   checkoutAccessQuery,
@@ -469,6 +496,7 @@ function resolveBillingAccess({
   readonly billingNotice: BillingSearch | null;
   readonly currentCheckoutPollingView: CheckoutAccessPollingView;
   readonly settledCheckoutPollingView: CheckoutAccessPollingView;
+  readonly ordinaryGrantSeen: boolean;
   readonly billingQuery: AccessQuerySnapshot<BillingStatusResponse>;
   readonly featureAccessQuery: AccessQuerySnapshot<FeatureAccessGrant[]>;
   readonly checkoutAccessQuery: { readonly isFetching: boolean };
@@ -485,7 +513,8 @@ function resolveBillingAccess({
       : currentCheckoutPollingView;
   const checkoutAccessOverride = getCheckoutAccessOverride({
     checkoutPollingView,
-    featureAccess: featureAccessQuery.data,
+    ordinaryGrantSeen:
+      ordinaryGrantSeen || hasAIChatFeatureAccess(featureAccessQuery.data),
   });
   const billingCancellationOverride = getBillingCancellationOverride({
     data: billingCancellationQuery.data,
@@ -498,7 +527,7 @@ function resolveBillingAccess({
     isCheckoutReturn: checkoutNotice === "success",
   });
   // Poll results own both billing and grants together. A ready checkout yields
-  // to fresher queries only after ordinary feature grants have caught up.
+  // to fresher queries for good once ordinary feature grants have caught up.
   const access = checkoutAccessOverride ??
     billingCancellationOverride ?? {
       billingStatus: billingQuery.data,
@@ -591,19 +620,17 @@ export function resolveCheckoutAccessPollingView({
 
 function getCheckoutAccessOverride({
   checkoutPollingView,
-  featureAccess,
+  ordinaryGrantSeen,
 }: {
   checkoutPollingView: CheckoutAccessPollingView;
-  featureAccess?: FeatureAccessGrant[];
+  ordinaryGrantSeen: boolean;
 }): CheckoutAccessPollResult | undefined {
   switch (checkoutPollingView.status) {
     case "payment-confirming":
     case "activating":
       return checkoutPollingView.result;
     case "ready":
-      return hasAIChatFeatureAccess(featureAccess)
-        ? undefined
-        : checkoutPollingView.result;
+      return ordinaryGrantSeen ? undefined : checkoutPollingView.result;
     case "idle":
     case "polling":
     case "failed":

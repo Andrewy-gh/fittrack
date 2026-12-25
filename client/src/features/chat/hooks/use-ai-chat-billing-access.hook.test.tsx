@@ -243,6 +243,62 @@ describe("useAIChatBillingAccess checkout polling", () => {
     });
   });
 
+  it("removes access when the grant is revoked after a completed checkout", async () => {
+    mocks.mockGetBaseBillingStatus
+      .mockResolvedValueOnce(blockedBillingStatus)
+      .mockResolvedValueOnce(activeBillingStatus)
+      .mockResolvedValue(blockedBillingStatus);
+    mocks.mockGetBaseFeatureAccess
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([aiChatFeatureGrant])
+      .mockResolvedValue([]);
+    mocks.mockGetCheckoutBillingStatus.mockResolvedValue({
+      ...activeBillingStatus,
+      trial_usage: { used: 7, limit: 30 },
+    });
+    mocks.mockGetCheckoutFeatureAccess.mockResolvedValue([aiChatFeatureGrant]);
+
+    const { result } = renderBillingAccessHook();
+
+    // The checkout result is the first source to report access.
+    await waitFor(() => {
+      expect(result.current.accessState).toBe("ready");
+      expect(result.current.billingStatus?.trial_usage?.used).toBe(7);
+    });
+
+    // The ordinary grant catches up and takes over.
+    act(() => result.current.refreshAccess());
+    await waitFor(() => {
+      expect(result.current.billingStatus).toEqual(activeBillingStatus);
+    });
+    expect(result.current.hasChatAccess).toBe(true);
+
+    act(() => result.current.refreshAccess());
+    await waitFor(() => {
+      expect(result.current.accessState).toBe("blocked");
+    });
+    expect(result.current.hasChatAccess).toBe(false);
+  });
+
+  it("removes access revoked before the first refresh after checkout", async () => {
+    mocks.mockGetBaseBillingStatus.mockResolvedValue(blockedBillingStatus);
+    mocks.mockGetBaseFeatureAccess.mockResolvedValue([]);
+    mocks.mockGetCheckoutBillingStatus.mockResolvedValue(activeBillingStatus);
+    mocks.mockGetCheckoutFeatureAccess.mockResolvedValue([aiChatFeatureGrant]);
+
+    const { result } = renderBillingAccessHook();
+    await waitFor(() => {
+      expect(result.current.accessState).toBe("ready");
+      expect(result.current.isRefreshingAccess).toBe(false);
+    });
+
+    act(() => result.current.refreshAccess());
+    await waitFor(() => {
+      expect(result.current.accessState).toBe("blocked");
+    });
+    expect(result.current.hasChatAccess).toBe(false);
+  });
+
   it("returns a recoverable error when checkout polling fails unexpectedly instead of falling back to stale blocked data", async () => {
     mocks.mockGetBaseBillingStatus.mockResolvedValue(blockedBillingStatus);
     mocks.mockGetBaseFeatureAccess.mockResolvedValue([]);
