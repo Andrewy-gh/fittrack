@@ -4,3 +4,5 @@ DerivedData/
 .build/
 .swiftpm/
 .DS_Store
+build/
+*.xcresult

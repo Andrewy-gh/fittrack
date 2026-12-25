@@ -27,17 +27,35 @@ jobs:
           persist-credentials: false
       - name: Show Xcode
         run: xcodebuild -version
-      - name: Build
+      - name: Build and test in the simulator
         run: |
           set -o pipefail
           xcodebuild -project FitTrack.xcodeproj -scheme FitTrack \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS=arm64 build > build.log 2>&1 || {
-              grep -E "error:|BUILD FAILED" build.log | sort -u | head -150
+            -destination 'platform=iOS Simulator,name=iPhone 16 Pro' -derivedDataPath build \
+            -resultBundlePath result.xcresult CODE_SIGNING_ALLOWED=NO test > build.log 2>&1 || {
+              grep -E "error:|TEST FAILED|BUILD FAILED" build.log | sort -u | head -150
               tail -30 build.log
               exit 1
             }
-          grep -E "warning:" build.log | sort -u | head -60 || true
+          grep -E "warning:|Test Case.*(passed|failed)" build.log | sort -u | head -60
+      - name: Export screenshots
+        if: ${{ !cancelled() }}
+        run: |
+          xcrun xcresulttool export attachments --path result.xcresult --output-path screenshots
+          python3 - <<'PY'
+          import json, os
+          for test in json.load(open("screenshots/manifest.json")):
+              for shot in test["attachments"]:
+                  name = shot["suggestedHumanReadableName"].split("_0_")[0]
+                  os.rename(f"screenshots/{shot['exportedFileName']}", f"screenshots/{name}.png")
+          PY
+          sips -Z 1100 screenshots/*.png > /dev/null
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: ios-screenshots
+          path: ios/screenshots
+          retention-days: 14
 
   core:
     runs-on: ubuntu-latest

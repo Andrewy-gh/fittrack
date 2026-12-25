@@ -37,6 +37,16 @@
          </BuildableReference>
       </MacroExpansion>
       <Testables>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "5C1E0A7D3B9F42D6A8E7F202"
+               BuildableName = "FitTrackUITests.xctest"
+               BlueprintName = "FitTrackUITests"
+               ReferencedContainer = "container:FitTrack.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

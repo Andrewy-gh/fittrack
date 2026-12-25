@@ -20,6 +20,13 @@
 			remoteGlobalIDString = A03EEEE8373443255BA2D8C8;
 			remoteInfo = FitTrackLive;
 		};
+		5C1E0A7D3B9F42D6A8E7F208 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 803C23EC21B3704996DA3148 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 95E08C67B567B862D5A8E607;
+			remoteInfo = FitTrack;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -41,6 +48,7 @@
 		D8A62D0C2DE7EA72F984AB4E /* FitTrackLive.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FitTrackLive.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		E14B34748B9A9685BBF3518B /* FitTrack.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FitTrack.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F94E445A62F339EAC3DE4F2E /* Signing.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		5C1E0A7D3B9F42D6A8E7F203 /* FitTrackUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FitTrackUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -87,6 +95,11 @@
 			path = App;
 			sourceTree = "<group>";
 		};
+		5C1E0A7D3B9F42D6A8E7F201 /* UITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = UITests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -127,6 +140,7 @@
 				C23A83B75252DF75C5659C54 /* Live */,
 				8BB0F3F5B7707E3EA4F0DD56 /* Shared */,
 				DBEAB8D4323C0C3AC43B6657 /* Core */,
+				5C1E0A7D3B9F42D6A8E7F201 /* UITests */,
 			);
 			sourceTree = "<group>";
 		};
@@ -135,6 +149,7 @@
 			children = (
 				E14B34748B9A9685BBF3518B /* FitTrack.app */,
 				D8A62D0C2DE7EA72F984AB4E /* FitTrackLive.appex */,
+				5C1E0A7D3B9F42D6A8E7F203 /* FitTrackUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -195,6 +210,25 @@
 			productReference = D8A62D0C2DE7EA72F984AB4E /* FitTrackLive.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		5C1E0A7D3B9F42D6A8E7F202 /* FitTrackUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5C1E0A7D3B9F42D6A8E7F209 /* Build configuration list for PBXNativeTarget "FitTrackUITests" */;
+			buildPhases = (
+				5C1E0A7D3B9F42D6A8E7F204 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5C1E0A7D3B9F42D6A8E7F207 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				5C1E0A7D3B9F42D6A8E7F201 /* UITests */,
+			);
+			name = FitTrackUITests;
+			productName = FitTrackUITests;
+			productReference = 5C1E0A7D3B9F42D6A8E7F203 /* FitTrackUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -220,6 +254,7 @@
 			targets = (
 				95E08C67B567B862D5A8E607 /* FitTrack */,
 				A03EEEE8373443255BA2D8C8 /* FitTrackLive */,
+				5C1E0A7D3B9F42D6A8E7F202 /* FitTrackUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -256,6 +291,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5C1E0A7D3B9F42D6A8E7F204 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -264,6 +306,12 @@
 			name = FitTrackLive;
 			target = A03EEEE8373443255BA2D8C8 /* FitTrackLive */;
 			targetProxy = 1A6EB788D9A6712BB4E991A2 /* PBXContainerItemProxy */;
+		};
+		5C1E0A7D3B9F42D6A8E7F207 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = FitTrack;
+			target = 95E08C67B567B862D5A8E607 /* FitTrack */;
+			targetProxy = 5C1E0A7D3B9F42D6A8E7F208 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -489,6 +537,28 @@
 			};
 			name = Debug;
 		};
+		5C1E0A7D3B9F42D6A8E7F210 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FITTRACK_BUNDLE_ID).uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TEST_TARGET_NAME = FitTrack;
+			};
+			name = Debug;
+		};
+		5C1E0A7D3B9F42D6A8E7F211 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(FITTRACK_BUNDLE_ID).uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TEST_TARGET_NAME = FitTrack;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -515,6 +585,15 @@
 			buildConfigurations = (
 				285624144D30382110CD00DF /* Release */,
 				36305B1D6245558584AA1266 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5C1E0A7D3B9F42D6A8E7F209 /* Build configuration list for PBXNativeTarget "FitTrackUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5C1E0A7D3B9F42D6A8E7F211 /* Release */,
+				5C1E0A7D3B9F42D6A8E7F210 /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

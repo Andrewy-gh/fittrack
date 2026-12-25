@@ -313,7 +313,7 @@ private struct TimerRail: View {
                 let set = exercise.sets[index]
                 EffortEditor(
                     title: set.timing == nil ? "Edit Set" : "Edit timed set",
-                    detail: set.timing == nil ? "Update this set’s details." : "Adjust the result without restarting the timer.",
+                    detail: set.timing == nil ? "Enter the weight and reps for this set." : "Adjust the result without restarting the timer.",
                     effort: Effort(set), seconds: set.timing?.seconds,
                     action: "Update set", locksKind: set.timing == nil,
                     onRemove: { session.edit { $0.removeSet(index, from: exercise.id) } }
