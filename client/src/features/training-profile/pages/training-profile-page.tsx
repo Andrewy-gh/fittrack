@@ -102,6 +102,7 @@ export function TrainingProfilePage({ userId }: { userId: string }) {
   const [savedForm, setSavedForm] = useState<FormState>(() =>
     formStateFromProfile(emptyProfile),
   );
+  const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -119,14 +120,15 @@ export function TrainingProfilePage({ userId }: { userId: string }) {
   );
 
   useEffect(() => {
-    if (!profileQuery.data || isDirty) {
+    // The mutation updates the cache before the submitted form is reconciled.
+    if (!profileQuery.data || isDirty || isSaving) {
       return;
     }
     const next = formStateFromProfile(profileQuery.data);
     setForm(next);
     setSavedForm(next);
     setErrors({});
-  }, [profileQuery.data, isDirty]);
+  }, [profileQuery.data, isDirty, isSaving]);
 
   function updateForm(patch: Partial<FormState>) {
     setForm((current) => ({ ...current, ...patch }));
@@ -154,6 +156,7 @@ export function TrainingProfilePage({ userId }: { userId: string }) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isSaving) return;
 
     const validationErrors = validateForm();
     if (Object.keys(validationErrors).length > 0) {
@@ -161,15 +164,18 @@ export function TrainingProfilePage({ userId }: { userId: string }) {
       return;
     }
 
+    setIsSaving(true);
     try {
       const saved = await mutation.mutateAsync(payload);
       const next = formStateFromProfile(saved);
-      setForm(next);
+      setForm((current) => mergeSavedForm(form, current, next));
       setSavedForm(next);
       setErrors({});
       toast.success("Training profile saved");
     } catch (error) {
       setErrors(fieldErrorsFromApiError(error));
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -392,10 +398,10 @@ export function TrainingProfilePage({ userId }: { userId: string }) {
         <div className="flex justify-end">
           <Button
             type="submit"
-            disabled={!isDirty || mutation.isPending}
+            disabled={!isDirty || isSaving}
           >
             <Save className="size-4" />
-            {mutation.isPending ? "Saving..." : "Save"}
+            {isSaving ? "Saving..." : "Save"}
           </Button>
         </div>
       </form>
@@ -600,6 +606,37 @@ function formStateFromProfile(profile: TrainingProfile): FormState {
           ? "none"
           : "list",
     movementLimitations: profile.movement_limitations ?? [],
+  };
+}
+
+function mergeSavedForm(
+  submitted: FormState,
+  current: FormState,
+  saved: FormState,
+): FormState {
+  function changed(field: keyof FormState) {
+    return JSON.stringify(current[field]) !== JSON.stringify(submitted[field]);
+  }
+  function valueAfterSave<Field extends keyof FormState>(field: Field) {
+    return changed(field) ? current[field] : saved[field];
+  }
+
+  // The mode and tags are two controls for a single profile field.
+  const movementEdited =
+    changed("movementState") || changed("movementLimitations");
+  return {
+    goals: valueAfterSave("goals"),
+    experienceLevel: valueAfterSave("experienceLevel"),
+    preferredSessionDurationMinutes: valueAfterSave(
+      "preferredSessionDurationMinutes",
+    ),
+    usualTrainingLocation: valueAfterSave("usualTrainingLocation"),
+    availableEquipment: valueAfterSave("availableEquipment"),
+    avoidedExercises: valueAfterSave("avoidedExercises"),
+    movementState: movementEdited ? current.movementState : saved.movementState,
+    movementLimitations: movementEdited
+      ? current.movementLimitations
+      : saved.movementLimitations,
   };
 }
 
