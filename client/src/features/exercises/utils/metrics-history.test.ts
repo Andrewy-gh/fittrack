@@ -20,7 +20,7 @@ function set(
 
 describe("computeDemoMetricsHistory", () => {
   it("keeps same-day workouts as separate session points", () => {
-    const history = computeDemoMetricsHistory([
+    const points = computeDemoMetricsHistory([
       set({
         workout_id: 11,
         workout_date: "2026-03-24T08:00:00.000Z",
@@ -37,21 +37,20 @@ describe("computeDemoMetricsHistory", () => {
       }),
     ]);
 
-    expect(history.bucket).toBe("workout");
-    expect(history.points).toHaveLength(2);
-    expect(history.points.map((point) => point.workout_id)).toEqual([11, 22]);
-    expect(history.points.map((point) => point.date)).toEqual([
+    expect(points).toHaveLength(2);
+    expect(points.map((point) => point.workout_id)).toEqual([11, 22]);
+    expect(points.map((point) => point.date)).toEqual([
       "2026-03-24",
       "2026-03-24",
     ]);
   });
 
   it("keeps every historical session available", () => {
-    const history = computeDemoMetricsHistory([
+    const points = computeDemoMetricsHistory([
       set({ workout_id: 11, workout_date: "2024-01-01T08:00:00.000Z" }),
       set({ workout_id: 22, workout_date: "2026-03-24T08:00:00.000Z" }),
     ]);
 
-    expect(history.points.map((point) => point.workout_id)).toEqual([11, 22]);
+    expect(points.map((point) => point.workout_id)).toEqual([11, 22]);
   });
 });

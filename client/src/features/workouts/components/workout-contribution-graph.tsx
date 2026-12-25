@@ -1,6 +1,5 @@
 import { type KeyboardEvent, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronDown, ChevronUp } from "lucide-react";
 import { format, parseISO, subDays } from "date-fns";
 import { cn } from "@/lib/utils";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -13,11 +12,6 @@ import {
   type Activity,
 } from "@/components/kibo-ui/contribution-graph";
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -27,21 +21,17 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { WorkoutContributionDataResponse } from "@/client";
 
 export interface WorkoutContributionGraphProps {
   data: WorkoutContributionDataResponse;
   defaultOpen?: boolean;
-  variant?: "card" | "inline";
+  variant?: "inline";
 }
 
 export function WorkoutContributionGraph({
   data,
-  defaultOpen = true,
-  variant = "card",
 }: WorkoutContributionGraphProps) {
-  const [isOpen, setIsOpen] = useState(defaultOpen);
   const [openPopover, setOpenPopover] = useState<string | null>(null);
   const navigate = useNavigate();
   const isSmallScreen = useMediaQuery("(max-width: 639px)");
@@ -103,25 +93,14 @@ export function WorkoutContributionGraph({
 
   // Empty state: no workouts in 52-week period
   if (activities.length === 0) {
-    if (variant === "inline") {
-      return (
-        <section className="space-y-4">
-          <h2 className="text-2xl font-semibold tracking-tight">Activity</h2>
-          <p className="text-muted-foreground">
-            Start your fitness journey! Log your first workout to see your
-            progress here.
-          </p>
-        </section>
-      );
-    }
-
     return (
-      <Card className="p-8 text-center">
+      <section className="space-y-4">
+        <h2 className="text-2xl font-semibold tracking-tight">Activity</h2>
         <p className="text-muted-foreground">
           Start your fitness journey! Log your first workout to see your
           progress here.
         </p>
-      </Card>
+      </section>
     );
   }
 
@@ -296,38 +275,10 @@ export function WorkoutContributionGraph({
     </ContributionGraph>
   );
 
-  if (variant === "inline") {
-    return (
-      <section className="space-y-4">
-        <h2 className="text-2xl font-semibold tracking-tight">Activity</h2>
-        {graph}
-      </section>
-    );
-  }
-
   return (
-    <Card>
-      <Collapsible
-        open={isOpen}
-        onOpenChange={setIsOpen}
-      >
-        <div className="flex items-center justify-between">
-          <CardHeader>
-            <CardTitle className="text-xl font-semibold">Activity</CardTitle>
-          </CardHeader>
-
-          <CollapsibleTrigger className="px-6 hover:bg-muted rounded-md transition-colors">
-            {isOpen ? (
-              <ChevronUp className="h-5 w-5" />
-            ) : (
-              <ChevronDown className="h-5 w-5" />
-            )}
-          </CollapsibleTrigger>
-        </div>
-        <CollapsibleContent>
-          <CardContent className="pt-4">{isOpen && graph}</CardContent>
-        </CollapsibleContent>
-      </Collapsible>
-    </Card>
+    <section className="space-y-4">
+      <h2 className="text-2xl font-semibold tracking-tight">Activity</h2>
+      {graph}
+    </section>
   );
 }

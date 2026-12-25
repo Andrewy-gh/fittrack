@@ -15,9 +15,6 @@ export type StackAuthBootstrapConfig = {
   readonly publishableClientKey?: string | undefined;
   readonly apiBaseUrl: string;
   readonly localAuthEnabled: boolean;
-  readonly localAuthUserId: string;
-  readonly localAuthEmail: string;
-  readonly localAuthDisplayName: string;
   readonly localAuthApiBaseUrl: string;
 };
 
@@ -70,24 +67,6 @@ export function resolveStackAuthBootstrapConfig(options: {
       pickFirst(processEnv.STACK_API_BASE_URL, "https://api.stack-auth.com") ??
       "https://api.stack-auth.com",
     localAuthEnabled: serverLocalAuthEnabled || clientLocalAuthEnabled,
-    localAuthUserId:
-      pickFirst(
-        processEnv.E2E_LOCAL_AUTH_USER_ID,
-        serverEnv.E2E_LOCAL_AUTH_USER_ID,
-        "local-e2e-user",
-      ) ?? "local-e2e-user",
-    localAuthEmail:
-      pickFirst(
-        processEnv.E2E_LOCAL_AUTH_EMAIL,
-        serverEnv.E2E_LOCAL_AUTH_EMAIL,
-        "local-e2e-user@example.test",
-      ) ?? "local-e2e-user@example.test",
-    localAuthDisplayName:
-      pickFirst(
-        processEnv.E2E_LOCAL_AUTH_DISPLAY_NAME,
-        serverEnv.E2E_LOCAL_AUTH_DISPLAY_NAME,
-        "Local E2E User",
-      ) ?? "Local E2E User",
     localAuthApiBaseUrl,
   };
 }

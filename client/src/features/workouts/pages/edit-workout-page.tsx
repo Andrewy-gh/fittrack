@@ -37,7 +37,6 @@ import {
   ErrorBoundary,
   FullScreenErrorFallback,
 } from "@/components/error-boundary";
-import { formatWeight } from "@/lib/utils";
 import {
   WorkoutExerciseCards,
   type WorkoutExerciseArrayField,
@@ -76,7 +75,6 @@ function WorkoutExerciseSection({
           field.handleChange(exerciseReorder.commitReorder());
           toast.success("Exercise order saved");
         }}
-        formatVolume={formatWeight}
       />
 
       <WorkoutFormActions

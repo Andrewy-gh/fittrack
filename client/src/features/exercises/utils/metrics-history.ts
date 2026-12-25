@@ -1,25 +1,8 @@
 import type { ExerciseExerciseWithSetsResponse } from "@/client";
-type Bucket = "workout";
-
-export type MetricsHistoryPoint = {
-  x: string;
-  date: string; // ISO yyyy-MM-dd
-  workout_id?: number;
-  session_best_e1rm: number;
-  session_avg_e1rm: number;
-  session_avg_intensity: number;
-  session_best_intensity: number;
-  total_volume_working: number;
-};
-
-type MetricsHistoryResult = {
-  bucket: Bucket;
-  points: MetricsHistoryPoint[];
-};
 
 export function computeDemoMetricsHistory(
   exerciseSets: ExerciseExerciseWithSetsResponse[],
-): MetricsHistoryResult {
+) {
   const byWorkout = new Map<
     number,
     { date: string; sets: ExerciseExerciseWithSetsResponse[] }
@@ -34,7 +17,7 @@ export function computeDemoMetricsHistory(
     byWorkout.set(s.workout_id, group);
   }
 
-  const workoutPoints: MetricsHistoryPoint[] = Array.from(byWorkout.entries())
+  return Array.from(byWorkout.entries())
     .map(([workout_id, g]) => {
       const working = g.sets.filter((s) => s.set_type === "working");
       const e1rms = working.map((s) => {
@@ -58,7 +41,6 @@ export function computeDemoMetricsHistory(
       const totalVol = working.reduce((sum, s) => sum + (s.volume ?? 0), 0);
 
       return {
-        x: String(workout_id),
         date: g.date,
         workout_id,
         session_best_e1rm: bestE1rm,
@@ -69,10 +51,4 @@ export function computeDemoMetricsHistory(
       };
     })
     .sort((a, b) => a.date.localeCompare(b.date));
-
-  if (workoutPoints.length === 0) {
-    return { bucket: "workout", points: [] };
-  }
-
-  return { bucket: "workout", points: workoutPoints };
 }

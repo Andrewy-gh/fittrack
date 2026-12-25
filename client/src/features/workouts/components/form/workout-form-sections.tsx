@@ -43,8 +43,7 @@ import type {
   WorkoutUpdateWorkoutRequest,
 } from "@/client";
 import type { WorkoutFocus } from "@/features/workouts/api/workouts";
-import type { DbExercise } from "@/features/exercises/api/exercises";
-import { cn } from "@/lib/utils";
+import { cn, formatWeight } from "@/lib/utils";
 import type { ReorderableExercise } from "./use-exercise-reorder";
 
 export type WorkoutExerciseCard = Pick<WorkoutExerciseInput, "name" | "sets">;
@@ -73,10 +72,6 @@ type WorkoutFormFieldComponents = {
     originalDateIntent?: WorkoutDateIntent | null;
   }>;
   NotesTextarea: LazyEmptyFieldComponent;
-  AddExerciseField: LazyFieldComponent<{
-    exercises: DbExercise[];
-    onAddExercise: (exerciseIndex: number, exerciseId?: number) => void;
-  }>;
   WorkoutFocusCombobox: LazyFieldComponent<{
     canRenameFocus: boolean;
     workoutsFocus: WorkoutFocus[];
@@ -132,7 +127,6 @@ type WorkoutExerciseCardsProps = {
   onRemoveExercise?: (index: number) => void;
   onReorderExercises: (activeId: string, overId: string) => void;
   onSaveOrder: () => void;
-  formatVolume: (volume: number) => string;
   renderNameSupplement?: (exercise: WorkoutExerciseCard) => ReactNode;
 };
 
@@ -224,7 +218,6 @@ export function WorkoutExerciseCards({
   onRemoveExercise,
   onReorderExercises,
   onSaveOrder,
-  formatVolume,
   renderNameSupplement,
 }: WorkoutExerciseCardsProps) {
   const router = useRouter();
@@ -291,7 +284,6 @@ export function WorkoutExerciseCards({
               dataTestId={dataTestId}
               exercise={exercise}
               exerciseIndex={exerciseIndex}
-              formatVolume={formatVolume}
               id={id}
               renderNameSupplement={renderNameSupplement}
             />
@@ -304,7 +296,6 @@ export function WorkoutExerciseCards({
             dataTestId={dataTestId}
             exercise={exercise}
             exerciseIndex={exerciseIndex}
-            formatVolume={formatVolume}
             onOpenExercise={() => {
               void router.navigate({
                 to: ".",
@@ -394,7 +385,6 @@ function WorkoutExerciseCardContent({
   dataTestId,
   exercise,
   exerciseIndex,
-  formatVolume,
   isDragging = false,
   isReorderMode = false,
   onOpenExercise,
@@ -407,7 +397,6 @@ function WorkoutExerciseCardContent({
   dataTestId: string;
   exercise: WorkoutExerciseCard;
   exerciseIndex: number;
-  formatVolume: (volume: number) => string;
   isDragging?: boolean;
   isReorderMode?: boolean;
   onOpenExercise?: () => void;
@@ -422,7 +411,7 @@ function WorkoutExerciseCardContent({
     (total, set) => total + (set.timing?.seconds ?? 0),
     0,
   );
-  const amount = workSeconds ? formatTime(workSeconds) : formatVolume(volume);
+  const amount = workSeconds ? formatTime(workSeconds) : formatWeight(volume);
   const unit = workSeconds ? "work" : "volume";
   const reorderModeStyle: WorkoutCardStyle | undefined = isReorderMode
     ? { "--wiggle-index": exerciseIndex }
@@ -564,14 +553,12 @@ function SortableWorkoutExerciseCard({
   dataTestId,
   exercise,
   exerciseIndex,
-  formatVolume,
   id,
   renderNameSupplement,
 }: {
   dataTestId: string;
   exercise: WorkoutExerciseCard;
   exerciseIndex: number;
-  formatVolume: (volume: number) => string;
   id: string;
   renderNameSupplement?: (exercise: WorkoutExerciseCard) => ReactNode;
 }) {
@@ -597,7 +584,6 @@ function SortableWorkoutExerciseCard({
         dataTestId={dataTestId}
         exercise={exercise}
         exerciseIndex={exerciseIndex}
-        formatVolume={formatVolume}
         isDragging={isDragging}
         isReorderMode
         renderNameSupplement={renderNameSupplement}

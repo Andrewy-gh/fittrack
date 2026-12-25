@@ -33,13 +33,10 @@ test.describe("Demo Mode - Exercise Detail", () => {
     await page.getByText("Bench Press").click();
     await page.getByRole("button", { name: /delete/i }).click();
 
-    const confirmButton = page.getByRole("button", {
-      name: /confirm|yes|delete/i,
-    });
-    const isVisible = await confirmButton.isVisible().catch(() => false);
-    if (isVisible) {
-      await confirmButton.click();
-    }
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Delete Exercise", exact: true })
+      .click();
 
     await expect(page).toHaveURL("/exercises");
 

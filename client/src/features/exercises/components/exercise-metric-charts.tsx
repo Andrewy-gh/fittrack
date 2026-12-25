@@ -139,8 +139,7 @@ function MetricChartsBody({
   statusMessage?: string;
 }) {
   const [activeChartIndex, setActiveChartIndex] = useState(0);
-  const safeIndex = Math.min(activeChartIndex, CHART_CONFIGS.length - 1);
-  const activeConfig = CHART_CONFIGS[safeIndex];
+  const activeConfig = CHART_CONFIGS[activeChartIndex];
 
   const activeData: MetricPoint[] = useMemo(
     () =>
@@ -197,13 +196,13 @@ function MetricChartsBody({
           aria-label="Previous graph"
           className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-background text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
           onClick={() => setActiveChartIndex((prev) => Math.max(0, prev - 1))}
-          disabled={safeIndex === 0}
+          disabled={activeChartIndex === 0}
         >
           <ChevronLeft className="h-5 w-5" />
         </button>
 
         <p className="min-w-24 text-center text-xs text-muted-foreground tabular-nums">
-          Graph {safeIndex + 1} of {CHART_CONFIGS.length}
+          Graph {activeChartIndex + 1} of {CHART_CONFIGS.length}
         </p>
 
         <button
@@ -215,7 +214,7 @@ function MetricChartsBody({
               Math.min(CHART_CONFIGS.length - 1, prev + 1),
             )
           }
-          disabled={safeIndex === CHART_CONFIGS.length - 1}
+          disabled={activeChartIndex === CHART_CONFIGS.length - 1}
         >
           <ChevronRight className="h-5 w-5" />
         </button>
@@ -291,11 +290,10 @@ function DemoCharts({
   range: RangeType;
   onWorkoutClick: (workoutId: number) => void;
 }) {
-  const demo = useMemo(
+  const points = useMemo(
     () => computeDemoMetricsHistory(exerciseSets),
     [exerciseSets],
   );
-  const points = demo.points;
   return (
     <MetricChartsBody
       points={points}

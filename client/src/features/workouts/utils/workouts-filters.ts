@@ -55,13 +55,12 @@ export function paginateWorkouts(
   itemsPerPage: number,
   page: number | undefined,
 ): PaginatedWorkouts {
-  const safeItemsPerPage = itemsPerPage > 0 ? itemsPerPage : 10;
-  const totalPages = Math.max(1, Math.ceil(workouts.length / safeItemsPerPage));
+  const totalPages = Math.max(1, Math.ceil(workouts.length / itemsPerPage));
   const currentPage = Math.min(Math.max(1, page ?? 1), totalPages);
-  const startIndex = (currentPage - 1) * safeItemsPerPage;
+  const startIndex = (currentPage - 1) * itemsPerPage;
 
   return {
-    pagedWorkouts: workouts.slice(startIndex, startIndex + safeItemsPerPage),
+    pagedWorkouts: workouts.slice(startIndex, startIndex + itemsPerPage),
     totalPages,
     currentPage,
   };

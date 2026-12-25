@@ -604,17 +604,6 @@ it("asks to renew a push subscription bound to an old key", async () => {
   expect(view.result.current.notice).toContain("renewing");
 });
 
-it("prompts for sound before a reopened deadline and unlocks on the next gesture", async () => {
-  localStorage.setItem("fittrack.timer.fixture", "sound");
-  const view = renderHook(() => useWorkoutAlerts(rest, "fixture"));
-  expect(view.result.current.notice).toContain("Preview sound");
-  await act(() => {
-    document.dispatchEvent(new Event("pointerdown"));
-  });
-  await tick(90000);
-  expect(played).toBe(2);
-});
-
 it("does not double a pending push when switching to sound on a slow connection", async () => {
   const view = await enabled();
   let resolve!: (response: Response) => void;

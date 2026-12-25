@@ -90,8 +90,7 @@ function setMap(map: Historical1RmMap): void {
 function computeSetE1rm(s: StoredSet): number | null {
   if (s.set_type !== "working") return null;
   const w = s.weight ?? 0;
-  const reps = s.reps ?? 0;
-  const e1rm = w * (1 + reps / 30);
+  const e1rm = w * (1 + s.reps / 30);
   if (!Number.isFinite(e1rm) || e1rm <= 0) return null;
   return e1rm;
 }

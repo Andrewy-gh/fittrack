@@ -58,13 +58,6 @@ test.describe("Demo Mode - Workout Detail", () => {
     await expect(page.getByRole("button", { name: /delete/i })).toBeVisible();
   });
 
-  test("should show edit and delete buttons in demo mode", async ({ page }) => {
-    await lowerBodyWorkout(page).click();
-
-    await expect(page.getByRole("link", { name: /edit/i })).toBeVisible();
-    await expect(page.getByRole("button", { name: /delete/i })).toBeVisible();
-  });
-
   test("should delete workout in demo mode", async ({ page }) => {
     const initialWorkouts = await page.evaluate(() => {
       const data = localStorage.getItem("fittrack-demo-workouts");
@@ -74,13 +67,10 @@ test.describe("Demo Mode - Workout Detail", () => {
     await lowerBodyWorkout(page).click();
     await page.getByRole("button", { name: /delete/i }).click();
 
-    const confirmButton = page.getByRole("button", {
-      name: /confirm|yes|delete/i,
-    });
-    const isVisible = await confirmButton.isVisible().catch(() => false);
-    if (isVisible) {
-      await confirmButton.click();
-    }
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Delete Workout", exact: true })
+      .click();
 
     await expect(page).toHaveURL("/workouts");
 
