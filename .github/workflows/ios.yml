@@ -32,6 +32,7 @@ jobs:
           set -o pipefail
           # Returns at once, so the slow part of booting overlaps the build.
           xcrun simctl boot 'iPhone 16 Pro'
+          xcrun simctl ui 'iPhone 16 Pro' appearance dark
           xcodebuild -project FitTrack.xcodeproj -scheme FitTrack \
             -destination 'platform=iOS Simulator,name=iPhone 16 Pro' -derivedDataPath build \
             -resultBundlePath result.xcresult CODE_SIGNING_ALLOWED=NO test > build.log 2>&1 || {

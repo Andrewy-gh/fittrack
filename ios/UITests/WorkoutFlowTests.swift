@@ -9,7 +9,6 @@ final class WorkoutFlowTests: XCTestCase {
 
     override func setUp() async throws {
         continueAfterFailure = false
-        XCUIDevice.shared.appearance = .dark
         app.launchArguments = ["-demo"]
         app.launch()
     }
@@ -40,15 +39,18 @@ final class WorkoutFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '0:30 target'")).firstMatch.waitForExistence(timeout: 5))
         capture("resting")
 
+        // From here on each check stands alone, so one failure still shows the rest.
+        continueAfterFailure = true
         XCTAssertTrue(notification("10 seconds left").waitForExistence(timeout: 40), "The heads-up never arrived")
         capture("heads-up")
         XCUIDevice.shared.press(.home)
         capture("home-resting")
-        XCTAssertTrue(notification("Rest over").waitForExistence(timeout: 30), "The rest alert never arrived")
+        // Banners leave within seconds, but the Lock Screen keeps what was delivered.
+        Thread.sleep(forTimeInterval: 10)
         capture("rest-over")
-
         lockAndWake()
         capture("lock-screen")
+        XCTAssertTrue(notification("Rest over").waitForExistence(timeout: 5), "The rest alert never arrived")
         // The Live Activity starts the set without opening the app.
         let start = springboard.buttons["Start set"].firstMatch
         XCTAssertTrue(start.waitForExistence(timeout: 5), "The Live Activity isn’t on the Lock Screen")
@@ -57,6 +59,7 @@ final class WorkoutFlowTests: XCTestCase {
         capture("lock-screen-working")
 
         app.activate()
+        capture("after-lock-screen")
         XCTAssertTrue(button("Finish set").waitForExistence(timeout: 5), "Starting from the Lock Screen did nothing")
         capture("second-set")
         button("Finish set").tap()
