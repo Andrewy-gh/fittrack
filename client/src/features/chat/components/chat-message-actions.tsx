@@ -25,7 +25,8 @@ export function ChatMessageActions({
 
   async function handleCopy() {
     try {
-      await navigator.clipboard?.writeText(content);
+      // Browsers leave clipboard undefined on insecure pages, which must throw.
+      await navigator.clipboard.writeText(content);
       setCopied(true);
     } catch {
       toast.error("Could not copy message");
