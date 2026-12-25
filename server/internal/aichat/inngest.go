@@ -50,12 +50,7 @@ func NewInngestRecovery(logger *slog.Logger, runner recoveryRunner) (*InngestRec
 		},
 		inngestgo.EventTrigger(inngestRecoveryEventName, nil),
 		func(ctx context.Context, input inngestgo.Input[inngestRecoveryEventData]) (any, error) {
-			req := RunRecoveryRequest{
-				ConversationID: input.Event.Data.ConversationID,
-				RunID:          input.Event.Data.RunID,
-				UserID:         input.Event.Data.UserID,
-				Reason:         input.Event.Data.Reason,
-			}
+			req := RunRecoveryRequest(input.Event.Data)
 
 			if err := runner.RecoverStreamingRun(user.WithContext(ctx, req.UserID), req); err != nil {
 				return nil, err
@@ -80,12 +75,7 @@ func (r *InngestRecovery) EnqueueRunRecovery(ctx context.Context, request RunRec
 	_, err := r.client.Send(ctx, inngestgo.GenericEvent[inngestRecoveryEventData]{
 		ID:   &eventID,
 		Name: inngestRecoveryEventName,
-		Data: inngestRecoveryEventData{
-			ConversationID: request.ConversationID,
-			RunID:          request.RunID,
-			UserID:         request.UserID,
-			Reason:         request.Reason,
-		},
+		Data: inngestRecoveryEventData(request),
 	})
 	if err != nil {
 		return fmt.Errorf("send inngest recovery event: %w", err)

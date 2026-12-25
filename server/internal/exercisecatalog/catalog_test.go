@@ -41,3 +41,11 @@ func TestCatalogVersionCanonicalizesLineEndingsAndChangesWithContent(t *testing.
 	changed[0].Name += " changed"
 	require.NotEqual(t, Version(), catalogVersionForEntries(changed))
 }
+
+func catalogVersionForJSON(contents []byte) (string, error) {
+	entries, err := parseEntries(contents)
+	if err != nil {
+		return "", err
+	}
+	return catalogVersionForEntries(entries), nil
+}

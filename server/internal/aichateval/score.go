@@ -144,13 +144,10 @@ func scoreNarrowScopeBeforeGenerate(ctx context.Context, result *Result, mode st
 			}
 		} else {
 			result.NarrowScopeJudgeError = err.Error()
-			if !narrowsToSingleWorkout(first.Text) {
-				setScore(result, ScoreStatusFail, "expected the first turn to ask the user to choose one workout or session (term-list fallback)")
-				return
-			}
 			termListFallback = true
 		}
-	} else if !narrowsToSingleWorkout(first.Text) {
+	}
+	if termListFallback && !narrowsToSingleWorkout(first.Text) {
 		setScore(result, ScoreStatusFail, "expected the first turn to ask the user to choose one workout or session (term-list fallback)")
 		return
 	}

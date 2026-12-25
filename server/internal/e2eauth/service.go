@@ -150,7 +150,7 @@ func (s *Service) SeedConversation(
 	}
 	conversationRow, err := qtx.CreateAIChatConversation(ctx, db.CreateAIChatConversationParams{
 		UserID: s.userID,
-		Title:  textToPg(request.Title),
+		Title:  db.TrimmedTextOrNull(request.Title),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create seeded ai chat conversation: %w", err)
@@ -233,12 +233,4 @@ func (s *Service) ensureLocalUserAccess(ctx context.Context) error {
 	}
 
 	return nil
-}
-
-func textToPg(value string) pgtype.Text {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return pgtype.Text{}
-	}
-	return pgtype.Text{String: value, Valid: true}
 }

@@ -25,7 +25,7 @@ func NewService(logger *slog.Logger, repo Repository) *Service {
 	}
 }
 
-func (s *Service) ListCurrentUserAccess(ctx context.Context) ([]FeatureAccessGrant, error) {
+func (s *Service) ListCurrentUserAccess(ctx context.Context) ([]FeatureAccessResponse, error) {
 	userID, ok := user.Current(ctx)
 	if !ok || userID == "" {
 		return nil, apperrors.NewUnauthorized("feature access", "")
@@ -60,8 +60,8 @@ func (s *Service) HasCurrentUserFeatureAccess(ctx context.Context, featureKey st
 	return hasAccess, nil
 }
 
-func convertRows(rows []db.UserFeatureAccess) ([]FeatureAccessGrant, error) {
-	grants := make([]FeatureAccessGrant, 0, len(rows))
+func convertRows(rows []db.UserFeatureAccess) ([]FeatureAccessResponse, error) {
+	grants := make([]FeatureAccessResponse, 0, len(rows))
 	for _, row := range rows {
 		startsAt, err := timeFromTimestamptz(row.StartsAt)
 		if err != nil {
@@ -75,10 +75,10 @@ func convertRows(rows []db.UserFeatureAccess) ([]FeatureAccessGrant, error) {
 
 		expiresAt := timePtrFromTimestamptz(row.ExpiresAt)
 
-		grants = append(grants, FeatureAccessGrant{
+		grants = append(grants, FeatureAccessResponse{
 			FeatureKey:      row.FeatureKey,
 			Source:          row.Source,
-			SourceReference: textPtr(row.SourceReference),
+			SourceReference: db.TextPtr(row.SourceReference),
 			StartsAt:        startsAt,
 			ExpiresAt:       expiresAt,
 			CreatedAt:       createdAt,
@@ -103,13 +103,4 @@ func timePtrFromTimestamptz(ts pgtype.Timestamptz) *time.Time {
 
 	utc := ts.Time.UTC()
 	return &utc
-}
-
-func textPtr(txt pgtype.Text) *string {
-	if !txt.Valid {
-		return nil
-	}
-
-	value := txt.String
-	return &value
 }

@@ -21,9 +21,9 @@ type mockListService struct {
 	mock.Mock
 }
 
-func (m *mockListService) ListCurrentUserAccess(ctx context.Context) ([]FeatureAccessGrant, error) {
+func (m *mockListService) ListCurrentUserAccess(ctx context.Context) ([]FeatureAccessResponse, error) {
 	args := m.Called(ctx)
-	grants, _ := args.Get(0).([]FeatureAccessGrant)
+	grants, _ := args.Get(0).([]FeatureAccessResponse)
 	return grants, args.Error(1)
 }
 

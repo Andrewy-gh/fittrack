@@ -4,17 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
-	db "github.com/Andrewy-gh/fittrack/server/internal/database"
-	"github.com/Andrewy-gh/fittrack/server/internal/exercise"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
-	"github.com/go-playground/validator/v10"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -28,16 +23,7 @@ func TestContributionData_Integration_RLS(t *testing.T) {
 	pool, cleanup := setupTestDatabase(t)
 	defer cleanup()
 
-	// Initialize components with real database
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	validator := validator.New()
-	queries := db.New(pool)
-
-	// Initialize repositories
-	exerciseRepo := exercise.NewRepository(logger, queries)
-	workoutRepo := NewRepository(logger, queries, pool, exerciseRepo)
-	workoutService := NewService(logger, workoutRepo)
-	handler := NewHandler(logger, validator, workoutService)
+	handler := newIntegrationWorkoutHandler(pool)
 
 	// Test data
 	userAID := "test-user-rls-a"
@@ -139,16 +125,7 @@ func TestContributionData_Integration(t *testing.T) {
 	pool, cleanup := setupTestDatabase(t)
 	defer cleanup()
 
-	// Initialize components with real database
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	validator := validator.New()
-	queries := db.New(pool)
-
-	// Initialize repositories
-	exerciseRepo := exercise.NewRepository(logger, queries)
-	workoutRepo := NewRepository(logger, queries, pool, exerciseRepo)
-	workoutService := NewService(logger, workoutRepo)
-	handler := NewHandler(logger, validator, workoutService)
+	handler := newIntegrationWorkoutHandler(pool)
 
 	// Test data
 	userID := "test-user-integration-contrib"

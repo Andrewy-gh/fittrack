@@ -94,17 +94,9 @@ else
 	goose -dir migrations create -s $(NAME) sql
 endif
 
-migrate-up:
+migrate-up migrate-down: migrate-%:
 	@if [ -f "$(ENV_FILE)" ] && . ./$(ENV_FILE) && [ -n "$$DATABASE_URL" ]; then \
-		goose -dir migrations postgres "$$DATABASE_URL" up; \
-	else \
-		echo "DATABASE_URL does not exist"; \
-		exit 1; \
-	fi
-
-migrate-down:
-	@if [ -f "$(ENV_FILE)" ] && . ./$(ENV_FILE) && [ -n "$$DATABASE_URL" ]; then \
-		goose -dir migrations postgres "$$DATABASE_URL" down; \
+		goose -dir migrations postgres "$$DATABASE_URL" $*; \
 	else \
 		echo "DATABASE_URL does not exist"; \
 		exit 1; \

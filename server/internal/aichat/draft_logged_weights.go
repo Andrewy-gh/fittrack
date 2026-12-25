@@ -2,15 +2,14 @@ package aichat
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"time"
 	"unicode/utf8"
 
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
 	"github.com/Andrewy-gh/fittrack/server/internal/exercisecatalog"
+	"github.com/Andrewy-gh/fittrack/server/internal/request"
 	"github.com/Andrewy-gh/fittrack/server/internal/response"
 )
 
@@ -126,20 +125,8 @@ func (r *repository) ListDraftLoggedWeights(ctx context.Context, userID string, 
 // @Router /ai/workout-draft/logged-weights [post]
 func (h *Handler) DraftLoggedWeights(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	r.Body = http.MaxBytesReader(w, r.Body, maxChatBodyBytes)
 	var req DraftLoggedWeightsRequest
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-	err := decoder.Decode(&req)
-	if err == nil {
-		if trailing := decoder.Decode(&struct{}{}); trailing != io.EOF {
-			err = trailing
-			if err == nil {
-				err = errors.New("trailing JSON value")
-			}
-		}
-	}
-	if err != nil {
+	if err := request.DecodeStrictJSON(w, r, &req, maxChatBodyBytes); err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
 			response.ErrorJSON(w, r, h.logger, http.StatusRequestEntityTooLarge, "request is too large", nil)

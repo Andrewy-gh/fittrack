@@ -6,11 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"sync"
 	"testing"
 
@@ -21,7 +19,6 @@ import (
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
 	"github.com/go-playground/validator/v10"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/joho/godotenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -478,33 +475,12 @@ func TestExerciseHandlerRLSIntegration(t *testing.T) {
 
 // === HELPER FUNCTIONS FOR INTEGRATION TESTS ===
 
-func getTestDatabaseURL() string {
-	// Try to get from environment first (for CI/CD)
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL != "" {
-		return dbURL
-	}
-
-	// Load environment variables from .env file for local development
-	if err := godotenv.Load("../../.env"); err != nil {
-		log.Printf("Warning: .env file not found: %v", err)
-	}
-
-	// Try again after loading .env
-	dbURL = os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		// Final fallback to default test database
-		dbURL = "postgres://postgres:password@localhost:5432/fittrack_test?sslmode=disable"
-	}
-	return dbURL
-}
-
 func setupTestDatabase(t *testing.T) (*pgxpool.Pool, func()) {
 	t.Helper()
 	ctx := context.Background()
 
 	// Create connection pool
-	pool, err := pgxpool.New(ctx, getTestDatabaseURL())
+	pool, err := pgxpool.New(ctx, testutils.TestDatabaseURL())
 	require.NoError(t, err, "Failed to create database pool")
 
 	// Test connectivity

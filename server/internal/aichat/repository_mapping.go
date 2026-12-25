@@ -40,19 +40,11 @@ func isStreamingRunStale(updatedAt time.Time, now time.Time) bool {
 	return !updatedAt.IsZero() && now.UTC().Sub(updatedAt.UTC()) > streamingRunStaleAfter
 }
 
-func textToPg(value string) pgtype.Text {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return pgtype.Text{}
-	}
-	return pgtype.Text{String: value, Valid: true}
-}
-
 func textPtrToPg(value *string) pgtype.Text {
 	if value == nil {
 		return pgtype.Text{}
 	}
-	return textToPg(*value)
+	return db.TrimmedTextOrNull(*value)
 }
 
 func timePtrToPg(value *time.Time) pgtype.Timestamptz {
@@ -88,7 +80,7 @@ func mapConversation(row db.AiChatConversation) (*Conversation, error) {
 	return &Conversation{
 		ID:                       row.ID,
 		UserID:                   row.UserID,
-		Title:                    textPtr(row.Title),
+		Title:                    db.TextPtr(row.Title),
 		LatestWorkoutDraft:       latestWorkoutDraft,
 		LatestWorkoutDraftStatus: latestWorkoutDraftStatus,
 		CreatedAt:                createdAt,
@@ -110,7 +102,7 @@ func mapConversationSummary(row db.ListAIChatConversationsByUserRow) (*Conversat
 
 	return &ConversationSummary{
 		ID:            row.ID,
-		Title:         textPtr(row.Title),
+		Title:         db.TextPtr(row.Title),
 		CreatedAt:     createdAt,
 		UpdatedAt:     updatedAt,
 		LastMessageAt: lastMessageAt,
@@ -135,7 +127,7 @@ func mapMessage(row db.AiChatMessage) (*ChatMessage, error) {
 		Role:           row.Role,
 		Content:        row.Content,
 		Status:         row.Status,
-		ErrorMessage:   textPtr(row.ErrorMessage),
+		ErrorMessage:   db.TextPtr(row.ErrorMessage),
 		CreatedAt:      createdAt,
 		UpdatedAt:      updatedAt,
 		CompletedAt:    completedAt,
@@ -172,16 +164,16 @@ func mapRun(row db.AiChatRun) (*ChatRun, error) {
 		AssistantMessageID: row.AssistantMessageID,
 		Model:              row.Model,
 		Status:             row.Status,
-		RequestID:          textPtr(row.RequestID),
-		ErrorMessage:       textPtr(row.ErrorMessage),
+		RequestID:          db.TextPtr(row.RequestID),
+		ErrorMessage:       db.TextPtr(row.ErrorMessage),
 		WorkoutDraft:       workoutDraft,
 		GenerationStatus:   row.GenerationStatus,
-		GenerationOwner:    textPtr(row.GenerationOwner),
+		GenerationOwner:    db.TextPtr(row.GenerationOwner),
 		LeaseExpiresAt:     leaseExpiresAt,
 		HeartbeatAt:        heartbeatAt,
 		GenerationAttempt:  row.GenerationAttempt,
 		InterruptedAt:      interruptedAt,
-		InterruptionReason: textPtr(row.InterruptionReason),
+		InterruptionReason: db.TextPtr(row.InterruptionReason),
 		CreatedAt:          createdAt,
 		UpdatedAt:          updatedAt,
 		StartedAt:          startedAt,
@@ -229,14 +221,6 @@ func timePtrFromPg(ts pgtype.Timestamptz) *time.Time {
 	}
 	utc := ts.Time.UTC()
 	return &utc
-}
-
-func textPtr(txt pgtype.Text) *string {
-	if !txt.Valid {
-		return nil
-	}
-	value := txt.String
-	return &value
 }
 
 func int32Ptr(value int32) *int32 {

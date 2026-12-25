@@ -40,8 +40,8 @@ func (r *repository) ListWorkoutsWithSets(ctx context.Context, userID string, fi
 		Timezone:     runDate(ctx, time.Now()).Location().String(),
 		StartDate:    civilDate(filter.StartDate),
 		EndDate:      civilDate(filter.EndDate),
-		ExerciseName: textToPg(strings.TrimSpace(filter.ExerciseName)),
-		WorkoutFocus: textToPg(strings.TrimSpace(filter.WorkoutFocus)),
+		ExerciseName: db.TrimmedTextOrNull(strings.TrimSpace(filter.ExerciseName)),
+		WorkoutFocus: db.TrimmedTextOrNull(strings.TrimSpace(filter.WorkoutFocus)),
 		RowLimit:     int32(filter.LastN),
 	})
 	if err != nil {
@@ -133,10 +133,10 @@ func (r *repository) UpdateTrainingProfile(ctx context.Context, userID string, u
 		UserID:                          userID,
 		PrimaryGoal:                     optionalProfileText(update.PrimaryGoal),
 		ExperienceLevel:                 optionalProfileText(update.ExperienceLevel),
-		PreferredSessionDurationMinutes: optionalProfileInt(update.PreferredSessionDurationMinutes),
+		PreferredSessionDurationMinutes: int4PtrToPg(update.PreferredSessionDurationMinutes),
 		UsualTrainingLocation:           optionalProfileText(update.UsualTrainingLocation),
-		SourceConversationID:            optionalProfileInt(update.SourceConversationID),
-		SourceMessageID:                 optionalProfileInt(update.SourceMessageID),
+		SourceConversationID:            int4PtrToPg(update.SourceConversationID),
+		SourceMessageID:                 int4PtrToPg(update.SourceMessageID),
 	}
 
 	if update.Goals != nil {
@@ -238,25 +238,11 @@ func (r *repository) ExerciseStats(ctx context.Context, userID string, exerciseN
 	return stats, nil
 }
 
-func pgTextString(value pgtype.Text) string {
-	if !value.Valid {
-		return ""
-	}
-	return strings.TrimSpace(value.String)
-}
-
 func optionalProfileText(value *string) pgtype.Text {
 	if value == nil {
 		return pgtype.Text{}
 	}
 	return pgtype.Text{String: strings.TrimSpace(*value), Valid: true}
-}
-
-func optionalProfileInt(value *int32) pgtype.Int4 {
-	if value == nil {
-		return pgtype.Int4{}
-	}
-	return pgtype.Int4{Int32: *value, Valid: true}
 }
 
 func optionalProfileStringArray(value *[]string) []byte {
@@ -269,10 +255,10 @@ func optionalProfileStringArray(value *[]string) []byte {
 
 func trainingProfileFromRow(row db.UserTrainingProfile) (*TrainingProfile, error) {
 	profile := &TrainingProfile{
-		PrimaryGoal:           pgTextString(row.PrimaryGoal),
+		PrimaryGoal:           db.TrimmedText(row.PrimaryGoal),
 		Goals:                 row.Goals,
-		ExperienceLevel:       pgTextString(row.ExperienceLevel),
-		UsualTrainingLocation: pgTextString(row.UsualTrainingLocation),
+		ExperienceLevel:       db.TrimmedText(row.ExperienceLevel),
+		UsualTrainingLocation: db.TrimmedText(row.UsualTrainingLocation),
 	}
 	if row.PreferredSessionDurationMinutes.Valid {
 		profile.PreferredSessionDurationMinutes = row.PreferredSessionDurationMinutes.Int32
@@ -373,7 +359,7 @@ func (r *repository) exerciseStatsTrendRows(ctx context.Context, userID string, 
 		cutoff = civilDate(&start)
 	}
 	rows, err := r.queries.GetExerciseMetricsHistoryRawAll(ctx, db.GetExerciseMetricsHistoryRawAllParams{
-		UserID: userID, ExerciseID: exerciseID, Timezone: textToPg(day.Location().String()), SinceDay: cutoff,
+		UserID: userID, ExerciseID: exerciseID, Timezone: db.TrimmedTextOrNull(day.Location().String()), SinceDay: cutoff,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("get exercise metrics for ai chat: %w", err)

@@ -165,12 +165,12 @@ func (r *repository) PrepareMessageStream(ctx context.Context, conversationID in
 		UserMessageID:             userMessageRow.ID,
 		AssistantMessageID:        assistantMessageRow.ID,
 		Model:                     model,
-		TrialChargeSubscriptionID: textToPg(charge.SubscriptionID),
+		TrialChargeSubscriptionID: db.TrimmedTextOrNull(charge.SubscriptionID),
 		SystemPrompt:              systemPrompt,
 		RequestTimezone:           admitted.Location().String(),
 		StartedAt:                 timePtrToPg(&admitted),
 		Status:                    statusStreaming,
-		RequestID:                 textToPg(requestID),
+		RequestID:                 db.TrimmedTextOrNull(requestID),
 		ErrorMessage:              pgtype.Text{},
 		CompletedAt:               pgtype.Timestamptz{},
 	})
@@ -195,7 +195,7 @@ func (r *repository) PrepareMessageStream(ctx context.Context, conversationID in
 		if _, err := qtx.SetAIChatConversationTitleIfEmpty(ctx, db.SetAIChatConversationTitleIfEmptyParams{
 			ID:     conversationID,
 			UserID: userID,
-			Title:  textToPg(title),
+			Title:  db.TrimmedTextOrNull(title),
 		}); err != nil {
 			return nil, fmt.Errorf("set ai chat conversation title: %w", err)
 		}
@@ -467,7 +467,7 @@ func (r *repository) InterruptRun(ctx context.Context, prepared *PreparedMessage
 		ID:           prepared.AssistantMessage.ID,
 		UserID:       prepared.AssistantMessage.UserID,
 		Content:      partialText,
-		ErrorMessage: textToPg(errorText),
+		ErrorMessage: db.TrimmedTextOrNull(errorText),
 		CompletedAt:  completedTS,
 	}); err != nil {
 		return fmt.Errorf("interrupt ai chat assistant message: %w", err)
@@ -476,9 +476,9 @@ func (r *repository) InterruptRun(ctx context.Context, prepared *PreparedMessage
 	if _, err := qtx.UpdateAIChatRunInterrupted(ctx, db.UpdateAIChatRunInterruptedParams{
 		ID:                               prepared.Run.ID,
 		UserID:                           prepared.Run.UserID,
-		ErrorMessage:                     textToPg(errorText),
+		ErrorMessage:                     db.TrimmedTextOrNull(errorText),
 		CompletedAt:                      completedTS,
-		InterruptionReason:               textToPg(reason),
+		InterruptionReason:               db.TrimmedTextOrNull(reason),
 		ExpectedGenerationStatus:         prepared.Run.GenerationStatus,
 		ExpectedGenerationOwner:          textPtrToPg(prepared.Run.GenerationOwner),
 		ExpectedGenerationLeaseExpiresAt: timePtrToPg(prepared.Run.LeaseExpiresAt),
@@ -695,7 +695,7 @@ func (r *repository) failRun(ctx context.Context, prepared *PreparedMessageStrea
 		ID:           prepared.AssistantMessage.ID,
 		UserID:       prepared.AssistantMessage.UserID,
 		Content:      partialText,
-		ErrorMessage: textToPg(errorText),
+		ErrorMessage: db.TrimmedTextOrNull(errorText),
 		CompletedAt:  completedTS,
 	}); err != nil {
 		return fmt.Errorf("fail ai chat assistant message: %w", err)
@@ -704,7 +704,7 @@ func (r *repository) failRun(ctx context.Context, prepared *PreparedMessageStrea
 	if _, err := qtx.UpdateAIChatRunFailed(ctx, db.UpdateAIChatRunFailedParams{
 		ID:           prepared.Run.ID,
 		UserID:       prepared.Run.UserID,
-		ErrorMessage: textToPg(errorText),
+		ErrorMessage: db.TrimmedTextOrNull(errorText),
 		CompletedAt:  completedTS,
 		Column5:      generationOwner,
 	}); err != nil {
@@ -769,7 +769,7 @@ func (r *repository) failStaleRun(ctx context.Context, qtx *db.Queries, conversa
 		ID:           assistantRow.ID,
 		UserID:       assistantRow.UserID,
 		Content:      assistantRow.Content,
-		ErrorMessage: textToPg(errorText),
+		ErrorMessage: db.TrimmedTextOrNull(errorText),
 		CompletedAt:  completedTS,
 	}); err != nil {
 		return fmt.Errorf("fail stale ai chat assistant message: %w", err)
@@ -778,7 +778,7 @@ func (r *repository) failStaleRun(ctx context.Context, qtx *db.Queries, conversa
 	if _, err := qtx.UpdateAIChatRunFailed(ctx, db.UpdateAIChatRunFailedParams{
 		ID:           activeRun.ID,
 		UserID:       activeRun.UserID,
-		ErrorMessage: textToPg(errorText),
+		ErrorMessage: db.TrimmedTextOrNull(errorText),
 		CompletedAt:  completedTS,
 	}); err != nil {
 		return fmt.Errorf("fail stale ai chat run: %w", err)

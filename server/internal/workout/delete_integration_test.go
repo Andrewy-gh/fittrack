@@ -209,14 +209,7 @@ func TestWorkoutDeletionRLSSecurity(t *testing.T) {
 		// Setup users
 		setupSpecificTestUsers(t, pool, []string{userA, userB})
 
-		// Initialize handler
-		logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-		validator := validator.New()
-		queries := db.New(pool)
-		exerciseRepo := exercise.NewRepository(logger, queries)
-		workoutRepo := NewRepository(logger, queries, pool, exerciseRepo)
-		workoutService := NewService(logger, workoutRepo)
-		handler := NewHandler(logger, validator, workoutService)
+		handler := newIntegrationWorkoutHandler(pool)
 
 		// Create test data
 		workoutAID, _ := setupCompleteWorkoutWithSets(t, pool, userA, "User A's HTTP test workout")

@@ -11,7 +11,7 @@ import (
 )
 
 type listService interface {
-	ListCurrentUserAccess(ctx context.Context) ([]FeatureAccessGrant, error)
+	ListCurrentUserAccess(ctx context.Context) ([]FeatureAccessResponse, error)
 }
 
 type Handler struct {
@@ -50,7 +50,7 @@ func (h *Handler) ListActiveFeatureAccess(w http.ResponseWriter, r *http.Request
 	}
 
 	if grants == nil {
-		grants = []FeatureAccessGrant{}
+		grants = []FeatureAccessResponse{}
 	}
 
 	if err := response.JSON(w, http.StatusOK, grants); err != nil {
