@@ -51,16 +51,21 @@ final class WorkoutFlowTests: XCTestCase {
         lockAndWake()
         capture("lock-screen")
         XCTAssertTrue(notification("Rest over").waitForExistence(timeout: 5), "The rest alert never arrived")
-        // The Live Activity starts the set without opening the app.
+        // iOS asks about Live Activities the first time one is on the Lock Screen.
+        let allow = springboard.buttons["Allow"].firstMatch
+        if allow.exists { allow.tap() }
         let start = springboard.buttons["Start set"].firstMatch
         XCTAssertTrue(start.waitForExistence(timeout: 5), "The Live Activity isn’t on the Lock Screen")
         start.tap()
-        Thread.sleep(forTimeInterval: 3)
+        XCTAssertTrue(
+            springboard.buttons["Finish set"].firstMatch.waitForExistence(timeout: 30),
+            "Starting from the Lock Screen did nothing"
+        )
         capture("lock-screen-working")
 
         app.activate()
         capture("after-lock-screen")
-        XCTAssertTrue(button("Finish set").waitForExistence(timeout: 5), "Starting from the Lock Screen did nothing")
+        XCTAssertTrue(button("Finish set").waitForExistence(timeout: 5))
         capture("second-set")
         button("Finish set").tap()
         app.navigationBars.buttons.firstMatch.tap()

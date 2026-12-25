@@ -23,6 +23,8 @@ struct ExerciseTimerPage: View {
                 }
             }
         }
+        // On the whole page, so what follows the sets moves with them.
+        .animation(.snappy(duration: 0.25), value: session.draft?.clock?.token)
         .onAppear { session.edit { $0.current = id } }
         .onDisappear(perform: removeIfUnused)
         .task(id: store.revision) { await store.exercises.load() }
@@ -91,7 +93,6 @@ private struct TimerRail: View {
             footer
         }
         .foregroundStyle(.ink)
-        .animation(.snappy(duration: 0.25), value: draft.clock?.token)
         .sensoryFeedback(.impact(weight: .medium), trigger: draft.clock?.token)
         .sheet(item: $editor) { editor in sheet(editor) }
     }

@@ -90,13 +90,9 @@ private struct TimerText: View {
             case .working(let since, _):
                 Text(since, style: .timer)
             case .resting(let since, let target):
-                // The activity goes stale at the target, which redraws it here
-                // as time over target without waking the app.
-                if isOver || target <= since {
-                    Text("+\(Text(target, style: .timer))")
-                } else {
-                    Text(timerInterval: since...target, countsDown: true)
-                }
+                // This style counts down to the target and then up from it without a
+                // redraw. iOS redraws some time after the target, which adds the plus.
+                Text(isOver || target <= since ? "+\(Text(target, style: .timer))" : "\(Text(target, style: .timer))")
             case .paused:
                 Image(systemName: "pause.fill")
             }
@@ -180,7 +176,7 @@ private extension SetActivity.ContentState {
     func heading(isOver: Bool) -> String {
         switch phase {
         case .working: "Working"
-        case .resting: isOver ? "Rest over" : "Resting"
+        case .resting: isOver ? "Rest over" : "Rest"
         case .paused: "Paused"
         }
     }
