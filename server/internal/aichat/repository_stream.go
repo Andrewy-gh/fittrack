@@ -108,6 +108,7 @@ func (r *repository) PrepareMessageStream(ctx context.Context, conversationID in
 		return nil, err
 	}
 
+	replacedStaleRun := false
 	activeRunRow, err := qtx.GetActiveAIChatRunForConversation(ctx, db.GetActiveAIChatRunForConversationParams{
 		ConversationID: conversationID,
 		UserID:         userID,
@@ -121,7 +122,7 @@ func (r *repository) PrepareMessageStream(ctx context.Context, conversationID in
 		if !isStreamingRunStale(activeRun.UpdatedAt, now) {
 			return nil, ErrConversationBusy
 		}
-		if err := r.failStaleRun(ctx, qtx, conversation, activeRun); err != nil {
+		if replacedStaleRun, err = r.failStaleRun(ctx, qtx, conversation, activeRun); err != nil {
 			return nil, err
 		}
 	case errors.Is(err, pgx.ErrNoRows):
@@ -226,6 +227,10 @@ func (r *repository) PrepareMessageStream(ctx context.Context, conversationID in
 
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("commit ai chat stream transaction: %w", err)
+	}
+	aiChatRunsStartedTotal.Inc()
+	if replacedStaleRun {
+		aiChatRunsFinishedTotal.WithLabelValues(runOutcomeInterrupted).Inc()
 	}
 
 	history := make([]ChatMessage, 0, len(historyRows))
@@ -518,6 +523,7 @@ func (r *repository) InterruptRun(ctx context.Context, prepared *PreparedMessage
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit ai chat interruption transaction: %w", err)
 	}
+	aiChatRunsFinishedTotal.WithLabelValues(runOutcomeInterrupted).Inc()
 
 	return nil
 }
@@ -641,6 +647,7 @@ func (r *repository) CompleteRun(ctx context.Context, prepared *PreparedMessageS
 	if err := tx.Commit(ctx); err != nil {
 		return nil, nil, fmt.Errorf("commit ai chat completion transaction: %w", err)
 	}
+	aiChatRunsFinishedTotal.WithLabelValues(runOutcomeCompleted).Inc()
 
 	prepared.LastSequence = seq
 	message, err := mapMessage(messageRow)
@@ -742,34 +749,36 @@ func (r *repository) failRun(ctx context.Context, prepared *PreparedMessageStrea
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit ai chat failure transaction: %w", err)
 	}
+	aiChatRunsFinishedTotal.WithLabelValues(runOutcomeFailed).Inc()
 	prepared.LastSequence = seq
 	prepared.AssistantMessage.Content = partialText
 
 	return nil
 }
 
-func (r *repository) failStaleRun(ctx context.Context, qtx *db.Queries, conversation *Conversation, activeRun *ChatRun) error {
+// failStaleRun reports whether it ended the run in the caller's transaction.
+func (r *repository) failStaleRun(ctx context.Context, qtx *db.Queries, conversation *Conversation, activeRun *ChatRun) (bool, error) {
 	lockedRunRow, err := qtx.GetAIChatRunForUpdate(ctx, db.GetAIChatRunForUpdateParams{
 		ID:             activeRun.ID,
 		ConversationID: conversation.ID,
 		UserID:         activeRun.UserID,
 	})
 	if err != nil {
-		return fmt.Errorf("lock stale ai chat run before failure: %w", err)
+		return false, fmt.Errorf("lock stale ai chat run before failure: %w", err)
 	}
 	lockedRun, err := mapRun(lockedRunRow)
 	if err != nil {
-		return err
+		return false, err
 	}
 	switch newChatRunLifecycle(lockedRun, time.Now().UTC()).State() {
 	case chatRunLifecycleTerminal:
-		return nil
+		return false, nil
 	case chatRunLifecycleRecoverableStaleRun:
 		activeRun = lockedRun
 	case chatRunLifecycleQueued, chatRunLifecycleOwnedGeneration:
-		return ErrConversationBusy
+		return false, ErrConversationBusy
 	case chatRunLifecycleInvalid:
-		return fmt.Errorf("stale ai chat run entered an invalid lifecycle state while waiting for its lock")
+		return false, fmt.Errorf("stale ai chat run entered an invalid lifecycle state while waiting for its lock")
 	}
 
 	assistantRow, err := qtx.GetAIChatMessage(ctx, db.GetAIChatMessageParams{
@@ -777,10 +786,10 @@ func (r *repository) failStaleRun(ctx context.Context, qtx *db.Queries, conversa
 		UserID: activeRun.UserID,
 	})
 	if err != nil {
-		return fmt.Errorf("get stale ai chat assistant message: %w", err)
+		return false, fmt.Errorf("get stale ai chat assistant message: %w", err)
 	}
 	if err := qtx.RestoreUnusedTrialPrompt(ctx, lockedRunRow.ID); err != nil {
-		return fmt.Errorf("restore stale trial prompt: %w", err)
+		return false, fmt.Errorf("restore stale trial prompt: %w", err)
 	}
 
 	completedTS := pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}
@@ -792,7 +801,7 @@ func (r *repository) failStaleRun(ctx context.Context, qtx *db.Queries, conversa
 		ErrorMessage: db.TrimmedTextOrNull(errorText),
 		CompletedAt:  completedTS,
 	}); err != nil {
-		return fmt.Errorf("fail stale ai chat assistant message: %w", err)
+		return false, fmt.Errorf("fail stale ai chat assistant message: %w", err)
 	}
 
 	if _, err := qtx.UpdateAIChatRunFailed(ctx, db.UpdateAIChatRunFailedParams{
@@ -801,7 +810,7 @@ func (r *repository) failStaleRun(ctx context.Context, qtx *db.Queries, conversa
 		ErrorMessage: db.TrimmedTextOrNull(errorText),
 		CompletedAt:  completedTS,
 	}); err != nil {
-		return fmt.Errorf("fail stale ai chat run: %w", err)
+		return false, fmt.Errorf("fail stale ai chat run: %w", err)
 	}
 
 	if err := qtx.TouchAIChatConversation(ctx, db.TouchAIChatConversationParams{
@@ -809,7 +818,7 @@ func (r *repository) failStaleRun(ctx context.Context, qtx *db.Queries, conversa
 		UserID:        conversation.UserID,
 		LastMessageAt: completedTS,
 	}); err != nil {
-		return fmt.Errorf("touch ai chat conversation after stale run recovery: %w", err)
+		return false, fmt.Errorf("touch ai chat conversation after stale run recovery: %w", err)
 	}
 
 	r.logger.Warn("recovered stale ai chat run before starting a new stream",
@@ -818,5 +827,5 @@ func (r *repository) failStaleRun(ctx context.Context, qtx *db.Queries, conversa
 		"updated_at", activeRun.UpdatedAt,
 	)
 
-	return nil
+	return true, nil
 }

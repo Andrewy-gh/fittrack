@@ -73,6 +73,7 @@ func (r *repository) DeleteAllConversations(ctx context.Context, userID string, 
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("commit ai chat history delete transaction: %w", err)
 	}
+	aiChatRunsFinishedTotal.WithLabelValues(runOutcomeStopped).Add(float64(len(stoppedRunIDs)))
 	return &DeleteAllConversationsResult{
 		ConversationsDeleted: deleted,
 		StoppedRunIDs:        stoppedRunIDs,

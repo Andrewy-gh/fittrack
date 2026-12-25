@@ -60,3 +60,19 @@ groups:
         annotations:
           summary: AI chat recovery success rate regressed after interrupted streams
           description: Uses only completed, failed, and timeout recovery outcomes and ignores recovery_aborted.
+
+      - alert: AIChatRunsNotFinishing
+        expr: |
+          (
+            sum(increase(ai_chat_runs_started_total[1h]))
+            - sum(increase(ai_chat_runs_finished_total[1h]))
+          ) > 3
+          and
+          sum(increase(ai_chat_runs_finished_total[1h]))
+            < 0.9 * sum(increase(ai_chat_runs_started_total[1h]))
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: AI chat runs start but do not finish
+          description: Compares server-side run totals, so it works when clients report nothing. Check for restarts, provider hangs and disabled Inngest recovery.
