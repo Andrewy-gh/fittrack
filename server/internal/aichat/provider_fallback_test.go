@@ -89,7 +89,7 @@ func TestLunaProviderSwitch(t *testing.T) {
 			}
 			standbyCalls := 0
 			g := genkit.Init(ctx)
-			genkit.DefineModel(g, defaultModelName, &ai.ModelOptions{Supports: &ai.ModelSupports{Tools: true, Multiturn: true, SystemRole: true}}, func(ctx context.Context, req *ai.ModelRequest, cb ai.ModelStreamCallback) (*ai.ModelResponse, error) {
+			genkit.DefineModelAction(g, defaultModelName, &ai.ModelOptions{Supports: &ai.ModelSupports{Tools: true, Multiturn: true, SystemRole: true}}, func(ctx context.Context, req *ai.ModelRequest, _ any, cb ai.ModelStreamCallback) (*ai.ModelResponse, error) {
 				standbyCalls++
 				if tc.stream == "empty standby" {
 					return &ai.ModelResponse{Message: ai.NewModelMessage(ai.NewTextPart("")), FinishReason: ai.FinishReasonStop}, nil

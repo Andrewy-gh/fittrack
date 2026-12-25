@@ -27,7 +27,7 @@ func TestServiceCreateCustomerPortalSession(t *testing.T) {
 		UserID:           "user-123",
 		StripeCustomerID: "cus_123",
 	}, nil).Once()
-	service.createPortalSession = func(params *stripe.BillingPortalSessionParams) (*stripe.BillingPortalSession, error) {
+	service.createPortalSession = func(_ context.Context, params *stripe.BillingPortalSessionCreateParams) (*stripe.BillingPortalSession, error) {
 		require.NotNil(t, params.Customer)
 		require.NotNil(t, params.ReturnURL)
 		assert.Equal(t, "cus_123", *params.Customer)
@@ -53,7 +53,7 @@ func TestServiceCreateCustomerPortalSession_SettingsReturnDestination(t *testing
 		UserID:           "user-123",
 		StripeCustomerID: "cus_123",
 	}, nil).Once()
-	service.createPortalSession = func(params *stripe.BillingPortalSessionParams) (*stripe.BillingPortalSession, error) {
+	service.createPortalSession = func(_ context.Context, params *stripe.BillingPortalSessionCreateParams) (*stripe.BillingPortalSession, error) {
 		require.NotNil(t, params.ReturnURL)
 		assert.Equal(t, "http://localhost:5173/settings", *params.ReturnURL)
 		return &stripe.BillingPortalSession{URL: "https://billing.stripe.test/session"}, nil
@@ -87,11 +87,11 @@ func TestServiceCreateCustomerPortalSession_MissingCustomerDoesNotCreateStripeCu
 	ctx := user.WithContext(context.Background(), "user-123")
 
 	repo.On("GetStripeCustomerByUserID", mock.Anything, "user-123").Return(db.StripeCustomers{}, pgx.ErrNoRows).Once()
-	service.createCustomer = func(*stripe.CustomerParams) (*stripe.Customer, error) {
+	service.createCustomer = func(context.Context, *stripe.CustomerCreateParams) (*stripe.Customer, error) {
 		t.Fatal("portal session should not create a Stripe customer")
 		return nil, nil
 	}
-	service.createPortalSession = func(*stripe.BillingPortalSessionParams) (*stripe.BillingPortalSession, error) {
+	service.createPortalSession = func(context.Context, *stripe.BillingPortalSessionCreateParams) (*stripe.BillingPortalSession, error) {
 		t.Fatal("portal session should not open without an existing customer")
 		return nil, nil
 	}
@@ -121,7 +121,7 @@ func TestServiceCreateSubscriptionCancelPortalSession(t *testing.T) {
 		UserID:           "user-123",
 		StripeCustomerID: "cus_123",
 	}, nil).Once()
-	service.createPortalSession = func(params *stripe.BillingPortalSessionParams) (*stripe.BillingPortalSession, error) {
+	service.createPortalSession = func(_ context.Context, params *stripe.BillingPortalSessionCreateParams) (*stripe.BillingPortalSession, error) {
 		require.NotNil(t, params.Customer)
 		require.NotNil(t, params.ReturnURL)
 		require.NotNil(t, params.FlowData)
@@ -153,7 +153,7 @@ func TestServiceCreateSubscriptionCancelPortalSession_MissingSubscription(t *tes
 	ctx := user.WithContext(context.Background(), "user-123")
 
 	repo.On("GetCurrentSubscriptionByUserID", mock.Anything, "user-123").Return(db.StripeSubscriptions{}, pgx.ErrNoRows).Once()
-	service.createPortalSession = func(*stripe.BillingPortalSessionParams) (*stripe.BillingPortalSession, error) {
+	service.createPortalSession = func(context.Context, *stripe.BillingPortalSessionCreateParams) (*stripe.BillingPortalSession, error) {
 		t.Fatal("portal session should not open without a cancelable subscription")
 		return nil, nil
 	}
@@ -180,7 +180,7 @@ func TestServiceCreateSubscriptionCancelPortalSession_AlreadyCanceling(t *testin
 		Status:               subscriptionStatusActive,
 		CancelAtPeriodEnd:    true,
 	}, nil).Once()
-	service.createPortalSession = func(*stripe.BillingPortalSessionParams) (*stripe.BillingPortalSession, error) {
+	service.createPortalSession = func(context.Context, *stripe.BillingPortalSessionCreateParams) (*stripe.BillingPortalSession, error) {
 		t.Fatal("portal session should not open for a subscription already set to cancel")
 		return nil, nil
 	}
@@ -207,7 +207,7 @@ func TestServiceCreateSubscriptionCancelPortalSession_AlreadyCancelingWithCancel
 		Status:               subscriptionStatusActive,
 		CancelAt:             pgtype.Timestamptz{Time: time.Now().UTC().Add(24 * time.Hour), Valid: true},
 	}, nil).Once()
-	service.createPortalSession = func(*stripe.BillingPortalSessionParams) (*stripe.BillingPortalSession, error) {
+	service.createPortalSession = func(context.Context, *stripe.BillingPortalSessionCreateParams) (*stripe.BillingPortalSession, error) {
 		t.Fatal("portal session should not open for a subscription already set to cancel")
 		return nil, nil
 	}

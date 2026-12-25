@@ -24,7 +24,7 @@ const lunaModel = config.LunaModel
 
 func defineLuna(g *genkit.Genkit) {
 	client := openai.NewClient(option.WithAPIKey(strings.TrimSpace(os.Getenv("OPENAI_API_KEY"))), option.WithHTTPClient(http.DefaultClient), option.WithMaxRetries(0), option.WithBaseURL("https://api.openai.com/v1"))
-	genkit.DefineModel(g, lunaModel, &ai.ModelOptions{Supports: &ai.ModelSupports{Multiturn: true, SystemRole: true, Tools: true, Constrained: "all", Output: []string{"text", "json"}}}, func(ctx context.Context, req *ai.ModelRequest, cb ai.ModelStreamCallback) (*ai.ModelResponse, error) {
+	genkit.DefineModelAction(g, lunaModel, &ai.ModelOptions{Supports: &ai.ModelSupports{Multiturn: true, SystemRole: true, Tools: true, Constrained: "all", Output: []string{"text", "json"}}}, func(ctx context.Context, req *ai.ModelRequest, _ any, cb ai.ModelStreamCallback) (*ai.ModelResponse, error) {
 		params, err := lunaRequest(req)
 		if err != nil {
 			return nil, err

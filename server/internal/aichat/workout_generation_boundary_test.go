@@ -26,7 +26,7 @@ const ordinaryDraftJSON = `{"date":"2026-01-01T12:00:00Z","notes":"Rest briefly"
 
 func syntheticDraftModel(ctx context.Context, reply func(*ai.ModelRequest) string) *genkit.Genkit {
 	g := genkit.Init(ctx)
-	genkit.DefineModel(g, defaultModelName, &ai.ModelOptions{Supports: &ai.ModelSupports{Output: []string{"json"}, Constrained: ai.ConstrainedSupportAll, Multiturn: true, SystemRole: true}}, func(_ context.Context, req *ai.ModelRequest, _ ai.ModelStreamCallback) (*ai.ModelResponse, error) {
+	genkit.DefineModelAction(g, defaultModelName, &ai.ModelOptions{Supports: &ai.ModelSupports{Output: []string{"json"}, Constrained: ai.ConstrainedSupportAll, Multiturn: true, SystemRole: true}}, func(_ context.Context, req *ai.ModelRequest, _ any, _ ai.ModelStreamCallback) (*ai.ModelResponse, error) {
 		return &ai.ModelResponse{Message: ai.NewModelMessage(ai.NewTextPart(reply(req))), FinishReason: ai.FinishReasonStop}, nil
 	})
 	return g

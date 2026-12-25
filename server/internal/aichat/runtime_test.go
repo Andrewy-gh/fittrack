@@ -15,7 +15,6 @@ import (
 	"github.com/Andrewy-gh/fittrack/server/internal/config"
 	"github.com/Andrewy-gh/fittrack/server/internal/user"
 	"github.com/firebase/genkit/go/ai"
-	"github.com/firebase/genkit/go/core/api"
 	"github.com/firebase/genkit/go/genkit"
 )
 
@@ -331,25 +330,13 @@ func TestChatToolsOmitsDataToolWhenReaderNil(t *testing.T) {
 	}
 }
 
+// The embedded nil interface panics if a test calls more than Name.
 type fakeTool struct {
+	ai.Tool
 	name string
 }
 
 func (f fakeTool) Name() string { return f.name }
-
-func (f fakeTool) Definition() *ai.ToolDefinition { return &ai.ToolDefinition{Name: f.name} }
-
-func (f fakeTool) RunRaw(context.Context, any) (any, error) { return nil, nil }
-
-func (f fakeTool) RunRawMultipart(context.Context, any) (*ai.MultipartToolResponse, error) {
-	return &ai.MultipartToolResponse{}, nil
-}
-
-func (f fakeTool) Respond(*ai.Part, any, *ai.RespondOptions) *ai.Part { return nil }
-
-func (f fakeTool) Restart(*ai.Part, *ai.RestartOptions) *ai.Part { return nil }
-
-func (f fakeTool) Register(api.Registry) {}
 
 type contextReadBarrier struct {
 	stubChatDataReader

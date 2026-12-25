@@ -680,7 +680,6 @@ func TestServiceStartMessageGeneration_ContinuesAfterCallerContextCanceled(t *te
 		},
 		Prompt: "new prompt",
 	}
-	completed := make(chan struct{})
 
 	repo.On("ClaimRunGeneration", mock.Anything, prepared.Run, mock.Anything, mock.AnythingOfType("time.Time")).Run(func(args mock.Arguments) {
 		run := args.Get(1).(*ChatRun)
@@ -694,9 +693,7 @@ func TestServiceStartMessageGeneration_ContinuesAfterCallerContextCanceled(t *te
 		Model: defaultModelName,
 		Text:  "hello",
 	}, nil).Once()
-	repo.On("CompleteRun", mock.Anything, prepared, "hello", "hello", (*workout.CreateWorkoutRequest)(nil), mock.AnythingOfType("time.Time")).Run(func(mock.Arguments) {
-		close(completed)
-	}).Return(&ChatMessage{
+	repo.On("CompleteRun", mock.Anything, prepared, "hello", "hello", (*workout.CreateWorkoutRequest)(nil), mock.AnythingOfType("time.Time")).Return(&ChatMessage{
 		ID:             61,
 		ConversationID: 41,
 		UserID:         "user-123",
@@ -720,11 +717,11 @@ func TestServiceStartMessageGeneration_ContinuesAfterCallerContextCanceled(t *te
 	require.NoError(t, service.StartMessageGeneration(ctx, prepared))
 	cancel()
 
-	select {
-	case <-completed:
-	case <-time.After(time.Second):
-		t.Fatal("generation did not complete after caller context cancellation")
-	}
+	// The service still updates prepared after CompleteRun returns, and the
+	// assertions below read it, so wait for the whole generation.
+	drain, stop := context.WithTimeout(context.Background(), time.Second)
+	defer stop()
+	require.NoError(t, service.WaitForGenerations(drain))
 
 	runtime.AssertExpectations(t)
 	repo.AssertExpectations(t)

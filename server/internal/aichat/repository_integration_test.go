@@ -912,7 +912,7 @@ func TestRunFailureTrialCharge(t *testing.T) {
 			case "max-turns":
 				g := genkit.Init(ctx)
 				tool := genkit.DefineTool(g, "repeat", "Return a small result.", func(*ai.ToolContext, struct{}) (string, error) { return "ok", nil })
-				genkit.DefineModel(g, defaultModelName, &ai.ModelOptions{Supports: &ai.ModelSupports{Tools: true, Multiturn: true, SystemRole: true}}, func(context.Context, *ai.ModelRequest, ai.ModelStreamCallback) (*ai.ModelResponse, error) {
+				genkit.DefineModelAction(g, defaultModelName, &ai.ModelOptions{Supports: &ai.ModelSupports{Tools: true, Multiturn: true, SystemRole: true}}, func(context.Context, *ai.ModelRequest, any, ai.ModelStreamCallback) (*ai.ModelResponse, error) {
 					return &ai.ModelResponse{Message: ai.NewModelMessage(ai.NewToolRequestPart(&ai.ToolRequest{Name: "repeat", Ref: "r", Input: map[string]any{}})), FinishReason: ai.FinishReasonStop}, nil
 				})
 				rt := &GenkitRuntime{available: true, g: g, modelName: defaultModelName, workoutDraftTool: tool}
