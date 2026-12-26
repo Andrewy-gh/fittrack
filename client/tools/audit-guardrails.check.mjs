@@ -190,6 +190,48 @@ describe("audit static-analysis guardrails", { concurrency: true }, () => {
     }
   });
 
+  test("normal Oxlint config rejects working out a workout's day outside the shared helper", async (t) => {
+    const dir = fixture(t);
+    put(dir, "package.json", '{"type":"module"}');
+    const jsPlugins = lintConfig.jsPlugins.map((plugin) => ({
+      ...plugin,
+      specifier: resolve(client, plugin.specifier),
+    }));
+    put(dir, "oxlint.json", JSON.stringify({ ...lintConfig, jsPlugins }));
+    const path = "src/features/dashboard/weekly-summary.tsx";
+    const byKind =
+      "export const day = (w) => w.dateIntent?.kind === 'calendar' ? w.dateIntent.date : null;";
+    for (const code of [
+      byKind,
+      "export const day = (intent) => { if (intent.kind === 'calendar') { return intent.date; } return null; };",
+      "export const day = (s) => s.workout_date.split('T')[0];",
+      "export const day = (workout) => workout.date.slice(0, 10);",
+      "export const day = (workout) => format(new Date(workout.date), 'yyyy-MM-dd');",
+      "export const day = (s) => format(parseISO(s.workout_date), 'yyyy-MM-dd');",
+    ]) {
+      const rejected = await lint(dir, path, code);
+      assert.equal(rejected.status, 1, code + rejected.output);
+      assert.match(rejected.output, /Call workoutDay\(date, dateIntent\)/);
+    }
+    for (const code of [
+      "export const day = (w) => workoutDay(w.date, w.dateIntent);",
+      "export const timeless = (w) => w.dateIntent?.kind === 'calendar';",
+      "export const label = (w) => w.dateIntent?.kind === 'calendar' ? w.focus : time(w.date);",
+      "export const today = () => format(new Date(), 'yyyy-MM-dd');",
+      "export const start = (period) => period.date.slice(0, 10);",
+    ]) {
+      const accepted = await lint(dir, path, code);
+      assert.equal(accepted.status, 0, code + accepted.output);
+    }
+    for (const allowed of [
+      "src/features/workouts/utils/workout-day.ts",
+      "src/features/dashboard/weekly-summary.test.tsx",
+    ]) {
+      const accepted = await lint(dir, allowed, byKind);
+      assert.equal(accepted.status, 0, accepted.output);
+    }
+  });
+
   test("Vite-only typecheck rejects an inert Vitest test block in the actual config", async (t) => {
     const dir = fixture(t);
     put(dir, "package.json", '{"type":"module"}');
