@@ -168,7 +168,7 @@ func (s *EvidenceService) summarize(ctx context.Context, request TrainingEvidenc
 		return nil, fmt.Errorf("retrieve training evidence: %w", err)
 	}
 
-	evidence, err := assembleTrainingEvidence(rows, period, location)
+	evidence, err := assembleTrainingEvidence(rows, period)
 	if err != nil {
 		return nil, err
 	}
@@ -260,7 +260,7 @@ type muscleAccumulator struct {
 	localDays       map[string]struct{}
 }
 
-func assembleTrainingEvidence(rows []db.ListTrainingEvidenceRow, period EvidencePeriod, location *time.Location) (*TrainingEvidence, error) {
+func assembleTrainingEvidence(rows []db.ListTrainingEvidenceRow, period EvidencePeriod) (*TrainingEvidence, error) {
 	workouts := make(map[int32]time.Time)
 	workoutDays := make(map[int32]string)
 	workingSetsByWorkout := make(map[int32]int)
@@ -276,10 +276,10 @@ func assembleTrainingEvidence(rows []db.ListTrainingEvidenceRow, period Evidence
 			return nil, fmt.Errorf("%w: workout %d has conflicting timestamps", ErrInvalidTrainingEvidenceData, row.WorkoutID)
 		}
 		workouts[row.WorkoutID] = workoutDate
-		localDay := workoutDate.In(location).Format(evidenceDateLayout)
-		if row.CalendarDate.Valid {
-			localDay = row.CalendarDate.Time.Format(evidenceDateLayout)
+		if !row.CalendarDate.Valid {
+			return nil, fmt.Errorf("%w: workout %d has no day", ErrInvalidTrainingEvidenceData, row.WorkoutID)
 		}
+		localDay := row.CalendarDate.Time.Format(evidenceDateLayout)
 		if previous, exists := workoutDays[row.WorkoutID]; exists && previous != localDay {
 			return nil, fmt.Errorf("%w: workout %d has conflicting calendar dates", ErrInvalidTrainingEvidenceData, row.WorkoutID)
 		}

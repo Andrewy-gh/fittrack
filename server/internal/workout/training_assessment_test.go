@@ -28,7 +28,7 @@ func (s *assessmentStub) ListExerciseAssessmentSets(_ context.Context, p db.List
 	return s.rows, s.errorRows
 }
 func assessmentRow(workoutID int32, reps int32, setType string) db.ListExerciseAssessmentSetsRow {
-	return db.ListExerciseAssessmentSetsRow{WorkoutID: workoutID, WorkoutDate: pgTimestamp(time.Date(2026, 9, 15, 12, 0, 0, 0, time.UTC)), Reps: reps, SetType: setType}
+	return db.ListExerciseAssessmentSetsRow{WorkoutID: workoutID, WorkoutDate: pgTimestamp(time.Date(2026, 9, 15, 12, 0, 0, 0, time.UTC)), WorkoutDay: pgtype.Date{Time: time.Date(2026, 9, 15, 0, 0, 0, 0, time.UTC), Valid: true}, Reps: reps, SetType: setType}
 }
 func TestAssessmentSessionComparisons(t *testing.T) {
 	for _, tc := range []struct {

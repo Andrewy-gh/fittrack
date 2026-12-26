@@ -960,6 +960,7 @@ definitions:
     required:
     - date
     - invalidWorkingSets
+    - localDate
     - reason
     - reasonCode
     - state

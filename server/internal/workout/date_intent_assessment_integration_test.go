@@ -76,6 +76,8 @@ func TestAssessmentAndEvidenceCalendarIntentBoundaries(t *testing.T) {
 			if session.WorkoutID == ids["calendar-inside"] {
 				assert.Equal(t, "2026-03-09", session.LocalDate)
 				assert.Equal(t, "2026-03-09T02:00:00Z", session.Date.UTC().Format(time.RFC3339))
+			} else {
+				assert.Equal(t, "2026-03-10", session.LocalDate)
 			}
 		}
 		assert.ElementsMatch(t, []int32{ids["calendar-inside"], ids["legacy"], ids["instant"]}, gotIDs)

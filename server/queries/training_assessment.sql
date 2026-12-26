@@ -1,6 +1,7 @@
 -- name: ListExerciseAssessmentSets :many
-SELECT w.id AS workout_id, w.date AS workout_date, w.calendar_date, s.id AS set_id,
-       s.set_type, s.reps, s.weight
+SELECT w.id AS workout_id, w.date AS workout_date,
+       workout_day(w.date, w.calendar_date, sqlc.arg(timezone)::text)::date AS workout_day,
+       s.id AS set_id, s.set_type, s.reps, s.weight
 FROM "set" s
 JOIN workout w ON w.id = s.workout_id AND w.user_id = s.user_id
 JOIN exercise e ON e.id = s.exercise_id AND e.user_id = s.user_id

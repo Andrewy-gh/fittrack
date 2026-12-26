@@ -4,10 +4,8 @@ import type { StrengthAssessment } from "@/features/analytics/api/training-asses
 /** Present logged strength counts, session findings and reference limitations. */
 export function StrengthAssessmentResult({
   assessment,
-  timezone,
 }: {
   readonly assessment: StrengthAssessment;
-  readonly timezone: string;
 }) {
   return (
     <>
@@ -47,14 +45,8 @@ export function StrengthAssessmentResult({
                 {new Intl.DateTimeFormat(undefined, {
                   month: "short",
                   day: "numeric",
-                  timeZone: session.localDate ? "UTC" : timezone,
-                }).format(
-                  new Date(
-                    session.localDate
-                      ? `${session.localDate}T00:00:00Z`
-                      : session.date,
-                  ),
-                )}
+                  timeZone: "UTC",
+                }).format(new Date(`${session.localDate}T00:00:00Z`))}
               </Link>
               <span className="text-sm">
                 {session.workingSets} working{" "}

@@ -12,43 +12,44 @@ import (
 )
 
 const listExerciseAssessmentSets = `-- name: ListExerciseAssessmentSets :many
-SELECT w.id AS workout_id, w.date AS workout_date, w.calendar_date, s.id AS set_id,
-       s.set_type, s.reps, s.weight
+SELECT w.id AS workout_id, w.date AS workout_date,
+       workout_day(w.date, w.calendar_date, $1::text)::date AS workout_day,
+       s.id AS set_id, s.set_type, s.reps, s.weight
 FROM "set" s
 JOIN workout w ON w.id = s.workout_id AND w.user_id = s.user_id
 JOIN exercise e ON e.id = s.exercise_id AND e.user_id = s.user_id
-WHERE s.user_id = $1
-  AND s.exercise_id = $2
-  AND workout_day(w.date, w.calendar_date, $3::text) >= $4::date
-  AND workout_day(w.date, w.calendar_date, $3::text) < $5::date
+WHERE s.user_id = $2
+  AND s.exercise_id = $3
+  AND workout_day(w.date, w.calendar_date, $1::text) >= $4::date
+  AND workout_day(w.date, w.calendar_date, $1::text) < $5::date
   AND w.date <= $6::timestamptz
 ORDER BY w.date, w.id, s.id
 `
 
 type ListExerciseAssessmentSetsParams struct {
+	Timezone   string             `json:"timezone"`
 	UserID     string             `json:"user_id"`
 	ExerciseID int32              `json:"exercise_id"`
-	Timezone   string             `json:"timezone"`
 	StartDay   pgtype.Date        `json:"start_day"`
 	EndDay     pgtype.Date        `json:"end_day"`
 	ObservedAt pgtype.Timestamptz `json:"observed_at"`
 }
 
 type ListExerciseAssessmentSetsRow struct {
-	WorkoutID    int32              `json:"workout_id"`
-	WorkoutDate  pgtype.Timestamptz `json:"workout_date"`
-	CalendarDate pgtype.Date        `json:"calendar_date"`
-	SetID        int32              `json:"set_id"`
-	SetType      string             `json:"set_type"`
-	Reps         int32              `json:"reps"`
-	Weight       pgtype.Numeric     `json:"weight"`
+	WorkoutID   int32              `json:"workout_id"`
+	WorkoutDate pgtype.Timestamptz `json:"workout_date"`
+	WorkoutDay  pgtype.Date        `json:"workout_day"`
+	SetID       int32              `json:"set_id"`
+	SetType     string             `json:"set_type"`
+	Reps        int32              `json:"reps"`
+	Weight      pgtype.Numeric     `json:"weight"`
 }
 
 func (q *Queries) ListExerciseAssessmentSets(ctx context.Context, arg ListExerciseAssessmentSetsParams) ([]ListExerciseAssessmentSetsRow, error) {
 	rows, err := q.db.Query(ctx, listExerciseAssessmentSets,
+		arg.Timezone,
 		arg.UserID,
 		arg.ExerciseID,
-		arg.Timezone,
 		arg.StartDay,
 		arg.EndDay,
 		arg.ObservedAt,
@@ -63,7 +64,7 @@ func (q *Queries) ListExerciseAssessmentSets(ctx context.Context, arg ListExerci
 		if err := rows.Scan(
 			&i.WorkoutID,
 			&i.WorkoutDate,
-			&i.CalendarDate,
+			&i.WorkoutDay,
 			&i.SetID,
 			&i.SetType,
 			&i.Reps,

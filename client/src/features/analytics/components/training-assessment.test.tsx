@@ -42,6 +42,7 @@ const result = {
     {
       workoutId: 2,
       date: "2026-09-17T12:00:00Z",
+      localDate: "2026-09-17",
       workingSets: 5,
       invalidWorkingSets: 0,
       state: "reference_met",

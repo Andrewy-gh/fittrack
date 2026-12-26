@@ -217,12 +217,14 @@ func TestEvidenceServiceSummarizeUsesCalendarDaysAcrossFallDSTAndTimezoneOffsets
 	})
 }
 
-func TestEvidenceServiceSummarizeUsesRequestedTimezoneForLocalWorkingDays(t *testing.T) {
+func TestEvidenceServiceSummarizeCountsWorkingDaysFromTheQuery(t *testing.T) {
 	pushups := "Pushups"
 	stub := &evidenceQuerierStub{rows: []db.ListTrainingEvidenceRow{
 		evidenceRow(1, time.Date(2026, time.January, 4, 15, 30, 0, 0, time.UTC), 11, &pushups, 1),
 		evidenceRow(2, time.Date(2026, time.January, 5, 14, 30, 0, 0, time.UTC), 12, &pushups, 1),
 	}}
+	// The query already resolved the first workout to January 5 in Tokyo.
+	stub.rows[0].CalendarDate.Time = time.Date(2026, time.January, 5, 0, 0, 0, 0, time.UTC)
 	actual, err := NewEvidenceService(stub, fixedEvidenceClock(time.Date(2026, time.January, 20, 0, 0, 0, 0, time.UTC))).Summarize(user.WithContext(context.Background(), "evidence-user"), TrainingEvidenceRequest{StartDate: "2026-01-05", Timezone: "Asia/Tokyo"})
 	require.NoError(t, err)
 	assert.Equal(t, EvidenceActivity{LoggedWorkoutCount: 2, WorkingSetSessionCount: 2, WorkingSetLocalDayCount: 1}, actual.Activity)
@@ -315,6 +317,7 @@ func evidenceRow(workoutID int32, workoutDate time.Time, exerciseID int32, catal
 	return db.ListTrainingEvidenceRow{
 		WorkoutID:       workoutID,
 		WorkoutDate:     pgtype.Timestamptz{Time: workoutDate, Valid: true},
+		CalendarDate:    pgtype.Date{Time: workoutDate, Valid: true},
 		ExerciseID:      pgtype.Int4{Int32: exerciseID, Valid: true},
 		CatalogID:       catalog,
 		WorkingSetCount: workingSetCount,
@@ -323,8 +326,9 @@ func evidenceRow(workoutID int32, workoutDate time.Time, exerciseID int32, catal
 
 func evidenceEmptyWorkoutRow(workoutID int32, workoutDate time.Time) db.ListTrainingEvidenceRow {
 	return db.ListTrainingEvidenceRow{
-		WorkoutID:   workoutID,
-		WorkoutDate: pgtype.Timestamptz{Time: workoutDate, Valid: true},
+		WorkoutID:    workoutID,
+		WorkoutDate:  pgtype.Timestamptz{Time: workoutDate, Valid: true},
+		CalendarDate: pgtype.Date{Time: workoutDate, Valid: true},
 	}
 }
 
