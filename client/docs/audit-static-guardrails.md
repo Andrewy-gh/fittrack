@@ -23,6 +23,12 @@ The AST rule recognizes direct spreads of the established mutable workout/exerci
 
 This is intentionally syntactic, not type/data-flow analysis: local indirection, values hidden in variables/spreads, template expressions, renamed factory exports, and new query families need human review or a deliberate rule update. It does not prove invalidation coverage, successful refetches, account-switch safety, or authorization. Existing behavioral cache tests remain responsible for those observable contracts. No automatic fix changes freshness policy.
 
+## Workout-day rule scope
+
+`workout-day/use-workout-day` keeps one client answer to "which day was this workout?": `workoutDay`. It rejects choosing a date by calendar intent, cutting the day out of a workout timestamp, and formatting a workout timestamp as a day. `TestWorkoutDayRule` in [the server guardrails](../../server/internal/guardrails/workout_day_test.go) does the same for queries and Go code, which must use the SQL function `workout_day`.
+
+Both checks are syntactic. They miss a timestamp copied to a differently named variable, and a new fallback from an API's day to a timestamp. The server check does not read migrations.
+
 ## Historical audit provenance
 
 The 2026 audit used IDs A001–A106. The pinned [finding register](https://github.com/Andrewy-gh/fittrack/blob/0b13d8187b6b267ed559e69bc3870408ea792d5e/docs/audit-remediation-plan.md)

@@ -277,14 +277,6 @@ RETURNS date LANGUAGE SQL STABLE AS $$
                 ELSE (stamp AT TIME ZONE (':' || zone))::date END
 $$;
 
--- Unused. Kept until no running server calls it.
-CREATE FUNCTION chat_workout_day(stamp timestamptz, intent text, calendar_day date, zone text)
-RETURNS date LANGUAGE SQL STABLE AS $$
-    SELECT CASE WHEN intent = 'calendar' THEN calendar_day
-                WHEN intent = 'instant' THEN (stamp AT TIME ZONE (':' || zone))::date
-                ELSE stamp::date END
-$$;
-
 CREATE TABLE workout (
     id SERIAL PRIMARY KEY,
     date TIMESTAMPTZ NOT NULL,

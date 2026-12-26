@@ -34,6 +34,7 @@ export default defineConfig({
   jsPlugins: [
     { name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },
     { name: "training-cache", specifier: "./tools/oxlint/training-cache.ts" },
+    { name: "workout-day", specifier: "./tools/oxlint/workout-day.ts" },
   ],
   rules: {
     "anti-slop/no-chained-type-assertions": "error",
@@ -63,9 +64,15 @@ export default defineConfig({
       ],
       rules: {
         "training-cache/no-static-training-data": "error",
+        "workout-day/use-workout-day": "error",
         "anti-slop/no-unsafe-dictionary-type": "error",
         "anti-slop/require-safety-comment-for-type-assertion": "error",
       },
+    },
+    {
+      // The one place that works out a workout's day.
+      files: ["src/features/workouts/utils/workout-day.ts"],
+      rules: { "workout-day/use-workout-day": "off" },
     },
     {
       files: ["src/features/chat/api/ai-chat.ts"],
