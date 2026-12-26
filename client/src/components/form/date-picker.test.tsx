@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { useAppForm } from "@/hooks/form";
+// Load the lazy field before the first timed assertion.
+import "./date-picker";
 
 afterEach(() => {
   cleanup();
