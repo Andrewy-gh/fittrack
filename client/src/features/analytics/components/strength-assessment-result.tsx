@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { StrengthAssessment } from "@/features/analytics/api/training-assessment";
+import { workoutDay } from "@/features/workouts/utils/workout-day";
 
 /** Present logged strength counts, session findings and reference limitations. */
 export function StrengthAssessmentResult({
@@ -46,7 +47,12 @@ export function StrengthAssessmentResult({
                   month: "short",
                   day: "numeric",
                   timeZone: "UTC",
-                }).format(new Date(`${session.localDate}T00:00:00Z`))}
+                }).format(
+                  // A rolled-back server can omit localDate.
+                  new Date(
+                    `${session.localDate ?? workoutDay(session.date)}T00:00:00Z`,
+                  ),
+                )}
               </Link>
               <span className="text-sm">
                 {session.workingSets} working{" "}
