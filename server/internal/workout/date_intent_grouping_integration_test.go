@@ -34,8 +34,8 @@ func TestWorkoutDayGroupingMixedIntentHTTP(t *testing.T) {
 	exercises := exercise.NewHandler(logger, validator.New(), exercise.NewService(exRepo))
 	var exerciseID int32
 	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO exercise(name,user_id) VALUES ('Mixed day','test-user-a') RETURNING id`).Scan(&exerciseID))
-	var legacyDay string
-	require.NoError(t, pool.QueryRow(ctx, `SELECT ('2026-03-08T05:00:00Z'::timestamptz)::date::text`).Scan(&legacyDay))
+	var sessionDay string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT ('2026-03-08T05:00:00Z'::timestamptz)::date::text`).Scan(&sessionDay))
 	ids := make(map[string]int32)
 	for _, tc := range []struct {
 		name        string
@@ -60,7 +60,7 @@ func TestWorkoutDayGroupingMixedIntentHTTP(t *testing.T) {
 		_, err := pool.Exec(ctx, `INSERT INTO "set"(user_id,workout_id,exercise_id,reps,set_type,exercise_order,set_order) VALUES ('test-user-a',$1,$2,5,'working',0,0)`, id, exerciseID)
 		require.NoError(t, err)
 	}
-	for _, tc := range []struct{ query, zone, instant string }{{"", "", legacyDay}, {"?timezone=" + url.QueryEscape("America/Los_Angeles"), "America/Los_Angeles", "2026-03-07"}, {"?timezone=Asia%2FTokyo", "Asia/Tokyo", "2026-03-08"}, {"?timezone=CET", "CET", "2026-03-08"}} {
+	for _, tc := range []struct{ query, zone, instant string }{{"", "", sessionDay}, {"?timezone=" + url.QueryEscape("America/Los_Angeles"), "America/Los_Angeles", "2026-03-07"}, {"?timezone=Asia%2FTokyo", "Asia/Tokyo", "2026-03-08"}, {"?timezone=CET", "CET", "2026-03-08"}} {
 		t.Run(tc.query, func(t *testing.T) {
 			out := httptest.NewRecorder()
 			workouts.GetContributionData(out, httptest.NewRequest(http.MethodGet, "/api/workouts/contribution-data"+tc.query, nil).WithContext(ctx))
@@ -75,7 +75,7 @@ func TestWorkoutDayGroupingMixedIntentHTTP(t *testing.T) {
 					intents[item.ID] = item.DateIntent
 				}
 			}
-			require.Equal(t, legacyDay, got[ids["legacy"]])
+			require.Equal(t, tc.instant, got[ids["legacy"]])
 			require.Equal(t, "2026-03-08", got[ids["calendar"]])
 			require.Equal(t, tc.instant, got[ids["instant"]])
 			require.Nil(t, intents[ids["legacy"]])
@@ -94,7 +94,7 @@ func TestWorkoutDayGroupingMixedIntentHTTP(t *testing.T) {
 					points[*point.WorkoutID] = point.Date.Format("2006-01-02")
 				}
 			}
-			require.Equal(t, legacyDay, points[ids["legacy"]])
+			require.Equal(t, tc.instant, points[ids["legacy"]])
 			require.Equal(t, "2026-03-08", points[ids["calendar"]])
 			require.Equal(t, tc.instant, points[ids["instant"]])
 			for _, at := range instants {

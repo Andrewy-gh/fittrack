@@ -1309,6 +1309,7 @@ export const workout_AssessmentSessionSchema = {
   required: [
     "date",
     "invalidWorkingSets",
+    "localDate",
     "reason",
     "reasonCode",
     "state",

@@ -24,7 +24,7 @@ type AssessmentQuerier interface {
 type AssessmentSession struct {
 	WorkoutID          int32     `json:"workoutId" validate:"required"`
 	Date               time.Time `json:"date" validate:"required"`
-	LocalDate          string    `json:"localDate,omitempty"`
+	LocalDate          string    `json:"localDate" validate:"required"`
 	WorkingSets        int       `json:"workingSets" validate:"required"`
 	InvalidWorkingSets int       `json:"invalidWorkingSets" validate:"required"`
 	ReasonCode         string    `json:"reasonCode" validate:"required"`
@@ -76,7 +76,7 @@ func (s *AssessmentService) Assess(ctx context.Context, exerciseID int32, reques
 	if err != nil {
 		return nil, fmt.Errorf("load assessment exercise: %w", err)
 	}
-	rows, err := s.queries.ListExerciseAssessmentSets(ctx, db.ListExerciseAssessmentSetsParams{UserID: owner, ExerciseID: exerciseID, StartDay: pgtype.Date{Time: period.StartAt.In(location), Valid: true}, EndDay: pgtype.Date{Time: period.EndAt.In(location), Valid: true}, StartAt: pgTimestamp(period.StartAt), EndAt: pgTimestamp(period.EndAt), ObservedAt: pgTimestamp(period.ObservedAt)})
+	rows, err := s.queries.ListExerciseAssessmentSets(ctx, db.ListExerciseAssessmentSetsParams{UserID: owner, ExerciseID: exerciseID, StartDay: pgtype.Date{Time: period.StartAt.In(location), Valid: true}, EndDay: pgtype.Date{Time: period.EndAt.In(location), Valid: true}, Timezone: period.Timezone, ObservedAt: pgTimestamp(period.ObservedAt)})
 	if err != nil {
 		return nil, fmt.Errorf("load assessment sets: %w", err)
 	}
@@ -90,16 +90,16 @@ func (s *AssessmentService) Assess(ctx context.Context, exerciseID int32, reques
 	for _, row := range rows {
 		index, exists := indices[row.WorkoutID]
 		if !exists {
-			if !row.WorkoutDate.Valid {
+			if !row.WorkoutDate.Valid || !row.WorkoutDay.Valid {
 				return nil, ErrInvalidTrainingEvidenceData
 			}
 			index = len(result.Sessions)
 			indices[row.WorkoutID] = index
-			session := AssessmentSession{WorkoutID: row.WorkoutID, Date: row.WorkoutDate.Time}
-			if row.CalendarDate.Valid {
-				session.LocalDate = row.CalendarDate.Time.Format(evidenceDateLayout)
-			}
-			result.Sessions = append(result.Sessions, session)
+			result.Sessions = append(result.Sessions, AssessmentSession{
+				WorkoutID: row.WorkoutID,
+				Date:      row.WorkoutDate.Time,
+				LocalDate: row.WorkoutDay.Time.Format(evidenceDateLayout),
+			})
 		}
 		if row.SetType != "working" {
 			continue
@@ -115,11 +115,7 @@ func (s *AssessmentService) Assess(ctx context.Context, exerciseID int32, reques
 		}
 		session.WorkingSets++
 		result.WorkingSets++
-		day := row.WorkoutDate.Time.In(location).Format(evidenceDateLayout)
-		if row.CalendarDate.Valid {
-			day = row.CalendarDate.Time.Format(evidenceDateLayout)
-		}
-		days[day] = true
+		days[session.LocalDate] = true
 	}
 	result.TrainingDays = len(days)
 	for i := range result.Sessions {

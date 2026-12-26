@@ -192,10 +192,7 @@ const getExerciseMetricsHistoryRawAll = `-- name: GetExerciseMetricsHistoryRawAl
 WITH working_sets AS (
     SELECT
         w.id AS workout_id,
-        CASE WHEN w.date_intent = 'calendar' THEN w.calendar_date
-             -- A leading colon selects tzdata rules, bypassing PostgreSQL abbreviation lookup.
-            WHEN w.date_intent = 'instant' AND $3::text IS NOT NULL THEN (w.date AT TIME ZONE (':' || $3::text))::date
-             ELSE w.date::date END AS workout_day,
+        workout_day(w.date, w.calendar_date, $3::text) AS workout_day,
         COALESCE(s.weight, 0)::numeric AS weight,
         s.reps AS reps,
         (COALESCE(s.weight, 0)::numeric * s.reps::numeric) AS volume,

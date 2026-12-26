@@ -170,10 +170,7 @@ export function TrainingAssessment({
               </p>
             ) : (
               assessment.data && (
-                <StrengthAssessmentResult
-                  assessment={assessment.data}
-                  timezone={timezone}
-                />
+                <StrengthAssessmentResult assessment={assessment.data} />
               )
             )}
           </section>

@@ -170,6 +170,7 @@ async function mountSavedWorkout(
                 {
                   workoutId: 42,
                   date: savedDate,
+                  localDate: savedDate.slice(0, 10),
                   workingSets: 2,
                   invalidWorkingSets: 0,
                   state: "reference_met",

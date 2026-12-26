@@ -106,6 +106,8 @@ describe("Training assessment", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Below reference")).toBeInTheDocument();
     expect(screen.getByText("Sep 14")).toBeInTheDocument();
+    // An earlier API omits localDate for this session.
+    expect(screen.getByText("Sep 17")).toBeInTheDocument();
     expect(
       screen.getByText("Reference met in logged training"),
     ).toBeInTheDocument();

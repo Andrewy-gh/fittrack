@@ -21,7 +21,7 @@ function workout(
 }
 
 describe("demo contribution data", () => {
-  it("groups stored calendar dates by selection, instants by viewer day, and legacy rows by timestamp prefix", async () => {
+  it("groups stored calendar dates by selection and every other row by viewer day", async () => {
     vi.stubEnv("TZ", "America/Los_Angeles");
     localStorage.clear();
     try {
@@ -54,13 +54,12 @@ describe("demo contribution data", () => {
       expect(
         days?.map((d) => [d.date, d.workouts?.map((w) => w.focus)]),
       ).toEqual([
-        ["2026-03-11", ["Instant"]],
-        ["2026-03-12", ["Tokyo", "Legacy"]],
+        ["2026-03-11", ["Instant", "Legacy"]],
+        ["2026-03-12", ["Tokyo"]],
       ]);
       // The calendar needs the intent to avoid showing a made-up clock time.
       expect(days?.[1]?.workouts?.map((w) => w.dateIntent?.kind)).toEqual([
         "calendar",
-        undefined,
       ]);
     } finally {
       localStorage.clear();
@@ -72,21 +71,21 @@ describe("demo contribution data", () => {
     const data = buildDemoContributionData([
       workout({
         id: 2,
-        date: "2026-03-12T08:00:00.000Z",
+        date: "2026-03-12T08:00:00.000",
         workout_focus: "Upper",
         volume: 3600,
         workingSetCount: 3,
       }),
       workout({
         id: 1,
-        date: "2026-03-10T07:00:00.000Z",
+        date: "2026-03-10T07:00:00.000",
         workout_focus: "Lower",
         volume: 2800,
         workingSetCount: 2,
       }),
       workout({
         id: 3,
-        date: "2026-03-12T17:00:00.000Z",
+        date: "2026-03-12T17:00:00.000",
         workout_focus: "Conditioning",
         volume: 1800,
         workingSetCount: 4,
@@ -103,7 +102,7 @@ describe("demo contribution data", () => {
             {
               id: 1,
               focus: "Lower",
-              time: "2026-03-10T07:00:00.000Z",
+              time: "2026-03-10T07:00:00.000",
               volume: 2800,
             },
           ],
@@ -116,13 +115,13 @@ describe("demo contribution data", () => {
             {
               id: 2,
               focus: "Upper",
-              time: "2026-03-12T08:00:00.000Z",
+              time: "2026-03-12T08:00:00.000",
               volume: 3600,
             },
             {
               id: 3,
               focus: "Conditioning",
-              time: "2026-03-12T17:00:00.000Z",
+              time: "2026-03-12T17:00:00.000",
               volume: 1800,
             },
           ],

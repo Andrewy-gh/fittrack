@@ -11,10 +11,12 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { workoutDay } from "@/features/workouts/utils/workout-day";
 
-function parseSelectedDate(value: string): Date | undefined {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? undefined : date;
+function savedDay(value: string, intent?: WorkoutDateIntent | null) {
+  return Number.isNaN(Date.parse(value))
+    ? undefined
+    : workoutDay(value, intent);
 }
 
 // Use a UTC grid so a skipped browser-local day still exists as a selectable
@@ -53,26 +55,16 @@ export default function DatePicker({
   const currentIntent = (
     field.form.state.values as { dateIntent?: WorkoutDateIntent | null }
   ).dateIntent;
-  const selectedInstant = parseSelectedDate(field.state.value);
-  const selectedDay =
-    currentIntent?.kind === "calendar"
-      ? currentIntent.date
-      : selectedInstant && format(selectedInstant, "yyyy-MM-dd");
+  const selectedDay = savedDay(field.state.value, currentIntent);
   const selectedDate = selectedDay ? calendarDay(selectedDay) : undefined;
 
   const handleSelect = (date: Date | undefined) => {
     if (date) {
       const selectedDay = format(date, "yyyy-MM-dd");
-      const originalInstant = originalDate
-        ? parseSelectedDate(originalDate)
-        : undefined;
-      const originalDay =
-        originalDateIntent?.kind === "calendar"
-          ? originalDateIntent.date
-          : originalInstant
-            ? format(originalInstant, "yyyy-MM-dd")
-            : undefined;
-      if (originalDate !== undefined && selectedDay === originalDay) {
+      if (
+        originalDate !== undefined &&
+        selectedDay === savedDay(originalDate, originalDateIntent)
+      ) {
         field.form.setFieldValue("dateIntent", originalDateIntent);
         field.handleChange(originalDate);
       } else {

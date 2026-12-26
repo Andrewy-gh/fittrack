@@ -103,6 +103,20 @@ describe("workout-insights", () => {
     }
   });
 
+  it("keeps a day saved without a time on that day", () => {
+    vi.stubEnv("TZ", "America/Los_Angeles");
+    try {
+      expect(
+        getWorkoutConsistencySummary(
+          [{ date: "2026-03-09" }],
+          new Date("2026-03-09T18:00:00Z"),
+        ),
+      ).toMatchObject({ workoutsThisWeek: 1, workoutsLastWeek: 0 });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("formats a neutral week comparison message", () => {
     expect(formatWeekComparison(3, 1)).toBe("Up 2 from last week");
     expect(formatWeekComparison(1, 3)).toBe("2 fewer than last week");

@@ -79,10 +79,7 @@ WITH workout_totals AS (
     SELECT
         w.id,
         w.date,
-        CASE WHEN w.date_intent = 'calendar' THEN w.calendar_date
-             -- A leading colon selects tzdata rules, bypassing PostgreSQL abbreviation lookup.
-             WHEN w.date_intent = 'instant' AND $1::text IS NOT NULL THEN (w.date AT TIME ZONE (':' || $1::text))::date
-             ELSE w.date::date END AS workout_day,
+        workout_day(w.date, w.calendar_date, $1::text) AS workout_day,
         CASE WHEN w.date_intent IS NOT NULL
              THEN JSONB_BUILD_OBJECT('kind', w.date_intent, 'date', w.calendar_date) END AS date_intent,
         w.workout_focus,
@@ -301,7 +298,7 @@ func (q *Queries) GetWorkoutWithSets(ctx context.Context, arg GetWorkoutWithSets
 const listTrainingEvidence = `-- name: ListTrainingEvidence :many
 WITH dated_workouts AS (
     SELECT w.id, w.date,
-           COALESCE(w.calendar_date, (w.date AT TIME ZONE (':' || $4::text))::date)::date AS local_day
+           workout_day(w.date, w.calendar_date, $4::text)::date AS local_day
     FROM workout AS w
     WHERE w.user_id = $1
       AND w.date <= $5

@@ -1,8 +1,8 @@
-import { format } from "date-fns";
 import type {
   WorkoutContributionDataResponse,
   WorkoutDateIntent,
 } from "@/client";
+import { workoutDay } from "@/features/workouts/utils/workout-day";
 
 export interface DemoContributionWorkout {
   id: number;
@@ -19,14 +19,8 @@ export function buildDemoContributionData(
   const byDate = new Map<string, DemoContributionWorkout[]>();
 
   for (const workout of workouts) {
-    // Unmarked demo history keeps its original timestamp-prefix grouping.
-    const day =
-      workout.dateIntent?.kind === "calendar"
-        ? workout.dateIntent.date
-        : workout.dateIntent?.kind === "instant"
-          ? format(new Date(workout.date), "yyyy-MM-dd")
-          : workout.date.split("T")[0];
-    if (!day) continue;
+    if (!workout.date) continue;
+    const day = workoutDay(workout.date, workout.dateIntent);
 
     const list = byDate.get(day) ?? [];
     list.push(workout);

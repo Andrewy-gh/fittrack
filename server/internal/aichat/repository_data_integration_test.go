@@ -100,7 +100,7 @@ func TestChatLocalDayAcrossMidnight(t *testing.T) {
 	}
 }
 
-func TestChatLegacyWorkoutUsesDatabaseSessionDay(t *testing.T) {
+func TestChatOlderWorkoutUsesViewerDay(t *testing.T) {
 	if testing.Short() {
 		t.Skip("database integration")
 	}
@@ -123,7 +123,7 @@ func TestChatLegacyWorkoutUsesDatabaseSessionDay(t *testing.T) {
 	workouts, err := repo.ListWorkoutsWithSets(ctx, owner, WorkoutHistoryFilter{})
 	require.NoError(t, err)
 	require.Len(t, workouts, 1)
-	require.Equal(t, "2026-04-14", workouts[0].Date)
+	require.Equal(t, "2026-04-15", workouts[0].Date)
 }
 
 func TestRepositoryChatDataReader_ResolveNamesAndSnapshotAreUserScoped(t *testing.T) {

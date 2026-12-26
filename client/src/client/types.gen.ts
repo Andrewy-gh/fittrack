@@ -435,7 +435,7 @@ export type TrainingprofileUpdateProfileRequest = {
 export type WorkoutAssessmentSession = {
   date: string;
   invalidWorkingSets: number;
-  localDate?: string;
+  localDate: string;
   reason: string;
   reasonCode: string;
   state: "below_reference" | "reference_met" | "cannot_assess";

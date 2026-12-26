@@ -12,6 +12,7 @@ import type {
   WorkoutWorkoutWithSetsResponse,
 } from "@/client";
 import { sortByExerciseAndSetOrder } from "@/lib/utils";
+import { workoutDay } from "./workout-day";
 
 export type WorkoutConsistencySummary = {
   totalWorkouts: number;
@@ -87,11 +88,7 @@ export function getWorkoutConsistencySummary(
   });
 
   const dayKey = (date: Date) => format(date, "yyyy-MM-dd");
-  const days = workouts.map((w) =>
-    w.dateIntent?.kind === "calendar" && w.dateIntent.date
-      ? w.dateIntent.date
-      : dayKey(new Date(w.date)),
-  );
+  const days = workouts.map((w) => workoutDay(w.date, w.dateIntent));
   const daysIn = ({ start, end }: { start: Date; end: Date }) => {
     const first = dayKey(start),
       last = dayKey(end);

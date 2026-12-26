@@ -1,4 +1,5 @@
 import type { ExerciseExerciseWithSetsResponse } from "@/client";
+import { workoutDay } from "@/features/workouts/utils/workout-day";
 
 export function computeDemoMetricsHistory(
   exerciseSets: ExerciseExerciseWithSetsResponse[],
@@ -10,7 +11,7 @@ export function computeDemoMetricsHistory(
 
   for (const s of exerciseSets) {
     const group = byWorkout.get(s.workout_id) ?? {
-      date: s.workout_date.split("T")[0],
+      date: workoutDay(s.workout_date, s.dateIntent),
       sets: [],
     };
     group.sets.push(s);

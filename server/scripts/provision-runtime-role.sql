@@ -107,6 +107,7 @@ GRANT SELECT, INSERT, UPDATE ON workout_timer TO fittrack_app;
 GRANT EXECUTE ON FUNCTION public.next_workout_timer(), public.take_workout_timer() TO fittrack_app;
 GRANT EXECUTE ON FUNCTION current_user_id() TO fittrack_app;
 GRANT EXECUTE ON FUNCTION public.chat_workout_day(timestamptz, text, date, text) TO fittrack_app;
+GRANT EXECUTE ON FUNCTION public.workout_day(timestamptz, date, text) TO fittrack_app;
 DO $$
 DECLARE
     api_role TEXT;

@@ -78,7 +78,7 @@ func (r reader) trainingContext(ctx context.Context, _ struct{}) (data, error) {
 	}
 	if has(r.scope, historyScope) {
 		var date *string
-		err := r.pool.QueryRow(ctx, `SELECT max(coalesce(calendar_date,(date AT TIME ZONE (':' || $2::text))::date))::text FROM workout WHERE user_id=$1 AND date<=$3 AND coalesce(calendar_date,(date AT TIME ZONE (':' || $2::text))::date)<=$4::date`, r.owner, r.timezone, r.now, r.today.Format(time.DateOnly)).Scan(&date)
+		err := r.pool.QueryRow(ctx, `SELECT max(workout_day(date,calendar_date,$2::text))::text FROM workout WHERE user_id=$1 AND date<=$3 AND workout_day(date,calendar_date,$2::text)<=$4::date`, r.owner, r.timezone, r.now, r.today.Format(time.DateOnly)).Scan(&date)
 		if err != nil {
 			return nil, unavailable
 		}
@@ -160,8 +160,8 @@ func (r reader) summary(ctx context.Context, in summaryInput) (data, error) {
     FROM "set" s JOIN workout w ON w.id=s.workout_id AND w.user_id=s.user_id
     JOIN exercise e ON e.id=s.exercise_id AND e.user_id=s.user_id
     WHERE s.user_id=$1 AND w.date<=$2 AND s.set_type='working' AND s.reps>0 AND s.weight>0
-      AND coalesce(w.calendar_date,(w.date AT TIME ZONE (':' || $3::text))::date) >= $4::date
-      AND coalesce(w.calendar_date,(w.date AT TIME ZONE (':' || $3::text))::date) < $5::date`, r.owner, r.now, r.timezone, first.Format(time.DateOnly), end.Format(time.DateOnly)).Scan(&volume, &weightedSets)
+      AND workout_day(w.date,w.calendar_date,$3::text) >= $4::date
+      AND workout_day(w.date,w.calendar_date,$3::text) < $5::date`, r.owner, r.now, r.timezone, first.Format(time.DateOnly), end.Format(time.DateOnly)).Scan(&volume, &weightedSets)
 		if err != nil {
 			return nil, unavailable
 		}
@@ -237,10 +237,10 @@ func (r reader) history(ctx context.Context, in historyInput, progress bool) (da
 	}
 	// Select workouts before joining sets. Always filter both sides of legacy joins.
 	rows, err := r.pool.Query(ctx, `WITH owned AS (
- SELECT w.id,coalesce(w.calendar_date,(w.date AT TIME ZONE (':' || $2::text))::date) AS day,w.date
+ SELECT w.id,workout_day(w.date,w.calendar_date,$2::text) AS day,w.date
  FROM workout w WHERE w.user_id=$1 AND w.date<=$3
- AND coalesce(w.calendar_date,(w.date AT TIME ZONE (':' || $2::text))::date)<=$4::date
- AND (CASE WHEN $5::int>0 THEN w.id=$5 ELSE coalesce(w.calendar_date,(w.date AT TIME ZONE (':' || $2::text))::date) BETWEEN $6::date AND $7::date END)
+ AND workout_day(w.date,w.calendar_date,$2::text)<=$4::date
+ AND (CASE WHEN $5::int>0 THEN w.id=$5 ELSE workout_day(w.date,w.calendar_date,$2::text) BETWEEN $6::date AND $7::date END)
  AND ($8::int=0 OR EXISTS(SELECT 1 FROM "set" x JOIN exercise e ON e.id=x.exercise_id AND e.user_id=x.user_id WHERE x.user_id=$1 AND x.workout_id=w.id AND x.exercise_id=$8))
  ORDER BY day DESC,w.date DESC,w.id DESC LIMIT $9 OFFSET $10)
  SELECT w.id,w.day::text,coalesce(s.id,0),coalesce(e.id,0),coalesce(e.name,''),coalesce(s.set_type,''),coalesce(s.reps,0),s.weight::float8

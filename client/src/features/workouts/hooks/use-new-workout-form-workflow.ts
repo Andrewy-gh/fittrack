@@ -9,7 +9,7 @@ import type { AssistantTarget } from "@/client/types.gen";
 import { targetSummary } from "@/features/exercises/api/targets";
 import { workoutSaveError } from "@/lib/workout-text";
 import { featureFlags } from "@/lib/feature-flags";
-import { format, startOfWeek } from "date-fns";
+import { format, parseISO, startOfWeek } from "date-fns";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { ApplicationUser } from "@/lib/application-user";
@@ -32,6 +32,7 @@ import {
   createNewWorkoutValues,
 } from "@/features/workouts/components/form/form-options";
 import { buildNewWorkoutRequest } from "@/features/workouts/utils/recommendation-context";
+import { workoutDay } from "@/features/workouts/utils/workout-day";
 import { useAppForm } from "@/hooks/form";
 import { queryClient } from "@/lib/api/api";
 import { stackClientApp } from "@/stack";
@@ -215,15 +216,10 @@ export function useNewWorkoutFormWorkflow({
       // Snapshot saved context before resetting the draft. Newly created exercise IDs
       // are resolved from the refreshed owned list when the action is clicked.
       const savedExerciseName = body.exercises[0]?.name;
-      const calendarDay =
-        body.dateIntent?.kind === "calendar" ? body.dateIntent.date : undefined;
       const assessmentWeek = format(
-        startOfWeek(
-          new Date(calendarDay ? `${calendarDay}T00:00:00` : body.date),
-          {
-            weekStartsOn: 1,
-          },
-        ),
+        startOfWeek(parseISO(workoutDay(body.date, body.dateIntent)), {
+          weekStartsOn: 1,
+        }),
         "yyyy-MM-dd",
       );
 

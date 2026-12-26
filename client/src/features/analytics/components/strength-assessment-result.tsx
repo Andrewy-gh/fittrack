@@ -1,13 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import type { StrengthAssessment } from "@/features/analytics/api/training-assessment";
+import { workoutDay } from "@/features/workouts/utils/workout-day";
 
 /** Present logged strength counts, session findings and reference limitations. */
 export function StrengthAssessmentResult({
   assessment,
-  timezone,
 }: {
   readonly assessment: StrengthAssessment;
-  readonly timezone: string;
 }) {
   return (
     <>
@@ -47,12 +46,11 @@ export function StrengthAssessmentResult({
                 {new Intl.DateTimeFormat(undefined, {
                   month: "short",
                   day: "numeric",
-                  timeZone: session.localDate ? "UTC" : timezone,
+                  timeZone: "UTC",
                 }).format(
+                  // A rolled-back server can omit localDate.
                   new Date(
-                    session.localDate
-                      ? `${session.localDate}T00:00:00Z`
-                      : session.date,
+                    `${session.localDate ?? workoutDay(session.date)}T00:00:00Z`,
                   ),
                 )}
               </Link>
