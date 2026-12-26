@@ -88,12 +88,19 @@ func TestMuscleContributionsHTTPAndDST(t *testing.T) {
 			handler.Get(rec, req)
 			require.Equal(t, tc.status, rec.Code)
 			if tc.status == 200 {
-				require.Equal(t, 167*time.Hour, stub.params.EndAt.Time.Sub(stub.params.StartAt.Time))
+				require.Equal(t, "America/New_York", stub.params.Timezone)
+				require.Equal(t, 7*24*time.Hour, civilDay(stub.params.EndDay).Sub(civilDay(stub.params.StartDay)))
 				require.Contains(t, rec.Body.String(), `"partial":true`)
 				require.Contains(t, rec.Body.String(), `"exercises":[]`)
 			}
 		})
 	}
+}
+
+// civilDay drops the clock and zone, as PostgreSQL does for a date parameter.
+func civilDay(d pgtype.Date) time.Time {
+	year, month, day := d.Time.Date()
+	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
 }
 func TestMuscleContributionsHTTPServiceFailure(t *testing.T) {
 	for _, tc := range []struct {

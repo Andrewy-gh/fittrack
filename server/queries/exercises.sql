@@ -52,10 +52,7 @@ ORDER BY w.date DESC, s.exercise_order, s.set_order, s.created_at, s.id;
 WITH working_sets AS (
     SELECT
         w.id AS workout_id,
-        CASE WHEN w.date_intent = 'calendar' THEN w.calendar_date
-             -- A leading colon selects tzdata rules, bypassing PostgreSQL abbreviation lookup.
-            WHEN w.date_intent = 'instant' AND sqlc.narg(timezone)::text IS NOT NULL THEN (w.date AT TIME ZONE (':' || sqlc.narg(timezone)::text))::date
-             ELSE w.date::date END AS workout_day,
+        workout_day(w.date, w.calendar_date, sqlc.narg(timezone)::text) AS workout_day,
         COALESCE(s.weight, 0)::numeric AS weight,
         s.reps AS reps,
         (COALESCE(s.weight, 0)::numeric * s.reps::numeric) AS volume,

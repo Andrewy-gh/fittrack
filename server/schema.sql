@@ -267,6 +267,17 @@ CREATE TABLE user_training_profile (
 );
 
 -- Workouts table
+-- The one answer to "which day was this workout?": the chosen calendar date, or
+-- the timestamp's date in the viewer's zone. Without a zone, use the session's.
+CREATE FUNCTION workout_day(stamp timestamptz, calendar_day date, zone text)
+RETURNS date LANGUAGE SQL STABLE AS $$
+    -- A leading colon selects tzdata rules, bypassing PostgreSQL abbreviation lookup.
+    SELECT CASE WHEN calendar_day IS NOT NULL THEN calendar_day
+                WHEN zone IS NULL THEN stamp::date
+                ELSE (stamp AT TIME ZONE (':' || zone))::date END
+$$;
+
+-- Unused. Kept until no running server calls it.
 CREATE FUNCTION chat_workout_day(stamp timestamptz, intent text, calendar_day date, zone text)
 RETURNS date LANGUAGE SQL STABLE AS $$
     SELECT CASE WHEN intent = 'calendar' THEN calendar_day

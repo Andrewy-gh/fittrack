@@ -76,7 +76,7 @@ func (s *AssessmentService) Assess(ctx context.Context, exerciseID int32, reques
 	if err != nil {
 		return nil, fmt.Errorf("load assessment exercise: %w", err)
 	}
-	rows, err := s.queries.ListExerciseAssessmentSets(ctx, db.ListExerciseAssessmentSetsParams{UserID: owner, ExerciseID: exerciseID, StartDay: pgtype.Date{Time: period.StartAt.In(location), Valid: true}, EndDay: pgtype.Date{Time: period.EndAt.In(location), Valid: true}, StartAt: pgTimestamp(period.StartAt), EndAt: pgTimestamp(period.EndAt), ObservedAt: pgTimestamp(period.ObservedAt)})
+	rows, err := s.queries.ListExerciseAssessmentSets(ctx, db.ListExerciseAssessmentSetsParams{UserID: owner, ExerciseID: exerciseID, StartDay: pgtype.Date{Time: period.StartAt.In(location), Valid: true}, EndDay: pgtype.Date{Time: period.EndAt.In(location), Valid: true}, Timezone: period.Timezone, ObservedAt: pgTimestamp(period.ObservedAt)})
 	if err != nil {
 		return nil, fmt.Errorf("load assessment sets: %w", err)
 	}

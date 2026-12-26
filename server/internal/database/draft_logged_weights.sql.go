@@ -19,7 +19,7 @@ CROSS JOIN LATERAL (
     SELECT w.id, resolved.day
     FROM "set" prior
     JOIN workout w ON w.id = prior.workout_id AND w.user_id = prior.user_id
-    CROSS JOIN LATERAL (SELECT chat_workout_day(w.date,w.date_intent,w.calendar_date,$1::text)::date AS day) resolved
+    CROSS JOIN LATERAL (SELECT workout_day(w.date, w.calendar_date, $1::text)::date AS day) resolved
     WHERE prior.exercise_id = e.id AND prior.user_id = e.user_id
       AND resolved.day >= $2::date
       -- Preserve the strict before-draft cutoff for sessions on the same civil day.

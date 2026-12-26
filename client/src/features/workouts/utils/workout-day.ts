@@ -1,3 +1,5 @@
+import { format } from "date-fns";
+
 import type { WorkoutDateIntent } from "@/client";
 import { formatDate, formatTime } from "@/lib/utils";
 
@@ -33,6 +35,11 @@ function calendarDate(date: string, intent?: WorkoutDateIntent | null) {
   if (intent?.kind === "calendar") return intent.date;
   // Older demo records store a day without a clock or time zone.
   return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
+}
+
+/** The day a workout belongs to, matching the server's workout_day function. */
+export function workoutDay(date: string, intent?: WorkoutDateIntent | null) {
+  return calendarDate(date, intent) ?? format(new Date(date), "yyyy-MM-dd");
 }
 
 export function formatWorkoutTime(

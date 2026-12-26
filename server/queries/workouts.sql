@@ -109,10 +109,7 @@ WITH workout_totals AS (
     SELECT
         w.id,
         w.date,
-        CASE WHEN w.date_intent = 'calendar' THEN w.calendar_date
-             -- A leading colon selects tzdata rules, bypassing PostgreSQL abbreviation lookup.
-             WHEN w.date_intent = 'instant' AND sqlc.narg(timezone)::text IS NOT NULL THEN (w.date AT TIME ZONE (':' || sqlc.narg(timezone)::text))::date
-             ELSE w.date::date END AS workout_day,
+        workout_day(w.date, w.calendar_date, sqlc.narg(timezone)::text) AS workout_day,
         CASE WHEN w.date_intent IS NOT NULL
              THEN JSONB_BUILD_OBJECT('kind', w.date_intent, 'date', w.calendar_date) END AS date_intent,
         w.workout_focus,
@@ -152,7 +149,7 @@ ORDER BY date;
 -- timestamp range. Use the local date for both membership and day counts.
 WITH dated_workouts AS (
     SELECT w.id, w.date,
-           COALESCE(w.calendar_date, (w.date AT TIME ZONE (':' || sqlc.arg(timezone)::text))::date)::date AS local_day
+           workout_day(w.date, w.calendar_date, sqlc.arg(timezone)::text)::date AS local_day
     FROM workout AS w
     WHERE w.user_id = sqlc.arg(user_id)
       AND w.date <= sqlc.arg(observed_at)

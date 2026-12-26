@@ -1,5 +1,5 @@
 -- name: ListWorkoutsWithSetsForChat :many
-WITH dated AS (SELECT w.*, chat_workout_day(w.date, w.date_intent, w.calendar_date, sqlc.arg(timezone)::text)::date AS day FROM workout w WHERE w.user_id = sqlc.arg(user_id)),
+WITH dated AS (SELECT w.*, workout_day(w.date, w.calendar_date, sqlc.arg(timezone)::text)::date AS day FROM workout w WHERE w.user_id = sqlc.arg(user_id)),
 matching_workouts AS (
     SELECT w.id, w.day
     FROM dated w
@@ -65,13 +65,13 @@ ORDER BY (name = sqlc.arg(name_query)::text) DESC,
 LIMIT sqlc.arg(row_limit);
 
 -- name: GetChatWorkoutDay :one
-SELECT chat_workout_day(w.date,w.date_intent,w.calendar_date,sqlc.arg(timezone)::text)::date AS workout_day
+SELECT workout_day(w.date, w.calendar_date, sqlc.arg(timezone)::text)::date AS workout_day
 FROM workout w WHERE w.id = sqlc.arg(workout_id) AND w.user_id = sqlc.arg(user_id);
 
 -- name: GetChatWorkoutSnapshotStats :one
 SELECT MAX(day)::date AS last_workout_date,
        COUNT(*) FILTER (WHERE day >= sqlc.arg(today)::date - 29) AS workouts_last_30d
-FROM (SELECT chat_workout_day(date,date_intent,calendar_date,sqlc.arg(timezone)::text) AS day
+FROM (SELECT workout_day(date, calendar_date, sqlc.arg(timezone)::text) AS day
       FROM workout WHERE user_id = sqlc.arg(user_id)) history
 WHERE day <= sqlc.arg(today)::date;
 
@@ -83,7 +83,7 @@ FROM "set" s
 JOIN exercise e ON e.id = s.exercise_id AND e.user_id = s.user_id
 JOIN workout w ON w.id = s.workout_id AND w.user_id = s.user_id
 WHERE s.user_id = sqlc.arg(user_id)
-  AND chat_workout_day(w.date, w.date_intent, w.calendar_date, sqlc.arg(timezone)::text) BETWEEN sqlc.arg(today)::date - 89 AND sqlc.arg(today)::date
+  AND workout_day(w.date, w.calendar_date, sqlc.arg(timezone)::text) BETWEEN sqlc.arg(today)::date - 89 AND sqlc.arg(today)::date
 GROUP BY e.name
 ORDER BY workout_count DESC, e.name
 LIMIT 5;
@@ -96,13 +96,13 @@ WITH latest_workout AS (
     WHERE s.exercise_id = $1
       AND s.user_id = $2
       AND s.set_type = 'working'
-    ORDER BY chat_workout_day(w.date, w.date_intent, w.calendar_date, sqlc.arg(timezone)::text) DESC, w.date DESC, w.id DESC
+    ORDER BY workout_day(w.date, w.calendar_date, sqlc.arg(timezone)::text) DESC, w.date DESC, w.id DESC
     LIMIT 1
 )
 SELECT
     s.id AS set_id,
     w.id AS workout_id,
-    chat_workout_day(w.date, w.date_intent, w.calendar_date, sqlc.arg(timezone)::text)::date AS workout_date,
+    workout_day(w.date, w.calendar_date, sqlc.arg(timezone)::text)::date AS workout_date,
     w.workout_focus AS workout_focus,
     s.weight,
     s.reps,

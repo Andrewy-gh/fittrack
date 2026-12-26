@@ -19,20 +19,18 @@ JOIN workout w ON w.id = s.workout_id AND w.user_id = s.user_id
 JOIN exercise e ON e.id = s.exercise_id AND e.user_id = s.user_id
 WHERE s.user_id = $1
   AND s.exercise_id = $2
-  AND CASE WHEN w.date_intent = 'calendar'
-      THEN w.calendar_date >= $3::date AND w.calendar_date < $4::date
-      ELSE w.date >= $5::timestamptz AND w.date < $6::timestamptz END
-  AND w.date <= $7::timestamptz
+  AND workout_day(w.date, w.calendar_date, $3::text) >= $4::date
+  AND workout_day(w.date, w.calendar_date, $3::text) < $5::date
+  AND w.date <= $6::timestamptz
 ORDER BY w.date, w.id, s.id
 `
 
 type ListExerciseAssessmentSetsParams struct {
 	UserID     string             `json:"user_id"`
 	ExerciseID int32              `json:"exercise_id"`
+	Timezone   string             `json:"timezone"`
 	StartDay   pgtype.Date        `json:"start_day"`
 	EndDay     pgtype.Date        `json:"end_day"`
-	StartAt    pgtype.Timestamptz `json:"start_at"`
-	EndAt      pgtype.Timestamptz `json:"end_at"`
 	ObservedAt pgtype.Timestamptz `json:"observed_at"`
 }
 
@@ -50,10 +48,9 @@ func (q *Queries) ListExerciseAssessmentSets(ctx context.Context, arg ListExerci
 	rows, err := q.db.Query(ctx, listExerciseAssessmentSets,
 		arg.UserID,
 		arg.ExerciseID,
+		arg.Timezone,
 		arg.StartDay,
 		arg.EndDay,
-		arg.StartAt,
-		arg.EndAt,
 		arg.ObservedAt,
 	)
 	if err != nil {
@@ -89,19 +86,17 @@ FROM "set" s
 JOIN workout w ON w.id = s.workout_id AND w.user_id = s.user_id
 JOIN exercise e ON e.id = s.exercise_id AND e.user_id = s.user_id
 WHERE s.user_id = $1
-  AND CASE WHEN w.date_intent = 'calendar'
-      THEN w.calendar_date >= $2::date AND w.calendar_date < $3::date
-      ELSE w.date >= $4::timestamptz AND w.date < $5::timestamptz END
-  AND w.date <= $6::timestamptz
+  AND workout_day(w.date, w.calendar_date, $2::text) >= $3::date
+  AND workout_day(w.date, w.calendar_date, $2::text) < $4::date
+  AND w.date <= $5::timestamptz
 ORDER BY w.date, w.id, s.id
 `
 
 type ListMuscleContributionSetsParams struct {
 	UserID     string             `json:"user_id"`
+	Timezone   string             `json:"timezone"`
 	StartDay   pgtype.Date        `json:"start_day"`
 	EndDay     pgtype.Date        `json:"end_day"`
-	StartAt    pgtype.Timestamptz `json:"start_at"`
-	EndAt      pgtype.Timestamptz `json:"end_at"`
 	ObservedAt pgtype.Timestamptz `json:"observed_at"`
 }
 
@@ -120,10 +115,9 @@ type ListMuscleContributionSetsRow struct {
 func (q *Queries) ListMuscleContributionSets(ctx context.Context, arg ListMuscleContributionSetsParams) ([]ListMuscleContributionSetsRow, error) {
 	rows, err := q.db.Query(ctx, listMuscleContributionSets,
 		arg.UserID,
+		arg.Timezone,
 		arg.StartDay,
 		arg.EndDay,
-		arg.StartAt,
-		arg.EndAt,
 		arg.ObservedAt,
 	)
 	if err != nil {

@@ -752,7 +752,7 @@ func (q *Queries) GetActiveAIChatRunForConversation(ctx context.Context, arg Get
 }
 
 const getChatWorkoutDay = `-- name: GetChatWorkoutDay :one
-SELECT chat_workout_day(w.date,w.date_intent,w.calendar_date,$1::text)::date AS workout_day
+SELECT workout_day(w.date, w.calendar_date, $1::text)::date AS workout_day
 FROM workout w WHERE w.id = $2 AND w.user_id = $3
 `
 
@@ -772,7 +772,7 @@ func (q *Queries) GetChatWorkoutDay(ctx context.Context, arg GetChatWorkoutDayPa
 const getChatWorkoutSnapshotStats = `-- name: GetChatWorkoutSnapshotStats :one
 SELECT MAX(day)::date AS last_workout_date,
        COUNT(*) FILTER (WHERE day >= $1::date - 29) AS workouts_last_30d
-FROM (SELECT chat_workout_day(date,date_intent,calendar_date,$2::text) AS day
+FROM (SELECT workout_day(date, calendar_date, $2::text) AS day
       FROM workout WHERE user_id = $3) history
 WHERE day <= $1::date
 `
@@ -803,13 +803,13 @@ WITH latest_workout AS (
     WHERE s.exercise_id = $1
       AND s.user_id = $2
       AND s.set_type = 'working'
-    ORDER BY chat_workout_day(w.date, w.date_intent, w.calendar_date, $3::text) DESC, w.date DESC, w.id DESC
+    ORDER BY workout_day(w.date, w.calendar_date, $3::text) DESC, w.date DESC, w.id DESC
     LIMIT 1
 )
 SELECT
     s.id AS set_id,
     w.id AS workout_id,
-    chat_workout_day(w.date, w.date_intent, w.calendar_date, $3::text)::date AS workout_date,
+    workout_day(w.date, w.calendar_date, $3::text)::date AS workout_date,
     w.workout_focus AS workout_focus,
     s.weight,
     s.reps,
@@ -1085,7 +1085,7 @@ FROM "set" s
 JOIN exercise e ON e.id = s.exercise_id AND e.user_id = s.user_id
 JOIN workout w ON w.id = s.workout_id AND w.user_id = s.user_id
 WHERE s.user_id = $1
-  AND chat_workout_day(w.date, w.date_intent, w.calendar_date, $2::text) BETWEEN $3::date - 89 AND $3::date
+  AND workout_day(w.date, w.calendar_date, $2::text) BETWEEN $3::date - 89 AND $3::date
 GROUP BY e.name
 ORDER BY workout_count DESC, e.name
 LIMIT 5
@@ -1123,7 +1123,7 @@ func (q *Queries) ListTopExercisesByFrequency(ctx context.Context, arg ListTopEx
 }
 
 const listWorkoutsWithSetsForChat = `-- name: ListWorkoutsWithSetsForChat :many
-WITH dated AS (SELECT w.id, w.date, w.notes, w.workout_focus, w.duration_seconds, w.recommendation_context, w.created_at, w.updated_at, w.user_id, w.date_intent, w.calendar_date, w.assistant_draft_id, w.assistant_save_hash, w.save_key, w.save_hash, w.version, w.edit_hash, chat_workout_day(w.date, w.date_intent, w.calendar_date, $2::text)::date AS day FROM workout w WHERE w.user_id = $3),
+WITH dated AS (SELECT w.id, w.date, w.notes, w.workout_focus, w.duration_seconds, w.recommendation_context, w.created_at, w.updated_at, w.user_id, w.date_intent, w.calendar_date, w.assistant_draft_id, w.assistant_save_hash, w.save_key, w.save_hash, w.version, w.edit_hash, workout_day(w.date, w.calendar_date, $2::text)::date AS day FROM workout w WHERE w.user_id = $3),
 matching_workouts AS (
     SELECT w.id, w.day
     FROM dated w
