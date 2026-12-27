@@ -394,7 +394,24 @@ CREATE TABLE exercise (
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     user_id VARCHAR(256) NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
-    CONSTRAINT exercise_user_id_name_key UNIQUE NULLS NOT DISTINCT (user_id, name)
+    -- The user's own choice. NULL means a catalog match supplies the muscles.
+    primary_muscles TEXT[],
+    secondary_muscles TEXT[],
+    CONSTRAINT exercise_user_id_name_key UNIQUE NULLS NOT DISTINCT (user_id, name),
+    CONSTRAINT exercise_muscles_check CHECK (
+        (primary_muscles IS NULL AND secondary_muscles IS NULL)
+        OR (
+            primary_muscles IS NOT NULL
+            AND secondary_muscles IS NOT NULL
+            AND cardinality(primary_muscles) > 0
+            AND NOT primary_muscles && secondary_muscles
+            AND primary_muscles || secondary_muscles <@ ARRAY[
+                'chest', 'shoulders', 'traps', 'lats', 'middle back', 'lower back',
+                'biceps', 'triceps', 'forearms', 'abdominals', 'glutes', 'quadriceps',
+                'hamstrings', 'calves', 'adductors', 'abductors'
+            ]
+        )
+    )
 );
 
 CREATE TABLE exercise_target (

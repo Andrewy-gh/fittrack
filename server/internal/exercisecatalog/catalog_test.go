@@ -20,6 +20,9 @@ func TestReviewedCatalog(t *testing.T) {
 		for _, muscle := range entry.PrimaryMuscles {
 			require.NotContains(t, entry.SecondaryMuscles, muscle)
 		}
+		// The picker starts from these labels, so it must be able to save them.
+		require.Subset(t, Muscles, entry.PrimaryMuscles)
+		require.Subset(t, Muscles, entry.SecondaryMuscles)
 		require.Equal(t, entry, *Find(entry.ID))
 	}
 	require.Nil(t, Find("Bench Press"), "names must never infer classification")

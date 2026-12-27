@@ -253,6 +253,10 @@ export type ExerciseExerciseDetailExerciseResponse = {
   historical_1rm_source_workout_id?: number;
   historical_1rm_updated_at?: string;
   id: number;
+  /**
+   * The user's own choice, which replaces the catalog entry's muscles.
+   */
+  muscles?: ExerciseMuscles;
   name: string;
   updated_at: string;
   user_id: string;
@@ -317,6 +321,45 @@ export const ExerciseMetricsHistoryBucket = {
 
 export type ExerciseMetricsHistoryBucket =
   (typeof ExerciseMetricsHistoryBucket)[keyof typeof ExerciseMetricsHistoryBucket];
+
+export type ExerciseMuscles = {
+  primary: Array<
+    | "chest"
+    | "shoulders"
+    | "traps"
+    | "lats"
+    | "middle back"
+    | "lower back"
+    | "biceps"
+    | "triceps"
+    | "forearms"
+    | "abdominals"
+    | "glutes"
+    | "quadriceps"
+    | "hamstrings"
+    | "calves"
+    | "adductors"
+    | "abductors"
+  >;
+  secondary: Array<
+    | "chest"
+    | "shoulders"
+    | "traps"
+    | "lats"
+    | "middle back"
+    | "lower back"
+    | "biceps"
+    | "triceps"
+    | "forearms"
+    | "abdominals"
+    | "glutes"
+    | "quadriceps"
+    | "hamstrings"
+    | "calves"
+    | "adductors"
+    | "abductors"
+  >;
+};
 
 export type ExerciseRecentSetsResponse = {
   created_at: string;
@@ -2317,6 +2360,50 @@ export type GetExercisesByIdMetricsHistoryResponses = {
 
 export type GetExercisesByIdMetricsHistoryResponse =
   GetExercisesByIdMetricsHistoryResponses[keyof GetExercisesByIdMetricsHistoryResponses];
+
+export type PutExercisesByIdMusclesData = {
+  /**
+   * Primary and secondary muscles
+   */
+  body: ExerciseMuscles;
+  path: {
+    /**
+     * Exercise ID
+     */
+    id: number;
+  };
+  query?: never;
+  url: "/exercises/{id}/muscles";
+};
+
+export type PutExercisesByIdMusclesErrors = {
+  /**
+   * Bad Request
+   */
+  400: ResponseErrorResponse;
+  /**
+   * Unauthorized
+   */
+  401: ResponseErrorResponse;
+  /**
+   * Not Found
+   */
+  404: ResponseErrorResponse;
+  /**
+   * Internal Server Error
+   */
+  500: ResponseErrorResponse;
+};
+
+export type PutExercisesByIdMusclesError =
+  PutExercisesByIdMusclesErrors[keyof PutExercisesByIdMusclesErrors];
+
+export type PutExercisesByIdMusclesResponses = {
+  /**
+   * Updated
+   */
+  204: unknown;
+};
 
 export type GetExercisesByIdRecentSetsData = {
   body?: never;

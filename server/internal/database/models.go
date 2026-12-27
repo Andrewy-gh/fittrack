@@ -115,6 +115,8 @@ type Exercise struct {
 	CreatedAt                    pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt                    pgtype.Timestamptz `json:"updated_at"`
 	UserID                       string             `json:"user_id"`
+	PrimaryMuscles               []string           `json:"-"`
+	SecondaryMuscles             []string           `json:"-"`
 }
 
 type ExerciseTarget struct {

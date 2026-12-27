@@ -6,6 +6,8 @@ SELECT
     e.id,
     e.name,
     e.catalog_id,
+    e.primary_muscles,
+    e.secondary_muscles,
     e.created_at,
     e.updated_at,
     e.user_id,
@@ -213,3 +215,7 @@ UPDATE exercise SET catalog_id = $3, updated_at = NOW()
 WHERE id = $1 AND user_id = $2
 RETURNING id;
 
+-- name: UpdateExerciseMuscles :one
+UPDATE exercise SET primary_muscles = $3, secondary_muscles = $4, updated_at = NOW()
+WHERE id = $1 AND user_id = $2
+RETURNING id;

@@ -700,6 +700,15 @@ export const exercise_ExerciseDetailExerciseResponseSchema = {
       type: "integer",
       example: 1,
     },
+    muscles: {
+      description:
+        "The user's own choice, which replaces the catalog entry's muscles.",
+      allOf: [
+        {
+          $ref: "#/definitions/exercise.Muscles",
+        },
+      ],
+    },
     name: {
       type: "string",
       example: "Bench Press",
@@ -903,6 +912,61 @@ export const exercise_MetricsHistoryBucketSchema = {
   type: "string",
   enum: ["workout"],
   "x-enum-varnames": ["MetricsHistoryBucketWorkout"],
+} as const;
+
+export const exercise_MusclesSchema = {
+  type: "object",
+  required: ["primary", "secondary"],
+  properties: {
+    primary: {
+      type: "array",
+      items: {
+        type: "string",
+        enum: [
+          "chest",
+          "shoulders",
+          "traps",
+          "lats",
+          "middle back",
+          "lower back",
+          "biceps",
+          "triceps",
+          "forearms",
+          "abdominals",
+          "glutes",
+          "quadriceps",
+          "hamstrings",
+          "calves",
+          "adductors",
+          "abductors",
+        ],
+      },
+    },
+    secondary: {
+      type: "array",
+      items: {
+        type: "string",
+        enum: [
+          "chest",
+          "shoulders",
+          "traps",
+          "lats",
+          "middle back",
+          "lower back",
+          "biceps",
+          "triceps",
+          "forearms",
+          "abdominals",
+          "glutes",
+          "quadriceps",
+          "hamstrings",
+          "calves",
+          "adductors",
+          "abductors",
+        ],
+      },
+    },
+  },
 } as const;
 
 export const exercise_RecentSetsResponseSchema = {

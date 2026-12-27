@@ -17,6 +17,8 @@ import (
 
 type ExerciseRepository interface {
 	UpdateExerciseCatalog(ctx context.Context, id int32, userID string, catalogID *string) error
+	// UpdateExerciseMuscles replaces the user's own muscles. Nil removes them.
+	UpdateExerciseMuscles(ctx context.Context, id int32, userID string, muscles *Muscles) error
 
 	ListExercises(ctx context.Context, userID string) ([]db.Exercise, error)
 	GetExercise(ctx context.Context, id int32, userID string) error
@@ -103,6 +105,11 @@ func (es *ExerciseService) GetExerciseWithSets(ctx context.Context, id int32) (*
 		historical1rmSourceWorkoutID = &id
 	}
 
+	var muscles *Muscles
+	if exercise.PrimaryMuscles != nil {
+		muscles = &Muscles{Primary: exercise.PrimaryMuscles, Secondary: exercise.SecondaryMuscles}
+	}
+
 	return &ExerciseDetailResponse{
 		Exercise: ExerciseDetailExerciseResponse{
 			ID:                           exercise.ID,
@@ -115,6 +122,7 @@ func (es *ExerciseService) GetExerciseWithSets(ctx context.Context, id int32) (*
 			Historical1RMSourceWorkoutID: historical1rmSourceWorkoutID,
 			BestE1RM:                     bestE1RM,
 			Catalog:                      exercisecatalog.Find(exercise.CatalogID.String),
+			Muscles:                      muscles,
 		},
 		Sets: setResponses,
 	}, nil

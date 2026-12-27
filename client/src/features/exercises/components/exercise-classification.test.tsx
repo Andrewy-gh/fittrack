@@ -118,7 +118,7 @@ describe("exercise classification", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
-    expect(screen.getByText("Primary: biceps")).toBeInTheDocument();
+    expect(screen.getByText("Equipment: barbell")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     await screen.findByText("Unclassified");
     expect(await screen.findByText("Summary: Unclassified")).toBeVisible();

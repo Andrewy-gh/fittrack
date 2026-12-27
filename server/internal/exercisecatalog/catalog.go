@@ -19,6 +19,14 @@ type Entry struct {
 	SecondaryMuscles []string `json:"secondaryMuscles" validate:"required"`
 }
 
+// Muscles lists every label a catalog entry or a user's own choice may use. The
+// exercise_muscles_check constraint repeats it, so a new label needs a migration.
+var Muscles = []string{
+	"chest", "shoulders", "traps", "lats", "middle back", "lower back",
+	"biceps", "triceps", "forearms", "abdominals", "glutes", "quadriceps",
+	"hamstrings", "calves", "adductors", "abductors",
+}
+
 var entries = mustParseEntries(source)
 
 var catalogVersion = catalogVersionForEntries(entries)

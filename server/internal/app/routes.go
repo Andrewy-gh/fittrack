@@ -64,6 +64,7 @@ func (api *api) routes(wh *workout.WorkoutHandler, eh *exercise.ExerciseHandler,
 	mux.HandleFunc("GET /api/exercises", eh.ListExercises)
 	mux.HandleFunc("GET /api/exercise-catalog", eh.ListCatalog)
 	mux.HandleFunc("PUT /api/exercises/{id}/catalog", eh.UpdateCatalog)
+	mux.HandleFunc("PUT /api/exercises/{id}/muscles", eh.UpdateMuscles)
 	mux.HandleFunc("GET /api/features/access", fh.ListActiveFeatureAccess)
 	if tph != nil {
 		mux.HandleFunc("GET /api/training-profile", tph.Get)

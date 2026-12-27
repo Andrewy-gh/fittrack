@@ -2298,6 +2298,73 @@
                 }
             }
         },
+        "/exercises/{id}/muscles": {
+            "put": {
+                "security": [
+                    {
+                        "StackAuth": []
+                    }
+                ],
+                "description": "The choice replaces the catalog entry's muscles for this exercise. Two empty lists remove it. The catalog link, name and history are preserved.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "exercises"
+                ],
+                "summary": "Choose the muscles an exercise works, or remove that choice",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Exercise ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Primary and secondary muscles",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/exercise.Muscles"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Updated"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/exercises/{id}/recent-sets": {
             "get": {
                 "security": [
@@ -3873,6 +3940,14 @@
                     "type": "integer",
                     "example": 1
                 },
+                "muscles": {
+                    "description": "The user's own choice, which replaces the catalog entry's muscles.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/exercise.Muscles"
+                        }
+                    ]
+                },
                 "name": {
                     "type": "string",
                     "example": "Bench Press"
@@ -4077,6 +4152,63 @@
             "x-enum-varnames": [
                 "MetricsHistoryBucketWorkout"
             ]
+        },
+        "exercise.Muscles": {
+            "type": "object",
+            "required": [
+                "primary",
+                "secondary"
+            ],
+            "properties": {
+                "primary": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "chest",
+                            "shoulders",
+                            "traps",
+                            "lats",
+                            "middle back",
+                            "lower back",
+                            "biceps",
+                            "triceps",
+                            "forearms",
+                            "abdominals",
+                            "glutes",
+                            "quadriceps",
+                            "hamstrings",
+                            "calves",
+                            "adductors",
+                            "abductors"
+                        ]
+                    }
+                },
+                "secondary": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "chest",
+                            "shoulders",
+                            "traps",
+                            "lats",
+                            "middle back",
+                            "lower back",
+                            "biceps",
+                            "triceps",
+                            "forearms",
+                            "abdominals",
+                            "glutes",
+                            "quadriceps",
+                            "hamstrings",
+                            "calves",
+                            "adductors",
+                            "abductors"
+                        ]
+                    }
+                }
+            }
         },
         "exercise.RecentSetsResponse": {
             "type": "object",

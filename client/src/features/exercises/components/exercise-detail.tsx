@@ -1,4 +1,5 @@
 import { ExerciseClassification } from "./exercise-classification";
+import { ExerciseMuscles } from "./exercise-muscles";
 import { ExerciseDemonstration } from "./exercise-demonstration";
 import { featureFlags } from "@/lib/feature-flags";
 import { type MouseEvent, useMemo, useRef, useState } from "react";
@@ -198,10 +199,18 @@ export function ExerciseDetail({
         )}
 
         {!isDemoMode && (
-          <ExerciseClassification
-            exerciseId={exerciseId}
-            catalog={exercise.catalog}
-          />
+          <>
+            <ExerciseClassification
+              exerciseId={exerciseId}
+              catalog={exercise.catalog}
+            />
+            <ExerciseMuscles
+              exerciseId={exerciseId}
+              exerciseName={exerciseName}
+              catalog={exercise.catalog}
+              muscles={exercise.muscles}
+            />
+          </>
         )}
 
         <ExerciseHistorical1RmCard

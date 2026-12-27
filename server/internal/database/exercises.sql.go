@@ -135,6 +135,8 @@ SELECT
     e.id,
     e.name,
     e.catalog_id,
+    e.primary_muscles,
+    e.secondary_muscles,
     e.created_at,
     e.updated_at,
     e.user_id,
@@ -161,6 +163,8 @@ type GetExerciseDetailRow struct {
 	ID                           int32              `json:"id"`
 	Name                         string             `json:"name"`
 	CatalogID                    pgtype.Text        `json:"catalog_id"`
+	PrimaryMuscles               []string           `json:"-"`
+	SecondaryMuscles             []string           `json:"-"`
 	CreatedAt                    pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt                    pgtype.Timestamptz `json:"updated_at"`
 	UserID                       string             `json:"user_id"`
@@ -177,6 +181,8 @@ func (q *Queries) GetExerciseDetail(ctx context.Context, arg GetExerciseDetailPa
 		&i.ID,
 		&i.Name,
 		&i.CatalogID,
+		&i.PrimaryMuscles,
+		&i.SecondaryMuscles,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.UserID,
@@ -679,6 +685,31 @@ func (q *Queries) UpdateExerciseHistorical1RMFromWorkoutIfBetter(ctx context.Con
 		arg.UserID,
 	)
 	return err
+}
+
+const updateExerciseMuscles = `-- name: UpdateExerciseMuscles :one
+UPDATE exercise SET primary_muscles = $3, secondary_muscles = $4, updated_at = NOW()
+WHERE id = $1 AND user_id = $2
+RETURNING id
+`
+
+type UpdateExerciseMusclesParams struct {
+	ID               int32    `json:"id"`
+	UserID           string   `json:"user_id"`
+	PrimaryMuscles   []string `json:"-"`
+	SecondaryMuscles []string `json:"-"`
+}
+
+func (q *Queries) UpdateExerciseMuscles(ctx context.Context, arg UpdateExerciseMusclesParams) (int32, error) {
+	row := q.db.QueryRow(ctx, updateExerciseMuscles,
+		arg.ID,
+		arg.UserID,
+		arg.PrimaryMuscles,
+		arg.SecondaryMuscles,
+	)
+	var id int32
+	err := row.Scan(&id)
+	return id, err
 }
 
 const updateExerciseName = `-- name: UpdateExerciseName :exec

@@ -162,6 +162,9 @@ import type {
   PutExercisesByIdCatalogData,
   PutExercisesByIdCatalogErrors,
   PutExercisesByIdCatalogResponses,
+  PutExercisesByIdMusclesData,
+  PutExercisesByIdMusclesErrors,
+  PutExercisesByIdMusclesResponses,
   PutExerciseTargetsByIdData,
   PutExerciseTargetsByIdErrors,
   PutExerciseTargetsByIdResponses,
@@ -1073,6 +1076,32 @@ export const getExercisesByIdMetricsHistory = <
     security: [{ name: "x-stack-access-token", type: "apiKey" }],
     url: "/exercises/{id}/metrics-history",
     ...options,
+  });
+
+/**
+ * Choose the muscles an exercise works, or remove that choice
+ *
+ * The choice replaces the catalog entry's muscles for this exercise. Two empty lists remove it. The catalog link, name and history are preserved.
+ */
+export const putExercisesByIdMuscles = <ThrowOnError extends boolean = false>(
+  options: Options<PutExercisesByIdMusclesData, ThrowOnError>,
+): RequestResult<
+  PutExercisesByIdMusclesResponses,
+  PutExercisesByIdMusclesErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).put<
+    PutExercisesByIdMusclesResponses,
+    PutExercisesByIdMusclesErrors,
+    ThrowOnError
+  >({
+    security: [{ name: "x-stack-access-token", type: "apiKey" }],
+    url: "/exercises/{id}/muscles",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
   });
 
 /**
