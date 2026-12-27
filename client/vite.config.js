@@ -27,6 +27,12 @@ export default function config({ mode }) {
       "routes/index.tsx",
       "routes/_layout.tsx",
       "routes/_layout/workouts/index.tsx",
+      "routes/_layout/workouts/new.tsx",
+      // The editor and its three fields use React.lazy, so static imports miss them.
+      "features/workouts/pages/new-workout-page.tsx",
+      "components/form/date-picker.tsx",
+      "components/form/notes-textarea.tsx",
+      "features/workouts/components/form/workout-focus-combobox.tsx",
       "routes/_layout/workouts/$workoutId/index.tsx",
       "routes/_layout/exercises/index.tsx",
       "routes/_layout/exercises/$exerciseId.tsx",
