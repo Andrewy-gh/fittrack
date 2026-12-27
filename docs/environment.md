@@ -165,7 +165,14 @@ configure the runtime login/password separately; do not use its credential for G
 
 ### Preview operations
 
-All preview apps reuse this one database; deploying or closing a PR never resets it.
+Add the `practice-deploy` label to request a Fly preview on a same-repository PR.
+Use it for changes to database migrations, Dockerfile, fly.toml, deploy or preview
+workflows, server startup or shutdown, health checks, required environment
+settings, or runtime versions (Go, Bun, or the base image). Fork and Dependabot
+PRs are excluded. Pushes update the preview while the label is present. Before
+merging a labeled PR, wait for the current head's deploy and fix any failures.
+
+All preview apps reuse this one database. Deploying or removing an app never resets it.
 Deployments are serialized across PRs, but existing apps continue serving while a
 migration runs. Keep migrations compatible with those apps and coordinate schema
 changes across PRs: serialization does not reconcile divergent migration histories
@@ -174,7 +181,7 @@ or isolate test data. Use isolated local databases for destructive tests.
 The Fly step has a 10-minute timeout; the running job has a 20-minute limit.
 If previews back up, check the **running** job's step, not the age of queued runs.
 Only cancel superseded deploys that are still queued or have finished migrations.
-Never interrupt Goose or cancel PR-close cleanup to clear the queue. If a job
+Never interrupt Goose or cancel preview cleanup to clear the queue. If a job
 times out during a migration, verify database state before retrying.
 
 Preview machines use `FLY_REGION` (`iad` when unset or `ewr`), without changing
@@ -182,10 +189,11 @@ production's primary region. The workflow checks every machine against the PR
 head/run/attempt image tag and region, then requires `/ready` to report `healthy`
 with database `ok`. A healthy older image alone is not evidence of deployment.
 
-Closing a PR skips migrations and readiness, removes only `fittrack-pr-<number>`
-and verifies the app is gone. If cleanup fails, confirm the PR is still closed
-and check Fly for that exact app before retrying cleanup. Keep the shared
-database and production app intact.
+Removing `practice-deploy` or closing the PR removes `fittrack-pr-<number>` and
+verifies the app is gone. Cleanup also succeeds when the app is already absent.
+Closing an unlabeled PR still cleans up a preview created under the old workflow.
+If cleanup fails, confirm the PR is still closed or unlabeled and check Fly for
+that exact app before retrying.
 
 Fly preview apps set these runtime vars on the server:
 

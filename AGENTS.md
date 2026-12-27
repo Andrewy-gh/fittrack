@@ -13,9 +13,9 @@ For environment, deployment or credential work, consult `~/.config/fittrack/oper
 
 ## Shipping FitTrack
 
-The Fly preview (`Deploy Review App / review_app`) is optional unless explicitly
-required by branch rules or the user. Once review, required CI and relevant
-verification pass on the current head, do not wait to merge solely for a queued,
-running or timed-out Fly deployment. Report its actual status, not a pass.
-Investigate migration, build, image and readiness failures before merging.
-See [preview operations](docs/environment.md#preview-operations).
+Add the `practice-deploy` label before merging changes to database migrations,
+Dockerfile, fly.toml, deploy or preview workflows, server startup or shutdown,
+health checks, required environment settings, or runtime versions (Go, Bun, or
+the base image). Other PRs don't need a Fly preview. For labeled PRs, wait for
+`Deploy Review App / review_app` on the current head and fix deployment failures
+before merging. See [preview operations](docs/environment.md#preview-operations).
