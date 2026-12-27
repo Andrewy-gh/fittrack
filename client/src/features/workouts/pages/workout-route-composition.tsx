@@ -165,6 +165,7 @@ function NewWorkoutRouteSession({ user, search }: NewWorkoutRouteProps) {
   const exercises: DbExercise[] = exercisesResponse.map((exercise) => ({
     id: exercise.id,
     name: exercise.name,
+    catalog_id: exercise.catalog_id,
     goalId:
       "goal_id" in exercise && typeof exercise.goal_id === "string"
         ? exercise.goal_id

@@ -546,7 +546,7 @@ export function useNewWorkoutFormWorkflow({
     void navigate({ search: draftSearch });
   }
 
-  const openExercise = (index: number, isNewExercise?: boolean) => {
+  const openExercise = (index: number, isNewExercise: boolean) => {
     navigate({
       // The picker and exercise detail share one entry above the overview.
       replace: true,

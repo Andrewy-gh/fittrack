@@ -2,6 +2,8 @@ package exercise
 
 type CreateExerciseRequest struct {
 	Name string `json:"name" validate:"required"`
+	// Links a new exercise to a catalog entry. An existing exercise keeps its link.
+	CatalogID *string `json:"catalog_id,omitempty"`
 }
 
 type UpdateExerciseNameRequest struct {

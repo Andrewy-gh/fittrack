@@ -9,7 +9,9 @@ at the pinned commit, under the retained
 ## Rules
 
 - Never rename an ID or reuse it for a different movement. Saved exercises refer to it.
-- Never guess a classification from an exercise's name. The user chooses it.
+- Never link an exercise because its name matches an entry. The app may offer the link;
+  only the user makes it. `POST /exercises` accepts a `catalog_id` for a new exercise
+  and ignores it when the user already has one with that name.
 - Muscle labels are the source's descriptions, not measured training effect. The
   reviewed roles in [`muscle_contributions.go`](../server/internal/workout/muscle_contributions.go)
   are separate and deliberately incomplete. Do not fill them in from catalog labels.

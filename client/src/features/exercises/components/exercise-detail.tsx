@@ -1,3 +1,5 @@
+import { useExerciseCatalog } from "@/features/exercises/api/exercise-catalog";
+import { CatalogLinkOffer } from "./catalog-link-offer";
 import { ExerciseClassification } from "./exercise-classification";
 import { ExerciseMuscles } from "./exercise-muscles";
 import { ExerciseDemonstration } from "./exercise-demonstration";
@@ -44,6 +46,8 @@ export interface ExerciseDetailProps {
   sortOrder: "asc" | "desc";
   itemsPerPage: number;
   page?: number;
+  suggestedMatch?: string;
+  onDismissMatch: () => void;
   onSortOrderChange: (sortOrder: "asc" | "desc") => void;
   onItemsPerPageChange: (itemsPerPage: number) => void;
   onPageChange: (page: number) => void;
@@ -58,6 +62,8 @@ export function ExerciseDetail({
   sortOrder,
   itemsPerPage,
   page,
+  suggestedMatch,
+  onDismissMatch,
   onSortOrderChange,
   onItemsPerPageChange,
   onPageChange,
@@ -172,6 +178,16 @@ export function ExerciseDetail({
 
   const exerciseName = exercise.name;
 
+  const catalog = useExerciseCatalog({
+    isEnabled: !isDemoMode && suggestedMatch !== undefined,
+  });
+  const suggestedEntry =
+    catalog.status === "ready" &&
+    // Never offer to replace a different match.
+    (!exercise.catalog || exercise.catalog.id === suggestedMatch)
+      ? catalog.entries.find((entry) => entry.id === suggestedMatch)
+      : undefined;
+
   const handleOpenEditDialog = (event?: MouseEvent<HTMLButtonElement>) => {
     editTriggerRef.current = event?.currentTarget ?? null;
     setActiveDialog("edit");
@@ -190,6 +206,15 @@ export function ExerciseDetail({
           onEdit={handleOpenEditDialog}
           onDelete={handleOpenDeleteDialog}
         />
+
+        {suggestedEntry && (
+          <CatalogLinkOffer
+            exercise={exercise}
+            entry={suggestedEntry}
+            isLinked={Boolean(exercise.catalog)}
+            onDismiss={onDismissMatch}
+          />
+        )}
 
         {featureFlags.exerciseAnimations && exercise.catalog && (
           <ExerciseDemonstration

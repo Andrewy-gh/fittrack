@@ -43,7 +43,7 @@ test.describe("Authenticated - Workouts CRUD", () => {
 
     await page.getByRole("link", { name: /add exercise/i }).click();
     await page.getByLabel(/search exercises/i).fill(exerciseName);
-    await page.getByRole("button", { name: /^add$/i }).click();
+    await page.getByRole("button", { name: /^Create/ }).click();
 
     await logLift(page, "8", "135");
     await page.getByRole("button", { name: /back/i }).click();

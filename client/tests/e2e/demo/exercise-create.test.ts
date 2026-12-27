@@ -5,12 +5,14 @@ test("adds a missing exercise by keyboard and announces its page", async ({
 }) => {
   await page.goto("/exercises");
   await expect(page).toHaveTitle("Exercises | FitTrack");
-  await page.getByLabel("Search exercises").fill("Zercher Squat");
-  await expect(page.getByText("No exercises found matching")).toBeVisible();
+  await page.getByLabel("Search your exercises").fill("Zercher Squat");
+  await expect(page.getByText("None of your exercises match.")).toBeVisible();
 
   await page.getByRole("button", { name: "Add Exercise" }).press("Enter");
-  await expect(page.getByLabel("Exercise name")).toHaveValue("Zercher Squat");
-  await page.getByLabel("Exercise name").press("Enter");
+  const search = page.getByRole("dialog").getByLabel("Search exercises");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("Zercher Squat");
+  await page.getByRole("button", { name: /^Create/ }).press("Enter");
 
   const heading = page.getByRole("heading", { name: "Zercher Squat" });
   await expect(heading).toBeFocused();

@@ -47,7 +47,7 @@ test.describe("Demo Mode - Workout Create", () => {
     ]) {
       await addExercise(page).click();
       await page
-        .getByRole("button", { name: exercise.name, exact: true })
+        .getByRole("button", { name: `Use your exercise ${exercise.name}` })
         .click();
       for (const { weight, reps } of exercise.sets) {
         await logLift(page, reps, weight);
@@ -114,7 +114,7 @@ test.describe("Demo Mode - Workout Create", () => {
     await page.getByRole("link", { name: /new workout/i }).click();
     await addExercise(page).click();
     await page
-      .getByRole("button", { name: "Bench Press", exact: true })
+      .getByRole("button", { name: "Use your exercise Bench Press" })
       .click();
     await logLift(page, "10", "135");
     await page.getByRole("button", { name: /back/i }).click();

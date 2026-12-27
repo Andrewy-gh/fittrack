@@ -32,7 +32,7 @@ func TestExerciseNameVariants(t *testing.T) {
 		results := make(chan db.Exercise, 6)
 		for _, name := range []string{"Bench Press", "bench press", "Bench Press ", "\tBENCH PRESS", " bench Press", "Bench press"} {
 			go func() {
-				got, err := repo.GetOrCreateExercise(ctx, name, exerciseTestUserA)
+				got, err := repo.GetOrCreateExercise(ctx, name, nil, exerciseTestUserA)
 				if err != nil {
 					t.Error(err)
 				}
@@ -55,7 +55,7 @@ func TestExerciseNameVariants(t *testing.T) {
 		require.Equal(t, first.ID, again.ID)
 		require.False(t, again.CatalogID.Valid, "an existing exercise keeps its classification")
 
-		theirs, err := repo.GetOrCreateExercise(other, "bench press", exerciseTestUserB)
+		theirs, err := repo.GetOrCreateExercise(other, "bench press", nil, exerciseTestUserB)
 		require.NoError(t, err)
 		require.NotEqual(t, first.ID, theirs.ID)
 	})
@@ -65,16 +65,16 @@ func TestExerciseNameVariants(t *testing.T) {
 		require.NoError(t, pool.QueryRow(ctx, `INSERT INTO exercise(name,user_id) VALUES ('Dip',$1) RETURNING id`, exerciseTestUserA).Scan(&upper))
 		require.NoError(t, pool.QueryRow(ctx, `INSERT INTO exercise(name,user_id) VALUES ('dip',$1) RETURNING id`, exerciseTestUserA).Scan(&lower))
 		for name, want := range map[string]int32{"Dip": upper, "dip": lower, "DIP": upper} {
-			got, err := repo.GetOrCreateExercise(ctx, name, exerciseTestUserA)
+			got, err := repo.GetOrCreateExercise(ctx, name, nil, exerciseTestUserA)
 			require.NoError(t, err)
 			require.Equal(t, want, got.ID, name)
 		}
 	})
 
 	t.Run("a rename cannot create a variant", func(t *testing.T) {
-		row, err := repo.GetOrCreateExercise(ctx, "Row", exerciseTestUserA)
+		row, err := repo.GetOrCreateExercise(ctx, "Row", nil, exerciseTestUserA)
 		require.NoError(t, err)
-		curl, err := repo.GetOrCreateExercise(ctx, "Curl", exerciseTestUserA)
+		curl, err := repo.GetOrCreateExercise(ctx, "Curl", nil, exerciseTestUserA)
 		require.NoError(t, err)
 		handler := NewHandler(logger, validator.New(), NewService(repo))
 		rename := func(name string) int {
@@ -95,7 +95,7 @@ func TestExerciseNameVariants(t *testing.T) {
 
 	t.Run("search puts the named exercise first", func(t *testing.T) {
 		for _, name := range []string{"Squat", "Back Squat", "Box Squat", "Bulgarian Squat", "Front Squat", "Goblet Squat", "Hack Squat", "Jump Squat", "Overhead Squat", "Pistol Squat", "100% Row"} {
-			_, err := repo.GetOrCreateExercise(ctx, name, exerciseTestUserA)
+			_, err := repo.GetOrCreateExercise(ctx, name, nil, exerciseTestUserA)
 			require.NoError(t, err)
 		}
 		find := func(query string) []string {

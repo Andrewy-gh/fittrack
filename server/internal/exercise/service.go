@@ -23,9 +23,11 @@ type ExerciseRepository interface {
 	ListExercises(ctx context.Context, userID string) ([]db.Exercise, error)
 	GetExercise(ctx context.Context, id int32, userID string) error
 	GetExerciseDetail(ctx context.Context, id int32, userID string) (db.GetExerciseDetailRow, error)
-	GetOrCreateExercise(ctx context.Context, name, userID string) (db.Exercise, error)
-	// GetOrCreateExerciseTx needs the caller to hold LockTrainingWrites. catalogID
-	// classifies a new exercise and never changes an existing one.
+	// GetOrCreateExercise uses catalogID to classify a new exercise. It never
+	// changes an existing one.
+	GetOrCreateExercise(ctx context.Context, name string, catalogID *string, userID string) (db.Exercise, error)
+	// GetOrCreateExerciseTx does the same in the caller's transaction, which must
+	// hold LockTrainingWrites.
 	GetOrCreateExerciseTx(ctx context.Context, qtx *db.Queries, name string, catalogID *string, userID string) (db.Exercise, error)
 	GetExerciseWithSets(ctx context.Context, id int32, userID string) ([]db.GetExerciseWithSetsRow, error)
 	GetRecentSetsForExercise(ctx context.Context, id int32, userID string) ([]db.GetRecentSetsForExerciseRow, error)
@@ -128,13 +130,17 @@ func (es *ExerciseService) GetExerciseWithSets(ctx context.Context, id int32) (*
 	}, nil
 }
 
-func (es *ExerciseService) GetOrCreateExercise(ctx context.Context, name string) (*db.Exercise, error) {
+func (es *ExerciseService) GetOrCreateExercise(ctx context.Context, name string, catalogID *string) (*db.Exercise, error) {
 	userID, ok := user.Current(ctx)
 	if !ok {
 		return nil, &apperrors.Unauthorized{Resource: "exercise", UserID: ""}
 	}
 
-	exercise, err := es.repo.GetOrCreateExercise(ctx, name, userID)
+	if catalogID != nil && exercisecatalog.Find(*catalogID) == nil {
+		return nil, errInvalidCatalog
+	}
+
+	exercise, err := es.repo.GetOrCreateExercise(ctx, name, catalogID, userID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get or create exercise: %w", err)
 	}

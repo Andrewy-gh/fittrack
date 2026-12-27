@@ -59,18 +59,18 @@ for (const viewport of [
     let workoutId: number | undefined;
     try {
       await page.goto("/workouts/new?addExercise=true");
-      await page.getByRole("button", { name: "Browse catalog" }).click();
-      await page.getByLabel("Search catalog").fill(catalogName);
-      await expect(
-        page.getByRole("button", { name: catalogName, exact: true }),
-      ).toBeVisible();
+      const search = page.getByLabel("Search exercises and catalog");
+      await expect(search).toBeFocused();
+      await search.fill(catalogName);
+      const fromCatalog = page.getByRole("button", {
+        name: `Add from catalog ${catalogName}, body only`,
+      });
+      await expect(fromCatalog).toBeVisible();
       await page.screenshot({
         path: testInfo.outputPath("catalog-picker.png"),
         fullPage: true,
       });
-      await page
-        .getByRole("button", { name: catalogName, exact: true })
-        .click();
+      await fromCatalog.click();
       await logLift(page, "10");
       await page.getByRole("button", { name: "Back", exact: true }).click();
       const saved = page.waitForResponse(
@@ -106,7 +106,7 @@ for (const viewport of [
       ).toBeVisible();
       if (animations) await openDemonstration(catalogName);
       else await expect(demonstration).toHaveCount(0);
-      await page.getByRole("button", { name: "Change classification" }).click();
+      await page.getByRole("button", { name: "Change match" }).click();
       await page.getByLabel("Search catalog").fill("dumbbell bench");
       await page
         .getByRole("button", { name: "Dumbbell Bench Press", exact: true })
@@ -132,15 +132,13 @@ for (const viewport of [
           () => document.documentElement.scrollWidth <= window.innerWidth,
         ),
       ).toBeTruthy();
-      await page.getByRole("button", { name: "Clear", exact: true }).click();
-      await expect(
-        page.getByText("Unclassified", { exact: true }),
-      ).toBeVisible();
+      await page.getByRole("button", { name: "Remove match" }).click();
+      await expect(page.getByText("Not linked to the catalog")).toBeVisible();
       await expect(demonstration).toHaveCount(0);
       await expect(
         page.getByRole("img", { name: /movement demonstration/ }),
       ).toHaveCount(0);
-      await page.getByRole("button", { name: "Classify exercise" }).click();
+      await page.getByRole("button", { name: "Find a match" }).click();
       await page.getByLabel("Search catalog").fill("no such exercise");
       await expect(page.getByText(/No catalog matches/)).toBeVisible();
       await page.getByLabel("Search catalog").fill(catalogName);
@@ -148,7 +146,7 @@ for (const viewport of [
         .getByRole("button", { name: catalogName, exact: true })
         .click();
       await expect(
-        page.getByRole("button", { name: "Change classification" }),
+        page.getByRole("button", { name: "Change match" }),
       ).toBeVisible();
       await page.reload();
       await expect(
@@ -175,3 +173,76 @@ for (const viewport of [
     }
   });
 }
+
+test("a same-named exercise is reused, and linked only when asked", async ({
+  page,
+}) => {
+  const headers = {
+    "x-fittrack-dev-e2e-user":
+      process.env.E2E_LOCAL_AUTH_USER_ID ?? "local-e2e-user",
+  };
+  type Row = { id: number; name: string; catalog_id: string | null };
+  const list = async (): Promise<Row[]> =>
+    (await page.request.get("/api/exercises", { headers })).json();
+  const created = await page.request.post("/api/exercises", {
+    headers,
+    data: { name: "JM press" },
+  });
+  const { id, catalog_id }: Row = await created.json();
+  expect(catalog_id).toBeNull();
+  const added: number[] = [id];
+
+  try {
+    await page.goto("/workouts/new?addExercise=true");
+    await page.getByLabel("Search exercises and catalog").fill("jm press");
+    await page
+      .getByRole("button", {
+        name: /^Add from catalog JM Press.*you have this/,
+      })
+      .click();
+
+    await expect(
+      page.getByRole("heading", { name: "JM press", exact: true }),
+    ).toBeFocused();
+    const offer = page.getByRole("region", { name: "Link to the catalog" });
+    await expect(offer).toContainText("Using your JM press.");
+    await expect(page.getByRole("button", { name: "Start set" })).toBeEnabled();
+    expect((await list()).find((row) => row.id === id)?.catalog_id).toBeNull();
+
+    // A failed save leaves the workout alone and can be retried.
+    await page.route("**/api/exercises/*/catalog", (route) => route.abort());
+    await offer.getByRole("button", { name: "Link", exact: true }).click();
+    await expect(offer.getByRole("alert")).toBeVisible();
+    await page.unroute("**/api/exercises/*/catalog");
+    await offer.getByRole("button", { name: "Try again" }).click();
+    await expect(offer).toContainText("Linked to JM Press.");
+    expect(
+      (await list()).filter((row) => /^jm press$/i.test(row.name)),
+    ).toEqual([
+      expect.objectContaining({ id, name: "JM press", catalog_id: "JM_Press" }),
+    ]);
+
+    // The Exercises page lists it with its marks, and adds from the catalog.
+    await page.goto("/exercises");
+    await expect(
+      page.getByRole("link", { name: /JM press.*barbell.*Catalog/ }),
+    ).toBeVisible();
+    await page.getByLabel("Search your exercises").fill("thigh abductor");
+    await page.getByRole("button", { name: /See \d+ in the catalog/ }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /^Add from catalog/ })
+      .first()
+      .press("Enter");
+    await expect(page).toHaveURL(/\/exercises\/\d+$/);
+    // The chosen row must not vanish first, or its focus is lost with it.
+    await expect(page.locator("main h1")).toBeFocused();
+    added.push(Number(new URL(page.url()).pathname.split("/").at(-1)));
+    await expect(
+      page.getByRole("button", { name: "Change match" }),
+    ).toBeVisible();
+  } finally {
+    for (const exerciseId of added)
+      await page.request.delete(`/api/exercises/${exerciseId}`, { headers });
+  }
+});

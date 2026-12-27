@@ -9,7 +9,7 @@ test("PWA navigation moves to the top only while the onscreen keyboard is open",
     Object.defineProperty(navigator, "standalone", { value: true });
   });
   await page.goto("/exercises");
-  const search = page.getByPlaceholder("Search/add exercises...");
+  const search = page.getByLabel("Search your exercises");
   await expect(search).toBeVisible();
   const nav = page.getByRole("navigation", { name: "PWA navigation" });
   const atBottom = { x: 0, width: 393, bottom: 852 };

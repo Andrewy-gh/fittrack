@@ -28,7 +28,7 @@ type contractExerciseRepository struct{ exercise.ExerciseRepository }
 func (contractExerciseRepository) ListExercises(context.Context, string) ([]db.Exercise, error) {
 	return []db.Exercise{contractExercise()}, nil
 }
-func (contractExerciseRepository) GetOrCreateExercise(context.Context, string, string) (db.Exercise, error) {
+func (contractExerciseRepository) GetOrCreateExercise(context.Context, string, *string, string) (db.Exercise, error) {
 	return contractExercise(), nil
 }
 func (contractExerciseRepository) GetRecentSetsForExercise(context.Context, int32, string) ([]db.GetRecentSetsForExerciseRow, error) {

@@ -127,13 +127,22 @@ func (er *exerciseRepository) GetExerciseDetail(ctx context.Context, id int32, u
 	return row, nil
 }
 
-func (er *exerciseRepository) GetOrCreateExercise(ctx context.Context, name string, userID string) (db.Exercise, error) {
+func getOrCreateParams(name string, catalogID *string, userID string) db.GetOrCreateExerciseParams {
+	params := db.GetOrCreateExerciseParams{Name: name, UserID: userID}
+	if catalogID != nil {
+		params.CatalogID = pgtype.Text{String: *catalogID, Valid: true}
+	}
+	return params
+}
+
+func (er *exerciseRepository) GetOrCreateExercise(ctx context.Context, name string, catalogID *string, userID string) (db.Exercise, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
+	params := getOrCreateParams(name, catalogID, userID)
 	var exerciseRow db.GetOrCreateExerciseRow
 	err := er.queries.TrainingWrite(ctx, userID, func(q *db.Queries) (err error) {
-		exerciseRow, err = q.GetOrCreateExercise(ctx, db.GetOrCreateExerciseParams{Name: name, UserID: userID})
+		exerciseRow, err = q.GetOrCreateExercise(ctx, params)
 		return err
 	})
 	if err != nil {
@@ -207,13 +216,7 @@ func (er *exerciseRepository) GetExerciseWithSets(ctx context.Context, id int32,
 func (er *exerciseRepository) GetOrCreateExerciseTx(ctx context.Context, qtx *db.Queries, name string, catalogID *string, userID string) (db.Exercise, error) {
 	er.logger.Debug("GetOrCreateExerciseTx called", "exercise_name", name, "user_id", userID)
 
-	params := db.GetOrCreateExerciseParams{
-		Name:   name,
-		UserID: userID,
-	}
-	if catalogID != nil {
-		params.CatalogID = pgtype.Text{String: *catalogID, Valid: true}
-	}
+	params := getOrCreateParams(name, catalogID, userID)
 
 	er.logger.Debug("calling GetOrCreateExercise with params", "params", params)
 	exerciseRow, err := qtx.GetOrCreateExercise(ctx, params)

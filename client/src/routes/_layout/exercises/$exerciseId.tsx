@@ -44,7 +44,7 @@ export const Route = createFileRoute("/_layout/exercises/$exerciseId")({
 function RouteComponent() {
   const { exerciseId } = Route.useLoaderData();
   const { user } = Route.useRouteContext();
-  const { sortOrder, itemsPerPage, page } = Route.useSearch();
+  const { sortOrder, itemsPerPage, page, suggestedMatch } = Route.useSearch();
 
   return (
     <ExerciseDetailPage
@@ -53,6 +53,7 @@ function RouteComponent() {
       sortOrder={sortOrder}
       itemsPerPage={itemsPerPage}
       page={page}
+      suggestedMatch={suggestedMatch}
     />
   );
 }

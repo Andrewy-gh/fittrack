@@ -45,7 +45,7 @@ test.describe("Demo Mode - Workout Edit", () => {
     await page.getByRole("link", { name: /edit/i }).click();
     await page.getByRole("link", { name: /add exercise/i }).click();
     await page.getByLabel("Search exercises").fill("Treadmill Test");
-    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await page.getByRole("button", { name: /^Create/ }).click();
     await page.getByRole("button", { name: "Add Interval" }).click();
     await page.getByLabel(/Speed \(mph/).fill("6");
     await page.getByLabel(/Grade \(/).fill("1");

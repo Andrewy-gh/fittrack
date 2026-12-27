@@ -610,6 +610,11 @@ export const exercise_CreateExerciseRequestSchema = {
   type: "object",
   required: ["name"],
   properties: {
+    catalog_id: {
+      description:
+        "Links a new exercise to a catalog entry. An existing exercise keeps its link.",
+      type: "string",
+    },
     name: {
       type: "string",
     },

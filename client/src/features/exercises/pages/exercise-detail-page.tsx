@@ -11,6 +11,8 @@ type ExerciseDetailPageProps = {
   sortOrder?: "asc" | "desc";
   itemsPerPage?: number;
   page?: number;
+  /** ID of a catalog entry to offer as this exercise's match. */
+  suggestedMatch?: string;
 };
 
 export function ExerciseDetailPage({
@@ -19,6 +21,7 @@ export function ExerciseDetailPage({
   sortOrder,
   itemsPerPage,
   page,
+  suggestedMatch,
 }: ExerciseDetailPageProps) {
   const navigate = useNavigate({ from: "/exercises/$exerciseId" });
 
@@ -56,6 +59,13 @@ export function ExerciseDetailPage({
       sortOrder={normalizedSortOrder}
       itemsPerPage={normalizedItemsPerPage}
       page={page}
+      suggestedMatch={suggestedMatch}
+      onDismissMatch={() =>
+        navigate({
+          search: (prev) => ({ ...prev, suggestedMatch: undefined }),
+          replace: true,
+        })
+      }
       onSortOrderChange={(nextSortOrder) =>
         navigate({
           search: (prev) => ({

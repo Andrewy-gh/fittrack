@@ -10,7 +10,9 @@ test("a guest can resume a first-visit draft offline without warming the editor 
 
   await page.goto("/workouts/new");
   await page.getByRole("link", { name: "Add Exercise" }).click();
-  await page.getByRole("button", { name: "Bench Press", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Use your exercise Bench Press" })
+    .click();
   await logLift(page, "8", "135");
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(

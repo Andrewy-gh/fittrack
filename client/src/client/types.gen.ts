@@ -230,6 +230,10 @@ export type BillingTrialUsageView = {
 };
 
 export type ExerciseCreateExerciseRequest = {
+  /**
+   * Links a new exercise to a catalog entry. An existing exercise keeps its link.
+   */
+  catalog_id?: string;
   name: string;
 };
 

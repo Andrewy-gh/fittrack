@@ -183,7 +183,7 @@ export function MuscleContributions({
                           })
                         }
                       >
-                        Classify {exercise.name}
+                        Find a match for {exercise.name}
                       </Button>
                     ) : Object.keys(exercise.roles).length === 0 ? (
                       <p className="text-xs">
@@ -266,7 +266,7 @@ function ClassificationPanel({
   }, [detail.isError, detail.isSuccess]);
   return (
     <section
-      aria-label={`Classification for ${exercise.name}`}
+      aria-label={`Catalog match for ${exercise.name}`}
       className="space-y-3 rounded-lg border p-3"
     >
       <h4
@@ -280,16 +280,16 @@ function ClassificationPanel({
         Choose the same movement. This also updates past weeks.
       </p>
       {detail.isPending ? (
-        <p role="status">Loading classification…</p>
+        <p role="status">Loading catalog match…</p>
       ) : detail.isError ? (
         <div role="alert">
-          Could not load classification.{" "}
+          Could not load the catalog match.{" "}
           <Button
             ref={retry}
             variant="link"
             onClick={() => detail.refetch()}
           >
-            Retry classification
+            Retry catalog match
           </Button>
         </div>
       ) : (

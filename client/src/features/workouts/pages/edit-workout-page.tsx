@@ -27,7 +27,11 @@ import {
   ExerciseScreen,
   ExerciseSets,
 } from "@/features/workouts/components/form/exercise-screen";
-import { AddExerciseScreen } from "@/features/workouts/components/form/add-exercise-screen";
+import { CatalogLinkOffer } from "@/features/exercises/components/catalog-link-offer";
+import {
+  type AddedExerciseMatch,
+  AddExerciseScreen,
+} from "@/features/workouts/components/form/add-exercise-screen";
 import type {
   ExerciseExerciseResponse,
   WorkoutCreateWorkoutHttpBody,
@@ -108,6 +112,12 @@ export function EditWorkoutPage({
   useFormScreenReturnFocus(exerciseIndex ?? (addExercise ? "add" : null));
   const navigate = useNavigate({ from: "/workouts/$workoutId/edit" });
   const [exerciseSectionVersion, setExerciseSectionVersion] = useState(0);
+  const [addedMatch, setAddedMatch] = useState<
+    (AddedExerciseMatch & { index: number }) | null
+  >(null);
+  const matchedExercise = exercises.find(
+    ({ id }) => id === addedMatch?.exerciseId,
+  );
 
   const updateWorkoutMutation = useUpdateWorkoutForUserMutation(user);
 
@@ -186,11 +196,10 @@ export function EditWorkoutPage({
             isDemoMode={!user}
             form={form}
             exercises={exercises}
-            onAddExercise={(index, isNewExercise) =>
-              navigate({
-                search: { exerciseIndex: index, newExercise: isNewExercise },
-              })
-            }
+            onAddExercise={(index, match) => {
+              setAddedMatch(match ? { ...match, index } : null);
+              navigate({ search: { exerciseIndex: index, newExercise: true } });
+            }}
             onBack={() => navigate({ search: {} })}
           />
         </Suspense>
@@ -246,11 +255,25 @@ export function EditWorkoutPage({
         >
           <ExerciseScreen
             header={
-              <ExerciseHeader
-                form={form}
-                exerciseIndex={exerciseIndex}
-                onBack={handleExerciseBack}
-              />
+              <>
+                <ExerciseHeader
+                  form={form}
+                  exerciseIndex={exerciseIndex}
+                  onBack={handleExerciseBack}
+                />
+                {newExercise &&
+                  addedMatch?.index === exerciseIndex &&
+                  matchedExercise && (
+                    <CatalogLinkOffer
+                      exercise={matchedExercise}
+                      entry={addedMatch.entry}
+                      isLinked={
+                        matchedExercise.catalog_id === addedMatch.entry.id
+                      }
+                      onDismiss={() => setAddedMatch(null)}
+                    />
+                  )}
+              </>
             }
             sets={
               <ExerciseSets

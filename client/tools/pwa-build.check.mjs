@@ -242,8 +242,8 @@ test("the worker precaches a bounded shell and caches split assets on first use"
   }
   // Offline demonstrations additionally need the exercise detail charts and player.
   const demos = [...precached].some((path) => path.endsWith(".eae"));
-  // The default shell with draft recovery uses about 1,137 KiB of JS.
-  const budget = (demos ? 1536 : 1152) * 1024;
+  // The default shell with draft recovery and the exercise picker uses about 1,157 KiB of JS.
+  const budget = (demos ? 1536 : 1168) * 1024;
   assert.ok(
     scriptBytes <= budget,
     `Precached ${scriptBytes} JS bytes, budget ${budget}`,
