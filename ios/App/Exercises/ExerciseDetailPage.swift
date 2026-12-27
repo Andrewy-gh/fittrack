@@ -18,7 +18,10 @@ struct ExerciseDetailPage: View {
                         Button("Delete") { isDeleting = true }.buttonStyle(.fit(.destructiveOutline))
                     }
                 }
-                if !store.isGuest { ClassificationCard(id: id, entry: detail.exercise.catalog) }
+                if !store.isGuest {
+                    ClassificationCard(id: id, entry: detail.exercise.catalog)
+                    MusclesCard(exercise: detail.exercise)
+                }
                 HistoricalCard(exercise: detail.exercise)
                 GoalCard(id: id, name: detail.exercise.name)
                 StatGrid(stats: stats(detail.sets))
@@ -134,12 +137,12 @@ private struct ClassificationCard: View {
             if let entry {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(entry.name).font(.subheadline)
-                    CatalogDetails(entry: entry)
+                    Text("Equipment: \(entry.equipment)").caption()
                 }
             } else {
                 Text("Unclassified").caption()
             }
-            HStack(spacing: 8) {
+            AdaptiveRow {
                 Button(entry == nil ? "Classify exercise" : "Change classification") { isChoosing = true }
                     .buttonStyle(.fit(.outline))
                 if entry != nil { Button("Clear") { Task { await save("") } }.buttonStyle(.fit(.ghost)) }
