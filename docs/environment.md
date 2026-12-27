@@ -189,14 +189,14 @@ times out during a migration, verify database state before retrying.
 
 Preview machines use `FLY_REGION` (`iad` when unset or `ewr`), without changing
 production's primary region. The workflow checks every machine against the PR
-head/run/attempt image tag and region, then requires `/ready` to report `healthy`
+head/merge/run/attempt image tag and region, then requires `/ready` to report `healthy`
 with database `ok`. A healthy older image alone is not evidence of deployment.
 
 Closing the PR or clearing both preview triggers removes `fittrack-pr-<number>`
 and verifies the app is gone. Cleanup succeeds when the app is already absent.
 Closing an unlabeled PR still cleans up a preview created under the old workflow.
-If cleanup fails, check the current PR state and Fly for that exact app before
-retrying.
+A cleanup failure fails the check. Confirm the current PR state and check Fly for
+that exact app before retrying.
 
 Fly preview apps set these runtime vars on the server:
 
