@@ -21,30 +21,33 @@ export function RecentWorkoutsList({ workouts }: RecentWorkoutsListProps) {
               workoutId: workout.id,
             }}
             data-testid="workout-card"
-            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border bg-card px-3 py-2 shadow-sm"
+            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-[12px] rounded-xl border bg-card px-[12px] py-2 shadow-sm"
           >
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+            <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
               {workout.workout_focus && (
                 <Badge
                   variant="outline"
-                  className="border-border bg-muted text-xs leading-snug whitespace-normal break-words text-left max-w-[220px] sm:max-w-[280px]"
+                  className="max-w-[min(100%,220px)] border-border bg-muted text-left text-xs leading-snug whitespace-normal wrap-anywhere sm:max-w-[min(100%,280px)]"
                 >
                   {workout.workout_focus.toUpperCase()}
                 </Badge>
               )}
-              <div className="flex items-center gap-2 text-sm text-muted-foreground whitespace-nowrap mt-1">
-                <span>
+              <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-muted-foreground not-first:ml-auto not-first:justify-end not-first:text-right">
+                <span className="wrap-anywhere">
                   {formatWorkoutDay(workout.date, workout.dateIntent)}
                 </span>
                 {time && (
-                  <>
-                    <span>•</span>
+                  <span className="inline-flex min-w-0 items-baseline gap-2 wrap-anywhere">
+                    <span aria-hidden="true">•</span>
                     <span>{time}</span>
-                  </>
+                  </span>
                 )}
               </div>
             </div>
-            <ChevronRight className="w-5 h-5 text-muted-foreground" />
+            <ChevronRight
+              aria-hidden="true"
+              className="size-[20px] text-muted-foreground"
+            />
           </Link>
         );
       })}
