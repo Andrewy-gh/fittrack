@@ -1,6 +1,6 @@
 # AI Chat Health Triage
 
-Use this read-only runbook with a lookback such as `15m` or `1h`. Grafana Cloud Metrics (Mimir) is the metrics source of truth. Keep credentials only in the existing `MIMIR_ADDRESS`, `MIMIR_API_USER`, and `MIMIR_API_KEY` environment variables; never paste or print them. See [AI Chat Observability](ai-chat-observability.md) for metric semantics and dashboard queries, [AI Chat Alerting Runbook](ai-chat-alerting-runbook.md) for access details, and [Production Triage](production-triage.md) for fuller Fly guidance.
+Use this read-only runbook with a lookback such as `15m` or `1h`. Grafana Cloud Metrics (Mimir) is the metrics source of truth. Keep credentials only in the existing `MIMIR_ADDRESS`, `MIMIR_API_USER`, and `MIMIR_API_KEY` environment variables; never paste or print them. See the [dashboard](../ops/grafana-cloud/ai-chat-observability-dashboard.json) for rate queries, [AI Chat Alerting Runbook](ai-chat-alerting-runbook.md) for access details, and [Production Triage](production-triage.md) for fuller Fly guidance.
 
 This is symptom triage, not full root-cause attribution: without traces or request correlation, do not claim that correlated client, HTTP, deploy, or runtime evidence proves a cause.
 
@@ -36,7 +36,7 @@ gh run list --workflow fly-deploy.yml
 flyctl logs -a fittrack --no-tail
 ```
 
-Focus logs and deploy history on the requested window where the tools permit, and report that limitation otherwise. In Grafana Cloud Alerting, `severity="page"` alerts route to the `fittrack-email-page` email contact point; a page means one of those page-worthy rules fired, not that root cause is known.
+Focus logs and deploy history on the requested window where the tools permit, and report that limitation otherwise. A page means one of the [alert rules](../ops/prometheus/ai-chat-alerts.yml) fired, not that root cause is known.
 
 ## Choose exactly one category
 

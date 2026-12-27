@@ -20,6 +20,13 @@ make migrate-down
 
 `make migrate-up` and `make migrate-down` load `DATABASE_URL` from `server/setenv.sh`.
 
+## Rollback
+
+Deployed queries call database functions, so rollback order matters:
+
+- Before reversing `00053`, roll back the app and wait until no newer instance is serving. Its queries call `workout_day`.
+- Reverse `00054` before rolling the app back to a release without `00053`. Those releases call `chat_workout_day`.
+
 ## Runtime Privileges
 
 Migrations run as the owning/admin role; production queries run as restricted `fittrack_app`. See [production triage](../../docs/production-triage.md) for credential locations and rollout guidance. Do not use the runtime credential to run Goose.

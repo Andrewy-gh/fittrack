@@ -17,6 +17,6 @@ A full-stack fitness tracking application with a Go backend and React frontend.
 
 ## Development
 
-- [Local setup and commands](docs/development.md) · [Parallel worktrees](docs/worktrees.md) · [Environment](docs/environment.md)
+- [Parallel worktrees](docs/worktrees.md) · [Environment](docs/environment.md)
 - [Go API](server/README.md) · [React client](client/README.md) · [Generate API types](client/docs/api-type-generation.md)
 - [Production triage](docs/production-triage.md) · [Billing](docs/stripe-billing.md) · [AI chat health](docs/ai-chat-health-triage.md)
