@@ -84,7 +84,7 @@ test("workout alerts request permission only on opt-in and replace pending remin
   expect(sent).toEqual([]);
   await page.getByRole("link", { name: "Add Exercise" }).click();
   await page.getByLabel("Search exercises").fill("Fixture loaded carry");
-  await button("Add").click();
+  await page.getByRole("button", { name: /^Create/ }).click();
   await button("Start set").click();
   await page.getByLabel("Weight per hand (lb)").fill("10");
   await page.getByLabel("Carry target (seconds, optional)").fill("60");

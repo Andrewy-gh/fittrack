@@ -1,7 +1,7 @@
 import { queryClient } from "@/lib/api/api";
 import { invalidateTrainingData } from "@/features/workouts/api/training-data-cache";
 import { useMutation } from "@tanstack/react-query";
-import type { ExerciseExerciseResponse } from "@/client";
+import type { OwnExercise } from "@/features/exercises/utils/exercise-search";
 import {
   getExercisesQueryOptions,
   getExercisesByIdQueryOptions,
@@ -20,13 +20,8 @@ import {
   postDemoExercisesMutation,
 } from "@/lib/demo-data/query-options";
 
-export type DbExercise = Pick<ExerciseExerciseResponse, "id" | "name"> & {
+export type DbExercise = OwnExercise & {
   goalId?: string;
-};
-
-export type ExerciseOption = {
-  id: number | null; // null for manually created exercises, number for DB exercises
-  name: string;
 };
 
 export function exercisesQueryOptions(userId?: string) {

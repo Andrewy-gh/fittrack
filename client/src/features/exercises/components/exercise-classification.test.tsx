@@ -22,6 +22,7 @@ vi.mock("@/client/@tanstack/react-query.gen", () => ({
   }),
   putExercisesByIdCatalogMutation: () => ({ mutationFn: mocks.save }),
   getExercisesByIdQueryKey: () => ["detail"],
+  getExercisesQueryKey: () => ["exercises"],
 }));
 
 const pushups: ExercisecatalogEntry = {
@@ -74,9 +75,7 @@ beforeEach(() => {
     exercise: { catalog: saved, name: "My custom exercise" },
     sets: [],
   }));
-  mocks.summary
-    .mockReset()
-    .mockImplementation(() => saved?.name ?? "Unclassified");
+  mocks.summary.mockReset().mockImplementation(() => saved?.name ?? "None");
   mocks.load.mockReset().mockResolvedValue([pushups, curls]);
   mocks.save
     .mockReset()
@@ -87,7 +86,7 @@ beforeEach(() => {
 describe("exercise classification", () => {
   it("classifies, changes and clears while keeping the custom name", async () => {
     mount();
-    fireEvent.click(screen.getByRole("button", { name: "Classify exercise" }));
+    fireEvent.click(screen.getByRole("button", { name: "Find a match" }));
     await screen.findByRole("button", { name: "Pushups" });
     fireEvent.change(screen.getByLabelText("Search catalog"), {
       target: { value: "chest" },
@@ -96,7 +95,7 @@ describe("exercise classification", () => {
       screen.queryByRole("button", { name: "Barbell Curl" }),
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Pushups" }));
-    await screen.findByRole("button", { name: "Change classification" });
+    await screen.findByRole("button", { name: "Change match" });
     expect(await screen.findByText("Summary: Pushups")).toBeVisible();
     expect(mocks.save).toHaveBeenLastCalledWith(
       { path: { id: 42 }, body: { catalog_id: "Pushups" } },
@@ -106,9 +105,7 @@ describe("exercise classification", () => {
     expect(
       screen.getByRole("heading", { name: "My custom exercise" }),
     ).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Change classification" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Change match" }));
     fireEvent.change(screen.getByLabelText("Search catalog"), {
       target: { value: "barbell" },
     });
@@ -119,9 +116,9 @@ describe("exercise classification", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
     expect(screen.getByText("Equipment: barbell")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
-    await screen.findByText("Unclassified");
-    expect(await screen.findByText("Summary: Unclassified")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Remove match" }));
+    await screen.findByText("Not linked to the catalog");
+    expect(await screen.findByText("Summary: None")).toBeVisible();
     expect(mocks.save).toHaveBeenLastCalledWith(
       { path: { id: 42 }, body: { catalog_id: "" } },
       expect.anything(),
@@ -129,7 +126,7 @@ describe("exercise classification", () => {
   });
   it("refreshes detail while the independent summary is slow and waits before closing", async () => {
     mount();
-    await screen.findByText("Summary: Unclassified");
+    await screen.findByText("Summary: None");
     let finishSummary: (value: string) => void = () => {};
     mocks.summary.mockImplementationOnce(
       () =>
@@ -137,12 +134,10 @@ describe("exercise classification", () => {
           finishSummary = resolve;
         }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Classify exercise" }));
+    fireEvent.click(screen.getByRole("button", { name: "Find a match" }));
     fireEvent.click(await screen.findByRole("button", { name: "Pushups" }));
     await screen.findByText("Equipment: body only");
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Saving classification",
-    );
+    expect(screen.getByRole("status")).toHaveTextContent("Saving match");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     finishSummary("Pushups");
     await waitFor(() =>
@@ -155,23 +150,23 @@ describe("exercise classification", () => {
     mount();
     await screen.findByText("Equipment: body only");
     mocks.detail.mockRejectedValue(new Error("refresh failed"));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Change classification" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Change match" }));
     fireEvent.click(
       await screen.findByRole("button", { name: "Barbell Curl" }),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByText("Equipment: barbell")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
-    await screen.findByText("Unclassified");
+    fireEvent.click(screen.getByRole("button", { name: "Remove match" }));
+    await screen.findByText("Not linked to the catalog");
     expect(mocks.detail).toHaveBeenCalledTimes(3);
   });
   it("shows failed saves and keeps the previous classification", async () => {
     saved = pushups;
     mocks.save.mockRejectedValue(new Error("network"));
     mount();
-    fireEvent.click(await screen.findByRole("button", { name: "Clear" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Remove match" }),
+    );
     await screen.findByRole("alert");
     expect(screen.getByText("Equipment: body only")).toBeInTheDocument();
   });

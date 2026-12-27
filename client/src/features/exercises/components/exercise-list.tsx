@@ -4,7 +4,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ChevronRight, Plus, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { ExerciseCreateDialog } from "./exercise-create-dialog";
+import { useExerciseCatalog } from "@/features/exercises/api/exercise-catalog";
+import { searchExercises } from "@/features/exercises/utils/exercise-search";
+import { ExerciseAddDialog } from "./exercise-add-dialog";
+import { ExerciseMarks } from "./exercise-marks";
 import type { ExerciseExerciseResponse } from "@/client";
 
 export interface ExerciseListProps {
@@ -14,12 +17,16 @@ export interface ExerciseListProps {
 
 export function ExerciseList({ exercises, userId }: ExerciseListProps) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [isCreating, setIsCreating] = useState(false);
+  const [isAdding, setIsAdding] = useState(false);
   const addButtonRef = useRef<HTMLButtonElement>(null);
 
-  const filteredExercises = exercises.filter((exercise) =>
-    exercise.name.toLowerCase().includes(searchQuery.toLowerCase()),
+  const catalog = useExerciseCatalog({ isEnabled: Boolean(userId) });
+  const results = searchExercises(
+    exercises,
+    catalog.status === "ready" ? catalog.entries : [],
+    searchQuery,
   );
+  const catalogCount = results.catalog.length;
 
   return (
     <main id="main-content">
@@ -35,7 +42,7 @@ export function ExerciseList({ exercises, userId }: ExerciseListProps) {
             ref={addButtonRef}
             type="button"
             size="sm"
-            onClick={() => setIsCreating(true)}
+            onClick={() => setIsAdding(true)}
           >
             <Plus className="w-4 h-4 mr-2" />
             Add Exercise
@@ -50,8 +57,8 @@ export function ExerciseList({ exercises, userId }: ExerciseListProps) {
           />
           <Input
             autoFocus
-            aria-label="Search exercises"
-            placeholder="Search/add exercises..."
+            aria-label="Search your exercises"
+            placeholder="Search your exercises"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-10"
@@ -61,12 +68,26 @@ export function ExerciseList({ exercises, userId }: ExerciseListProps) {
         {/* MARK: Exercise List */}
         <Card className="py-0">
           <CardContent className="p-0">
-            {filteredExercises.length === 0 ? (
-              <div className="px-4 py-8 text-center [overflow-wrap:anywhere] text-muted-foreground">
-                No exercises found matching "{searchQuery}"
+            {results.own.length === 0 ? (
+              <div className="space-y-3 px-4 py-8 text-center text-muted-foreground">
+                <p>
+                  {searchQuery.trim()
+                    ? "None of your exercises match."
+                    : "You haven’t added any exercises yet."}
+                </p>
+                {catalogCount > 0 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11 text-foreground"
+                    onClick={() => setIsAdding(true)}
+                  >
+                    See {catalogCount} in the catalog
+                  </Button>
+                )}
               </div>
             ) : (
-              filteredExercises.map((exercise) => (
+              results.own.map(({ exercise, entry }) => (
                 <Link
                   to="/exercises/$exerciseId"
                   params={{ exerciseId: exercise.id }}
@@ -74,9 +95,13 @@ export function ExerciseList({ exercises, userId }: ExerciseListProps) {
                   data-testid="exercise-card"
                   className="flex min-w-0 items-center justify-between gap-3 p-4 hover:bg-muted/50 focus-visible:outline-none focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring transition-colors cursor-pointer border-b border-border last:border-b-0"
                 >
-                  <h2 className="min-w-0 [overflow-wrap:anywhere] font-semibold">
-                    {exercise.name}
-                  </h2>
+                  <div className="min-w-0 [overflow-wrap:anywhere]">
+                    <h2 className="font-semibold">{exercise.name}</h2>
+                    <ExerciseMarks
+                      isLinked={Boolean(userId && exercise.catalog_id)}
+                      entry={entry}
+                    />
+                  </div>
                   <ChevronRight className="w-5 h-5 shrink-0 text-muted-foreground" />
                 </Link>
               ))
@@ -85,18 +110,19 @@ export function ExerciseList({ exercises, userId }: ExerciseListProps) {
         </Card>
 
         {/* MARK: Results Count */}
-        {searchQuery && (
-          <div className="text-center text-sm text-muted-foreground">
-            {filteredExercises.length} exercise
-            {filteredExercises.length !== 1 ? "s" : ""} found
-          </div>
-        )}
+        <p
+          role="status"
+          className="text-center text-sm text-muted-foreground"
+        >
+          {searchQuery &&
+            `${results.own.length} exercise${results.own.length !== 1 ? "s" : ""} found`}
+        </p>
       </div>
-      {isCreating && (
-        <ExerciseCreateDialog
+      {isAdding && (
+        <ExerciseAddDialog
           exercises={exercises}
-          initialName={searchQuery.trim()}
-          onClose={() => setIsCreating(false)}
+          initialSearch={searchQuery.trim()}
+          onClose={() => setIsAdding(false)}
           triggerRef={addButtonRef}
           userId={userId}
         />

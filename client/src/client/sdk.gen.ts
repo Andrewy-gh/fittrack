@@ -889,7 +889,7 @@ export const getExercises = <ThrowOnError extends boolean = false>(
 /**
  * Get or create exercise
  *
- * Get an existing exercise by name or create it if it doesn't exist
+ * Get an existing exercise by name or create it if it doesn't exist. catalog_id links a new exercise to a catalog entry and never changes an existing one.
  */
 export const postExercises = <ThrowOnError extends boolean = false>(
   options: Options<PostExercisesData, ThrowOnError>,

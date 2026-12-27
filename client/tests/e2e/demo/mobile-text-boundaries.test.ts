@@ -170,7 +170,9 @@ test("next-set dialog keeps its submit button reachable in a short enlarged-text
 }) => {
   await page.setViewportSize({ width: 320, height: 360 });
   await page.goto("/workouts/new?addExercise=true");
-  await page.getByRole("button", { name: "Bench Press", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Use your exercise Bench Press" })
+    .click();
   await page.getByRole("button", { name: "Start set", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Next set", exact: true });
   await page.evaluate(() => (document.documentElement.style.fontSize = "32px"));

@@ -103,7 +103,7 @@ func (h *ExerciseHandler) GetExerciseWithSets(w http.ResponseWriter, r *http.Req
 // MARK: GetOrCreateExercise
 // GetOrCreateExercise godoc
 // @Summary Get or create exercise
-// @Description Get an existing exercise by name or create it if it doesn't exist
+// @Description Get an existing exercise by name or create it if it doesn't exist. catalog_id links a new exercise to a catalog entry and never changes an existing one.
 // @Tags exercises
 // @Accept json
 // @Produce json
@@ -126,11 +126,13 @@ func (h *ExerciseHandler) GetOrCreateExercise(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	exercise, err := h.exerciseService.GetOrCreateExercise(r.Context(), req.Name)
+	exercise, err := h.exerciseService.GetOrCreateExercise(r.Context(), req.Name, req.CatalogID)
 	if err != nil {
 		var errUnauthorized *apperrors.Unauthorized
 		if errors.As(err, &errUnauthorized) {
 			response.ErrorJSON(w, r, h.logger, http.StatusUnauthorized, errUnauthorized.Error(), nil)
+		} else if errors.Is(err, errInvalidCatalog) {
+			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, errInvalidCatalog.Error(), nil)
 		} else {
 			response.ErrorJSON(w, r, h.logger, http.StatusInternalServerError, "failed to get or create exercise", err)
 		}

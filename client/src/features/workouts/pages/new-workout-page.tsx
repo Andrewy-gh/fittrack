@@ -1,5 +1,5 @@
 import { useExerciseTargets } from "@/features/exercises/api/targets";
-import { Suspense, type ReactNode } from "react";
+import { Suspense, type ReactNode, useState } from "react";
 import { Navigate } from "@tanstack/react-router";
 import { type WorkoutFocus } from "@/features/workouts/api/workouts";
 import { Button } from "@/components/ui/button";
@@ -36,7 +36,11 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-import { AddExerciseScreen } from "@/features/workouts/components/form/add-exercise-screen";
+import { CatalogLinkOffer } from "@/features/exercises/components/catalog-link-offer";
+import {
+  type AddedExerciseMatch,
+  AddExerciseScreen,
+} from "@/features/workouts/components/form/add-exercise-screen";
 import {
   ExerciseHeader,
   ExerciseScreen,
@@ -157,6 +161,12 @@ export function NewWorkoutPage({
   const { addExercise, exerciseIndex, newExercise } = search;
   useFormScreenReturnFocus(exerciseIndex ?? (addExercise ? "add" : null));
   const targets = useExerciseTargets(user?.id);
+  const [addedMatch, setAddedMatch] = useState<
+    (AddedExerciseMatch & { index: number }) | null
+  >(null);
+  const matchedExercise = exercises.find(
+    ({ id }) => id === addedMatch?.exerciseId,
+  );
   const workoutForm = useNewWorkoutFormWorkflow({
     assistantCopy: search.assistantCopy,
     targets:
@@ -229,7 +239,10 @@ export function NewWorkoutPage({
             isDemoMode={!user}
             form={form}
             exercises={exercises}
-            onAddExercise={workoutForm.openExercise}
+            onAddExercise={(index, match) => {
+              setAddedMatch(match ? { ...match, index } : null);
+              workoutForm.openExercise(index, true);
+            }}
             onBack={workoutForm.clearSearch}
           />
         </Suspense>
@@ -275,13 +288,27 @@ export function NewWorkoutPage({
         >
           <ExerciseScreen
             header={
-              <ExerciseHeader
-                form={form}
-                exerciseIndex={exerciseIndex}
-                onBack={() =>
-                  workoutForm.closeExercise(exerciseIndex, newExercise)
-                }
-              />
+              <>
+                <ExerciseHeader
+                  form={form}
+                  exerciseIndex={exerciseIndex}
+                  onBack={() =>
+                    workoutForm.closeExercise(exerciseIndex, newExercise)
+                  }
+                />
+                {newExercise &&
+                  addedMatch?.index === exerciseIndex &&
+                  matchedExercise && (
+                    <CatalogLinkOffer
+                      exercise={matchedExercise}
+                      entry={addedMatch.entry}
+                      isLinked={
+                        matchedExercise.catalog_id === addedMatch.entry.id
+                      }
+                      onDismiss={() => setAddedMatch(null)}
+                    />
+                  )}
+              </>
             }
             contextPanel={
               <div className="space-y-4">

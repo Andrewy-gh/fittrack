@@ -46,6 +46,8 @@ export const workoutsSearchValidator = valibotValidator(
 /** Search validator for the exercise detail route. */
 export const exerciseDetailSearchValidator = valibotValidator(
   v.object({
+    // The catalog entry picked for an exercise that already has its name.
+    suggestedMatch: v.optional(v.string()),
     sortOrder: optionalSortOrderSearchParam,
     itemsPerPage: optionalPositiveIntegerSearchParam,
     page: optionalPositiveIntegerSearchParam,

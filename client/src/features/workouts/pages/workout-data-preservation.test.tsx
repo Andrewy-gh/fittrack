@@ -988,9 +988,11 @@ it("saves a catalog exercise selected before a draft reload", async () => {
   }
   const router = await mount("/workouts/new", Form);
   fireEvent.click(
-    await screen.findByRole("button", { name: "Browse catalog" }),
+    await screen.findByRole("button", { name: /Browse the catalog/ }),
   );
-  fireEvent.click(await screen.findByRole("button", { name: "Pushups" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: /^Add from catalog Pushups/ }),
+  );
   const draftStorage = createWorkoutDraftStorage(storage);
   expect(draftStorage.load(user.id)?.exercises).toMatchObject([
     { catalog_id: "Pushups", sets: [] },

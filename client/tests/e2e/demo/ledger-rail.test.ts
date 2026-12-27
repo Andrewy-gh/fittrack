@@ -15,7 +15,7 @@ test("times a lift, carry and cardio on a phone, then saves the session", async 
   async function addCustom(name: string) {
     await add.click();
     await page.getByLabel("Search exercises").fill(name);
-    await button("Add").click();
+    await page.getByRole("button", { name: /^Create/ }).click();
   }
 
   await page.goto("/workouts/new");
@@ -28,7 +28,7 @@ test("times a lift, carry and cardio on a phone, then saves the session", async 
   await expect(page.getByText(/In-app sound only/)).toBeVisible();
   await button("Start timer").click();
   await add.click();
-  await button("Bench Press").click();
+  await button("Use your exercise Bench Press").click();
   await expect(bell).toHaveAttribute("aria-pressed", "true");
   await expect(button("Preview sound")).toHaveCount(0);
   await bell.click();

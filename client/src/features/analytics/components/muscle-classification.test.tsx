@@ -115,14 +115,14 @@ async function openPanel() {
   mount();
   fireEvent.click(await screen.findByText("Exercise matches"));
   fireEvent.click(
-    screen.getByRole("button", { name: "Classify My custom press" }),
+    screen.getByRole("button", { name: "Find a match for My custom press" }),
   );
-  await screen.findByRole("button", { name: "Classify exercise" });
+  await screen.findByRole("button", { name: "Find a match" });
 }
 async function choose(name: string, changing = false) {
   fireEvent.click(
     screen.getByRole("button", {
-      name: changing ? "Change classification" : "Classify exercise",
+      name: changing ? "Change match" : "Find a match",
     }),
   );
   fireEvent.click(await screen.findByRole("button", { name }));
@@ -135,15 +135,13 @@ it("classifies, changes to an unsupported match and clears while refreshing the 
   await choose("Triceps Pushdown");
   expect(await screen.findByText("3 direct · 0 indirect")).toBeVisible();
   expect(
-    screen.getByRole("region", { name: "Classification for My custom press" }),
+    screen.getByRole("region", { name: "Catalog match for My custom press" }),
   ).toBeVisible();
   expect(
-    screen.queryByRole("button", { name: "Classify My custom press" }),
+    screen.queryByRole("button", { name: "Find a match for My custom press" }),
   ).not.toBeInTheDocument();
   await waitFor(() =>
-    expect(
-      screen.getByRole("button", { name: "Change classification" }),
-    ).toHaveFocus(),
+    expect(screen.getByRole("button", { name: "Change match" })).toHaveFocus(),
   );
   await choose("Pushups", true);
   expect(await screen.findByText("No counts available")).toBeVisible();
@@ -153,10 +151,12 @@ it("classifies, changes to an unsupported match and clears while refreshing the 
   expect(
     screen.getByText("3 sets not counted · muscle use not reviewed"),
   ).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Clear" }));
-  expect(await screen.findByText("Unclassified")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Remove match" }));
+  expect(await screen.findByText("Not linked to the catalog")).toBeVisible();
   expect(
-    await screen.findByRole("button", { name: "Classify My custom press" }),
+    await screen.findByRole("button", {
+      name: "Find a match for My custom press",
+    }),
   ).toBeVisible();
   expect(client.put).toHaveBeenCalledTimes(3);
   for (const [options] of vi.mocked(client.put).mock.calls)
@@ -178,7 +178,7 @@ it("classifies, changes to an unsupported match and clears while refreshing the 
 it("keeps evidence on save error and supports no match, cancel and retry", async () => {
   await openPanel();
   failSave = true;
-  fireEvent.click(screen.getByRole("button", { name: "Classify exercise" }));
+  fireEvent.click(screen.getByRole("button", { name: "Find a match" }));
   fireEvent.change(await screen.findByLabelText("Search catalog"), {
     target: { value: "no match" },
   });
@@ -189,7 +189,7 @@ it("keeps evidence on save error and supports no match, cancel and retry", async
   });
   fireEvent.click(screen.getByRole("button", { name: "Triceps Pushdown" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Could not save classification",
+    "Could not save the match",
   );
   expect(catalogId).toBe("");
   fireEvent.click(
@@ -219,17 +219,17 @@ it("shows classification loading without hiding evidence", async () => {
   mount();
   fireEvent.click(await screen.findByText("Exercise matches"));
   fireEvent.click(
-    screen.getByRole("button", { name: "Classify My custom press" }),
+    screen.getByRole("button", { name: "Find a match for My custom press" }),
   );
   expect(await screen.findByRole("status")).toHaveTextContent(
-    "Loading classification",
+    "Loading catalog match",
   );
   expect(
     screen.getByText("3 sets not counted · muscle use not reviewed"),
   ).toBeVisible();
   release();
   expect(
-    await screen.findByRole("button", { name: "Classify exercise" }),
+    await screen.findByRole("button", { name: "Find a match" }),
   ).toBeVisible();
 });
 it("retries a failed classification detail request", async () => {
@@ -237,15 +237,15 @@ it("retries a failed classification detail request", async () => {
   mount();
   fireEvent.click(await screen.findByText("Exercise matches"));
   fireEvent.click(
-    screen.getByRole("button", { name: "Classify My custom press" }),
+    screen.getByRole("button", { name: "Find a match for My custom press" }),
   );
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Could not load classification",
+    "Could not load the catalog match",
   );
   failDetail = false;
-  fireEvent.click(screen.getByRole("button", { name: "Retry classification" }));
+  fireEvent.click(screen.getByRole("button", { name: "Retry catalog match" }));
   expect(
-    await screen.findByRole("button", { name: "Classify exercise" }),
+    await screen.findByRole("button", { name: "Find a match" }),
   ).toBeVisible();
 });
 it("keeps classification available if summary refresh fails after save", async () => {
@@ -255,9 +255,7 @@ it("keeps classification available if summary refresh fails after save", async (
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Could not load sets",
   );
-  expect(
-    screen.getByRole("button", { name: "Change classification" }),
-  ).toBeVisible();
+  expect(screen.getByRole("button", { name: "Change match" })).toBeVisible();
   failSummary = false;
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(await screen.findByText("3 direct · 0 indirect")).toBeVisible();
@@ -269,22 +267,24 @@ it("focuses retry after a saved match fails to refresh, without showing stale ac
   await choose("Triceps Pushdown");
   expect(catalogId).toBe("Triceps_Pushdown");
   expect(await screen.findByText("3 direct · 0 indirect")).toBeVisible();
-  const retry = screen.getByRole("button", { name: "Retry classification" });
+  const retry = screen.getByRole("button", { name: "Retry catalog match" });
   await waitFor(() => expect(retry).toHaveFocus());
-  expect(screen.queryByText("Unclassified")).not.toBeInTheDocument();
   expect(
-    screen.queryByRole("button", { name: "Classify exercise" }),
+    screen.queryByText("Not linked to the catalog"),
   ).not.toBeInTheDocument();
   expect(
-    screen.queryByRole("button", { name: "Change classification" }),
+    screen.queryByRole("button", { name: "Find a match" }),
   ).not.toBeInTheDocument();
   expect(
-    screen.queryByRole("button", { name: "Clear" }),
+    screen.queryByRole("button", { name: "Change match" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Remove match" }),
   ).not.toBeInTheDocument();
   failDetail = false;
   fireEvent.click(retry);
   expect(
-    await screen.findByRole("button", { name: "Change classification" }),
+    await screen.findByRole("button", { name: "Change match" }),
   ).toBeVisible();
   expect(screen.getByText("Triceps Pushdown")).toBeVisible();
   await waitFor(() =>

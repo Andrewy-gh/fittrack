@@ -90,3 +90,72 @@ func TestCatalogLinkOwnershipAndHistory(t *testing.T) {
 	_, err = pool.Exec(ctx, "UPDATE exercise SET catalog_id='unknown' WHERE id=$1", id)
 	require.Error(t, err)
 }
+
+func TestCreateExerciseFromCatalog(t *testing.T) {
+	if testing.Short() {
+		t.Skip("database integration")
+	}
+	pool, cleanup := setupTestDatabase(t)
+	defer cleanup()
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	repo := NewRepository(logger, db.New(pool))
+	handler := NewHandler(logger, validator.New(), NewService(repo))
+	type exerciseJSON struct {
+		ID        int32   `json:"id"`
+		Name      string  `json:"name"`
+		CatalogID *string `json:"catalog_id"`
+	}
+	post := func(who, body string, status int) exerciseJSON {
+		t.Helper()
+		req := httptest.NewRequest("POST", "/api/exercises", strings.NewReader(body))
+		if who != "" {
+			req = req.WithContext(user.WithContext(context.Background(), who))
+		}
+		response := httptest.NewRecorder()
+		handler.GetOrCreateExercise(response, req)
+		require.Equal(t, status, response.Code, response.Body.String())
+		var result exerciseJSON
+		if status == 200 {
+			require.NoError(t, json.Unmarshal(response.Body.Bytes(), &result))
+		}
+		return result
+	}
+	stored := func(who string) []db.Exercise {
+		t.Helper()
+		rows, err := repo.ListExercises(user.WithContext(context.Background(), who), who)
+		require.NoError(t, err)
+		return rows
+	}
+
+	// Nothing is saved without a known entry and a signed-in user.
+	post("", `{"name":"Pushups","catalog_id":"Pushups"}`, 401)
+	for _, body := range []string{`{"name":"Pushups","catalog_id":"guess"}`, `{"name":"Pushups","catalog_id":""}`, `{"catalog_id":"Pushups"}`} {
+		post(exerciseTestUserA, body, 400)
+	}
+	require.Empty(t, stored(exerciseTestUserA))
+
+	created := post(exerciseTestUserA, `{"name":"Pushups","catalog_id":"Pushups"}`, 200)
+	require.NotNil(t, created.CatalogID)
+	require.Equal(t, "Pushups", *created.CatalogID)
+
+	// An unlinked exercise with the same name stays unlinked and keeps its name.
+	mine := post(exerciseTestUserA, `{"name":"JM press"}`, 200)
+	require.Nil(t, mine.CatalogID)
+	require.Equal(t, mine, post(exerciseTestUserA, `{"name":" JM Press ","catalog_id":"JM_Press"}`, 200))
+
+	// A linked one keeps its link, with or without another ID.
+	require.Equal(t, created, post(exerciseTestUserA, `{"name":"pushups","catalog_id":"JM_Press"}`, 200))
+	require.Equal(t, created, post(exerciseTestUserA, `{"name":"Pushups"}`, 200))
+	require.Len(t, stored(exerciseTestUserA), 2)
+
+	// Another user gets their own row and cannot see these.
+	require.Empty(t, stored(exerciseTestUserB))
+	theirs := post(exerciseTestUserB, `{"name":"JM Press","catalog_id":"JM_Press"}`, 200)
+	require.NotEqual(t, mine.ID, theirs.ID)
+	require.Equal(t, "JM_Press", *theirs.CatalogID)
+	require.Len(t, stored(exerciseTestUserB), 1)
+	for _, row := range stored(exerciseTestUserA) {
+		require.NotEqual(t, theirs.ID, row.ID)
+		require.Equal(t, exerciseTestUserA, row.UserID)
+	}
+}

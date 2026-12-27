@@ -1,30 +1,40 @@
-import { validateWorkoutText } from "@/lib/workout-text";
-import type { WorkoutExerciseInput } from "@/client";
-import { ExerciseCatalogPicker } from "@/features/exercises/components/exercise-catalog-picker";
-import { withForm } from "@/hooks/form";
-import { Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import {
-  ExerciseList,
-  ExerciseListSearch,
-} from "@/features/exercises/components/exercise-selection-list";
-import type {
-  DbExercise,
-  ExerciseOption,
-} from "@/features/exercises/api/exercises";
-import { MOCK_VALUES } from "@/features/workouts/components/form/form-options";
-import { useState } from "react";
 import { ChevronLeft } from "lucide-react";
+import type { ExercisecatalogEntry, WorkoutExerciseInput } from "@/client";
+import type { DbExercise } from "@/features/exercises/api/exercises";
+import {
+  type ExerciseChoice,
+  ExercisePicker,
+} from "@/features/exercises/components/exercise-picker";
+import { MOCK_VALUES } from "@/features/workouts/components/form/form-options";
+import { withForm } from "@/hooks/form";
+
+/** A catalog entry to offer as the match for the exercise just added. */
+export type AddedExerciseMatch = {
+  readonly exerciseId: number;
+  readonly entry: ExercisecatalogEntry;
+};
 
 type AddExerciseScreenProps = {
   isDemoMode?: boolean;
   exercises: DbExercise[]; // Database exercises with guaranteed IDs
   onBack: () => void;
-  onAddExercise: (index: number, isNewExercise?: boolean) => void;
+  onAddExercise: (index: number, match?: AddedExerciseMatch) => void;
 };
 
-function normalizeExerciseName(name: string) {
-  return name.trim().toLowerCase();
+function draftFor(choice: ExerciseChoice<DbExercise>): WorkoutExerciseInput {
+  switch (choice.type) {
+    case "own":
+    case "same-name":
+      return { name: choice.exercise.name, sets: [] };
+    case "catalog":
+      return {
+        name: choice.entry.name,
+        catalog_id: choice.entry.id,
+        sets: [],
+      };
+    case "new":
+      return { name: choice.name, sets: [] };
+  }
 }
 
 export const AddExerciseScreen = withForm({
@@ -39,146 +49,42 @@ export const AddExerciseScreen = withForm({
     onAddExercise,
     isDemoMode = false,
   }) {
-    const [showCatalog, setShowCatalog] = useState(false);
-    const [searchQuery, setSearchQuery] = useState("");
-    const [workingExercises, setWorkingExercises] = useState<ExerciseOption[]>(
-      exercises.map((ex) => ({ id: ex.id, name: ex.name })),
-    ); // ExerciseOption type allows null ids for new exercises not yet in the database
-
-    const filteredExercises = workingExercises.filter((exercise) =>
-      exercise.name.toLowerCase().includes(searchQuery.toLowerCase()),
-    );
-    const trimmedSearchQuery = searchQuery.trim();
-    const nameError = validateWorkoutText(trimmedSearchQuery, "Exercise name");
-    const canCreateExercise =
-      normalizeExerciseName(trimmedSearchQuery).length > 0 &&
-      !workingExercises.some(
-        (exercise) =>
-          normalizeExerciseName(exercise.name) ===
-          normalizeExerciseName(trimmedSearchQuery),
-      );
-
     return (
       <main id="main-content">
         <div className="max-w-2xl mx-auto space-y-6 px-4 pb-8">
-          {/* Header */}
-          <div className="flex items-center justify-between pt-4">
+          <div className="flex items-center gap-4 pt-4">
             <button
               type="button"
-              aria-label={showCatalog ? "Back to exercises" : "Back to workout"}
-              onClick={() => (showCatalog ? setShowCatalog(false) : onBack())}
-              className="cursor-pointer"
+              aria-label="Back to workout"
+              onClick={onBack}
+              className="relative shrink-0 cursor-pointer after:absolute after:-inset-2.5"
             >
               <ChevronLeft className="text-primary" />
             </button>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight">
-                {showCatalog ? "Exercise Catalog" : "Choose Exercise"}
-              </h1>
-            </div>
-            <form.AppField
-              name="exercises"
-              mode="array"
-              children={(field) => (
-                <>
-                  {canCreateExercise && !showCatalog && (
-                    <Button
-                      size="sm"
-                      disabled={Boolean(nameError)}
-                      onClick={() => {
-                        const newExercise: ExerciseOption = {
-                          id: null, // null ID for new exercises not yet in the database
-                          name: trimmedSearchQuery,
-                        };
-                        setWorkingExercises((prev) => [...prev, newExercise]);
-                        field.pushValue({
-                          name: trimmedSearchQuery,
-                          sets: [],
-                        });
-                        const exerciseIndex = field.state.value.length - 1;
-                        onAddExercise(exerciseIndex, true);
-                      }}
-                    >
-                      <Plus className="w-4 h-4 mr-2" />
-                      Add
-                    </Button>
-                  )}
-                </>
-              )}
-            />
+            <h1 className="min-w-0 text-2xl font-bold tracking-tight">
+              Choose Exercise
+            </h1>
           </div>
-
-          {!isDemoMode && (
-            <div className="space-y-3">
-              {!showCatalog && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowCatalog(true)}
-                >
-                  Browse catalog
-                </Button>
-              )}
-              {showCatalog && (
-                <form.AppField
-                  name="exercises"
-                  mode="array"
-                  children={(field) => (
-                    <ExerciseCatalogPicker
-                      onSelect={(entry) => {
-                        const existing = workingExercises.find(
-                          (exercise) =>
-                            normalizeExerciseName(exercise.name) ===
-                            normalizeExerciseName(entry.name),
-                        );
-                        const draft: WorkoutExerciseInput = {
-                          name: existing?.name ?? entry.name,
-                          sets: [],
-                        };
-                        if (!existing) draft.catalog_id = entry.id;
-                        field.pushValue(draft);
-                        onAddExercise(field.state.value.length - 1, true);
-                      }}
-                    />
-                  )}
-                />
-              )}
-            </div>
-          )}
-
-          {!showCatalog && (
-            <>
-              <ExerciseListSearch
-                label="Search exercises"
-                placeholder="Search/add exercises"
-                value={searchQuery}
-                onChange={setSearchQuery}
+          <form.AppField
+            name="exercises"
+            mode="array"
+            children={(field) => (
+              <ExercisePicker
+                exercises={exercises}
+                isDemoMode={isDemoMode}
+                ownAction="Use"
+                onChoose={(choice) => {
+                  field.pushValue(draftFor(choice));
+                  onAddExercise(
+                    field.state.value.length - 1,
+                    choice.type === "same-name"
+                      ? { exerciseId: choice.exercise.id, entry: choice.entry }
+                      : undefined,
+                  );
+                }}
               />
-              {nameError && (
-                <p
-                  role="alert"
-                  className="text-sm text-destructive"
-                >
-                  {nameError}
-                </p>
-              )}
-              <form.AppField
-                name="exercises"
-                mode="array"
-                children={(field) => (
-                  <ExerciseList
-                    entries={filteredExercises}
-                    emptyMessage={`No exercises found matching "${searchQuery}"`}
-                    showCount={searchQuery.length > 0}
-                    onSelect={(exercise) => {
-                      field.pushValue({ name: exercise.name, sets: [] });
-                      onAddExercise(field.state.value.length - 1, true);
-                    }}
-                  />
-                )}
-              />
-            </>
-          )}
+            )}
+          />
         </div>
       </main>
     );
