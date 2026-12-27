@@ -79,9 +79,8 @@ struct PageTitle<Trailing: View>: View {
     var body: some View {
         AdaptiveRow(spacing: 12) {
             Text(title)
-                .font(.system(size: 30, weight: .bold))
-                .minimumScaleFactor(0.7)
-                .lineLimit(2)
+                .font(.title.bold())
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             trailing

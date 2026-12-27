@@ -193,7 +193,10 @@ private struct ResumeBar: View {
                     resume
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    resume.accessibilityLabel("Resume \(draft.title)")
+                    // Bound the floating bar so even a long focus leaves the page usable.
+                    Text(draft.title).font(.caption.weight(.semibold)).foregroundStyle(.ink)
+                        .multilineTextAlignment(.leading).lineLimit(2)
+                    resume
                     status.font(.caption).foregroundStyle(.faint)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
