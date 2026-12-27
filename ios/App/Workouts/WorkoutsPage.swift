@@ -48,9 +48,9 @@ struct WorkoutsPage: View {
     @ViewBuilder private func list(_ workouts: [WorkoutSummary]) -> some View {
         let page = query.page(of: workouts)
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
+            AdaptiveRow {
                 SectionTitle("Recent Workouts")
-                Spacer()
+                Spacer(minLength: 0)
                 if !store.focuses.isEmpty {
                     Button("Rename focus") { isRenaming = true }.font(.subheadline).foregroundStyle(.faint)
                 }
@@ -71,7 +71,7 @@ struct WorkoutsPage: View {
     }
 
     private var filters: some View {
-        HStack(alignment: .bottom, spacing: 24) {
+        AdaptiveRow(spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Focus area").eyebrow()
                 Menu {
@@ -103,15 +103,16 @@ struct WorkoutRow: View {
     let workout: WorkoutSummary
 
     var body: some View {
-        HStack(spacing: 10) {
-            if let focus = workout.focus?.nonEmpty { Badge(text: focus) }
+        AdaptiveRow(spacing: 10) {
+            if let focus = workout.focus?.nonEmpty { Text(focus).font(.subheadline.weight(.semibold)) }
             Spacer(minLength: 0)
             Text([
                 workoutDayText(workout.date, workout.dateIntent), workoutTimeText(workout.date, workout.dateIntent)
             ].compactMap { $0 }.joined(separator: " • "))
-                .font(.footnote).foregroundStyle(.faint).lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
+                .font(.footnote).foregroundStyle(.faint)
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.faint)
         }
+        .multilineTextAlignment(.leading)
         .card(12)
     }
 }
@@ -122,7 +123,7 @@ struct Pager: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            HStack(spacing: 8) {
+            AdaptiveRow {
                 Text("Show")
                 Menu {
                     Picker("Per page", selection: $query.pageSize) {

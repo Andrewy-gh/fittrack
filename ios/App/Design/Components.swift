@@ -54,6 +54,19 @@ private struct BarCompaction: ViewModifier {
     }
 }
 
+/// Keep controls together when they fit, otherwise give each the full row.
+struct AdaptiveRow<Content: View>: View {
+    var spacing: CGFloat = 8
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: spacing) { content }
+            VStack(alignment: .leading, spacing: spacing) { content }
+        }
+    }
+}
+
 struct PageTitle<Trailing: View>: View {
     let title: String
     @ViewBuilder let trailing: Trailing
@@ -64,11 +77,10 @@ struct PageTitle<Trailing: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
+        AdaptiveRow(spacing: 12) {
             Text(title)
-                .font(.system(size: 30, weight: .bold))
-                .minimumScaleFactor(0.7)
-                .lineLimit(2)
+                .font(.title.bold())
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             trailing
@@ -122,14 +134,15 @@ struct Stat: Identifiable {
 
 struct StatGrid: View {
     let stats: [Stat]
-    private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
+    @ScaledMetric(relativeTo: .caption) private var minimumWidth: CGFloat = 158
 
     var body: some View {
-        LazyVGrid(columns: columns, spacing: 14) {
+        let column = GridItem(.adaptive(minimum: minimumWidth), spacing: 14)
+        LazyVGrid(columns: [column], spacing: 14) {
             ForEach(stats) { stat in
                 VStack(alignment: .leading, spacing: 6) {
                     Label(stat.label, systemImage: stat.icon)
-                        .font(.caption.weight(.medium)).foregroundStyle(.faint).lineLimit(1)
+                        .font(.caption.weight(.medium)).foregroundStyle(.faint)
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
                         Text(stat.value).font(.title2.weight(.bold)).monospacedDigit()
                         if let suffix = stat.suffix { Text(suffix).font(.subheadline.weight(.semibold)) }
@@ -138,7 +151,7 @@ struct StatGrid: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     if let detail = stat.detail {
-                        Text(detail).font(.caption).foregroundStyle(.faint).lineLimit(2)
+                        Text(detail).font(.caption).foregroundStyle(.faint)
                     }
                     Spacer(minLength: 0)
                 }
@@ -193,7 +206,7 @@ struct SelectLabel: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(text).lineLimit(1)
+            Text(text).multilineTextAlignment(.leading)
             if fullWidth { Spacer(minLength: 0) }
             Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.faint)
         }
@@ -381,11 +394,37 @@ struct ToastOverlay: View {
 /// weight and volume for work and rest, as on the web.
 struct SetTable: View {
     let sets: [LoggedSet]
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// The number to show for each set, when it isn't simply its position.
     var numbers: [Int]?
 
     var body: some View {
         let isTimed = sets.contains { $0.timing != nil }
+        if typeSize >= .xxLarge {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(sets.enumerated()), id: \.element.id) { index, set in
+                    Divider().overlay(.line)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Set \(numbers?[index] ?? index + 1)").foregroundStyle(.faint)
+                        Text(measurement(set)).fontWeight(.semibold)
+                        warmup(set)
+                        if let timing = set.timing {
+                            Text("\(clockText(Double(timing.seconds))) work")
+                            if let rest = timing.restSeconds { Text("Rest after: \(clockText(Double(rest)))") }
+                        } else if !isTimed {
+                            Text("\(weightText(set.volume)) vol")
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .font(.subheadline).monospacedDigit().foregroundStyle(.ink)
+        } else {
+            table(isTimed: isTimed)
+        }
+    }
+
+    private func table(isTimed: Bool) -> some View {
         Grid(alignment: .trailing, horizontalSpacing: 14, verticalSpacing: 0) {
             GridRow {
                 Text("Set").gridColumnAlignment(.leading)
@@ -426,13 +465,14 @@ struct SetTable: View {
             .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
+    private func measurement(_ set: LoggedSet) -> String {
+        if let timing = set.timing, timing.kind != .lift { return timing.measurement }
+        return (set.weight.map { "\(weightText($0)) lb × " } ?? "") + "\(set.reps) reps"
+    }
+
     @ViewBuilder private func timed(_ set: LoggedSet) -> some View {
-        let isLift = set.timing == nil || set.timing?.kind == .lift
         VStack(alignment: .leading, spacing: 1) {
-            Text(isLift
-                 ? (set.weight.map { "\(weightText($0)) lb × " } ?? "") + "\(set.reps) reps"
-                 : set.timing?.measurement ?? "")
-                .fontWeight(.semibold)
+            Text(measurement(set)).fontWeight(.semibold)
             warmup(set)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

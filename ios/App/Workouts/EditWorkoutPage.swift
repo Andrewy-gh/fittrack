@@ -176,7 +176,7 @@ private struct EditExercisePage: View {
                 title: set.timing == nil ? "Edit Set" : "Edit timed set"
             )
         } label: {
-            HStack(spacing: 12) {
+            AdaptiveRow(spacing: 12) {
                 Text("#\(index + 1)").foregroundStyle(.faint)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Effort(set).summary).fontWeight(.semibold)
@@ -186,7 +186,7 @@ private struct EditExercisePage: View {
                         Text("\(weightText(set.volume)) vol").font(.caption).foregroundStyle(.faint)
                     }
                 }
-                Spacer()
+                Spacer(minLength: 0)
                 Badge(text: set.setType.rawValue)
             }
             .monospacedDigit()

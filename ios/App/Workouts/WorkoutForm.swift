@@ -9,6 +9,7 @@ struct WorkoutForm: View {
     let openExercise: (UUID) -> Void
     let addExercise: () -> Void
     @Environment(TrainingStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var sheet: Sheet?
     @State private var removing: WorkoutExercise?
 
@@ -19,7 +20,10 @@ struct WorkoutForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top, spacing: 14) {
+            let fields = typeSize >= .xxLarge
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+            fields {
                 field("Date", "calendar", dateText, isPlaceholder: false, isLarge: true) { sheet = .date }
                 field(
                     "Workout Focus", "target", draft.focus.trimmed.nonEmpty ?? "Choose a workout focus",
@@ -34,12 +38,15 @@ struct WorkoutForm: View {
             ) { sheet = .notes }
         }
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top) {
+            let heading = typeSize >= .xxLarge
+                ? AnyLayout(VStackLayout(alignment: .leading))
+                : AnyLayout(HStackLayout(alignment: .top))
+            heading {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Exercises").font(.headline).accessibilityAddTraits(.isHeader)
                     Text("Tap an exercise card to manage its sets and details.").caption()
                 }
-                Spacer()
+                Spacer(minLength: 0)
                 Button { sheet = .order } label: { Label("Edit order", systemImage: "pencil") }
                     .buttonStyle(.fit(.outline))
                     .disabled(draft.exercises.count < 2 || draft.clock?.active != nil)
@@ -91,7 +98,7 @@ struct WorkoutForm: View {
                     .font(isLarge ? .headline : .footnote.weight(isPlaceholder ? .regular : .medium))
                     .foregroundStyle(isPlaceholder ? .faint : .ink)
                     .multilineTextAlignment(.leading)
-                    .lineLimit(5)
+                    .lineLimit(title == "Notes" ? 5 : nil)
             }
             .frame(maxWidth: .infinity, minHeight: title == "Notes" ? 70 : 96, maxHeight: .infinity, alignment: .topLeading)
             .card()

@@ -39,11 +39,11 @@ struct WorkoutDetailPage: View {
         let intent = detail.dateIntent ?? detail.sets.first?.dateIntent
         VStack(alignment: .leading, spacing: 12) {
             PageTitle(workoutDayText(date, intent))
-            HStack(spacing: 8) {
-                if let focus = (detail.summary?.focus ?? detail.sets.first?.focus)?.nonEmpty { Badge(text: focus) }
+            AdaptiveRow {
+                if let focus = (detail.summary?.focus ?? detail.sets.first?.focus)?.nonEmpty { Text(focus).font(.subheadline.weight(.semibold)) }
                 if let time = workoutTimeText(date, intent) { Text(time).font(.footnote).foregroundStyle(.faint) }
             }
-            HStack(spacing: 8) {
+            FlowLayout {
                 Button("Repeat") {
                     let next = detail.repeated(on: .now)
                     if !beginWorkout(next) { pending = next }

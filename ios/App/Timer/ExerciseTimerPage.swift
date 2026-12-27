@@ -84,10 +84,6 @@ private struct TimerRail: View {
                     """)
             }
             VStack(alignment: .leading, spacing: 0) {
-                if exercise.sets.contains(where: { $0.timing != nil }) {
-                    Text("Rest after").font(.caption).foregroundStyle(.faint)
-                        .frame(maxWidth: .infinity, alignment: .trailing).padding(.bottom, 4)
-                }
                 ForEach(Array(exercise.sets.enumerated()), id: \.offset) { index, set in
                     if index == next?.index {
                         nextRow(next)
@@ -110,22 +106,24 @@ private struct TimerRail: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
+        AdaptiveRow(spacing: 10) {
             Text("Today's Sets").font(.headline).accessibilityAddTraits(.isHeader)
-            Spacer()
-            Button { router.push(.alerts) } label: {
-                Image(systemName: alerts.isActive ? "bell" : "bell.slash")
-                    .foregroundStyle(alerts.isActive ? .ink : .faint)
-                    .frame(width: 40, height: 40).contentShape(.rect)
-            }
-            .accessibilityLabel("Timer alerts, \(alerts.isActive ? "on" : "off")")
-            if let clock = draft.clock {
-                HStack(spacing: 6) {
-                    Image(systemName: "clock")
-                    ElapsedText(clock: clock)
+            Spacer(minLength: 0)
+            AdaptiveRow(spacing: 10) {
+                Button { router.push(.alerts) } label: {
+                    Image(systemName: alerts.isActive ? "bell" : "bell.slash")
+                        .foregroundStyle(alerts.isActive ? .ink : .faint)
+                        .frame(width: 40, height: 40).contentShape(.rect)
                 }
-                .font(.subheadline)
-                PauseButton(clock: clock)
+                .accessibilityLabel("Timer alerts, \(alerts.isActive ? "on" : "off")")
+                if let clock = draft.clock {
+                    HStack(spacing: 6) {
+                        Image(systemName: "clock")
+                        ElapsedText(clock: clock)
+                    }
+                    .font(.subheadline)
+                    PauseButton(clock: clock)
+                }
             }
         }
     }
@@ -137,30 +135,32 @@ private struct TimerRail: View {
         let isPending = set.timing == nil
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
             RailDot(style: isPending ? .open : .done)
-            Text("\(index + 1)").foregroundStyle(.faint).monospacedDigit()
-            Button { editor = .logged(index) } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(effort.summary)
-                        if set.setType == .warmup { Text("Warmup").font(.caption).foregroundStyle(.faint) }
+            AdaptiveRow(spacing: 6) {
+                Text("Set \(index + 1)").foregroundStyle(.faint).monospacedDigit()
+                Button { editor = .logged(index) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        AdaptiveRow(spacing: 6) {
+                            Text(effort.summary)
+                            if set.setType == .warmup { Text("Warmup").font(.caption).foregroundStyle(.faint) }
+                        }
+                        if let timing = set.timing {
+                            Text("\(clockText(Double(timing.seconds))) work").font(.subheadline).foregroundStyle(.faint)
+                        }
                     }
-                    if let timing = set.timing {
-                        Text("\(clockText(Double(timing.seconds))) work").font(.subheadline).foregroundStyle(.faint)
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.row)
-            .disabled(draft.clock?.active != nil)
-            .accessibilityHint("Edits this set")
-            if isPending {
-                Button { startTimer(plannedSet(index, effort)) } label: { Image(systemName: "timer") }
-                    .buttonStyle(.fit(.ghost))
-                    .disabled(!canStart)
-                    .accessibilityLabel("Time set \(index + 1)")
-            } else {
-                Text(set.timing?.restSeconds.map { clockText(Double($0)) } ?? "—").foregroundStyle(.faint).monospacedDigit()
+                .buttonStyle(.row)
+                .disabled(draft.clock?.active != nil)
+                .accessibilityHint("Edits this set")
+                if isPending {
+                    Button { startTimer(plannedSet(index, effort)) } label: { Image(systemName: "timer") }
+                        .buttonStyle(.fit(.ghost))
+                        .disabled(!canStart)
+                        .accessibilityLabel("Time set \(index + 1)")
+                } else if let rest = set.timing?.restSeconds {
+                    Text("\(clockText(Double(rest))) rest").foregroundStyle(.faint).monospacedDigit()
+                }
             }
         }
         .padding(.vertical, 9)
@@ -172,19 +172,21 @@ private struct TimerRail: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     RailDot(style: .next)
-                    Text(active != nil ? "\(next.index + 1)" : isExtra(next) ? "Extra set" : "Next set")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(.brandText).fixedSize()
-                    Button { editor = .next(next) } label: {
-                        HStack(spacing: 6) {
-                            Text(next.effort.summary).multilineTextAlignment(.leading)
-                            Image(systemName: "pencil").font(.caption).foregroundStyle(.faint)
+                    AdaptiveRow(spacing: 8) {
+                        Text(active != nil ? "\(next.index + 1)" : isExtra(next) ? "Extra set" : "Next set")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(.brandText).fixedSize()
+                        Button { editor = .next(next) } label: {
+                            HStack(spacing: 6) {
+                                Text(next.effort.summary).multilineTextAlignment(.leading)
+                                Image(systemName: "pencil").font(.caption).foregroundStyle(.faint)
+                            }
+                            .contentShape(.rect)
                         }
-                        .contentShape(.rect)
+                        .buttonStyle(.row)
+                        .accessibilityHint("Edits this set")
+                        Spacer(minLength: 0)
+                        workTime
                     }
-                    .buttonStyle(.row)
-                    .accessibilityHint("Edits this set")
-                    Spacer(minLength: 0)
-                    workTime
                 }
                 actions(next).padding(.leading, 22)
             }
@@ -218,7 +220,7 @@ private struct TimerRail: View {
                         Text(worked >= Double(target) ? "Target reached" : "\(clockText(Double(target))) target")
                             .font(.subheadline).foregroundStyle(worked >= Double(target) ? .rest : .faint)
                     }
-                    HStack(spacing: 8) {
+                    AdaptiveRow {
                         if worked >= 0 {
                             Button { session.edit { $0.finish(at: .now) } } label: {
                                 Label("Finish \(next.effort.noun)", systemImage: "stop")
@@ -257,11 +259,11 @@ private struct TimerRail: View {
     }
 
     private var footer: some View {
-        VStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 12) {
             Divider().overlay(.line)
-            HStack {
+            AdaptiveRow {
                 Text("\(count(exercise.sets.count, "set")) · \(clockText(Double(exercise.workSeconds))) work").monospacedDigit()
-                Spacer()
+                Spacer(minLength: 0)
                 let target = draft.restTarget(for: exercise.id, default: alerts.settings.defaultRest)
                 Menu {
                     Picker("Rest target", selection: Binding { target } set: { seconds in
@@ -271,9 +273,7 @@ private struct TimerRail: View {
                     }
                 } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "clock")
-                        Text("Rest target")
-                        Text(clockText(Double(target))).monospacedDigit()
+                        Text("Rest target \(clockText(Double(target)))").monospacedDigit()
                         Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
                     }
                 }
@@ -402,12 +402,11 @@ private struct RestPanel: View {
             let rested = max(0, clock.elapsed(at: context.date) - rest.end)
             let left = Double(rest.target) - rested
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
+                AdaptiveRow(spacing: 6) {
                     Text(left > 0 ? "\(clockText(left.rounded(.up))) left" : "Ready")
                         .font(.headline).foregroundStyle(.rest).contentTransition(.numericText(countsDown: true))
-                    Spacer()
-                    adjust(-15)
-                    adjust(15)
+                    Spacer(minLength: 0)
+                    HStack(spacing: 6) { adjust(-15); adjust(15) }
                 }
                 GeometryReader { proxy in
                     ZStack(alignment: .leading) {

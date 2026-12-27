@@ -76,6 +76,22 @@ final class WorkoutFlowTests: XCTestCase {
         capture("saved")
     }
 
+    func testWorkoutsAtLargestAccessibilitySize() {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        let title = app.scrollViews.firstMatch.staticTexts["Workouts"].firstMatch
+        let create = button("New Workout")
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(create.isHittable)
+        XCTAssertGreaterThanOrEqual(create.frame.minY, title.frame.maxY)
+        let total = app.scrollViews.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Total Workouts'")).firstMatch
+        let week = app.scrollViews.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'This Week'")).firstMatch
+        XCTAssertTrue(total.waitForExistence(timeout: 5))
+        XCTAssertTrue(week.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(week.frame.minY, total.frame.maxY)
+        capture("workouts-largest-text")
+    }
+
     func testEveryScreenOpens() {
         capture("workouts")
         let workout = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Lower Body'")).firstMatch
