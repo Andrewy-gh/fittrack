@@ -21,16 +21,14 @@ Commit the source and generated file together. The check exits nonzero if the ge
 
 ## Required Access
 
-Keep credentials out of the repo. Set them only in the shell used to verify or load rules:
+Keep credentials out of the repo. The operations config in Doppler project `fittrack` supplies `MIMIR_ADDRESS`, `MIMIR_API_USER`, `MIMIR_QUERY_URL` and two tokens. Run the commands below in a shell with those variables set, and use the token that matches the task:
 
-```sh
-export MIMIR_ADDRESS="https://prometheus-<region>.grafana.net"
-export MIMIR_API_USER="<grafana-cloud-instance-id>"
-export MIMIR_API_KEY="<grafana-cloud-access-policy-token>"
-export MIMIR_QUERY_URL="${MIMIR_ADDRESS}/prometheus/api/v1/query"
-```
+| Credential | Use |
+| --- | --- |
+| `MIMIR_RULES_READ_WRITE_API_KEY` | `mimirtool rules` `diff`, `load`, `list` and `print` |
+| `MIMIR_METRICS_READ_API_KEY` | Prometheus queries and rule evaluation status |
 
-The token needs enough Grafana Cloud Metrics permissions to query metrics and manage rules.
+Do not use the generic `MIMIR_API_KEY` from Doppler: it can read rules, but metric queries return HTTP 401. `mimirtool` reads its token from a variable with that same name, so the commands below set it to the rules token for that one command only. They also pass `MIMIR_API_USER` as `MIMIR_TENANT_ID`.
 
 ## Confirm Fly Is Scraping The Metric
 
@@ -51,7 +49,7 @@ Expected config:
 After using AI chat, query Grafana Cloud Metrics for the counter from Grafana Explore or the Prometheus-compatible query endpoint:
 
 ```sh
-curl -u "${MIMIR_API_USER}:${MIMIR_API_KEY}" \
+curl -u "${MIMIR_API_USER}:${MIMIR_METRICS_READ_API_KEY}" \
   --get "${MIMIR_QUERY_URL}" \
   --data-urlencode 'query=ai_chat_client_outcomes_total'
 ```
@@ -60,37 +58,36 @@ The result should include `category`, `outcome`, `stage`, and `cohort` labels. `
 
 ## Load And Verify Rules
 
-Validate the rule file before loading:
+Validate a scratch copy before loading. `mimirtool` 3.2.7 `rules lint` rewrites the file in place, reformatting the YAML and PromQL:
 
 ```sh
-mimirtool rules lint ops/grafana-cloud/ai-chat-alerts.mimir.yml
+lint_copy="$(mktemp)"
+cp ops/grafana-cloud/ai-chat-alerts.mimir.yml "$lint_copy"
+mimirtool rules lint "$lint_copy"
+node scripts/generate-ai-chat-mimir.mjs --check
 ```
+
+Use the checked-in generated file, not the linted copy, for the diff and load.
 
 Preview the remote change:
 
 ```sh
-mimirtool rules diff ops/grafana-cloud/ai-chat-alerts.mimir.yml \
-  --address="${MIMIR_ADDRESS}" \
-  --id="${MIMIR_API_USER}" \
-  --key="${MIMIR_API_KEY}"
+MIMIR_API_KEY="${MIMIR_RULES_READ_WRITE_API_KEY}" MIMIR_TENANT_ID="${MIMIR_API_USER}" \
+  mimirtool rules diff ops/grafana-cloud/ai-chat-alerts.mimir.yml
 ```
 
 Load the rules:
 
 ```sh
-mimirtool rules load ops/grafana-cloud/ai-chat-alerts.mimir.yml \
-  --address="${MIMIR_ADDRESS}" \
-  --id="${MIMIR_API_USER}" \
-  --key="${MIMIR_API_KEY}"
+MIMIR_API_KEY="${MIMIR_RULES_READ_WRITE_API_KEY}" MIMIR_TENANT_ID="${MIMIR_API_USER}" \
+  mimirtool rules load ops/grafana-cloud/ai-chat-alerts.mimir.yml
 ```
 
 Confirm the namespace and group are present:
 
 ```sh
-mimirtool rules list \
-  --address="${MIMIR_ADDRESS}" \
-  --id="${MIMIR_API_USER}" \
-  --key="${MIMIR_API_KEY}"
+MIMIR_API_KEY="${MIMIR_RULES_READ_WRITE_API_KEY}" MIMIR_TENANT_ID="${MIMIR_API_USER}" \
+  mimirtool rules list
 ```
 
 Expected entry:
@@ -99,13 +96,18 @@ Expected entry:
 ai_chat_rollout | ai-chat-rollout
 ```
 
-Confirm Mimir is evaluating the loaded alerts:
+Inspect the loaded definitions:
 
 ```sh
-mimirtool rules print \
-  --address="${MIMIR_ADDRESS}" \
-  --id="${MIMIR_API_USER}" \
-  --key="${MIMIR_API_KEY}"
+MIMIR_API_KEY="${MIMIR_RULES_READ_WRITE_API_KEY}" MIMIR_TENANT_ID="${MIMIR_API_USER}" \
+  mimirtool rules print
+```
+
+Confirm Mimir is evaluating them. Each rule should report `"health":"ok"` and a recent `lastEvaluation`:
+
+```sh
+curl -u "${MIMIR_API_USER}:${MIMIR_METRICS_READ_API_KEY}" \
+  "${MIMIR_ADDRESS}/prometheus/api/v1/rules"
 ```
 
 In Grafana Cloud, open Alerting, then Alert rules, and confirm the `ai_chat_rollout` namespace shows the five AI chat rollout alerts.
