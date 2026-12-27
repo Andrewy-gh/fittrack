@@ -681,11 +681,11 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
       aria-label="Rest timer"
       role="group"
     >
-      <div className="flex items-center justify-between gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-1">
         <strong className="text-emerald-700 dark:text-emerald-400">
           {remaining ? formatTime(remaining) + " left" : "Ready"}
         </strong>
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           <Button
             type="button"
             size="sm"
@@ -770,7 +770,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
       <div className="flex items-center flex-wrap gap-3 pt-2">
         <Button
           type="button"
-          className="min-w-36 h-12 text-base"
+          className="h-auto min-h-12 min-w-[min(9rem,100%)] max-w-full flex-wrap whitespace-normal wrap-anywhere text-base @max-[9rem]:has-[>svg]:px-1"
           disabled={timer.saving || paused || time > maxSeconds}
           variant={active ? "secondary" : "default"}
           onClick={(event) => {
@@ -850,9 +850,9 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
       aria-label="Set timer"
       className="space-y-3 tabular-nums"
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold text-lg">Today's Sets</h2>
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           {alerts && (
             <Button
               type="button"
@@ -901,7 +901,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
                 type="button"
                 className={
                   set.timing
-                    ? "grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 py-3 text-left @[22rem]:flex"
+                    ? "grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 py-3 text-left @max-[14rem]:grid-cols-[auto_minmax(0,1fr)] @max-[14rem]:[&>:last-child]:col-span-full @[22rem]:flex"
                     : "flex min-w-0 flex-1 items-center gap-2 py-3 text-left"
                 }
                 aria-describedby={set.timing ? `${restId}-${i}` : undefined}
@@ -955,7 +955,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
         )}
         {(other || position === sets.length) && currentPanel}
       </div>
-      <div className="flex items-center justify-between border-t pt-3 text-sm text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-1 border-t pt-3 text-sm text-muted-foreground">
         <span>
           {sets.length} {sets.length === 1 ? "set" : "sets"} ·{" "}
           {formatTime(
@@ -963,7 +963,7 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
           )}{" "}
           work
         </span>
-        <label className="flex items-center gap-1">
+        <label className="flex flex-wrap items-center gap-1">
           <Clock3 size={15} />
           Rest target
           <select

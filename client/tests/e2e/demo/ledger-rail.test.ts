@@ -152,3 +152,67 @@ test("advances through untimed rows on a phone and keeps the count on cancel", a
   await expect(button("Edit next set")).toContainText("Next set");
   await expect(page.getByText(/2 sets ·/)).toBeVisible();
 });
+
+for (const theme of ["light", "dark"]) {
+  test(`logging controls fit a narrow phone through double text in ${theme} mode`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.goto("/workouts");
+    await page.evaluate((theme) => {
+      localStorage.setItem("vite-ui-theme", theme);
+      localStorage.setItem(
+        "workout-entry-form-data",
+        JSON.stringify({
+          date: new Date().toISOString(),
+          exercises: [
+            {
+              name: "Bench Press",
+              sets: [{ weight: 90, reps: 5, setType: "working" }],
+            },
+          ],
+        }),
+      );
+    }, theme);
+    await page.goto("/workouts/new?exerciseIndex=0");
+    const rail = page.getByRole("region", { name: "Set timer" });
+    const button = (name: string) =>
+      rail.getByRole("button", { name, exact: true });
+    await expect(
+      rail.getByRole("heading", { name: "Today's Sets" }),
+    ).toBeVisible();
+    await expect(page.locator("html")).toHaveClass(new RegExp(theme));
+    await page.evaluate(() => document.fonts.ready.then(() => {}));
+    async function checkLayout() {
+      for (const scale of [100, 150, 200]) {
+        await page.evaluate((scale) => {
+          document.documentElement.style.fontSize = scale + "%";
+        }, scale);
+        await expect
+          .poll(() =>
+            rail.evaluate((element) => ({
+              pageOverflow:
+                document.documentElement.scrollWidth - window.innerWidth,
+              railOverflow: element.scrollWidth - element.clientWidth,
+            })),
+          )
+          .toEqual({ pageOverflow: 0, railOverflow: 0 });
+      }
+    }
+
+    await checkLayout();
+    await button("Start set").click();
+    await expect(rail.getByLabel("Workout time")).toBeVisible();
+    await checkLayout();
+    await button("Pause workout").click();
+    await expect(button("Finish set")).toBeDisabled();
+    await checkLayout();
+    await button("Resume workout").click();
+    await button("Finish set").click();
+    await expect(rail.getByRole("group", { name: "Rest timer" })).toBeVisible();
+    await checkLayout();
+    await button("+15s").click();
+    await button("Start set").click();
+    await expect(button("Finish set")).toBeEnabled();
+  });
+}
