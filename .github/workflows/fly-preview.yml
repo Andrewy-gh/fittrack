@@ -28,6 +28,7 @@ jobs:
     outputs:
       operation: ${{ steps.request.outputs.operation }}
       snapshot: ${{ steps.request.outputs.snapshot }}
+      base_sha: ${{ steps.request.outputs.base_sha }}
       eligible: ${{ steps.request.outputs.eligible }}
     steps:
       - name: Decide whether the PR needs a practice deploy
@@ -48,6 +49,7 @@ jobs:
           report() {
             echo "operation=$1" >> "$GITHUB_OUTPUT"
             jq -c "$PR_SNAPSHOT" <<< "$pr" | sed 's/^/snapshot=/' >> "$GITHUB_OUTPUT"
+            jq -r '"base_sha=" + .base.sha' <<< "$pr" >> "$GITHUB_OUTPUT"
           }
 
           request_preview() {
@@ -101,7 +103,9 @@ jobs:
             jq -e 'any(.labels[]; .name == "practice-deploy")' <<< "$current" >/dev/null; then
             echo "The PR requests a preview through risky files or the practice-deploy label."
             request_preview
-          elif [[ "$EVENT" == opened || "$VERIFY_ONLY" == true ]]; then
+          elif [[ "$VERIFY_ONLY" == true ]]; then
+            report verify_absent
+          elif [[ "$EVENT" == opened ]]; then
             report none
           else
             report remove
@@ -141,6 +145,19 @@ jobs:
       - name: Get code
         if: needs.plan.outputs.operation == 'deploy'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+        with:
+          fetch-depth: 2
+
+      - name: Confirm the checkout matches the planned base
+        if: needs.plan.outputs.operation == 'deploy'
+        env:
+          BASE_SHA: ${{ needs.plan.outputs.base_sha }}
+        run: |
+          if [[ "$(git rev-parse HEAD^1)" != "$BASE_SHA" ]]; then
+            echo "::error::The base advanced after GitHub prepared this checkout. Update the PR branch to run a practice deploy of the current merge revision."
+            exit 1
+          fi
 
       - name: Set up Go
         if: needs.plan.outputs.operation == 'deploy'
@@ -258,6 +275,17 @@ jobs:
           echo "::error::Could not confirm removal of $PREVIEW_APP"
           exit 1
 
+      - name: Verify there is no preview to remove
+        if: needs.plan.outputs.operation == 'verify_absent'
+        run: |
+          url="https://api.machines.dev/v1/apps/$PREVIEW_APP"
+          code=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $FLY_API_TOKEN" "$url")
+          if [[ "$code" != 404 ]]; then
+            echo "::error::Could not confirm absence of $PREVIEW_APP (HTTP $code). Retry the preview cleanup if the app is still present."
+            exit 1
+          fi
+
       - name: Verify preview region and image
         if: needs.plan.outputs.operation == 'deploy' || needs.plan.outputs.operation == 'verify'
         env:
@@ -316,9 +344,9 @@ jobs:
             none)
               echo "No practice deploy needed."
               ;;
-            remove)
+            remove|verify_absent)
               if [[ "$ELIGIBLE" == true && "$PREVIEW_RESULT" != success ]]; then
-                echo "::error::Could not verify preview removal ($PREVIEW_RESULT)."
+                echo "::error::Could not verify preview absence ($PREVIEW_RESULT)."
                 exit 1
               fi
               echo "No practice deploy needed."
