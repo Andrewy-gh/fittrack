@@ -60,7 +60,17 @@ final class WorkoutSession {
 
     /// Starts the coming set, or finishes the current one.
     func advance(token: String) async {
-        guard draft?.clock?.token == token else { return }
+        guard let current = draft, current.clock?.token == token else { return }
+        // An alert or Live Activity can outlive the window in which it offered Start.
+        if current.clock?.active == nil && current.exceedsTimeLimit(at: .now) {
+            await refresh()
+            guard draft?.clock?.token == token, draft?.exceedsTimeLimit(at: .now) == true else { return }
+            AppRouter.shared.openTimer()
+            if UIApplication.shared.applicationState != .active && AlertCenter.shared.settings.enabled {
+                await AlertCenter.shared.showTimeLimit(token: token)
+            }
+            return
+        }
         edit { draft in
             if draft.clock?.active != nil {
                 draft.finish(at: .now)
@@ -84,11 +94,20 @@ final class WorkoutSession {
 
     /// Sends the workout, then clears it unless it changed while saving.
     func save(using send: (WorkoutRequest, WorkoutDraft) async throws -> Void) async throws {
-        guard let submitted = draft, !isSaving else { return }
-        if let message = submitted.saveError(at: .now) { throw APIError(status: 0, message: message) }
+        guard var submitted = draft, !isSaving else { return }
+        let now = Date.now
+        if let message = submitted.saveError(at: now) { throw APIError(status: 0, message: message) }
+        // Persist the exact duration before sending, even if the app quits mid-request.
+        submitted.pauseForSave(at: now)
+        if submitted != draft {
+            commit(submitted)
+            guard submitted == draft else {
+                throw APIError(status: 0, message: storageError ?? "Couldn’t store the draft.")
+            }
+        }
         isSaving = true
         defer { isSaving = false }
-        try await send(submitted.request(at: .now), submitted)
+        try await send(submitted.request(at: now), submitted)
         if draft == submitted { commit(nil) }
     }
 
@@ -207,7 +226,7 @@ final class WorkoutSession {
         return ActivityContent(
             state: .init(
                 phase: phase, exercise: set.name, set: set.label, effort: set.effort.summary, noun: set.effort.noun,
-                canStart: set.effort.isComplete, token: clock.token, step: 15
+                canStart: draft.canStart(at: .now) && set.effort.isComplete, token: clock.token, step: 15
             ),
             staleDate: staleDate
         )

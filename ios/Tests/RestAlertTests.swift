@@ -91,4 +91,14 @@ final class RestAlertTests: XCTestCase {
         XCTAssertEqual(settings.sound, .chime)
         XCTAssertEqual(settings.reminderCount, AlertSettings().reminderCount)
     }
+
+    func testOnlyAlertsWithinSevenDaysOfferStart() throws {
+        var draft = try resting()
+        draft.clock?.origin = at(120 - Double(maximumSeconds))
+        draft.clock?.phase = .rest(.init(
+            exercise: draft.exercises[0].id, index: 0, end: Double(maximumSeconds - 90), target: 90
+        ))
+        let alerts = AlertSettings().alerts(for: draft, after: at(30))
+        XCTAssertEqual(alerts.map(\.canStart), [true, true, false, false])
+    }
 }

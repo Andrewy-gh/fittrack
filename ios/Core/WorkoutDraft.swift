@@ -133,12 +133,19 @@ struct WorkoutDraft: Codable, Equatable, Sendable {
 
     // MARK: Transitions
 
+    func exceedsTimeLimit(at now: Date) -> Bool {
+        (clock?.elapsed(at: now) ?? 0) > Double(maximumSeconds)
+    }
+
+    func canStart(at now: Date) -> Bool {
+        clock?.active == nil && clock?.isPaused != true && !exceedsTimeLimit(at: now)
+    }
+
     @discardableResult
     mutating func start(_ set: Upcoming, restTarget: Int, leadIn: Int = 0, at now: Date) -> Bool {
+        guard canStart(at: now), set.effort.isComplete else { return false }
         var clock = clock ?? WorkoutClock(origin: now)
         let elapsed = clock.elapsed(at: now)
-        guard clock.active == nil, !clock.isPaused, set.effort.isComplete, elapsed <= Double(maximumSeconds)
-        else { return false }
         clock.phase = .active(.init(
             exercise: set.exercise, index: set.index,
             start: elapsed + Double(set.effort.kind == .carry ? leadIn : 0),
@@ -229,16 +236,25 @@ struct WorkoutDraft: Codable, Equatable, Sendable {
     /// Why this workout can't be saved yet, in the web app's words.
     func saveError(at now: Date) -> String? {
         if clock?.active != nil { return "Finish or cancel the active set before saving." }
-        if let clock, clock.elapsed(at: now) > Double(maximumSeconds) {
+        if exceedsTimeLimit(at: now) {
             return "Pause and correct the workout time before saving. The maximum is seven days."
         }
         return workoutError(exercises: exercises, notes: notes, focus: focus)
     }
 
-    func request(at now: Date) -> WorkoutRequest {
+    // A changed retry must still identify the original draft. Assistant and
+    // chat drafts already have server identities of their own.
+    var saveKey: UUID? { source == .manual ? id : nil }
+
+    mutating func pauseForSave(at now: Date) {
+        if clock?.isPaused == false { clock?.togglePause(at: now) }
+    }
+
+    func request(at now: Date, expectedVersion: Int? = nil) -> WorkoutRequest {
         var request = WorkoutRequest(
             date: date, dateIntent: dateIntent, notes: notes, focus: focus, exercises: exercises
         )
+        request.expectedVersion = expectedVersion
         if let clock { request.durationSeconds = max(1, Int(clock.elapsed(at: now).rounded())) }
         if case .assistant(let id) = source { request.assistantDraftID = id }
         return request
@@ -261,6 +277,7 @@ func workoutError(exercises: [WorkoutExercise], notes: String, focus: String) ->
 
 /// The body for creating or updating a workout. The API rejects unknown fields.
 struct WorkoutRequest: Encodable, Equatable, Sendable {
+    var expectedVersion: Int?
     var assistantDraftID: String?
     var date: String
     var dateIntent: DateIntent?
@@ -278,7 +295,7 @@ struct WorkoutRequest: Encodable, Equatable, Sendable {
     }
 
     private enum Keys: String, CodingKey {
-        case assistantDraftId, date, dateIntent, durationSeconds, exercises, notes, workoutFocus
+        case expectedVersion, assistantDraftId, date, dateIntent, durationSeconds, exercises, notes, workoutFocus
     }
 
     private struct Exercise: Encodable {
@@ -289,6 +306,7 @@ struct WorkoutRequest: Encodable, Equatable, Sendable {
 
     func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: Keys.self)
+        try values.encodeIfPresent(expectedVersion, forKey: .expectedVersion)
         try values.encodeIfPresent(assistantDraftID, forKey: .assistantDraftId)
         try values.encode(date, forKey: .date)
         try values.encodeIfPresent(dateIntent, forKey: .dateIntent)

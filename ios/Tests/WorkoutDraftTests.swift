@@ -180,4 +180,61 @@ final class WorkoutDraftTests: XCTestCase {
         XCTAssertEqual(restored, draft)
         XCTAssertEqual(restored.clock?.token, draft.clock?.token)
     }
+
+    func testLegacyDraftKeepsItsIdentity() throws {
+        let data = Data(#"""
+        {"id":"CB5D66AF-495E-4F11-94BC-89A87A92C791","source":{"manual":{}},"date":721692800,
+         "dateIntent":{"kind":"instant"},"notes":"old note","focus":"Pull","restTargets":[],
+         "exercises":[{"id":"A54D54D9-9B2E-436A-B7F7-15399DC736C2","name":"Row",
+                       "sets":[{"reps":5,"setType":"working","weight":80}]}]}
+        """#.utf8)
+        let draft = try JSONDecoder().decode(WorkoutDraft.self, from: data)
+        XCTAssertEqual(draft.saveKey?.uuidString, "CB5D66AF-495E-4F11-94BC-89A87A92C791")
+        XCTAssertEqual(draft.notes, "old note")
+        XCTAssertEqual(draft.exercises.first?.sets.first?.reps, 5)
+    }
+
+    func testRetryAfterRelaunchKeepsKeyAndTimeEvenIfLaterEdited() throws {
+        var draft = try started()
+        draft.finish(at: at(30))
+        draft.pauseForSave(at: at(70))
+        let request = draft.request(at: at(70))
+        XCTAssertEqual(request.durationSeconds, 70)
+        let key = try XCTUnwrap(draft.saveKey)
+        var retry = try JSONDecoder().decode(WorkoutDraft.self, from: JSONEncoder().encode(draft))
+        retry.pauseForSave(at: at(200))
+        XCTAssertEqual(retry.request(at: at(200)), request)
+        XCTAssertEqual(retry.saveKey, key)
+        retry.notes = "Changed after losing the response"
+        XCTAssertNotEqual(retry.request(at: at(250)), request)
+        XCTAssertEqual(retry.saveKey, key)
+        XCTAssertNotEqual(WorkoutDraft().saveKey, key)
+        XCTAssertNil(WorkoutDraft(source: .assistant(id: "proposal")).saveKey)
+    }
+
+    func testOnlyEditSendsLoadedVersion() throws {
+        let detail = try JSONDecoder.api.decode(WorkoutDetail.self, from: Data(#"{"version":7,"sets":[]}"#.utf8))
+        let draft = draft(planned: 1)
+        let edit = draft.request(at: start, expectedVersion: detail.version)
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(edit)) as? [String: Any])
+        XCTAssertEqual(body["expectedVersion"] as? Int, 7)
+        XCTAssertNil(draft.request(at: start).expectedVersion)
+    }
+
+    func testStartLimitAndCorrection() throws {
+        var draft = draft(planned: 1)
+        draft.clock = WorkoutClock(origin: start)
+        let limit = Double(maximumSeconds)
+        let next = try XCTUnwrap(draft.upcoming)
+        XCTAssertTrue(draft.canStart(at: at(limit)))
+        XCTAssertFalse(draft.canStart(at: at(limit + 1)))
+        XCTAssertFalse(draft.start(next, restTarget: 90, at: at(limit + 1)))
+        draft.clock?.togglePause(at: at(limit + 2))
+        draft.clock?.setElapsed(60)
+        XCTAssertFalse(draft.canStart(at: at(limit + 3)))
+        draft.clock?.togglePause(at: at(limit + 4))
+        XCTAssertTrue(draft.canStart(at: at(limit + 5)))
+        XCTAssertTrue(draft.start(next, restTarget: 90, at: at(limit + 5)))
+        XCTAssertFalse(draft.canStart(at: at(limit + 6)))
+    }
 }
