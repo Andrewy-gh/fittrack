@@ -156,6 +156,32 @@ describe("exercise muscles", () => {
     );
   });
 
+  it("locks the picker while a save is running", async () => {
+    let finish = () => {};
+    mocks.save.mockImplementation(
+      () => new Promise<void>((resolve) => (finish = resolve)),
+    );
+    mount();
+    await openPicker("Choose muscles");
+    press("Glutes");
+    press("Save");
+    await waitFor(() => expect(button("Hamstrings")).toBeDisabled());
+    expect(button("Secondary (0)")).toBeDisabled();
+    saved = { primary: ["glutes"], secondary: [] };
+    finish();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(button("Edit muscles")).toHaveFocus();
+  });
+
+  it("does not open the picker while a reset is running", async () => {
+    catalog = squat;
+    saved = { primary: ["glutes"], secondary: [] };
+    mocks.save.mockImplementation(() => new Promise(() => {}));
+    mount();
+    await openPicker("Reset to catalog");
+    await waitFor(() => expect(button("Edit muscles")).toBeDisabled());
+  });
+
   it("discards a cancelled draft", async () => {
     mount();
     await openPicker("Choose muscles");

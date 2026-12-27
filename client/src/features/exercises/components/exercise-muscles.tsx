@@ -156,6 +156,8 @@ export function ExerciseMuscles({
             ref={trigger}
             type="button"
             variant="outline"
+            // The picker returns focus here as a save finishes.
+            disabled={mutation.isPending && !open}
             onClick={() => {
               mutation.reset();
               setDraft(shown ?? {});
@@ -270,11 +272,12 @@ function MusclePicker({
           key={option}
           type="button"
           aria-pressed={role === option}
+          disabled={isSaving}
           onClick={() => {
             setRole(option);
             setMoved("");
           }}
-          className="flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-md px-1 text-sm outline-none transition-colors not-aria-pressed:hover:bg-background/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:bg-background aria-pressed:font-semibold aria-pressed:shadow-sm md:min-h-9 dark:aria-pressed:bg-muted-foreground/35"
+          className="flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-md px-1 text-sm outline-none transition-colors disabled:pointer-events-none disabled:opacity-50 not-aria-pressed:hover:bg-background/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:bg-background aria-pressed:font-semibold aria-pressed:shadow-sm md:min-h-9 dark:aria-pressed:bg-muted-foreground/35"
         >
           <RoleMark role={option} />
           <span>
@@ -311,6 +314,7 @@ function MusclePicker({
                   muscle={muscle}
                   assigned={draft[muscle]}
                   isPressed={draft[muscle] === role}
+                  disabled={isSaving}
                   onClick={() => toggle(muscle)}
                 />
               ))}
@@ -467,11 +471,13 @@ function MuscleChip({
   muscle,
   assigned,
   isPressed,
+  disabled,
   onClick,
 }: {
   muscle: Muscle;
   assigned?: Role;
   isPressed: boolean;
+  disabled: boolean;
   onClick: () => void;
 }) {
   const { hint }: MuscleDetail = details[muscle];
@@ -484,9 +490,10 @@ function MuscleChip({
         (assigned ? `, ${assigned}` : "")
       }
       aria-pressed={isPressed}
+      disabled={disabled}
       onClick={onClick}
       className={cn(
-        "inline-flex min-h-11 cursor-pointer touch-manipulation items-center gap-2 rounded-full border border-muted-foreground/50 py-1 pr-3.5 pl-2.5 text-left text-sm outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 md:min-h-9",
+        "inline-flex min-h-11 cursor-pointer touch-manipulation items-center gap-2 rounded-full border border-muted-foreground/50 py-1 pr-3.5 pl-2.5 text-left text-sm outline-none transition-colors disabled:pointer-events-none disabled:opacity-50 focus-visible:ring-[3px] focus-visible:ring-ring/50 md:min-h-9",
         !assigned && "hover:bg-accent",
         assigned === "primary" &&
           "border-primary bg-primary text-primary-foreground hover:bg-primary/90",
