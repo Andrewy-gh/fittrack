@@ -170,6 +170,7 @@ private struct MusclePicker: View {
                         mark(option)
                         Text("\(option.rawValue.capitalized) (\(count))")
                             .font(.subheadline.weight(role == option ? .bold : .regular))
+                            .lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .background {
@@ -239,7 +240,7 @@ private struct MusclePicker: View {
         VStack(alignment: .leading, spacing: 3) {
             Text("**Primary:** \(names(draft.primary))").lineLimit(1)
             Text("**Secondary:** \(names(draft.secondary))").lineLimit(1)
-            Text(saving ? "Saving…" : draft.canSave ? moved : "Choose a primary muscle to save.")
+            Text(saving ? "Saving…" : draft.canSave ? (moved.nonEmpty ?? " ") : "Choose a primary muscle to save.")
                 .lineLimit(2, reservesSpace: true)
             if failed { ErrorText(saveError) }
         }

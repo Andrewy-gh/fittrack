@@ -142,7 +142,7 @@ private struct ClassificationCard: View {
             } else {
                 Text("Unclassified").caption()
             }
-            HStack(spacing: 8) {
+            AdaptiveRow {
                 Button(entry == nil ? "Classify exercise" : "Change classification") { isChoosing = true }
                     .buttonStyle(.fit(.outline))
                 if entry != nil { Button("Clear") { Task { await save("") } }.buttonStyle(.fit(.ghost)) }
