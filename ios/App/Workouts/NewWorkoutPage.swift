@@ -123,7 +123,7 @@ struct NewWorkoutPage: View {
                 error = failure.message
             }
         } catch {
-            let advice = source == .manual
+            let advice = source == .manual && !store.isGuest
                 ? "Saving again won’t log it twice."
                 : "Check Workouts before saving again."
             self.error = "Couldn’t confirm the save. Your edits are still here. \(advice)"

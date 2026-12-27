@@ -81,12 +81,18 @@ final class AlertCenter: NSObject {
         let wanted = Set(plan.map(\.id))
         center.removePendingNotificationRequests(withIdentifiers: pending.filter { !wanted.contains($0) })
 
-        // Alerts already shown stay only while their step is current.
-        let token = draft?.clock?.token
-        let shown = await center.deliveredNotifications().map(\.request.identifier)
-        center.removeDeliveredNotifications(
-            withIdentifiers: shown.filter { id in token.map { !id.hasPrefix($0) } ?? true }
-        )
+        // A delivered Start action can expire without the step token changing.
+        let shown = await center.deliveredNotifications()
+        let expired = draft?.exceedsTimeLimit(at: .now) == true
+        center.removeDeliveredNotifications(withIdentifiers: shown.compactMap { notification in
+            let request = notification.request
+            guard let token = draft?.clock?.token, request.identifier.hasPrefix(token) else {
+                return request.identifier
+            }
+            if request.identifier == token + "-limit" { return expired ? nil : request.identifier }
+            return expired && request.content.categoryIdentifier == category(canStart: true)
+                ? request.identifier : nil
+        })
 
         await refreshAuthorization()
         guard authorization == .authorized || authorization == .provisional else { return }
@@ -108,6 +114,15 @@ final class AlertCenter: NSObject {
                 problem = "Couldn’t schedule a rest alert. Watch the countdown."
             }
         }
+    }
+
+    /// A background action cannot open the app. Tapping this notice opens the timer.
+    func showTimeLimit(token: String) async {
+        let notice = UNMutableNotificationContent()
+        notice.title = "Workout exceeds seven days"
+        notice.body = "Open FitTrack, pause the workout and edit the time before starting a set."
+        notice.userInfo = ["token": token]
+        try? await center.add(UNNotificationRequest(identifier: token + "-limit", content: notice, trigger: nil))
     }
 
     private func content(title: String, body: String) -> UNMutableNotificationContent {

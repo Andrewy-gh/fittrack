@@ -117,7 +117,8 @@ struct EditWorkoutPage: View {
             dismiss()
         } catch let failure as APIError where failure.status == 409 {
             // The server also uses 409 for historical 1RM conflicts. Keep its explanation.
-            conflict = true
+            // No machine-readable conflict type is available on this endpoint.
+            conflict = failure.message.hasPrefix("This workout was changed somewhere else.")
             error = failure.message
         } catch {
             self.error = error.message(or: "Couldn’t confirm the changes. Check the workout before saving again.")

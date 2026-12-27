@@ -64,6 +64,11 @@ final class WorkoutSession {
         // An alert or Live Activity can outlive the window in which it offered Start.
         if current.clock?.active == nil && current.exceedsTimeLimit(at: .now) {
             await refresh()
+            guard draft?.clock?.token == token, draft?.exceedsTimeLimit(at: .now) == true else { return }
+            AppRouter.shared.openTimer()
+            if UIApplication.shared.applicationState != .active && AlertCenter.shared.settings.enabled {
+                await AlertCenter.shared.showTimeLimit(token: token)
+            }
             return
         }
         edit { draft in
