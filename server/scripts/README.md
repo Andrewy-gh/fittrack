@@ -9,8 +9,8 @@ do not run every SQL file as one audit.
 | Script | Purpose and callers | Safety assumptions |
 | --- | --- | --- |
 | [provision-runtime-role.sql](provision-runtime-role.sql) | Establishes the restricted `fittrack_app` role and deny-by-default grants. Used by CI and `server/cmd/worktree-db`. | Writes role attributes, grants and default privileges. Requires the migration owner/admin. Shared local setup uses preserve-role mode; do not run ordinary provisioning or reset the shared role's password while worktrees are using it. |
-| [verify-runtime-role.sql](verify-runtime-role.sql) | Rejects unsafe runtime privileges, checks webhook access restrictions and checks an unknown user's workout visibility. Used by CI, the isolated database test and the production-triage runbook. | Connect as the candidate runtime role, not the owner. Reads catalogs/data and changes only the current session's user context. It does not prove all policies or deployed HTTP authentication. |
-| [test-runtime-role.sql](test-runtime-role.sql) | Asserts two-user workout isolation, cross-user write rejection, missing-context denial, billing isolation and narrow webhook-function access. Used by CI and the isolated database test. | Disposable migrated/provisioned database only, connected as `fittrack_app`. Fixture writes roll back, but sequences can advance. Never use production or a shared development database. |
+| [verify-runtime-role.sql](verify-runtime-role.sql) | Rejects unsafe runtime privileges, checks webhook access restrictions and checks an unknown user's workout visibility. Used by CI and the production-triage runbook. | Connect as the candidate runtime role, not the owner. Reads catalogs/data and changes only the current session's user context. It does not prove all policies or deployed HTTP authentication. |
+| [test-runtime-role.sql](test-runtime-role.sql) | Asserts two-user workout isolation, cross-user write rejection, missing-context denial, billing isolation and narrow webhook-function access. Used by CI. | Disposable migrated/provisioned database only, connected as `fittrack_app`. Fixture writes roll back, but sequences can advance. Never use production or a shared development database. |
 | [audit-rls-coverage.sql](audit-rls-coverage.sql) | Manual, read-only catalog report of table RLS flags, policies and command coverage. No automated caller remains; retained because this inventory is useful when reviewing schema changes. | Uses `psql` meta-commands and SELECTs. Report only: it does not fail when a policy is missing and is not an isolation test. See interpretation limits below. |
 
 ### Current verification path
@@ -18,16 +18,9 @@ do not run every SQL file as one audit.
 [`.github/workflows/test.yml`](../../.github/workflows/test.yml), in the
 **Verify restricted runtime role** step, creates a separate disposable
 `fittrack_rls_test` database, migrates it, provisions the role, then runs role
-verification and the rollback-only SQL smoke test as `fittrack_app`. It also runs:
-
-- `TestOpenDatabaseSetsRLSContextForEveryAcquisition` in
-  [`internal/app/rls_connection_integration_test.go`](../internal/app/rls_connection_integration_test.go):
-  checks that the real application pool sets each user's context and clears it
-  for an unauthenticated acquisition.
-- `TestRecommendationPersistenceWithRLS` in
-  [`internal/recommendation/repository_integration_test.go`](../internal/recommendation/repository_integration_test.go):
-  exercises workout/exercise/set persistence and cross-user denial through
-  repositories under the restricted role.
+verification, the rollback-only SQL smoke test and selected Go integration tests as
+`fittrack_app`. An earlier step runs the RLS policy tests as an ordinary table owner and
+fails if any are skipped.
 
 For local execution, first follow [linked-worktree setup](../../docs/worktrees.md).
 Its `rls` mode supplies the isolated runtime and admin URLs; use the dedicated
@@ -36,9 +29,7 @@ The general database tests include owner/superuser-sensitive checks that can
 skip, so a green general suite alone is not restricted-role proof.
 
 These checks do **not** establish live Stack authentication, deployed API
-isolation or session-pooler parity. Those need a separately authorized scenario;
-there is no `rls-smoke-test.yml` workflow or remote smoke-test secret requirement
-in the current Test workflow.
+isolation or session-pooler parity.
 
 ### Manual catalog inspection
 
