@@ -63,7 +63,7 @@ struct MusclesCard: View {
             }
             .interactiveDismissDisabled(saving)
         }
-        .onChange(of: store.muscleWrites[exercise.id]) {
+        .onChange(of: store.muscleWrites[exercise.id], initial: true) {
             // The card that started a reset may have been replaced. Wait for
             // the sheet to dismiss before moving focus back to its trigger.
             if store.muscleWrites[exercise.id] == .reset {
