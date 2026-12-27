@@ -3,6 +3,7 @@ import SwiftUI
 /// Corrects a saved workout. Changes stay here until they are saved.
 struct EditWorkoutPage: View {
     let id: Int
+    private let version: Int?
     private let original: WorkoutDraft
     private let header: WorkoutDetail.Header?
     private let intent: DateIntent?
@@ -12,6 +13,8 @@ struct EditWorkoutPage: View {
     @State private var draft: WorkoutDraft
     @State private var path: [Step] = []
     @State private var isDiscarding = false
+    @State private var conflict = false
+    @State private var isReloading = false
     @State private var isSaving = false
     @State private var error: String?
 
@@ -19,6 +22,7 @@ struct EditWorkoutPage: View {
 
     init(id: Int, detail: WorkoutDetail) {
         self.id = id
+        version = detail.version
         header = detail.summary
         intent = detail.dateIntent
         let date = detail.summary.flatMap { parseTimestamp($0.date) } ?? detail.sets.first?.workoutDate ?? .now
@@ -45,6 +49,10 @@ struct EditWorkoutPage: View {
                 )
                 let problem = workoutError(exercises: draft.exercises, notes: draft.notes, focus: draft.focus)
                 if let message = error ?? problem { ErrorText(message) }
+                if conflict {
+                    Button("Load latest workout") { isReloading = true }
+                        .buttonStyle(.fit(.outline))
+                }
                 Button(isSaving ? "Saving…" : "Save") { Task { await save() } }
                     .buttonStyle(.fit(.primary, large: true, fullWidth: true))
                     .disabled(isSaving || problem != nil || draft == original)
@@ -69,6 +77,10 @@ struct EditWorkoutPage: View {
                 }
             }
         }
+        .confirmationDialog("Discard your edits and load the latest workout?", isPresented: $isReloading, titleVisibility: .visible) {
+            Button("Discard edits and reload", role: .destructive) { Task { await reload() } }
+            Button("Keep editing", role: .cancel) {}
+        }
         .confirmationDialog("Discard workout edits?", isPresented: $isDiscarding, titleVisibility: .visible) {
             Button("Discard edits", role: .destructive) { dismiss() }
             Button("Keep editing", role: .cancel) {}
@@ -77,11 +89,23 @@ struct EditWorkoutPage: View {
         }
     }
 
+    private func reload() async {
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            let latest = try await store.backend.workout(id)
+            store.workout(id).set(latest)
+            dismiss()
+        } catch {
+            self.error = "Couldn’t load the latest workout. Your edits are still here."
+        }
+    }
+
     private func save() async {
         isSaving = true
         error = nil
         defer { isSaving = false }
-        var request = draft.request(at: .now)
+        var request = draft.request(at: .now, expectedVersion: version)
         // An untouched date goes back exactly as it came, whatever its precision.
         if draft.date == original.date, draft.dateIntent == original.dateIntent, let header {
             request.date = header.date
@@ -91,6 +115,10 @@ struct EditWorkoutPage: View {
             try await store.change { try await $0.update(id, request) }
             toaster.show("Workout updated")
             dismiss()
+        } catch let failure as APIError where failure.status == 409 {
+            // The server also uses 409 for historical 1RM conflicts. Keep its explanation.
+            conflict = true
+            error = failure.message
         } catch {
             self.error = error.message(or: "Couldn’t confirm the changes. Check the workout before saving again.")
         }

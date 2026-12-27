@@ -96,19 +96,15 @@ struct NewWorkoutPage: View {
     private func save() async {
         error = nil
         let source = session.draft?.source ?? .manual
-        // A retry must describe the same workout, so the clock stops first.
-        if source != .manual, session.draft?.clock?.isPaused == false {
-            session.edit { $0.clock?.togglePause(at: .now) }
-        }
         do {
-            try await session.save { request, _ in
+            try await session.save { request, submitted in
                 switch source {
                 case .chat(let conversation, let run):
                     guard let chat = app.account?.chat else { throw APIError.sessionExpired }
                     try await chat.log(request, conversation: conversation, run: run)
                     store.changed()
                 case .manual, .assistant:
-                    try await store.change { try await $0.create(request) }
+                    try await store.change { try await $0.create(request, saveKey: submitted.saveKey) }
                 }
             }
             toaster.show("Workout saved successfully")
@@ -118,7 +114,7 @@ struct NewWorkoutPage: View {
             switch source {
             case .chat where [404, 409].contains(failure.status):
                 error = "This Luna draft is no longer available. Open the latest draft from chat."
-            case .assistant where failure.status == 409:
+            case .assistant where failure.status == 409, .manual where failure.status == 409:
                 error = """
                     This draft has already been saved or removed. Your edits are still here. \
                     Check Workouts before discarding them.
@@ -127,10 +123,10 @@ struct NewWorkoutPage: View {
                 error = failure.message
             }
         } catch {
-            self.error = """
-                Couldn’t confirm the save. Your edits are still here. \
-                Check Workouts before saving again to avoid logging it twice.
-                """
+            let advice = source == .manual
+                ? "Saving again won’t log it twice."
+                : "Check Workouts before saving again."
+            self.error = "Couldn’t confirm the save. Your edits are still here. \(advice)"
         }
     }
 }

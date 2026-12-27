@@ -71,6 +71,7 @@ struct WorkoutDetail: Decodable, Equatable, Sendable {
         }
     }
 
+    var version: Int?
     let sets: [LoggedSet]
     var summary: Header?
     var dateIntent: DateIntent?

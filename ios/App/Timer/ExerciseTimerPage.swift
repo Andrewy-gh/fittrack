@@ -15,7 +15,12 @@ struct ExerciseTimerPage: View {
                 if let goal = store.target(for: store.exerciseID(named: exercise.name))?.summary {
                     Label("Goal: \(goal)", systemImage: "target").font(.subheadline).foregroundStyle(.faint).card(12)
                 }
-                TimerRail(draft: draft, exercise: exercise)
+                // Refresh the controls if the clock crosses the limit while this page stays open.
+                let now = Date.now
+                let deadline = draft.clock?.date(Double(maximumSeconds) + 0.01) ?? now
+                TimelineView(.explicit(deadline > now ? [now, deadline] : [now])) { context in
+                    TimerRail(draft: draft, exercise: exercise, now: context.date)
+                }
                 if let known = store.exerciseID(named: exercise.name) { RecentSets(id: known) }
             } else {
                 Placeholder(text: "This exercise is no longer in your workout.", action: "Back to workout") {
@@ -42,6 +47,7 @@ struct ExerciseTimerPage: View {
 private struct TimerRail: View {
     let draft: WorkoutDraft
     let exercise: WorkoutExercise
+    let now: Date
     @AppStorage("carryLeadIn") private var usesLeadIn = true
     @State private var editor: Editor?
     private let session = WorkoutSession.shared
@@ -71,6 +77,12 @@ private struct TimerRail: View {
         let next = draft.upcoming(for: exercise.id)
         VStack(alignment: .leading, spacing: 14) {
             header
+            if draft.exceedsTimeLimit(at: now) {
+                ErrorText("""
+                    This workout has been open for over seven days. Cancel any active set, \
+                    then pause and edit the time on the workout screen.
+                    """)
+            }
             VStack(alignment: .leading, spacing: 0) {
                 if exercise.sets.contains(where: { $0.timing != nil }) {
                     Text("Rest after").font(.caption).foregroundStyle(.faint)
@@ -233,7 +245,9 @@ private struct TimerRail: View {
                 }
                 .buttonStyle(.fit(.primary, large: true))
                 .disabled(!canStart)
-                if draft.clock?.isPaused == true { Text("Resume the workout to start a set.").caption() }
+                if draft.clock?.isPaused == true && !draft.exceedsTimeLimit(at: now) {
+                    Text("Resume the workout to start a set.").caption()
+                }
                 if next.effort.kind == .carry {
                     Button("5s lead-in \(usesLeadIn ? "on" : "off")") { usesLeadIn.toggle() }
                         .font(.subheadline).foregroundStyle(.faint)
@@ -272,7 +286,7 @@ private struct TimerRail: View {
 
     // MARK: Actions
 
-    private var canStart: Bool { draft.clock?.active == nil && draft.clock?.isPaused != true }
+    private var canStart: Bool { draft.canStart(at: now) }
 
     private func plannedSet(_ index: Int, _ effort: Effort) -> WorkoutDraft.Upcoming {
         .init(
@@ -301,7 +315,7 @@ private struct TimerRail: View {
                 detail: isActive ? "Change this set while its timer runs." : "Choose what to track. The timer records the work.",
                 effort: set.effort, action: isActive ? "Update set" : canStart ? "Start timer" : "Update set"
             ) { effort, _ in
-                if isActive || !canStart {
+                if isActive || !draft.canStart(at: .now) {
                     session.edit { update(&$0, set, effort) }
                 } else {
                     var next = set

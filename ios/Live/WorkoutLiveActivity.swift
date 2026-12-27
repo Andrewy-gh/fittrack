@@ -124,7 +124,7 @@ private struct TimerButtons: View {
                     .buttonStyle(.plain)
                 } else {
                     // Tapping anywhere else opens the app, where the set can be filled in.
-                    Text("Open to set reps").prominent(.white.opacity(0.12), .white)
+                    Text("Open FitTrack").prominent(.white.opacity(0.12), .white)
                 }
                 step(state.step)
             }

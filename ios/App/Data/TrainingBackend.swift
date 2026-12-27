@@ -4,7 +4,7 @@ import Foundation
 protocol TrainingBackend: Sendable {
     func workouts() async throws -> [WorkoutSummary]
     func workout(_ id: Int) async throws -> WorkoutDetail
-    func create(_ workout: WorkoutRequest) async throws
+    func create(_ workout: WorkoutRequest, saveKey: UUID?) async throws
     func update(_ id: Int, _ workout: WorkoutRequest) async throws
     func deleteWorkout(_ id: Int) async throws
     func latestNote() async throws -> NewWorkoutContext.Note?
@@ -31,8 +31,13 @@ struct RemoteBackend: TrainingBackend {
 
     func workouts() async throws -> [WorkoutSummary] { try await api.get("workouts") }
     func workout(_ id: Int) async throws -> WorkoutDetail { try await api.get("workouts/\(id)") }
-    func create(_ workout: WorkoutRequest) async throws { try await api.perform(.post, "workouts", body: workout) }
+    func create(_ workout: WorkoutRequest, saveKey: UUID?) async throws {
+        try await api.perform(.post, "workouts", body: workout, idempotencyKey: saveKey)
+    }
     func update(_ id: Int, _ workout: WorkoutRequest) async throws {
+        guard workout.expectedVersion != nil else {
+            throw APIError(status: 0, message: "Reload this workout before editing it. Its version is missing.")
+        }
         try await api.perform(.put, "workouts/\(id)", body: workout)
     }
     func deleteWorkout(_ id: Int) async throws { try await api.perform(.delete, "workouts/\(id)") }
@@ -113,7 +118,7 @@ actor GuestBackend: TrainingBackend {
 
     func workouts() -> [WorkoutSummary] { store.summaries }
     func workout(_ id: Int) throws -> WorkoutDetail { try found(store.detail(id)) }
-    func create(_ workout: WorkoutRequest) throws { try change { $0.save(workout, id: nil) } }
+    func create(_ workout: WorkoutRequest, saveKey: UUID?) throws { try change { $0.save(workout, id: nil) } }
     func update(_ id: Int, _ workout: WorkoutRequest) throws { try change { $0.save(workout, id: id) } }
     func deleteWorkout(_ id: Int) throws { try change { $0.deleteWorkout(id) } }
     func latestNote() -> NewWorkoutContext.Note? { store.latestNote }

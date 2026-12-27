@@ -118,12 +118,12 @@ extension AlertSettings {
         case .rest(let rest):
             let over = clock.date(rest.end + Double(rest.target))
             let next = draft.upcoming
-            let canStart = next?.effort.isComplete ?? false
             let detail = next.map { "Next: \($0.name) · \($0.label) · \($0.effort.summary)" }
             func add(_ kind: TimerAlert.Kind, _ date: Date, _ title: String, _ plain: String) {
                 alerts.append(TimerAlert(
                     kind: kind, token: clock.token, date: date, title: title,
-                    body: showsDetails ? detail ?? plain : plain, canStart: canStart
+                    body: showsDetails ? detail ?? plain : plain,
+                    canStart: draft.canStart(at: date) && next?.effort.isComplete == true
                 ))
             }
             // A heads-up that lands as the rest begins says nothing useful.

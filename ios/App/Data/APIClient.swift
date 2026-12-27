@@ -69,9 +69,10 @@ final class APIClient: Sendable {
     }
 
     func perform(
-        _ method: Method, _ path: String, query: [String: String] = [:], body: (some Encodable)? = String?.none
+        _ method: Method, _ path: String, query: [String: String] = [:], body: (some Encodable)? = String?.none,
+        idempotencyKey: UUID? = nil
     ) async throws {
-        _ = try await data(method, path, query: query, body: body.map(JSONEncoder().encode))
+        _ = try await data(method, path, query: query, body: body.map(JSONEncoder().encode), idempotencyKey: idempotencyKey)
     }
 
     /// Lines of a streamed response. Lines arrive as the server flushes them.
@@ -94,9 +95,12 @@ final class APIClient: Sendable {
         throw APIError.sessionExpired
     }
 
-    private func data(_ method: Method, _ path: String, query: [String: String], body: Data?) async throws -> Data {
+    private func data(
+        _ method: Method, _ path: String, query: [String: String], body: Data?, idempotencyKey: UUID? = nil
+    ) async throws -> Data {
         for attempt in 0..<2 {
-            let request = try await request(method, path, query: query, body: body, refreshing: attempt > 0)
+            var request = try await request(method, path, query: query, body: body, refreshing: attempt > 0)
+            request.setValue(idempotencyKey?.uuidString.lowercased(), forHTTPHeaderField: "Idempotency-Key")
             let (data, response) = try await session.data(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             if (200..<300).contains(status) { return data }
