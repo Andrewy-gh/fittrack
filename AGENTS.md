@@ -17,3 +17,4 @@ Changes to risky files automatically trigger a Fly practice deploy. Add the
 `practice-deploy` label for other changes that need one. Before merging, wait for
 `Require practice deploy` on the current head and resolve any failures.
 See [preview operations](docs/environment.md#preview-operations).
+Agents must get Andy's approval before bypassing failed required checks.

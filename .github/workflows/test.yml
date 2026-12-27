@@ -3,10 +3,6 @@ name: Test
 on:
   pull_request:
     branches: [main]
-    # Fly Deploy still runs this for every commit on main.
-    paths-ignore:
-      - "docs/**"
-      - "**/*.md"
   workflow_call:
 
 env:
@@ -19,11 +15,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  docs-only:
+    name: Check for docs-only changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      only: ${{ steps.paths.outputs.only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check paths changed by the PR merge commit
+        id: paths
+        run: |
+          status=0
+          git diff --quiet --no-renames HEAD^1 HEAD -- . ':(exclude,top)docs/**' ':(exclude,glob)**/*.md' || status=$?
+          case "$status" in
+            0) echo "only=true" >> "$GITHUB_OUTPUT" ;;
+            1) echo "only=false" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$status" ;;
+          esac
+
   # A skipped suite is not a passing release prerequisite.
   required-checks:
     name: Require all test suites
     if: ${{ always() }}
-    needs: [api-contract-freshness, backend-test, frontend-test, browser-test, browser-smoke]
+    needs: [docs-only, api-contract-freshness, backend-test, frontend-test, browser-test, browser-smoke]
     runs-on: ubuntu-latest
     steps:
       - name: Require successful results
@@ -33,9 +53,26 @@ jobs:
           FRONTEND: ${{ needs.frontend-test.result }}
           BROWSER: ${{ needs.browser-test.result }}
           SMOKE: ${{ needs.browser-smoke.result }}
-        run: test "$CONTRACT" = success && test "$BACKEND" = success && test "$FRONTEND" = success && test "$BROWSER" = success && test "$SMOKE" = success
+          DOCS_RESULT: ${{ needs.docs-only.result }}
+          DOCS_ONLY: ${{ needs.docs-only.outputs.only }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            test "$DOCS_RESULT" = success
+            if [[ "$DOCS_ONLY" == true ]]; then
+              test "$CONTRACT" = skipped && test "$BACKEND" = skipped && test "$FRONTEND" = skipped && test "$BROWSER" = skipped && test "$SMOKE" = skipped
+              echo "Docs-only PR. Heavy test jobs were skipped."
+              exit 0
+            fi
+            test "$DOCS_ONLY" = false
+          fi
+          test "$CONTRACT" = success && test "$BACKEND" = success && test "$FRONTEND" = success && test "$BROWSER" = success && test "$SMOKE" = success
 
   api-contract-freshness:
+    needs: docs-only
+    if: >-
+      !cancelled() &&
+      (github.event_name != 'pull_request' ||
+      (needs.docs-only.result == 'success' && needs.docs-only.outputs.only == 'false'))
     name: Verify Generated API Contract
     runs-on: ubuntu-latest
 
@@ -81,6 +118,11 @@ jobs:
         run: go test -count=1 ./internal/aichat -run '^TestSSEContract$'
 
   backend-test:
+    needs: docs-only
+    if: >-
+      !cancelled() &&
+      (github.event_name != 'pull_request' ||
+      (needs.docs-only.result == 'success' && needs.docs-only.outputs.only == 'false'))
     name: Run Backend Tests
     runs-on: ubuntu-latest
 
@@ -254,6 +296,11 @@ jobs:
           RECOMMENDATION_TEST_DATABASE_URL="$DATABASE_URL" go test ./internal/recommendation -run '^TestRecommendationPersistenceWithRLS$' -count=1
 
   frontend-test:
+    needs: docs-only
+    if: >-
+      !cancelled() &&
+      (github.event_name != 'pull_request' ||
+      (needs.docs-only.result == 'success' && needs.docs-only.outputs.only == 'false'))
     name: Run Frontend Tests
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -309,6 +356,11 @@ jobs:
         run: bun run test
 
   browser-test:
+    needs: docs-only
+    if: >-
+      !cancelled() &&
+      (github.event_name != 'pull_request' ||
+      (needs.docs-only.result == 'success' && needs.docs-only.outputs.only == 'false'))
     name: Run Browser Tests
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -382,6 +434,11 @@ jobs:
           retention-days: 7
 
   browser-smoke:
+    needs: docs-only
+    if: >-
+      !cancelled() &&
+      (github.event_name != 'pull_request' ||
+      (needs.docs-only.result == 'success' && needs.docs-only.outputs.only == 'false'))
     name: Run Cross-Browser Smoke Tests
     runs-on: ubuntu-latest
     timeout-minutes: 25

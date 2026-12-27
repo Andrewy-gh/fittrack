@@ -2,10 +2,6 @@ name: Authenticated E2E
 
 on:
   pull_request:
-    # Fly Deploy still runs this for every commit on main.
-    paths-ignore:
-      - "docs/**"
-      - "**/*.md"
   workflow_call:
 
 env:
@@ -18,18 +14,59 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  docs-only:
+    name: Check for docs-only changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      only: ${{ steps.paths.outputs.only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check paths changed by the PR merge commit
+        id: paths
+        run: |
+          status=0
+          git diff --quiet --no-renames HEAD^1 HEAD -- . ':(exclude,top)docs/**' ':(exclude,glob)**/*.md' || status=$?
+          case "$status" in
+            0) echo "only=true" >> "$GITHUB_OUTPUT" ;;
+            1) echo "only=false" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$status" ;;
+          esac
+
   required-check:
     name: Require authenticated E2E
     if: ${{ always() }}
-    needs: [authenticated-e2e]
+    needs: [docs-only, authenticated-e2e]
     runs-on: ubuntu-latest
     steps:
       - name: Require successful result
         env:
           RESULT: ${{ needs.authenticated-e2e.result }}
-        run: test "$RESULT" = success
+          DOCS_RESULT: ${{ needs.docs-only.result }}
+          DOCS_ONLY: ${{ needs.docs-only.outputs.only }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            test "$DOCS_RESULT" = success
+            if [[ "$DOCS_ONLY" == true ]]; then
+              test "$RESULT" = skipped
+              echo "Docs-only PR. Heavy test jobs were skipped."
+              exit 0
+            fi
+            test "$DOCS_ONLY" = false
+          fi
+          test "$RESULT" = success
 
   authenticated-e2e:
+    needs: docs-only
+    if: >-
+      !cancelled() &&
+      (github.event_name != 'pull_request' ||
+      (needs.docs-only.result == 'success' && needs.docs-only.outputs.only == 'false'))
     name: Run Required Authenticated E2E
     runs-on: ubuntu-latest
     timeout-minutes: 25
