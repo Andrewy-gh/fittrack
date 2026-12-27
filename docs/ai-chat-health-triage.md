@@ -1,21 +1,21 @@
 # AI Chat Health Triage
 
-Use this read-only runbook with a lookback such as `15m` or `1h`. Grafana Cloud Metrics (Mimir) is the metrics source of truth. Keep credentials only in the existing `MIMIR_ADDRESS`, `MIMIR_API_USER`, and `MIMIR_API_KEY` environment variables; never paste or print them. See the [dashboard](../ops/grafana-cloud/ai-chat-observability-dashboard.json) for rate queries, [AI Chat Alerting Runbook](ai-chat-alerting-runbook.md) for access details, and [Production Triage](production-triage.md) for fuller Fly guidance.
+Use this read-only runbook with a lookback such as `15m` or `1h`. Grafana Cloud Metrics (Mimir) is the metrics source of truth. Keep credentials only in the existing `MIMIR_ADDRESS`, `MIMIR_QUERY_URL`, `MIMIR_API_USER`, and `MIMIR_METRICS_READ_API_KEY` environment variables; never paste or print them. See the [dashboard](../ops/grafana-cloud/ai-chat-observability-dashboard.json) for rate queries, [AI Chat Alerting Runbook](ai-chat-alerting-runbook.md) for access details, and [Production Triage](production-triage.md) for fuller Fly guidance.
 
 This is symptom triage, not full root-cause attribution: without traces or request correlation, do not claim that correlated client, HTTP, deploy, or runtime evidence proves a cause.
 
 ## Collect evidence
 
-Set the requested lookback in `WINDOW` (for example, `15m`) in your shell without recording its environment. Set `MIMIR_QUERY_URL` to `${MIMIR_ADDRESS}/prometheus/api/v1/query` as described in the alerting runbook. The following queries and commands are read-only.
+Set the requested lookback in `WINDOW` (for example, `15m`) in your shell without recording its environment. The operations config described in the [alerting runbook](ai-chat-alerting-runbook.md#required-access) supplies `MIMIR_QUERY_URL`. The following queries and commands are read-only.
 
 Query scrape health, client outcomes, and server HTTP failures. Save the command/query and summarize what its result showed; do not include credentials in the report.
 
 ```sh
-curl --fail --silent --show-error -u "${MIMIR_API_USER}:${MIMIR_API_KEY}" --get "${MIMIR_QUERY_URL}" --data-urlencode 'query=up'
+curl --fail --silent --show-error -u "${MIMIR_API_USER}:${MIMIR_METRICS_READ_API_KEY}" --get "${MIMIR_QUERY_URL}" --data-urlencode 'query=up'
 
-curl --fail --silent --show-error -u "${MIMIR_API_USER}:${MIMIR_API_KEY}" --get "${MIMIR_QUERY_URL}" --data-urlencode "query=sum by (category, outcome, stage, cohort) (increase(ai_chat_client_outcomes_total[${WINDOW}]))"
+curl --fail --silent --show-error -u "${MIMIR_API_USER}:${MIMIR_METRICS_READ_API_KEY}" --get "${MIMIR_QUERY_URL}" --data-urlencode "query=sum by (category, outcome, stage, cohort) (increase(ai_chat_client_outcomes_total[${WINDOW}]))"
 
-curl --fail --silent --show-error -u "${MIMIR_API_USER}:${MIMIR_API_KEY}" --get "${MIMIR_QUERY_URL}" --data-urlencode "query=sum by (path, status) (increase(http_requests_total{status=~\"5..\"}[${WINDOW}]))"
+curl --fail --silent --show-error -u "${MIMIR_API_USER}:${MIMIR_METRICS_READ_API_KEY}" --get "${MIMIR_QUERY_URL}" --data-urlencode "query=sum by (path, status) (increase(http_requests_total{status=~\"5..\"}[${WINDOW}]))"
 ```
 
 `http_requests_total{method,path,status}` and `http_request_duration_seconds{method,path,status}` are the server HTTP metrics implemented today. Use the `path` label to distinguish AI chat routes; do not invent route-specific metric names. Interpret an absent client series carefully: it can mean no traffic, a scrape problem, or missing instrumentation. The outcome taxonomy is:
