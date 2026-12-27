@@ -201,6 +201,23 @@ test("the worker precaches a bounded shell and caches split assets on first use"
   }
   document.defaultView.close();
 
+  // A first visit can create a draft without populating the runtime cache.
+  const shellModules = new Set(
+    [...precached].map((path) => path.replace(/-[\w-]{8}\.js$/, "")),
+  );
+  for (const name of [
+    "new",
+    "new-workout-page",
+    "date-picker",
+    "notes-textarea",
+    "workout-focus-combobox",
+  ]) {
+    assert.ok(
+      shellModules.has("assets/" + name),
+      "Missing offline workout module " + name,
+    );
+  }
+
   let scriptBytes = 0;
   for (const name of await readdir(resolve(buildDirectory, "assets"))) {
     if (!/\.(js|css)$/.test(name)) continue;
@@ -225,7 +242,8 @@ test("the worker precaches a bounded shell and caches split assets on first use"
   }
   // Offline demonstrations additionally need the exercise detail charts and player.
   const demos = [...precached].some((path) => path.endsWith(".eae"));
-  const budget = (demos ? 1.5 : 1) * 1024 * 1024;
+  // The default shell with draft recovery uses about 1,137 KiB of JS.
+  const budget = (demos ? 1536 : 1152) * 1024;
   assert.ok(
     scriptBytes <= budget,
     `Precached ${scriptBytes} JS bytes, budget ${budget}`,
