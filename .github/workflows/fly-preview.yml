@@ -3,46 +3,28 @@ on:
   pull_request:
     types: [opened, reopened, synchronize, labeled, unlabeled, closed]
 
+# Read the PR after entering the shared queue, so delayed events use current state.
+# Unrelated label events never compete for a slot.
+concurrency:
+  group: ${{ (github.event.label == null || github.event.label.name == 'practice-deploy') && 'fittrack-preview-shared-database' || format('fittrack-preview-ignored-{0}', github.run_id) }}
+  cancel-in-progress: false
+  queue: max
+
 permissions:
   contents: read
   pull-requests: read
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-  # Set these to your Fly.io organization and preferred region.
-  # Fly no longer accepts Newark for new review apps. Keep existing production machines in place.
-  FLY_REGION: ${{ vars.FLY_REGION != 'ewr' && vars.FLY_REGION || 'iad' }}
-  PREVIEW_APP: fittrack-pr-${{ github.event.number }}
-  PREVIEW_TAG: ${{ github.event.pull_request.head.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-  FLY_ORG: ${{ vars.FLY_ORG }}
 
 jobs:
-  review_app:
-    # Keep secrets off forks and Dependabot PRs, including labels added by a maintainer.
-    if: >-
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.login != 'dependabot[bot]' &&
-      github.actor != 'dependabot[bot]' &&
-      (github.event.action == 'closed' ||
-      ((github.event.action == 'labeled' || github.event.action == 'unlabeled') &&
-      github.event.label.name == 'practice-deploy') ||
-      ((github.event.action == 'opened' || github.event.action == 'reopened' ||
-      github.event.action == 'synchronize') &&
-      contains(github.event.pull_request.labels.*.name, 'practice-deploy')))
+  plan:
+    if: github.event.label == null || github.event.label.name == 'practice-deploy'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    # Every PR uses the same database; do not migrate underneath another deploy.
-    concurrency:
-      group: fittrack-preview-shared-database
-      cancel-in-progress: false
-      queue: max
-
-    environment:
-      name: review
-      url: ${{ steps.deploy.outputs.url }}
+    outputs:
+      operation: ${{ steps.request.outputs.operation }}
     steps:
-      - name: Check current preview request
+      - name: Decide whether the PR needs a practice deploy
         id: request
         env:
           GH_TOKEN: ${{ github.token }}
@@ -50,24 +32,81 @@ jobs:
           PR: ${{ github.event.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          # A queued event can be stale after a push, label change, or reopen.
-          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")
-          if [[ "$EVENT" == closed || "$EVENT" == unlabeled ]]; then
-            if jq -e '.state == "closed" or all(.labels[]; .name != "practice-deploy")' <<< "$pr" >/dev/null; then
-              echo "operation=remove" >> "$GITHUB_OUTPUT"
-            fi
-          elif jq -e --arg head "$HEAD_SHA" '
-            .state == "open" and .head.sha == $head and any(.labels[]; .name == "practice-deploy")
-          ' <<< "$pr" >/dev/null; then
-            echo "operation=deploy" >> "$GITHUB_OUTPUT"
+          endpoint="repos/$GITHUB_REPOSITORY/pulls/$PR"
+          pr=$(gh api "$endpoint")
+
+          if jq -e '.state == "closed"' <<< "$pr" >/dev/null; then
+            echo "operation=remove" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$EVENT" == closed ]] || ! jq -e --arg head "$HEAD_SHA" '.head.sha == $head' <<< "$pr" >/dev/null; then
+            echo "::error::This event was superseded by a reopen or a new PR head."
+            exit 1
           fi
 
+          if jq -e 'any(.labels[]; .name == "practice-deploy")' <<< "$pr" >/dev/null; then
+            echo "The practice-deploy label requests a preview."
+            echo "operation=deploy" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Both sides of a rename count. Check the complete PR, not just the pushed commit.
+          risky_paths='^(server/(migrations|cmd/api|internal/(app|config|health))/|Dockerfile$|[.]dockerignore$|fly[.]toml$|[.]github/workflows/fly-(deploy|preview)[.]yml$)'
+          excluded_paths='(^|/)(docs|tests?|testdata)/|[.](md|mdx|rst)$|_test[.]go$'
+          diff=$(gh api --paginate --slurp "$endpoint/files?per_page=100" |
+            jq -c --arg risky "$risky_paths" --arg excluded "$excluded_paths" '
+              add | {
+                count: length,
+                needs_preview: any(.[]; any(.filename, .previous_filename // empty;
+                  test($risky) and (test($excluded) | not)))
+              }
+            ')
+          current=$(gh api "$endpoint")
+          if ! jq -e --argjson before "$pr" --argjson diff "$diff" '
+            .state == "open" and .head.sha == $before.head.sha and .base.sha == $before.base.sha
+            and .changed_files == $diff.count
+          ' <<< "$current" >/dev/null; then
+            echo "::error::Could not verify the full PR diff. Retry on the current PR head."
+            exit 1
+          fi
+
+          if jq -e '.needs_preview' <<< "$diff" >/dev/null ||
+            jq -e 'any(.labels[]; .name == "practice-deploy")' <<< "$current" >/dev/null; then
+            echo "The PR requests a preview through risky files or the practice-deploy label."
+            echo "operation=deploy" >> "$GITHUB_OUTPUT"
+          elif [[ "$EVENT" == opened ]]; then
+            echo "operation=none" >> "$GITHUB_OUTPUT"
+          else
+            echo "operation=remove" >> "$GITHUB_OUTPUT"
+          fi
+
+  review_app:
+    needs: plan
+    # Keep secrets off forks and Dependabot PRs, including labels added by a maintainer.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.actor != 'dependabot[bot]' &&
+      (needs.plan.outputs.operation == 'deploy' || needs.plan.outputs.operation == 'remove')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: review
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      # Fly no longer accepts Newark for new review apps.
+      FLY_REGION: ${{ vars.FLY_REGION != 'ewr' && vars.FLY_REGION || 'iad' }}
+      PREVIEW_APP: fittrack-pr-${{ github.event.number }}
+      PREVIEW_TAG: ${{ github.event.pull_request.head.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+      FLY_ORG: ${{ vars.FLY_ORG }}
+    steps:
       - name: Get code
-        if: steps.request.outputs.operation == 'deploy'
+        if: needs.plan.outputs.operation == 'deploy'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go
-        if: steps.request.outputs.operation == 'deploy'
+        if: needs.plan.outputs.operation == 'deploy'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27.5"
@@ -75,18 +114,18 @@ jobs:
           cache: false
 
       - name: Cache Go tools
-        if: steps.request.outputs.operation == 'deploy'
+        if: needs.plan.outputs.operation == 'deploy'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/bin
           key: ${{ runner.os }}-go-tools-goose-${{ hashFiles('scripts/ensure-goose.sh') }}
 
       - name: Install and verify Goose
-        if: steps.request.outputs.operation == 'deploy'
+        if: needs.plan.outputs.operation == 'deploy'
         run: bash scripts/ensure-goose.sh
 
       - name: Run database migrations for preview
-        if: steps.request.outputs.operation == 'deploy'
+        if: needs.plan.outputs.operation == 'deploy'
         env:
           MIGRATION_URL: ${{ secrets.PREVIEW_MIGRATION_DATABASE_URL }}
           RUNTIME_URL: ${{ secrets.PREVIEW_DATABASE_URL }}
@@ -130,7 +169,7 @@ jobs:
           PY
 
       - name: Set client environment variables
-        if: steps.request.outputs.operation == 'deploy'
+        if: needs.plan.outputs.operation == 'deploy'
         env:
           PROJECT_ID: ${{ secrets.VITE_PROJECT_ID }}
           PUBLISHABLE_CLIENT_KEY: ${{ secrets.VITE_PUBLISHABLE_CLIENT_KEY }}
@@ -138,7 +177,7 @@ jobs:
           printf 'VITE_PROJECT_ID=%s\nVITE_PUBLISHABLE_CLIENT_KEY=%s\n' "$PROJECT_ID" "$PUBLISHABLE_CLIENT_KEY" > client/.env
 
       - name: Deploy PR app to Fly.io
-        if: steps.request.outputs.operation == 'deploy'
+        if: needs.plan.outputs.operation == 'deploy'
         id: deploy
         timeout-minutes: 10
         uses: superfly/fly-pr-review-apps@5d9f067254bebd0aaa77d908d6337b63f4d4f019 # 1.6.0
@@ -157,7 +196,7 @@ jobs:
             METRICS_PASSWORD=${{ secrets.PREVIEW_METRICS_PASSWORD }}
 
       - name: Remove preview and verify removal
-        if: steps.request.outputs.operation == 'remove'
+        if: needs.plan.outputs.operation == 'remove'
         run: |
           url="https://api.machines.dev/v1/apps/$PREVIEW_APP"
           code=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -X DELETE \
@@ -183,7 +222,7 @@ jobs:
           exit 1
 
       - name: Verify preview region and image
-        if: steps.request.outputs.operation == 'deploy'
+        if: needs.plan.outputs.operation == 'deploy'
         shell: bash
         run: |
           echo "Checking $PREVIEW_APP in $FLY_REGION for image $PREVIEW_TAG"
@@ -194,7 +233,7 @@ jobs:
             ' || { echo "::error::Could not verify every preview machine uses the expected region and image"; exit 1; }
 
       - name: Verify deployed database readiness
-        if: steps.request.outputs.operation == 'deploy'
+        if: needs.plan.outputs.operation == 'deploy'
         run: |
           url="https://$PREVIEW_APP.fly.dev/ready"
           for attempt in $(seq 1 24); do
@@ -208,3 +247,36 @@ jobs:
           done
           echo "Preview failed its deployed database readiness check" >&2
           exit 1
+
+  require_practice_deploy:
+    # A skipped job can satisfy a required check. Give ignored label events a different check name.
+    name: ${{ (github.event.label == null || github.event.label.name == 'practice-deploy') && 'Require practice deploy' || 'Ignore unrelated preview label event' }}
+    if: always() && (github.event.label == null || github.event.label.name == 'practice-deploy')
+    needs: [plan, review_app]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Report practice deploy result
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          OPERATION: ${{ needs.plan.outputs.operation }}
+          PREVIEW_RESULT: ${{ needs.review_app.result }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          if [[ "$PLAN_RESULT" != success ]]; then
+            echo "::error::Could not determine whether a practice deploy is required ($PLAN_RESULT)."
+            exit 1
+          fi
+          if [[ "$OPERATION" == none || "$OPERATION" == remove ]]; then
+            echo "No practice deploy needed."
+          elif [[ "$OPERATION" == deploy && "$PREVIEW_RESULT" == success ]]; then
+            echo "The required practice deploy passed."
+          else
+            if [[ "$HEAD_REPO" != "$GITHUB_REPOSITORY" || "$AUTHOR" == 'dependabot[bot]' || "$GITHUB_ACTOR" == 'dependabot[bot]' ]]; then
+              echo "::error::A practice deploy is required, but fork and Dependabot runs cannot use preview secrets. A maintainer can test the change on a trusted branch."
+            else
+              echo "::error::The required practice deploy did not pass ($PREVIEW_RESULT)."
+            fi
+            exit 1
+          fi

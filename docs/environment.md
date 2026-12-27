@@ -165,12 +165,15 @@ configure the runtime login/password separately; do not use its credential for G
 
 ### Preview operations
 
-Add the `practice-deploy` label to request a Fly preview on a same-repository PR.
-Use it for changes to database migrations, Dockerfile, fly.toml, deploy or preview
-workflows, server startup or shutdown, health checks, required environment
-settings, or runtime versions (Go, Bun, or the base image). Fork and Dependabot
-PRs are excluded. Pushes update the preview while the label is present. Before
-merging a labeled PR, wait for the current head's deploy and fix any failures.
+The preview workflow checks the full PR diff for risky files, including both
+paths of a rename. It also accepts the `practice-deploy` label for other changes
+that need a rehearsal. Pushes update the preview while either trigger applies.
+Wait for `Require practice deploy` before merging. It passes when no deploy is
+needed or the preview deploy and verification succeed.
+
+Fork and Dependabot runs cannot use preview secrets. If either trigger applies,
+the check fails visibly. A maintainer can run a practice deploy from a trusted
+same-repository PR carrying the proposed change.
 
 All preview apps reuse this one database. Deploying or removing an app never resets it.
 Deployments are serialized across PRs, but existing apps continue serving while a
@@ -189,11 +192,11 @@ production's primary region. The workflow checks every machine against the PR
 head/run/attempt image tag and region, then requires `/ready` to report `healthy`
 with database `ok`. A healthy older image alone is not evidence of deployment.
 
-Removing `practice-deploy` or closing the PR removes `fittrack-pr-<number>` and
-verifies the app is gone. Cleanup also succeeds when the app is already absent.
+Closing the PR or clearing both preview triggers removes `fittrack-pr-<number>`
+and verifies the app is gone. Cleanup succeeds when the app is already absent.
 Closing an unlabeled PR still cleans up a preview created under the old workflow.
-If cleanup fails, confirm the PR is still closed or unlabeled and check Fly for
-that exact app before retrying.
+If cleanup fails, check the current PR state and Fly for that exact app before
+retrying.
 
 Fly preview apps set these runtime vars on the server:
 

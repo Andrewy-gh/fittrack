@@ -13,9 +13,7 @@ For environment, deployment or credential work, consult `~/.config/fittrack/oper
 
 ## Shipping FitTrack
 
-Add the `practice-deploy` label before merging changes to database migrations,
-Dockerfile, fly.toml, deploy or preview workflows, server startup or shutdown,
-health checks, required environment settings, or runtime versions (Go, Bun, or
-the base image). Other PRs don't need a Fly preview. For labeled PRs, wait for
-`Deploy Review App / review_app` on the current head and fix deployment failures
-before merging. See [preview operations](docs/environment.md#preview-operations).
+Changes to risky files automatically trigger a Fly practice deploy. Add the
+`practice-deploy` label for other changes that need one. Before merging, wait for
+`Require practice deploy` on the current head and resolve any failures.
+See [preview operations](docs/environment.md#preview-operations).
