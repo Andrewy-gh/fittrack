@@ -182,14 +182,22 @@ private struct ResumeBar: View {
 
     var body: some View {
         Button { router.openTimer() } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "clock").foregroundStyle(.brandText)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(draft.title).font(.subheadline.weight(.semibold)).foregroundStyle(.ink).lineLimit(1)
-                    status.font(.caption).foregroundStyle(.faint).lineLimit(1)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    Image(systemName: "clock").foregroundStyle(.brandText)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(draft.title).font(.subheadline.weight(.semibold)).foregroundStyle(.ink)
+                        status.font(.caption).foregroundStyle(.faint)
+                    }
+                    Spacer(minLength: 0)
+                    resume
                 }
-                Spacer(minLength: 0)
-                Text("Resume").font(.subheadline.weight(.semibold)).foregroundStyle(.brandText)
+                VStack(alignment: .leading, spacing: 2) {
+                    resume.accessibilityLabel("Resume \(draft.title)")
+                    status.font(.caption).foregroundStyle(.faint)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 6)
             }
             .padding(.horizontal, 14)
             .frame(minHeight: 54)
@@ -198,6 +206,10 @@ private struct ResumeBar: View {
             .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
         }
         .buttonStyle(.row)
+    }
+
+    private var resume: some View {
+        Text("Resume").font(.subheadline.weight(.semibold)).foregroundStyle(.brandText)
     }
 
     @ViewBuilder private var status: some View {

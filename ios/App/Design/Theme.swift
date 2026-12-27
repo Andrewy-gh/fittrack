@@ -63,7 +63,7 @@ struct FitButtonStyle: ButtonStyle {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         configuration.label
             .font((large ? Font.body : .subheadline).weight(.medium))
-            .lineLimit(1)
+            .lineLimit(nil)
             .foregroundStyle(foreground)
             .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: large ? 48 : 38)
             .padding(.horizontal, large ? 22 : 14)
