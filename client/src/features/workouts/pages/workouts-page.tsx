@@ -198,7 +198,7 @@ export function WorkoutsPage({
               >
                 <SelectTrigger
                   id="focus-area-compact"
-                  className="h-auto min-h-9 max-w-full *:data-[slot=select-value]:line-clamp-none *:data-[slot=select-value]:whitespace-normal *:data-[slot=select-value]:wrap-anywhere"
+                  className="min-h-9 max-w-full py-1.5 data-[size=default]:h-auto *:data-[slot=select-value]:line-clamp-2! *:data-[slot=select-value]:whitespace-normal *:data-[slot=select-value]:wrap-anywhere"
                 >
                   <SelectValue placeholder="Select focus area" />
                 </SelectTrigger>

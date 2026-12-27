@@ -256,6 +256,21 @@ test.describe("workout history reflow", () => {
           page.getByText("History audit workout 9010"),
         ).toBeVisible();
 
+        if (rootSize === 32) {
+          await page.goto(`/workouts?exactFocus=${maxFocus}`);
+          const filter = page.getByRole("combobox", { name: "Focus Area" });
+          const label = filter.getByText(maxFocus, { exact: true });
+          await expect(label).toBeVisible();
+          const controlBox = await filter.boundingBox();
+          const labelBox = await label.boundingBox();
+          if (!controlBox || !labelBox) throw new Error("Missing focus filter");
+          expect.soft(labelBox.y).toBeGreaterThanOrEqual(controlBox.y);
+          expect
+            .soft(labelBox.y + labelBox.height)
+            .toBeLessThanOrEqual(controlBox.y + controlBox.height);
+          await expectNoPageOverflow(page);
+        }
+
         await page.evaluate(() => {
           localStorage.setItem(
             "workout-entry-form-data",
