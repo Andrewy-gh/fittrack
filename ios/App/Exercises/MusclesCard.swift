@@ -12,7 +12,7 @@ struct MusclesCard: View {
     @Environment(AppModel.self) private var app
     @Environment(TrainingStore.self) private var store
     @State private var editing = false
-    @State private var saving = false
+    private var saving: Bool { store.savingMuscles.contains(exercise.id) }
     @State private var failed = false
     @AccessibilityFocusState private var editFocused: Bool
 
@@ -66,19 +66,20 @@ struct MusclesCard: View {
     }
 
     private func save(_ body: ExerciseMuscles) {
-        guard !saving else { return }
-        saving = true
+        guard store.savingMuscles.insert(exercise.id).inserted else { return }
         failed = false
         Task {
+            defer { store.savingMuscles.remove(exercise.id) }
             do {
                 guard let api = app.account?.api else { throw APIError.sessionExpired }
                 try await api.perform(.put, "exercises/\(exercise.id)/muscles", body: body)
                 let resource = store.exercise(exercise.id)
                 if var detail = resource.value {
                     detail.exercise.muscles = body.canSave ? body : nil
+                    // The PUT acknowledges both lists. Cancel older loads and let
+                    // the normal cache lifetime govern the next read.
                     resource.set(detail)
                 }
-                saving = false
                 if editing {
                     editing = false
                 } else {
@@ -87,9 +88,7 @@ struct MusclesCard: View {
                     result.accessibilitySpeechAnnouncementPriority = .high
                     AccessibilityNotification.Announcement(result).post()
                 }
-                await resource.load(force: true)
             } catch {
-                saving = false
                 failed = true
                 AccessibilityNotification.Announcement(saveError).post()
             }

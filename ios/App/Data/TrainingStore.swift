@@ -65,6 +65,9 @@ final class TrainingStore {
     /// Changes whenever saved training does. Screens reload when they see it move.
     private(set) var revision = 0
 
+    // A reset can outlive its card when the user navigates away.
+    var savingMuscles: Set<Int> = []
+
     @ObservationIgnored private var workoutDetails: [Int: Resource<WorkoutDetail>] = [:]
     @ObservationIgnored private var exerciseDetails: [Int: Resource<ExerciseDetail>] = [:]
     @ObservationIgnored private var metrics: [Int: Resource<[MetricsHistory.Point]>] = [:]
