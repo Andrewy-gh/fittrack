@@ -290,6 +290,7 @@ jobs:
         if: needs.plan.outputs.operation == 'deploy' || needs.plan.outputs.operation == 'verify'
         env:
           OPERATION: ${{ needs.plan.outputs.operation }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         shell: bash
         run: |
           # Unrelated label events verify an existing preview without deploying again.
@@ -298,13 +299,24 @@ jobs:
             tag_pattern="$PREVIEW_REVISION-[0-9]+-[0-9]+"
           fi
           echo "Checking $PREVIEW_APP in $FLY_REGION for image tag $tag_pattern"
-          curl -fsS --retry 2 --max-time 10 -H "Authorization: Bearer $FLY_API_TOKEN" \
+          prefix="registry.fly.io/$PREVIEW_APP:"
+          if image=$(curl -fsS --retry 2 --max-time 10 -H "Authorization: Bearer $FLY_API_TOKEN" \
             "https://api.machines.dev/v1/apps/$PREVIEW_APP/machines" |
-            jq -e --arg region "$FLY_REGION" --arg prefix "registry.fly.io/$PREVIEW_APP:" --arg tag "$tag_pattern" '
-              length > 0 and ([.[].config.image] | unique | length == 1)
-              and all(.[]; .region == $region and (.config.image |
-                startswith($prefix) and (ltrimstr($prefix) | test("^" + $tag + "$"))))
-            ' || { echo "::error::Could not verify every preview machine uses the expected region and image"; exit 1; }
+            jq -er --arg region "$FLY_REGION" '
+              select(length > 0 and all(.[]; .region == $region))
+              | [.[].config.image] | unique | select(length == 1) | .[0]'); then
+            tag=${image#"$prefix"}
+            if [[ "$image" == "$prefix"* && "$tag" =~ ^${tag_pattern}$ ]]; then
+              exit 0
+            fi
+            if [[ "$OPERATION" == verify && "$image" == "$prefix"* &&
+              "$tag" =~ ^${HEAD_SHA}-[0-9a-f]{40}-[0-9]+-[0-9]+$ ]]; then
+              echo "::error::The preview was built against a different base revision. Update the PR branch with the latest base to trigger a fresh preview deploy."
+              exit 1
+            fi
+          fi
+          echo "::error::Could not verify every preview machine uses the expected region and image"
+          exit 1
 
       - name: Verify deployed database readiness
         if: needs.plan.outputs.operation == 'deploy' || needs.plan.outputs.operation == 'verify'
