@@ -59,7 +59,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             test "$DOCS_RESULT" = success
             if [[ "$DOCS_ONLY" == true ]]; then
-              test "$CONTRACT" = skipped && test "$BACKEND" = skipped && test "$FRONTEND" = skipped && test "$BROWSER" = skipped && test "$SMOKE" = skipped
+              test "$CONTRACT" = skipped && test "$BACKEND" = skipped && test "$FRONTEND" = skipped && test "$BROWSER" = skipped && test "$SMOKE" = skipped || exit 1
               echo "Docs-only PR. Heavy test jobs were skipped."
               exit 0
             fi
