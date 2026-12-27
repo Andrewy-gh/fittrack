@@ -142,9 +142,10 @@ struct ExerciseDetail: Decodable, Equatable, Sendable {
         var historicalUpdatedAt: Date?
         var historicalWorkoutID: Int?
         var catalog: CatalogEntry?
+        var muscles: ExerciseMuscles?
 
         enum CodingKeys: String, CodingKey {
-            case id, name, catalog
+            case id, name, catalog, muscles
             case bestE1RM = "best_e1rm"
             case historical1RM = "historical_1rm"
             case historicalUpdatedAt = "historical_1rm_updated_at"
@@ -152,7 +153,7 @@ struct ExerciseDetail: Decodable, Equatable, Sendable {
         }
     }
 
-    let exercise: Info
+    var exercise: Info
     let sets: [LoggedSet]
 }
 
