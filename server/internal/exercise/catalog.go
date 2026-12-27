@@ -82,20 +82,23 @@ func (h *ExerciseHandler) UpdateCatalog(w http.ResponseWriter, r *http.Request) 
 		response.InvalidRequestJSON(w, r, h.logger, "catalog_id is required; use an empty string to clear", err)
 		return
 	}
-	if err := h.exerciseService.UpdateCatalog(r.Context(), id, *req.CatalogID); err != nil {
-		var unauthorized *apperrors.Unauthorized
-		var notFound *apperrors.NotFound
-		switch {
-		case errors.As(err, &unauthorized):
-			response.ErrorJSON(w, r, h.logger, http.StatusUnauthorized, "unauthorized", nil)
-		case errors.As(err, &notFound):
-			response.ErrorJSON(w, r, h.logger, http.StatusNotFound, "exercise not found", nil)
-		case errors.Is(err, errInvalidCatalog):
-			response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, err.Error(), nil)
-		default:
-			response.ErrorJSON(w, r, h.logger, http.StatusInternalServerError, "failed to update classification", err)
-		}
-		return
+	h.finishUpdate(w, r, h.exerciseService.UpdateCatalog(r.Context(), id, *req.CatalogID), errInvalidCatalog, "failed to update classification")
+}
+
+// finishUpdate answers 204, or maps the error from a classification or muscle update.
+func (h *ExerciseHandler) finishUpdate(w http.ResponseWriter, r *http.Request, err, invalid error, failure string) {
+	var unauthorized *apperrors.Unauthorized
+	var notFound *apperrors.NotFound
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.As(err, &unauthorized):
+		response.ErrorJSON(w, r, h.logger, http.StatusUnauthorized, "unauthorized", nil)
+	case errors.As(err, &notFound):
+		response.ErrorJSON(w, r, h.logger, http.StatusNotFound, "exercise not found", nil)
+	case errors.Is(err, invalid):
+		response.ErrorJSON(w, r, h.logger, http.StatusBadRequest, err.Error(), nil)
+	default:
+		response.ErrorJSON(w, r, h.logger, http.StatusInternalServerError, failure, err)
 	}
-	w.WriteHeader(http.StatusNoContent)
 }

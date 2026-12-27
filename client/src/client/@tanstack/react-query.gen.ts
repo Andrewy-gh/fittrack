@@ -53,6 +53,7 @@ import {
   postWorkoutsFocusValuesRename,
   putAssistantsByIdPermissions,
   putExercisesByIdCatalog,
+  putExercisesByIdMuscles,
   putExerciseTargetsById,
   putTrainingProfile,
   putWorkoutsById,
@@ -189,6 +190,8 @@ import type {
   PutAssistantsByIdPermissionsError,
   PutExercisesByIdCatalogData,
   PutExercisesByIdCatalogError,
+  PutExercisesByIdMusclesData,
+  PutExercisesByIdMusclesError,
   PutExerciseTargetsByIdData,
   PutExerciseTargetsByIdError,
   PutExerciseTargetsByIdResponse,
@@ -1269,6 +1272,35 @@ export const getExercisesByIdMetricsHistoryQueryOptions = (
     },
     queryKey: getExercisesByIdMetricsHistoryQueryKey(options),
   });
+
+/**
+ * Choose the muscles an exercise works, or remove that choice
+ *
+ * The choice replaces the catalog entry's muscles for this exercise. Two empty lists remove it. The catalog link, name and history are preserved.
+ */
+export const putExercisesByIdMusclesMutation = (
+  options?: Partial<Options<PutExercisesByIdMusclesData>>,
+): UseMutationOptions<
+  unknown,
+  PutExercisesByIdMusclesError,
+  Options<PutExercisesByIdMusclesData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    unknown,
+    PutExercisesByIdMusclesError,
+    Options<PutExercisesByIdMusclesData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await putExercisesByIdMuscles({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      });
+      return data;
+    },
+  };
+  return mutationOptions;
+};
 
 export const getExercisesByIdRecentSetsQueryKey = (
   options: Options<GetExercisesByIdRecentSetsData>,

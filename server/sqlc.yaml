@@ -22,3 +22,9 @@ sql:
             go_type:
               type: "int32"
               pointer: true
+          # The exercise list and create routes return this row as JSON but do not load
+          # these columns. The detail route returns them as "muscles".
+          - column: "exercise.primary_muscles"
+            go_struct_tag: 'json:"-"'
+          - column: "exercise.secondary_muscles"
+            go_struct_tag: 'json:"-"'

@@ -71,10 +71,6 @@ export function ExerciseClassification({
           <div className="text-sm space-y-1">
             <p>{catalog.name}</p>
             <p>Equipment: {catalog.equipment}</p>
-            <p>Primary: {catalog.primaryMuscles.join(", ")}</p>
-            <p>
-              Secondary: {catalog.secondaryMuscles.join(", ") || "None listed"}
-            </p>
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">Unclassified</p>

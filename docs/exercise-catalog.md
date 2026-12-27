@@ -14,6 +14,19 @@ at the pinned commit, under the retained
   reviewed roles in [`muscle_contributions.go`](../server/internal/workout/muscle_contributions.go)
   are separate and deliberately incomplete. Do not fill them in from catalog labels.
 
+## Muscles on an exercise
+
+An exercise stores only its catalog ID, so a corrected entry reaches every matched
+exercise when the server deploys. No data sync runs.
+
+Users can choose their own primary and secondary muscles on the exercise page. That
+choice is saved on the exercise and replaces the entry's muscles until they reset it,
+so later corrections to the entry do not reach it. The Muscle sets analytics ignore it.
+
+The allowed labels are `Muscles` in [`catalog.go`](../server/internal/exercisecatalog/catalog.go).
+A new label also needs the `exercise_muscles_check` constraint, the `enums` tags in
+[`muscles.go`](../server/internal/exercise/muscles.go) and the client picker.
+
 ## Changing the list
 
 1. Edit `catalog.json`.

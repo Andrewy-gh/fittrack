@@ -442,3 +442,14 @@ func (er *exerciseRepository) UpdateExerciseCatalog(ctx context.Context, id int3
 	_, err := er.queries.UpdateExerciseCatalog(ctx, db.UpdateExerciseCatalogParams{ID: id, UserID: userID, CatalogID: value})
 	return err
 }
+
+func (er *exerciseRepository) UpdateExerciseMuscles(ctx context.Context, id int32, userID string, muscles *Muscles) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	params := db.UpdateExerciseMusclesParams{ID: id, UserID: userID}
+	if muscles != nil {
+		params.PrimaryMuscles, params.SecondaryMuscles = muscles.Primary, muscles.Secondary
+	}
+	_, err := er.queries.UpdateExerciseMuscles(ctx, params)
+	return err
+}

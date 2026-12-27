@@ -478,6 +478,10 @@ definitions:
       id:
         example: 1
         type: integer
+      muscles:
+        allOf:
+        - $ref: '#/definitions/exercise.Muscles'
+        description: The user's own choice, which replaces the catalog entry's muscles.
       name:
         example: Bench Press
         type: string
@@ -632,6 +636,54 @@ definitions:
     type: string
     x-enum-varnames:
     - MetricsHistoryBucketWorkout
+  exercise.Muscles:
+    properties:
+      primary:
+        items:
+          enum:
+          - chest
+          - shoulders
+          - traps
+          - lats
+          - middle back
+          - lower back
+          - biceps
+          - triceps
+          - forearms
+          - abdominals
+          - glutes
+          - quadriceps
+          - hamstrings
+          - calves
+          - adductors
+          - abductors
+          type: string
+        type: array
+      secondary:
+        items:
+          enum:
+          - chest
+          - shoulders
+          - traps
+          - lats
+          - middle back
+          - lower back
+          - biceps
+          - triceps
+          - forearms
+          - abdominals
+          - glutes
+          - quadriceps
+          - hamstrings
+          - calves
+          - adductors
+          - abductors
+          type: string
+        type: array
+    required:
+    - primary
+    - secondary
+    type: object
   exercise.RecentSetsResponse:
     properties:
       created_at:
@@ -3010,6 +3062,50 @@ paths:
       security:
       - StackAuth: []
       summary: Get exercise metrics history
+      tags:
+      - exercises
+  /exercises/{id}/muscles:
+    put:
+      consumes:
+      - application/json
+      description: The choice replaces the catalog entry's muscles for this exercise.
+        Two empty lists remove it. The catalog link, name and history are preserved.
+      parameters:
+      - description: Exercise ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Primary and secondary muscles
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/exercise.Muscles'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Updated
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - StackAuth: []
+      summary: Choose the muscles an exercise works, or remove that choice
       tags:
       - exercises
   /exercises/{id}/recent-sets:
