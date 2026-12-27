@@ -1,78 +1,166 @@
 name: Deploy Review App
 on:
-  # Run this workflow on every PR event. Existing review apps will be updated when the PR is updated.
   pull_request:
-    types: [opened, reopened, synchronize, closed]
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled, closed]
+
+# Read the PR after entering the shared queue, so delayed events use current state.
+concurrency:
+  group: fittrack-preview-shared-database
+  cancel-in-progress: false
+  queue: max
+
+defaults:
+  run:
+    shell: bash
 
 permissions:
   contents: read
+  pull-requests: read
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-  # Set these to your Fly.io organization and preferred region.
-  # Fly no longer accepts Newark for new review apps. Keep existing production machines in place.
-  FLY_REGION: ${{ vars.FLY_REGION != 'ewr' && vars.FLY_REGION || 'iad' }}
-  PREVIEW_APP: fittrack-pr-${{ github.event.number }}
-  PREVIEW_TAG: ${{ github.event.pull_request.head.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-  FLY_ORG: ${{ vars.FLY_ORG }}
+  # Compare every input that can change the operation, excluding other labels.
+  PR_SNAPSHOT: '[.state, .head.sha, .base.ref, .base.sha, any(.labels[]; .name == "practice-deploy")]'
 
 jobs:
-  # Runs outside the shared preview queue. Closing always reaches review_app, so
-  # an app deployed before a PR became docs- or test-only is still removed.
-  changes:
-    if: github.event.action != 'closed'
+  plan:
     runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read
     outputs:
-      app: ${{ steps.filter.outputs.app }}
+      operation: ${{ steps.request.outputs.operation }}
+      snapshot: ${{ steps.request.outputs.snapshot }}
+      base_sha: ${{ steps.request.outputs.base_sha }}
+      eligible: ${{ steps.request.outputs.eligible }}
     steps:
-      - name: Check for files that affect the deployed app
-        id: filter
+      - name: Decide whether the PR needs a practice deploy
+        id: request
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event.action }}
           PR: ${{ github.event.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          VERIFY_ONLY: ${{ (github.event.label != null && github.event.label.name != 'practice-deploy') || (github.event.action == 'edited' && github.event.changes.base == null) }}
+          ELIGIBLE: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && github.actor != 'dependabot[bot]' }}
         run: |
-          # Renames count by both names. Anything not listed here deploys.
-          files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" \
-            --jq '.[] | .filename, (.previous_filename // empty)')"
-          if grep -qvE '^(docs|ops|\.husky|client/tests)/|\.md$|_test\.go$|\.test\.tsx?$|^\.github/workflows/(test|authenticated-e2e|release|stack-jwks-smoke)\.yml$' <<<"$files"; then
-            echo "app=true" >>"$GITHUB_OUTPUT"
+          endpoint="repos/$GITHUB_REPOSITORY/pulls/$PR"
+          pr=$(gh api "$endpoint")
+          echo "eligible=$ELIGIBLE" >> "$GITHUB_OUTPUT"
+
+          report() {
+            echo "operation=$1" >> "$GITHUB_OUTPUT"
+            jq -c "$PR_SNAPSHOT" <<< "$pr" | sed 's/^/snapshot=/' >> "$GITHUB_OUTPUT"
+            jq -r '"base_sha=" + .base.sha' <<< "$pr" >> "$GITHUB_OUTPUT"
+          }
+
+          request_preview() {
+            if [[ "$VERIFY_ONLY" == true ]]; then
+              report verify
+            else
+              report deploy
+            fi
+          }
+
+          if jq -e '.state == "closed"' <<< "$pr" >/dev/null; then
+            report remove
+            exit 0
+          fi
+          if [[ "$EVENT" == closed ]] || ! jq -e --arg head "$HEAD_SHA" --arg base "$BASE_REF" '
+            .head.sha == $head and .base.ref == $base
+          ' <<< "$pr" >/dev/null; then
+            echo "::error::This event was superseded by a reopen, retarget, or new PR head."
+            exit 1
+          fi
+
+          if jq -e 'any(.labels[]; .name == "practice-deploy")' <<< "$pr" >/dev/null; then
+            echo "The practice-deploy label requests a preview."
+            request_preview
+            exit 0
+          fi
+
+          # Both sides of a rename count. Check the complete PR, not just the pushed commit.
+          risky_paths='^(server/(migrations|cmd/api|internal/(app|config|health))/|Dockerfile$|[.]dockerignore$|fly[.]toml$|[.]github/workflows/fly-(deploy|preview)[.]yml$)'
+          excluded_paths='(^|/)(docs|tests?|testdata)/|[.](md|mdx|rst)$|_test[.]go$'
+          diff=$(gh api --paginate --slurp "$endpoint/files?per_page=100" |
+            jq -c --arg risky "$risky_paths" --arg excluded "$excluded_paths" '
+              add | {
+                count: length,
+                needs_preview: any(.[]; any(.filename, .previous_filename // empty;
+                  test($risky) and (test($excluded) | not)))
+              }
+            ')
+          current=$(gh api "$endpoint")
+          if ! jq -e --argjson before "$pr" --argjson diff "$diff" '
+            .state == "open" and .head.sha == $before.head.sha and .base.sha == $before.base.sha
+            and .base.ref == $before.base.ref
+            and .changed_files == $diff.count
+          ' <<< "$current" >/dev/null; then
+            echo "::error::Could not verify the full PR diff. Retry on the current PR head."
+            exit 1
+          fi
+
+          pr=$current
+          if jq -e '.needs_preview' <<< "$diff" >/dev/null ||
+            jq -e 'any(.labels[]; .name == "practice-deploy")' <<< "$current" >/dev/null; then
+            echo "The PR requests a preview through risky files or the practice-deploy label."
+            request_preview
+          elif [[ "$VERIFY_ONLY" == true ]]; then
+            report verify_absent
+          elif [[ "$EVENT" == opened ]]; then
+            report none
           else
-            echo "No deployed files changed; skipping the preview."
-            echo "app=false" >>"$GITHUB_OUTPUT"
+            report remove
           fi
 
   review_app:
-    needs: changes
-    # Forks cannot use deployment secrets. Closing a PR still cleans up its app.
-    if: >-
-      !cancelled() &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      (github.event.action == 'closed' ||
-      (needs.changes.outputs.app != 'false' && github.actor != 'dependabot[bot]' &&
-      !contains(github.event.pull_request.body, '<!-- skip-preview -->')))
+    needs: plan
+    # Keep secrets off forks and Dependabot PRs, including labels added by a maintainer.
+    if: needs.plan.outputs.eligible == 'true' && needs.plan.outputs.operation != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Every PR uses the same database; do not migrate underneath another deploy.
-    concurrency:
-      group: fittrack-preview-shared-database
-      cancel-in-progress: false
-      queue: max
-
-    # Deploying apps with this "review" environment allows the URL for the app to be displayed in the PR UI.
-    # Feel free to change the name of this environment.
     environment:
       name: review
-      # The script in the `deploy` sets the URL output for each review app.
       url: ${{ steps.deploy.outputs.url }}
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      # Fly no longer accepts Newark for new review apps.
+      FLY_REGION: ${{ vars.FLY_REGION != 'ewr' && vars.FLY_REGION || 'iad' }}
+      PREVIEW_APP: fittrack-pr-${{ github.event.number }}
+      PREVIEW_REVISION: ${{ github.event.pull_request.head.sha }}-${{ github.sha }}
+      PREVIEW_TAG: ${{ github.event.pull_request.head.sha }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+      FLY_ORG: ${{ vars.FLY_ORG }}
     steps:
+      - name: Revalidate the preview request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.number }}
+          EXPECTED: ${{ needs.plan.outputs.snapshot }}
+        run: |
+          # Failed jobs can be retried without rerunning the successful plan.
+          actual=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" | jq -c "$PR_SNAPSHOT")
+          if [[ "$actual" != "$EXPECTED" ]]; then
+            echo "::error::The PR changed after planning. Start a fresh workflow run for the current PR."
+            exit 1
+          fi
+
       - name: Get code
+        if: needs.plan.outputs.operation == 'deploy'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+        with:
+          fetch-depth: 2
+
+      - name: Confirm the checkout matches the planned base
+        if: needs.plan.outputs.operation == 'deploy'
+        env:
+          BASE_SHA: ${{ needs.plan.outputs.base_sha }}
+        run: |
+          if [[ "$(git rev-parse HEAD^1)" != "$BASE_SHA" ]]; then
+            echo "::error::The base advanced after GitHub prepared this checkout. Update the PR branch to run a practice deploy of the current merge revision."
+            exit 1
+          fi
+
       - name: Set up Go
-        if: github.event.action != 'closed'
+        if: needs.plan.outputs.operation == 'deploy'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27.5"
@@ -80,18 +168,18 @@ jobs:
           cache: false
 
       - name: Cache Go tools
-        if: github.event.action != 'closed'
+        if: needs.plan.outputs.operation == 'deploy'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/bin
           key: ${{ runner.os }}-go-tools-goose-${{ hashFiles('scripts/ensure-goose.sh') }}
 
       - name: Install and verify Goose
-        if: github.event.action != 'closed'
+        if: needs.plan.outputs.operation == 'deploy'
         run: bash scripts/ensure-goose.sh
 
       - name: Run database migrations for preview
-        if: github.event.action != 'closed'
+        if: needs.plan.outputs.operation == 'deploy'
         env:
           MIGRATION_URL: ${{ secrets.PREVIEW_MIGRATION_DATABASE_URL }}
           RUNTIME_URL: ${{ secrets.PREVIEW_DATABASE_URL }}
@@ -135,7 +223,7 @@ jobs:
           PY
 
       - name: Set client environment variables
-        if: github.event.action != 'closed'
+        if: needs.plan.outputs.operation == 'deploy'
         env:
           PROJECT_ID: ${{ secrets.VITE_PROJECT_ID }}
           PUBLISHABLE_CLIENT_KEY: ${{ secrets.VITE_PUBLISHABLE_CLIENT_KEY }}
@@ -143,6 +231,7 @@ jobs:
           printf 'VITE_PROJECT_ID=%s\nVITE_PUBLISHABLE_CLIENT_KEY=%s\n' "$PROJECT_ID" "$PUBLISHABLE_CLIENT_KEY" > client/.env
 
       - name: Deploy PR app to Fly.io
+        if: needs.plan.outputs.operation == 'deploy'
         id: deploy
         timeout-minutes: 10
         uses: superfly/fly-pr-review-apps@5d9f067254bebd0aaa77d908d6337b63f4d4f019 # 1.6.0
@@ -160,13 +249,22 @@ jobs:
             METRICS_USERNAME=${{ secrets.PREVIEW_METRICS_USERNAME }}
             METRICS_PASSWORD=${{ secrets.PREVIEW_METRICS_PASSWORD }}
 
-      # The review action suppresses destroy errors, including "app not found".
-      - name: Verify preview removal
-        if: github.event.action == 'closed'
+      - name: Remove preview and verify removal
+        if: needs.plan.outputs.operation == 'remove'
         run: |
+          url="https://api.machines.dev/v1/apps/$PREVIEW_APP"
+          code=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -X DELETE \
+            -H "Authorization: Bearer $FLY_API_TOKEN" "$url")
+          case "$code" in
+            202|404) ;;
+            *)
+              echo "::error::Could not request removal of $PREVIEW_APP (HTTP $code)"
+              exit 1
+              ;;
+          esac
           for attempt in {1..6}; do
             code=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' \
-              -H "Authorization: Bearer $FLY_API_TOKEN" "https://api.machines.dev/v1/apps/$PREVIEW_APP") || code=000
+              -H "Authorization: Bearer $FLY_API_TOKEN" "$url") || code=000
             if [[ "$code" == 404 ]]; then
               echo "Confirmed removal of $PREVIEW_APP"
               exit 0
@@ -177,19 +275,51 @@ jobs:
           echo "::error::Could not confirm removal of $PREVIEW_APP"
           exit 1
 
+      - name: Verify there is no preview to remove
+        if: needs.plan.outputs.operation == 'verify_absent'
+        run: |
+          url="https://api.machines.dev/v1/apps/$PREVIEW_APP"
+          code=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $FLY_API_TOKEN" "$url")
+          if [[ "$code" != 404 ]]; then
+            echo "::error::Could not confirm absence of $PREVIEW_APP (HTTP $code). Retry the preview cleanup if the app is still present."
+            exit 1
+          fi
+
       - name: Verify preview region and image
-        if: github.event.action != 'closed'
+        if: needs.plan.outputs.operation == 'deploy' || needs.plan.outputs.operation == 'verify'
+        env:
+          OPERATION: ${{ needs.plan.outputs.operation }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         shell: bash
         run: |
-          echo "Checking $PREVIEW_APP in $FLY_REGION for image $PREVIEW_TAG"
-          curl -fsS --retry 2 --max-time 10 -H "Authorization: Bearer $FLY_API_TOKEN" \
+          # Unrelated label events verify an existing preview without deploying again.
+          tag_pattern=$PREVIEW_TAG
+          if [[ "$OPERATION" == verify ]]; then
+            tag_pattern="$PREVIEW_REVISION-[0-9]+-[0-9]+"
+          fi
+          echo "Checking $PREVIEW_APP in $FLY_REGION for image tag $tag_pattern"
+          prefix="registry.fly.io/$PREVIEW_APP:"
+          if image=$(curl -fsS --retry 2 --max-time 10 -H "Authorization: Bearer $FLY_API_TOKEN" \
             "https://api.machines.dev/v1/apps/$PREVIEW_APP/machines" |
-            jq -e --arg region "$FLY_REGION" --arg image "registry.fly.io/$PREVIEW_APP:$PREVIEW_TAG" '
-              length > 0 and all(.[]; .region == $region and .config.image == $image)
-            ' || { echo "::error::Could not verify every preview machine uses the expected region and image"; exit 1; }
+            jq -er --arg region "$FLY_REGION" '
+              select(length > 0 and all(.[]; .region == $region))
+              | [.[].config.image] | unique | select(length == 1) | .[0]'); then
+            tag=${image#"$prefix"}
+            if [[ "$image" == "$prefix"* && "$tag" =~ ^${tag_pattern}$ ]]; then
+              exit 0
+            fi
+            if [[ "$OPERATION" == verify && "$image" == "$prefix"* &&
+              "$tag" =~ ^${HEAD_SHA}-[0-9a-f]{40}-[0-9]+-[0-9]+$ ]]; then
+              echo "::error::The preview was built against a different base revision. Update the PR branch with the latest base to trigger a fresh preview deploy."
+              exit 1
+            fi
+          fi
+          echo "::error::Could not verify every preview machine uses the expected region and image"
+          exit 1
 
       - name: Verify deployed database readiness
-        if: github.event.action != 'closed'
+        if: needs.plan.outputs.operation == 'deploy' || needs.plan.outputs.operation == 'verify'
         run: |
           url="https://$PREVIEW_APP.fly.dev/ready"
           for attempt in $(seq 1 24); do
@@ -203,3 +333,49 @@ jobs:
           done
           echo "Preview failed its deployed database readiness check" >&2
           exit 1
+
+  require_practice_deploy:
+    name: Require practice deploy
+    if: always()
+    needs: [plan, review_app]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Report practice deploy result
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          OPERATION: ${{ needs.plan.outputs.operation }}
+          PREVIEW_RESULT: ${{ needs.review_app.result }}
+          ELIGIBLE: ${{ needs.plan.outputs.eligible }}
+        run: |
+          if [[ "$PLAN_RESULT" != success ]]; then
+            echo "::error::Could not determine whether a practice deploy is required ($PLAN_RESULT)."
+            exit 1
+          fi
+          case "$OPERATION" in
+            none)
+              echo "No practice deploy needed."
+              ;;
+            remove|verify_absent)
+              if [[ "$ELIGIBLE" == true && "$PREVIEW_RESULT" != success ]]; then
+                echo "::error::Could not verify preview absence ($PREVIEW_RESULT)."
+                exit 1
+              fi
+              echo "No practice deploy needed."
+              ;;
+            deploy|verify)
+              if [[ "$ELIGIBLE" != true ]]; then
+                echo "::error::A practice deploy is required, but fork and Dependabot runs cannot use preview secrets. A maintainer can test the change on a trusted branch."
+                exit 1
+              fi
+              if [[ "$PREVIEW_RESULT" != success ]]; then
+                echo "::error::The required practice deploy did not pass ($PREVIEW_RESULT)."
+                exit 1
+              fi
+              echo "The required practice deploy passed."
+              ;;
+            *)
+              echo "::error::No valid preview operation was planned."
+              exit 1
+              ;;
+          esac
