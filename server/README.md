@@ -14,6 +14,8 @@ cp setenv.example.sh setenv.sh   # used by make dev and make migrate-*
 cp .env.example .env             # used by local tools and integration tests
 go install github.com/pressly/goose/v3/cmd/goose@v3.24.3
 go install github.com/air-verse/air@v1.65.1
+export PATH="$HOME/go/bin:$PATH"
+# Edit setenv.sh first: set PROJECT_ID to your Stack project. The placeholder starts, but sign-in fails.
 make dev
 ```
 

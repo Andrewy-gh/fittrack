@@ -30,7 +30,8 @@ After a test checkout, `GET /api/billing/status` shows the resulting access.
 ## When changing billing
 
 - Processed event IDs are never handled twice, so replaying an old webhook does not
-  backfill a newly stored field. Existing subscriptions need a separate, deliberate backfill.
+  fill in a newly stored field. Decide whether existing subscriptions need a one-time backfill,
+  and check its scope with a dry run before writing to production.
 - Checkout and account deletion share a per-user lock. Keep both inside it, or a new
   subscription can outlive its account.
 

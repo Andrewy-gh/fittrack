@@ -24,6 +24,7 @@ make migrate-down
 
 Deployed queries call database functions, so rollback order matters:
 
+- Keep `00038` and `00039` installed when rolling back the app. Reversing `00038` deletes the workout days users chose.
 - Before reversing `00053`, roll back the app and wait until no newer instance is serving. Its queries call `workout_day`.
 - Reverse `00054` before rolling the app back to a release without `00053`. Those releases call `chat_workout_day`.
 

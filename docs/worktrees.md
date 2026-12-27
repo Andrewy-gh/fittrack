@@ -38,9 +38,12 @@ and never point it at another major version's data directory.
 
 ## Prepare and run
 
-From the worktree root:
+Before `dev`, `e2e` or `unit`, install the client dependencies. `dev` and `e2e` also need
+`PROJECT_ID`, from your session or `server/.env.local`; the frontend needs the settings in
+[`client/.env.example`](../client/.env.example). From the worktree root:
 
 ```bash
+bun install --cwd client --frozen-lockfile
 node scripts/worktree.ts prepare --mode dev --json   # allocate, create databases, migrate, check
 node scripts/worktree.ts doctor --mode dev --json    # check only
 node scripts/worktree.ts status                      # ports and database names
@@ -63,7 +66,7 @@ Run each command through the wrapper from its own directory:
 # server/
 node ../scripts/worktree.ts run dev -- go run ./cmd/api
 node ../scripts/worktree.ts run test -- go test -p 1 ./...
-# client/, after bun install --frozen-lockfile
+# client/
 node ../scripts/worktree.ts run dev -- bun run dev
 node ../scripts/worktree.ts run unit -- bun run test -- --maxWorkers=1
 # root
@@ -84,7 +87,16 @@ node scripts/worktree.ts stop dev
 The pre-push hook runs `doctor --mode test`, then the short Go suite against this
 worktree's test database. It never prepares anything. Run
 `node scripts/worktree.ts prepare --mode test --json` first, in the same session
-you push from. Do not bypass the hook when that check fails.
+you push from.
+
+A new worktree has no installed hooks, and Git skips them silently. Push with the
+checked-in hook instead:
+
+```bash
+git -c core.hooksPath=.husky push -u origin HEAD
+```
+
+Do not bypass the hook when that check fails.
 
 ## Authenticated Playwright
 

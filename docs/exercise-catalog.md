@@ -24,4 +24,5 @@ at the pinned commit, under the retained
 4. Run the [server integration tests](../server/README.md#tests). `TestCatalogStorageMembership`
    compares the catalog with both database schemas.
 
-Deploy the migration before any exercise uses a new ID.
+Apply the migration before deploying the API. Do not use a new ID until every running API
+instance has the new catalog; older ones return errors for IDs they do not know.
