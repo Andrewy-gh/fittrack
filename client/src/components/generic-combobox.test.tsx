@@ -1,4 +1,10 @@
-import { createEvent, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GenericCombobox } from "@/components/generic-combobox";
 
@@ -101,6 +107,47 @@ async function renderGenericCombobox({
 }
 
 describe("GenericCombobox", () => {
+  it("keeps search above the keyboard as Safari resizes and pans, then restores the drawer", async () => {
+    const viewport = Object.assign(new EventTarget(), {
+      height: 852,
+      offsetTop: 0,
+      scale: 1,
+    });
+    vi.stubGlobal("visualViewport", viewport);
+    vi.stubGlobal("innerHeight", 852);
+    try {
+      await renderGenericCombobox();
+      const drawer = await screen.findByRole("dialog");
+      const search = screen.getByPlaceholderText("Search options...");
+      search.focus();
+      viewport.height = 340;
+      act(() => {
+        viewport.dispatchEvent(new Event("resize"));
+      });
+      expect(drawer.style.bottom).toBe("512px");
+      expect(drawer.style.maxHeight).toBe("340px");
+
+      viewport.offsetTop = 80;
+      act(() => {
+        viewport.dispatchEvent(new Event("scroll"));
+      });
+      expect(drawer.style.bottom).toBe("432px");
+      fireEvent.change(search, { target: { value: "Legs" } });
+
+      viewport.height = 852;
+      viewport.offsetTop = 0;
+      act(() => {
+        viewport.dispatchEvent(new Event("resize"));
+      });
+      expect(drawer.style.bottom).toBe("");
+      expect(drawer.style.maxHeight).toBe("");
+      expect(drawer.style.height).toBe("");
+      expect(search).toHaveValue("Legs");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("keeps mobile list gestures from dragging the drawer", async () => {
     await renderGenericCombobox();
 

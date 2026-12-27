@@ -3,6 +3,7 @@ import * as React from "react";
 interface DialogViewportBounds {
   top: number;
   bottom: number;
+  bottomInset: number;
 }
 
 type DialogViewportStyle = React.CSSProperties & {
@@ -34,7 +35,7 @@ function readVisualViewportBounds(
   const bottom = Math.round(viewport.offsetTop + viewport.height);
   if (bottom <= top) return null;
 
-  return { top, bottom };
+  return { top, bottom, bottomInset: Math.max(0, layoutHeight - bottom) };
 }
 
 /**
@@ -42,12 +43,11 @@ function readVisualViewportBounds(
  * dialogs stay centered above the on-screen virtual keyboard on iOS Safari,
  * iOS standalone PWAs, and Android Chrome.
  */
-export function useDialogViewportProps(
-  style?: React.CSSProperties,
-): DialogViewportProps {
+export function useDialogViewportBounds(enabled: boolean) {
   const [bounds, setBounds] = React.useState<DialogViewportBounds | null>(null);
 
   React.useLayoutEffect(() => {
+    if (!enabled) return;
     const viewport = window.visualViewport;
     if (!viewport) return;
 
@@ -63,7 +63,8 @@ export function useDialogViewportProps(
           prev &&
           next &&
           prev.top === next.top &&
-          prev.bottom === next.bottom
+          prev.bottom === next.bottom &&
+          prev.bottomInset === next.bottomInset
         ) {
           return prev;
         }
@@ -81,7 +82,15 @@ export function useDialogViewportProps(
       viewport.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
     };
-  }, []);
+  }, [enabled]);
+
+  return enabled ? bounds : null;
+}
+
+export function useDialogViewportProps(
+  style?: React.CSSProperties,
+): DialogViewportProps {
+  const bounds = useDialogViewportBounds(true);
 
   if (!bounds) {
     return { style };
