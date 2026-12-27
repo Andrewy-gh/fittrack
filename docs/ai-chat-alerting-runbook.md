@@ -48,7 +48,7 @@ Expected config:
   path = "/metrics"
 ```
 
-After using the beta AI chat flow, query Grafana Cloud Metrics for the counter from Grafana Explore or the Prometheus-compatible query endpoint:
+After using AI chat, query Grafana Cloud Metrics for the counter from Grafana Explore or the Prometheus-compatible query endpoint:
 
 ```sh
 curl -u "${MIMIR_API_USER}:${MIMIR_API_KEY}" \
@@ -56,7 +56,7 @@ curl -u "${MIMIR_API_USER}:${MIMIR_API_KEY}" \
   --data-urlencode 'query=ai_chat_client_outcomes_total'
 ```
 
-The result should include `category`, `outcome`, `stage`, and `cohort` labels.
+The result should include `category`, `outcome`, `stage`, and `cohort` labels. `cohort="beta"` means the user has AI chat access, not that they are in a beta. The client-outcome alerts count only those users.
 
 ## Load And Verify Rules
 
@@ -121,7 +121,7 @@ To import it:
 3. When Grafana asks for `DS_PROMETHEUS`, choose the Grafana Cloud Metrics datasource for the FitTrack stack.
 4. Open the imported `AI Chat Observability` dashboard.
 5. In Explore, query `ai_chat_client_outcomes_total` and confirm the result includes `category`, `outcome`, `stage`, and `cohort` labels.
-6. Compare the dashboard's beta panels with the Explore result over the same time range. Empty panels are acceptable before fresh beta AI chat traffic exists; query errors or missing labels mean the datasource or scrape path needs investigation before widening rollout.
+6. Compare the dashboard's beta panels with the Explore result over the same time range. Empty panels are normal without recent AI chat traffic. Query errors or missing labels mean the datasource or scrape path needs investigation.
 
 ## Notification Routing
 
@@ -131,6 +131,6 @@ Before enabling a production page route, confirm:
 
 - the `severity="page"` matcher routes to the expected contact point
 - the contact point is owned by the current FitTrack operator
-- no broad catch-all route sends beta rollout alerts to an unintended audience
+- no broad catch-all route sends these alerts to an unintended audience
 
 Do not commit contact point secrets, webhook URLs, phone numbers, or API keys.

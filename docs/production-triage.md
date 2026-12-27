@@ -57,6 +57,8 @@ Check these in order:
 4. Active `user_feature_access` row for `feature_key = 'ai_chatbot'`.
 5. Recent `stripe_webhook_events` rows when event timing matters.
 
+If a scheduled cancellation exists in Stripe but not in FitTrack, check whether the Stripe event was processed before the deploy that added the stored field. Processed Stripe event IDs are intentionally idempotent, so replaying the same event may not update the row.
+
 Use Doppler for production secrets:
 
 ```bash
@@ -79,20 +81,3 @@ The runtime URL must use Supabase's session pooler on port `5432`. Port `6543` i
 ### Recovery Precautions
 
 Coordinate any runtime credential or enforcement-setting change in both Doppler and Fly, then verify readiness and user isolation. Keep row-level security enforced. Roll back only to a version that supports the restricted runtime role. The old admin password was rotated and cannot be used for recovery. Use `server/scripts/verify-runtime-role.sql` to validate a candidate restricted connection before changing runtime secrets.
-
-If a scheduled cancellation exists in Stripe but not in FitTrack, check whether the Stripe event was processed before the deploy that added the stored field. Processed Stripe event IDs are intentionally idempotent, so replaying the same event may not update the row.
-
-## Stripe Backfills
-
-When a billing change adds a new stored Stripe snapshot field, ask whether existing subscriptions need a one-time backfill. Prefer a dry run first, and avoid ad hoc production SQL when an app-owned command or support path exists.
-
-For a backfill command, expect this shape:
-
-```bash
-cd server
-doppler run --project fittrack --config prd -- go run ./cmd/<billing-backfill>
-doppler run --project fittrack --config prd -- go run ./cmd/<billing-backfill> --subscription sub_...
-doppler run --project fittrack --config prd -- go run ./cmd/<billing-backfill> --verify sub_...
-```
-
-Only run `--apply` after the dry-run output is scoped and expected.
