@@ -4,7 +4,38 @@ The FitTrack web app as a native SwiftUI app for iOS 17 and later, with rest tim
 
 Sign in to use your FitTrack account on `fittrack.fly.dev`, or tap **Try the workout demo** to work with sample data that stays on the phone. `FitTrackAPIBaseURL` in `App/Info.plist` sets the server.
 
-## Install from your MacBook
+## Update a registered iPhone
+
+On the Mac that manages this phone, run `fittrack-install` from any directory.
+Keep the paired iPhone on the same network and unlock it if prompted. Finish or
+pause the workout first. A set in progress or a draft edited in the last 15
+minutes defers installation. Never delete the installed app to get past a check.
+
+The command fetches the latest `prototype/ios-swiftui` commit. Local edits
+and unmerged PRs stay on the Mac. An already current install is skipped. After
+signing both targets and verifying installation on the phone, the service uses
+that exact revision for subsequent renewals. A merge alone leaves the phone as is.
+
+Check the registered commit, profile expiration, service and phone separately.
+
+```sh
+root="$HOME/Library/Application Support/FitTrackRenewal"
+python3 -B "$root/renew.py" --status
+launchctl print "gui/$(id -u)/local.fittrack.renewal"
+python3 -B "$root/renew.py" --check
+```
+
+If Wi-Fi drops after the install receipt arrives, reconnect and rerun
+`fittrack-install` to finish verification. The hourly agent can also finish it.
+If the phone has an unexpected installation, preserve it and check the source
+and receipt before re-registering. For setup or recovery, see
+`automation/fittrack-renewal/README.md` in the dotfiles checkout.
+
+## First install without automatic renewal
+
+Direct Xcode installs bypass the renewal service. Use the steps below on an
+unmanaged device. For a managed first install follow the dotfiles setup guide
+so you retain the installation receipt.
 
 1. Install Xcode 16 or later with iOS support for your phone’s OS version. Sign in under **Xcode → Settings → Apple Accounts**. Connect the iPhone, unlock it and trust the Mac. If prompted, enable **Settings → Privacy & Security → Developer Mode** on the phone and restart it.
 2. Open **FitTrack.xcodeproj** (not `Package.swift`). For **both** the **FitTrack** and **FitTrackLive** targets, open **Signing & Capabilities**, keep automatic signing enabled and select the same **Personal Team**. If a bundle ID is unavailable, change `FITTRACK_BUNDLE_ID` in `Signing.xcconfig`. The extension adds `.live` to it.

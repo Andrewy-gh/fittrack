@@ -9,6 +9,15 @@ before starting services/tests. Creating a worktree alone does not isolate ports
 - Favor feature-local boundaries that reduce reader knowledge and keep schema or workflow changes local.
 - PR review question: does this change reduce the number of places or files a reader must understand for one behavior?
 
+## Native iPhone app
+
+For native FitTrack builds, Simulator tests, signing, installation or renewal,
+use the `fittrack-ios` skill and [iPhone guide](ios/README.md). On a configured
+Mac, use `fittrack-install` for requested device updates. It installs the latest
+`prototype/ios-swiftui` revision and keeps automatic renewal in sync. Direct
+Xcode or `devicectl` installs bypass registration. Keep the existing app and its
+drafts intact. A merge or Simulator test alone does not request a phone update.
+
 ## Shipping FitTrack
 
 The Fly preview (`Deploy Review App / review_app`) is optional unless explicitly
