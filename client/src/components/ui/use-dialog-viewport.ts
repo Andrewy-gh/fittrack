@@ -47,7 +47,10 @@ export function useDialogViewportBounds(enabled: boolean) {
   const [bounds, setBounds] = React.useState<DialogViewportBounds | null>(null);
 
   React.useLayoutEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      setBounds(null);
+      return;
+    }
     const viewport = window.visualViewport;
     if (!viewport) return;
 

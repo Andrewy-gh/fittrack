@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useRef, useState } from "react";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { getDisplayMode } from "@/hooks/use-display-mode";
 import { Button } from "@/components/ui/button";
 import {
   CommandAddItem,
@@ -239,7 +240,9 @@ export function GenericCombobox<T extends { name: string }>({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const isDesktop = useMediaQuery("(min-width: 768px)");
-  const viewport = useDialogViewportBounds(open && !isDesktop);
+  // Vaul also handles focus scroll protection in the installed app.
+  const standalone = getDisplayMode() === "pwa";
+  const viewport = useDialogViewportBounds(open && !isDesktop && !standalone);
   const sheetRef = useRef<HTMLDivElement>(null);
   const allowCreate = Boolean(onCreate);
   const createError = onCreate ? validateCreate?.(query) : undefined;
@@ -304,7 +307,7 @@ export function GenericCombobox<T extends { name: string }>({
 
   return (
     <Drawer
-      repositionInputs={false}
+      repositionInputs={standalone}
       open={open}
       onOpenChange={setOpen}
     >
