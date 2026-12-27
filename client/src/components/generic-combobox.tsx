@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useRef, useState } from "react";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { getDisplayMode } from "@/hooks/use-display-mode";
 import { Button } from "@/components/ui/button";
 import {
   CommandAddItem,
@@ -33,6 +34,7 @@ import {
   shouldSuppressTouchClick,
   updateTouchTapTracking,
 } from "@/lib/touch-activation";
+import { useDialogViewportBounds } from "@/components/ui/use-dialog-viewport";
 import { cn } from "@/lib/utils";
 
 interface ComboboxProps<T extends { name: string }> {
@@ -238,6 +240,9 @@ export function GenericCombobox<T extends { name: string }>({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const isDesktop = useMediaQuery("(min-width: 768px)");
+  // Vaul also handles focus scroll protection in the installed app.
+  const standalone = getDisplayMode() === "pwa";
+  const viewport = useDialogViewportBounds(open && !isDesktop && !standalone);
   const sheetRef = useRef<HTMLDivElement>(null);
   const allowCreate = Boolean(onCreate);
   const createError = onCreate ? validateCreate?.(query) : undefined;
@@ -302,12 +307,22 @@ export function GenericCombobox<T extends { name: string }>({
 
   return (
     <Drawer
+      repositionInputs={standalone}
       open={open}
       onOpenChange={setOpen}
     >
       <DrawerTrigger asChild>{triggerButton}</DrawerTrigger>
       <DrawerContent
         ref={sheetRef}
+        // Safari can pan after resizing. Vaul only listens for resize.
+        style={
+          viewport
+            ? {
+                bottom: viewport.bottomInset,
+                maxHeight: viewport.bottom - viewport.top,
+              }
+            : undefined
+        }
         onOpenAutoFocus={(event) => {
           // Focus the sheet itself so touch users don't get the keyboard on open.
           event.preventDefault();
@@ -320,7 +335,9 @@ export function GenericCombobox<T extends { name: string }>({
         <DrawerDescription className="sr-only">
           Search and select an option.
         </DrawerDescription>
-        <div className="mt-4">{list}</div>
+        <div className="mt-4 flex min-h-0 flex-col [&_[data-slot=command-input-wrapper]]:shrink-0">
+          {list}
+        </div>
       </DrawerContent>
     </Drawer>
   );
