@@ -105,11 +105,14 @@ export function WorkoutsPage({
             : "max-w-2xl mx-auto space-y-6 px-4 pb-8"
         }
       >
-        <div className="flex items-center justify-between pt-4">
-          <h1 className="text-3xl font-bold tracking-tight">Workouts</h1>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-4">
+          <h1 className="text-3xl font-bold tracking-tight wrap-anywhere">
+            Workouts
+          </h1>
           {!blockedBy && (
             <Button
               size="sm"
+              className="ml-auto h-auto min-h-8 max-w-full py-1 whitespace-normal"
               asChild
             >
               <Link to={newWorkoutLink}>
@@ -134,7 +137,9 @@ export function WorkoutsPage({
             Sign in to the FitTrack account you connected to view this draft.
           </p>
         ) : null}
-        <WorkoutSummaryCards workouts={workouts} />
+        <div className="@container @max-[17rem]:[&>div]:grid-cols-1">
+          <WorkoutSummaryCards workouts={workouts} />
+        </div>
 
         <section
           aria-labelledby="recent-workouts-heading"
@@ -170,7 +175,7 @@ export function WorkoutsPage({
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-3">
             <div className="space-y-1.5">
               <Label
                 htmlFor="focus-area-compact"
@@ -193,7 +198,7 @@ export function WorkoutsPage({
               >
                 <SelectTrigger
                   id="focus-area-compact"
-                  className="h-9"
+                  className="h-auto min-h-9 max-w-full *:data-[slot=select-value]:line-clamp-none *:data-[slot=select-value]:whitespace-normal *:data-[slot=select-value]:wrap-anywhere"
                 >
                   <SelectValue placeholder="Select focus area" />
                 </SelectTrigger>
@@ -243,7 +248,7 @@ export function WorkoutsPage({
 
           <RecentWorkoutsList workouts={pagedWorkouts} />
 
-          <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-between">
+          <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-between [&_[data-slot=pagination-content]]:flex-wrap [&_[data-slot=pagination-content]]:justify-center">
             <div className="flex shrink-0 items-center gap-2">
               <Label
                 htmlFor="items-per-page"
