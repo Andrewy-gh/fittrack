@@ -57,15 +57,31 @@ struct MusclesCard: View {
         }
         .foregroundStyle(.ink)
         .card()
-        .sheet(isPresented: $editing) {
+        .sheet(isPresented: $editing, onDismiss: announceReset) {
             MusclePicker(name: exercise.name, draft: shown ?? ExerciseMuscles(), saving: saving, failed: failed) {
                 save($0.payload(for: exercise.catalog))
             }
             .interactiveDismissDisabled(saving)
         }
+        .onChange(of: store.muscleWrites[exercise.id]) {
+            // The card that started a reset may have been replaced. Wait for
+            // the sheet to dismiss before moving focus back to its trigger.
+            if store.muscleWrites[exercise.id] == .reset {
+                if editing { editing = false } else { announceReset() }
+            }
+        }
         .onChange(of: editing) {
             if !editing && failed { store.muscleWrites[exercise.id] = nil }
         }
+    }
+
+    private func announceReset() {
+        guard store.muscleWrites[exercise.id] == .reset else { return }
+        store.muscleWrites[exercise.id] = nil
+        editFocused = true
+        var result = AttributedString(exercise.catalog == nil ? "Muscles cleared." : "Muscles reset to catalog.")
+        result.accessibilitySpeechAnnouncementPriority = .high
+        AccessibilityNotification.Announcement(result).post()
     }
 
     private func save(_ body: ExerciseMuscles) {
@@ -82,15 +98,8 @@ struct MusclesCard: View {
                     // the normal cache lifetime govern the next read.
                     resource.set(detail)
                 }
-                store.muscleWrites[exercise.id] = nil
-                if editing {
-                    editing = false
-                } else {
-                    editFocused = true
-                    var result = AttributedString(exercise.catalog == nil ? "Muscles cleared." : "Muscles reset to catalog.")
-                    result.accessibilitySpeechAnnouncementPriority = .high
-                    AccessibilityNotification.Announcement(result).post()
-                }
+                store.muscleWrites[exercise.id] = body.canSave ? nil : .reset
+                if body.canSave { editing = false }
             } catch {
                 store.muscleWrites[exercise.id] = .failed
                 AccessibilityNotification.Announcement(saveError).post()
