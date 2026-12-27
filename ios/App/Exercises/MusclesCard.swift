@@ -12,9 +12,10 @@ struct MusclesCard: View {
     @Environment(AppModel.self) private var app
     @Environment(TrainingStore.self) private var store
     @State private var editing = false
-    private var saving: Bool { store.savingMuscles.contains(exercise.id) }
-    @State private var failed = false
     @AccessibilityFocusState private var editFocused: Bool
+
+    private var saving: Bool { store.muscleWrites[exercise.id] == .saving }
+    private var failed: Bool { store.muscleWrites[exercise.id] == .failed }
 
     var body: some View {
         let shown = exercise.muscles ?? exercise.catalog?.muscles
@@ -37,7 +38,7 @@ struct MusclesCard: View {
             AdaptiveRow {
                 Button {
                     guard !saving else { return }
-                    failed = false
+                    store.muscleWrites[exercise.id] = nil
                     editing = true
                 } label: {
                     Text(shown == nil ? "Choose muscles" : "Edit muscles").frame(minHeight: 44)
@@ -62,14 +63,15 @@ struct MusclesCard: View {
             }
             .interactiveDismissDisabled(saving)
         }
-        .onChange(of: editing) { if !editing { failed = false } }
+        .onChange(of: editing) {
+            if !editing && failed { store.muscleWrites[exercise.id] = nil }
+        }
     }
 
     private func save(_ body: ExerciseMuscles) {
-        guard store.savingMuscles.insert(exercise.id).inserted else { return }
-        failed = false
+        guard !saving else { return }
+        store.muscleWrites[exercise.id] = .saving
         Task {
-            defer { store.savingMuscles.remove(exercise.id) }
             do {
                 guard let api = app.account?.api else { throw APIError.sessionExpired }
                 try await api.perform(.put, "exercises/\(exercise.id)/muscles", body: body)
@@ -80,6 +82,7 @@ struct MusclesCard: View {
                     // the normal cache lifetime govern the next read.
                     resource.set(detail)
                 }
+                store.muscleWrites[exercise.id] = nil
                 if editing {
                     editing = false
                 } else {
@@ -89,7 +92,7 @@ struct MusclesCard: View {
                     AccessibilityNotification.Announcement(result).post()
                 }
             } catch {
-                failed = true
+                store.muscleWrites[exercise.id] = .failed
                 AccessibilityNotification.Announcement(saveError).post()
             }
         }
