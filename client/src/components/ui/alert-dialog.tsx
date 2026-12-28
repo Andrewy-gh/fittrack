@@ -3,7 +3,7 @@ import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
-import { useDialogViewportProps } from "@/components/ui/use-dialog-viewport";
+import { useDialogViewportProps } from "@/components/ui/use-visual-viewport";
 
 function AlertDialog({
   ...props

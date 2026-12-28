@@ -1,5 +1,6 @@
 import { ChevronLeft } from "lucide-react";
 import type { ExercisecatalogEntry, WorkoutExerciseInput } from "@/client";
+import { useVisualViewportBounds } from "@/components/ui/use-visual-viewport";
 import type { DbExercise } from "@/features/exercises/api/exercises";
 import {
   type ExerciseChoice,
@@ -49,10 +50,24 @@ export const AddExerciseScreen = withForm({
     onAddExercise,
     isDemoMode = false,
   }) {
+    const viewport = useVisualViewportBounds(true);
+
     return (
-      <main id="main-content">
-        <div className="max-w-2xl mx-auto space-y-6 px-4 pb-8">
-          <div className="flex items-center gap-4 pt-4">
+      <main
+        id="main-content"
+        className={
+          viewport
+            ? "fixed inset-x-0 z-50 overflow-y-auto overscroll-contain bg-background"
+            : undefined
+        }
+        style={
+          viewport
+            ? { top: viewport.top, height: viewport.bottom - viewport.top }
+            : undefined
+        }
+      >
+        <div className="mx-auto flex h-full max-w-2xl flex-col gap-4 pt-[max(1rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-4 pl-[max(1rem,env(safe-area-inset-left))]">
+          <div className="flex shrink-0 items-center gap-4">
             <button
               type="button"
               aria-label="Back to workout"

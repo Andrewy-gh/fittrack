@@ -170,6 +170,44 @@ describe("Dialog visual viewport keyboard handling", () => {
     expect(dialog.style.getPropertyValue("--dialog-viewport-bottom")).toBe("");
   });
 
+  it("recovers when the keyboard settles after the input loses focus", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("navigator", { maxTouchPoints: 1 });
+    try {
+      const viewport = installMockViewport(852);
+      render(
+        <Dialog open>
+          <DialogContent>
+            <DialogTitle>Add Set</DialogTitle>
+            <DialogDescription>Enter load and reps.</DialogDescription>
+            <input aria-label="Weight" />
+            <button type="button">Done</button>
+          </DialogContent>
+        </Dialog>,
+      );
+
+      const dialog = screen.getByRole("dialog");
+      act(() => {
+        viewport.update({ height: 500 });
+        viewport.dispatchEvent(new Event("resize"));
+        vi.advanceTimersByTime(32);
+      });
+      expect(dialog).toHaveAttribute("data-dialog-viewport-active");
+
+      act(() => {
+        screen.getByRole("button", { name: "Done" }).focus();
+        viewport.dispatchEvent(new Event("resize"));
+        vi.advanceTimersByTime(100);
+        viewport.update({ height: 852 });
+        vi.advanceTimersByTime(32);
+      });
+      expect(dialog).not.toHaveAttribute("data-dialog-viewport-active");
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
   it("ignores pinch-zoom so zooming into a dialog does not shrink it", () => {
     const viewport = installMockViewport(852, 852);
 
