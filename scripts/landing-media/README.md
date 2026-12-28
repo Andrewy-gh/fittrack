@@ -33,6 +33,10 @@ The standalone review includes both themes and starts on the posters. Check tap 
 
 ## README images
 
-The README selects `docs/media/fittrack-pwa-{light,dark}.webp` by theme. To refresh them, capture the same guest session in both themes with standalone navigation enabled, a 396 × 760 CSS pixel viewport and 2× scale. Seed a year of varied demo workouts so the activity calendar fills the phone. Use the Workouts list, Bench Press during rest and Analytics, in that order. Keep the floating navigation visible on each screen.
+The README selects `docs/media/fittrack-pwa-{light,dark}.webp` and `docs/media/fittrack-analytics-{light,dark}.webp` by theme.
 
-The phone frames and status bars are presentation artwork, not part of the app. Use the same framing in both themes and check the full image at narrow GitHub widths. The optional `bun run media:readme` command exports the legacy landing poster strips and GIF, not these PWA images.
+To refresh the three-phone overview (`fittrack-pwa-{light,dark}.webp`), capture the same guest session in both themes with standalone navigation enabled, a 396 × 760 CSS pixel viewport and 2× scale. Seed a year of varied demo workouts so the activity calendar fills the phone. Use the Workouts list, Bench Press during rest and Analytics, in that order. Keep the floating navigation visible on each screen. The phone frames and status bars are presentation artwork, not part of the app.
+
+To refresh the Analytics showcase (`fittrack-analytics-{light,dark}.webp`), capture the same 26-week synthetic guest history (ending on a complete week so the final weekly bar does not drop) in both themes at 2× scale: stack the 26-column Activity calendar (412 px inner width so the grid aligns edge-to-edge with no right whitespace) above the `6M` Weekly Volume bar chart without phone chrome or controls.
+
+Use the same framing and synthetic data in both themes and check the full README markup at narrow mobile and desktop GitHub widths. The optional `bun run media:readme` command exports the legacy landing poster strips and GIF, not these README images.
