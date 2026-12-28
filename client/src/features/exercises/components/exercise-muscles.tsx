@@ -360,7 +360,7 @@ function MusclePicker({
     <Button
       type="button"
       variant={isDesktop ? "outline" : "ghost"}
-      className="max-md:h-11"
+      className={isDesktop ? undefined : "h-11"}
       disabled={isSaving}
       onClick={onClose}
     >
@@ -371,7 +371,11 @@ function MusclePicker({
     <Button
       type="button"
       variant={isDesktop ? "default" : "ghost"}
-      className="max-md:h-11 max-md:font-semibold max-md:text-primary dark:max-md:text-brand-accent"
+      className={
+        isDesktop
+          ? undefined
+          : "h-11 font-semibold text-primary dark:text-brand-accent"
+      }
       disabled={isSaving || primary.length === 0}
       onClick={onSave}
     >
