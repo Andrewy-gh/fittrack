@@ -11,6 +11,17 @@ A full-stack fitness tracking application with a Go backend and React frontend.
   <a href="https://fittrack.fly.dev/#how-it-works-heading">See how FitTrack works →</a>
 </p>
 
+## Analytics
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/fittrack-analytics-dark.webp">
+  <img src="docs/media/fittrack-analytics-light.webp" width="520" alt="FitTrack Analytics showing six months of synthetic demo data: a 26-week Activity calendar with steady weekly training and a Weekly Volume bar chart rising from roughly 15,000 to 37,000 pounds times reps with two lighter recovery weeks in mid-June and mid-August.">
+</picture>
+
+The **Activity** calendar shows working sets per day—stronger pink squares mean more working sets, and empty squares mark rest days. **Weekly Volume** totals working-set weight × reps across workouts (filterable by focus area): read the multi-week direction rather than any single dip, such as a lighter recovery week.
+
+Select any exercise in Analytics to inspect estimated strength (1RM), percentage of max, and per-exercise volume across `W`, `M`, `6M`, and `Y` ranges.
+
 ## Connect an assistant
 
 [Set up ChatGPT or Claude](docs/connected-assistants.md) to review training trends, compare goals and propose workouts for you to edit. Check the signed-in FitTrack account before approving each connection.
