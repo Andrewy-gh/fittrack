@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
   ExercisecatalogEntry,
@@ -98,6 +98,7 @@ export function ExerciseMuscles({
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Draft>({});
+  const [removalStatus, setRemovalStatus] = useState("");
   const queryClient = useQueryClient();
   const mutation = useMutation({
     ...putExercisesByIdMusclesMutation(),
@@ -132,9 +133,15 @@ export function ExerciseMuscles({
     ? draftFrom(muscles.primary, muscles.secondary)
     : catalogDraft;
 
-  const save = (body: Muscles) =>
-    mutation.mutate({ path: { id: exerciseId }, body });
-  const removeChoice = () => save({ primary: [], secondary: [] });
+  const save = (body: Muscles, onSuccess?: () => void) =>
+    mutation.mutate({ path: { id: exerciseId }, body }, { onSuccess });
+  const removeChoice = (onSuccess?: () => void) =>
+    save({ primary: [], secondary: [] }, onSuccess);
+
+  // The mutation callback can run before the trigger is re-enabled.
+  useEffect(() => {
+    if (mutation.isSuccess && removalStatus) trigger.current?.focus();
+  }, [mutation.isSuccess, removalStatus]);
 
   return (
     <Card>
@@ -160,6 +167,7 @@ export function ExerciseMuscles({
             disabled={mutation.isPending && !open}
             onClick={() => {
               mutation.reset();
+              setRemovalStatus("");
               setDraft(shown ?? {});
               setOpen(true);
             }}
@@ -171,11 +179,26 @@ export function ExerciseMuscles({
               type="button"
               variant="ghost"
               disabled={mutation.isPending}
-              onClick={removeChoice}
+              onClick={() => {
+                setRemovalStatus("");
+                removeChoice(() =>
+                  setRemovalStatus(
+                    catalog
+                      ? "Muscles reset to the catalog."
+                      : "Muscles cleared.",
+                  ),
+                );
+              }}
             >
               {catalog ? "Reset to catalog" : "Clear muscles"}
             </Button>
           )}
+          <p
+            role="status"
+            className="sr-only"
+          >
+            {removalStatus}
+          </p>
         </div>
         {mutation.isError && !open && (
           <p role="alert">Could not save muscles. Please try again.</p>
