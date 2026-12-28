@@ -234,7 +234,10 @@ main h1[tabindex="-1"]:focus {
   top: calc((var(--dialog-safe-top) + var(--dialog-viewport-bottom)) / 2);
   max-height: max(
     0px,
-    calc(var(--dialog-viewport-bottom) - var(--dialog-safe-top) - 2rem)
+    calc(
+      var(--dialog-viewport-bottom) - var(--dialog-safe-top) - 2 *
+        var(--dialog-viewport-gutter, 1rem)
+    )
   );
 }
 

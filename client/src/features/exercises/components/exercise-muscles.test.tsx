@@ -169,9 +169,32 @@ describe("exercise muscles", () => {
       secondary: ["hamstrings"],
     });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    press("Reset to catalog");
+    const reset = button("Reset to catalog");
+    reset.focus();
+    fireEvent.click(reset);
     expect(await screen.findByText(/From the catalog/)).toBeVisible();
     expect(lastBody()).toEqual({ primary: [], secondary: [] });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(button("Edit muscles")),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Muscles reset to the catalog.",
+    );
+  });
+
+  it("returns focus and announces when muscles are cleared", async () => {
+    saved = { primary: ["glutes"], secondary: [] };
+    mount();
+    const clear = await screen.findByRole("button", { name: "Clear muscles" });
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+    clear.focus();
+    fireEvent.click(clear);
+    const trigger = await screen.findByRole("button", {
+      name: "Choose muscles",
+    });
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(status).toHaveTextContent("Muscles cleared.");
   });
 
   it("keeps following the catalog when the saved choice matches it", async () => {

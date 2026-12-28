@@ -1,5 +1,87 @@
 import { test, expect } from "@playwright/test";
 
+for (const entry of ["workout", "exercises"] as const) {
+  test(`exercise picker keeps search and Create above the keyboard from ${entry}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "maxTouchPoints", { value: 1 });
+    });
+    await page.goto(
+      entry === "workout" ? "/workouts/new?addExercise=true" : "/exercises",
+    );
+    if (entry === "exercises") {
+      await page.getByRole("button", { name: "Add Exercise" }).click();
+    }
+
+    const search = page.getByRole("textbox", { name: "Search exercises" });
+    await search.fill("E");
+    const visibleArea = { top: 40, height: entry === "workout" ? 257 : 232 };
+    await page.evaluate(({ top, height }) => {
+      const viewport = window.visualViewport;
+      if (!viewport)
+        throw new Error("VisualViewport is required for this test");
+      // A touch browser can report the new measurements after its resize event.
+      viewport.dispatchEvent(new Event("resize"));
+      window.setTimeout(() => {
+        Object.defineProperties(viewport, {
+          height: { value: height },
+          offsetTop: { value: top },
+        });
+      }, 100);
+    }, visibleArea);
+
+    const create = page.getByRole("button", { name: "Create “E”" });
+    const bounds = async () => ({
+      search: await search.boundingBox(),
+      create: await create.boundingBox(),
+    });
+    await expect
+      .poll(async () => {
+        const controls = await bounds();
+        return [controls.search, controls.create].every(
+          (box) =>
+            box &&
+            box.x >= 0 &&
+            box.x + box.width <= 390 &&
+            box.y >= visibleArea.top &&
+            box.y + box.height <= visibleArea.top + visibleArea.height,
+        );
+      })
+      .toBe(true);
+
+    const before = await bounds();
+    const results = page.getByRole("region", { name: "Your exercises" });
+    const lastResult = results.getByRole("button", {
+      name: /your exercise Overhead Press/,
+    });
+    const resultTop = (await lastResult.boundingBox())?.y;
+    expect(resultTop).toBeDefined();
+    await lastResult.focus();
+    await expect
+      .poll(async () => (await lastResult.boundingBox())?.y)
+      .toBeLessThan(resultTop ?? 0);
+    await expect.poll(bounds).toEqual(before);
+
+    for (const control of [search, create]) {
+      await expect
+        .poll(() =>
+          control.evaluate((element) => {
+            const box = element.getBoundingClientRect();
+            return element.contains(
+              document.elementFromPoint(
+                box.x + box.width / 2,
+                box.y + box.height / 2,
+              ),
+            );
+          }),
+        )
+        .toBe(true);
+    }
+  });
+}
+
 test("create: text boundaries preserve drafts and allow Unicode at the server limit", async ({
   page,
 }) => {

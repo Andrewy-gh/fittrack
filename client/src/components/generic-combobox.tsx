@@ -34,7 +34,7 @@ import {
   shouldSuppressTouchClick,
   updateTouchTapTracking,
 } from "@/lib/touch-activation";
-import { useDialogViewportBounds } from "@/components/ui/use-dialog-viewport";
+import { useVisualViewportBounds } from "@/components/ui/use-visual-viewport";
 import { cn } from "@/lib/utils";
 
 interface ComboboxProps<T extends { name: string }> {
@@ -242,7 +242,7 @@ export function GenericCombobox<T extends { name: string }>({
   const isDesktop = useMediaQuery("(min-width: 768px)");
   // Vaul also handles focus scroll protection in the installed app.
   const standalone = getDisplayMode() === "pwa";
-  const viewport = useDialogViewportBounds(open && !isDesktop && !standalone);
+  const viewport = useVisualViewportBounds(open && !isDesktop && !standalone);
   const sheetRef = useRef<HTMLDivElement>(null);
   const allowCreate = Boolean(onCreate);
   const createError = onCreate ? validateCreate?.(query) : undefined;
