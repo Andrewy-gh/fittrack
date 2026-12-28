@@ -116,8 +116,18 @@ describe("exercise classification", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
     expect(screen.getByText("Equipment: barbell")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Remove match" }));
+    const remove = screen.getByRole("button", { name: "Remove match" });
+    remove.focus();
+    fireEvent.click(remove);
     await screen.findByText("Not linked to the catalog");
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Find a match" }),
+      ),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Catalog match removed.",
+    );
     expect(await screen.findByText("Summary: None")).toBeVisible();
     expect(mocks.save).toHaveBeenLastCalledWith(
       { path: { id: 42 }, body: { catalog_id: "" } },
@@ -169,6 +179,10 @@ describe("exercise classification", () => {
     );
     await screen.findByRole("alert");
     expect(screen.getByText("Equipment: body only")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(
+      screen.getByRole("button", { name: "Change match" }),
+    ).not.toHaveFocus();
   });
   it("supports retry and an empty search without guessing a match", async () => {
     mocks.load.mockRejectedValueOnce(new Error("network"));

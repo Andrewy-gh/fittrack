@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ExercisecatalogEntry } from "@/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -21,12 +21,18 @@ export function ExerciseClassification({
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const [removalStatus, setRemovalStatus] = useState("");
   const mutation = useCatalogLinkMutation();
-  const save = (catalogId: string) =>
+  const save = (catalogId: string, onSuccess = () => setOpen(false)) =>
     mutation.mutate(
       { path: { id: exerciseId }, body: { catalog_id: catalogId } },
-      { onSuccess: () => setOpen(false) },
+      { onSuccess },
     );
+
+  // The mutation callback can run before the trigger is re-enabled.
+  useEffect(() => {
+    if (mutation.isSuccess && removalStatus) trigger.current?.focus();
+  }, [mutation.isSuccess, removalStatus]);
 
   return (
     <Card>
@@ -54,6 +60,7 @@ export function ExerciseClassification({
             disabled={mutation.isPending}
             onClick={() => {
               mutation.reset();
+              setRemovalStatus("");
               setOpen(true);
             }}
           >
@@ -64,11 +71,20 @@ export function ExerciseClassification({
               type="button"
               variant="ghost"
               disabled={mutation.isPending}
-              onClick={() => save("")}
+              onClick={() => {
+                setRemovalStatus("");
+                save("", () => setRemovalStatus("Catalog match removed."));
+              }}
             >
               Remove match
             </Button>
           )}
+          <p
+            role="status"
+            className="sr-only"
+          >
+            {removalStatus}
+          </p>
         </div>
         {mutation.isError && !open && (
           <p role="alert">Could not save the match. Please try again.</p>
