@@ -18,6 +18,7 @@ interface DialogViewportProps {
 
 const PINCH_ZOOM_THRESHOLD = 1.01;
 const VIEWPORT_EPSILON = 1;
+const KEYBOARD_SETTLE_MS = 500;
 
 function readVisualViewportBounds(
   viewport: VisualViewport,
@@ -54,6 +55,8 @@ export function useVisualViewportBounds(enabled: boolean) {
     if (!viewport) return;
 
     let frame = 0;
+    let lastEditingFrame = -Infinity;
+    const supportsTouch = navigator.maxTouchPoints > 0;
     let previous: VisualViewportBounds | null = null;
     const update = () => {
       // Ignore pinch-zoom so zooming into a dialog neither shrinks an
@@ -72,15 +75,19 @@ export function useVisualViewportBounds(enabled: boolean) {
       setBounds(next);
     };
 
-    const measureFrame = () => {
+    const measureFrame = (now: number) => {
       update();
       // On touch browsers, recheck during editing because browser chrome and
       // the software keyboard can change the measured area after resize.
+      if (!supportsTouch) return;
+      const editing = document.activeElement?.matches(
+        "input:not([readonly]), textarea:not([readonly]), [contenteditable='true'], [contenteditable='plaintext-only']",
+      );
+      if (editing) lastEditingFrame = now;
+      // Blurring the input can start another keyboard transition.
       if (
-        navigator.maxTouchPoints > 0 &&
-        document.activeElement?.matches(
-          "input:not([readonly]), textarea:not([readonly]), [contenteditable='true'], [contenteditable='plaintext-only']",
-        )
+        editing ||
+        (previous && now - lastEditingFrame < KEYBOARD_SETTLE_MS)
       ) {
         frame = requestAnimationFrame(measureFrame);
       }

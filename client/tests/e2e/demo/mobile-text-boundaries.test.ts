@@ -16,8 +16,8 @@ for (const entry of ["workout", "exercises"] as const) {
     }
 
     const search = page.getByRole("textbox", { name: "Search exercises" });
-    await search.fill("Press");
-    const visibleArea = { top: 40, height: 315 };
+    await search.fill("E");
+    const visibleArea = { top: 40, height: entry === "workout" ? 257 : 232 };
     await page.evaluate(({ top, height }) => {
       const viewport = window.visualViewport;
       if (!viewport)
@@ -32,7 +32,7 @@ for (const entry of ["workout", "exercises"] as const) {
       }, 100);
     }, visibleArea);
 
-    const create = page.getByRole("button", { name: "Create “Press”" });
+    const create = page.getByRole("button", { name: "Create “E”" });
     const bounds = async () => ({
       search: await search.boundingBox(),
       create: await create.boundingBox(),
@@ -52,10 +52,33 @@ for (const entry of ["workout", "exercises"] as const) {
       .toBe(true);
 
     const before = await bounds();
-    await page
-      .getByRole("button", { name: /your exercise Overhead Press/ })
-      .focus();
+    const results = page.getByRole("region", { name: "Your exercises" });
+    const lastResult = results.getByRole("button", {
+      name: /your exercise Overhead Press/,
+    });
+    const resultTop = (await lastResult.boundingBox())?.y;
+    expect(resultTop).toBeDefined();
+    await lastResult.focus();
+    await expect
+      .poll(async () => (await lastResult.boundingBox())?.y)
+      .toBeLessThan(resultTop ?? 0);
     await expect.poll(bounds).toEqual(before);
+
+    for (const control of [search, create]) {
+      await expect
+        .poll(() =>
+          control.evaluate((element) => {
+            const box = element.getBoundingClientRect();
+            return element.contains(
+              document.elementFromPoint(
+                box.x + box.width / 2,
+                box.y + box.height / 2,
+              ),
+            );
+          }),
+        )
+        .toBe(true);
+    }
   });
 }
 

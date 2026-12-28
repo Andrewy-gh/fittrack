@@ -112,7 +112,7 @@ export function ExercisePicker<Exercise extends OwnExercise>({
   }
 
   return (
-    <div className="grid min-h-11 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(2.75rem,1fr)] gap-3 overflow-y-auto">
+    <div className="grid min-h-11 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(1.5rem,1fr)] gap-3 overflow-y-auto">
       <div className="space-y-3">
         <div className="relative">
           <Search
@@ -174,8 +174,8 @@ export function ExercisePicker<Exercise extends OwnExercise>({
         </p>
       </div>
 
-      {/* Let the results give up space before the search and Create controls.
-          If even those controls cannot fit, the outer picker can also scroll. */}
+      {/* Keep a touch-scrollable strip of results. If even that strip and the
+          controls cannot fit, the outer picker can also scroll. */}
       <div
         ref={resultList}
         className="space-y-4 overflow-y-auto"
