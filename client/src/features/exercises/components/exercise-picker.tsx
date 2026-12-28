@@ -62,6 +62,7 @@ export function ExercisePicker<Exercise extends OwnExercise>({
   const [search, setSearch] = useState(initialSearch);
   const [filter, setFilter] = useState<Filter>("all");
   const [showAllOwn, setShowAllOwn] = useState(false);
+  const resultList = useRef<HTMLDivElement>(null);
   const ownList = useRef<HTMLUListElement>(null);
   const catalogHeading = useRef<HTMLHeadingElement>(null);
   const nameErrorId = useId();
@@ -96,6 +97,10 @@ export function ExercisePicker<Exercise extends OwnExercise>({
     if (!isBusy) onChoose(choice);
   }
 
+  function resetResultScroll() {
+    if (resultList.current) resultList.current.scrollTop = 0;
+  }
+
   // These controls remove themselves, so focus moves to what they reveal.
   function showAll() {
     flushSync(() => setShowAllOwn(true));
@@ -107,155 +112,170 @@ export function ExercisePicker<Exercise extends OwnExercise>({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="relative">
-        <Search
-          aria-hidden="true"
-          className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-        />
-        <Input
-          autoFocus
-          aria-label={
-            isDemoMode ? "Search exercises" : "Search exercises and catalog"
-          }
-          aria-invalid={Boolean(nameError)}
-          aria-describedby={nameError ? nameErrorId : undefined}
-          placeholder={
-            isDemoMode ? "Search or add exercises" : "Search yours and catalog"
-          }
-          value={search}
-          readOnly={isBusy}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            setShowAllOwn(false);
-          }}
-          className="h-11 pl-10 text-base"
-        />
-      </div>
-      {nameError && (
+    <div className="grid min-h-11 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(2.75rem,1fr)] gap-3 overflow-y-auto">
+      <div className="space-y-3">
+        <div className="relative">
+          <Search
+            aria-hidden="true"
+            className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            autoFocus
+            aria-label={
+              isDemoMode ? "Search exercises" : "Search exercises and catalog"
+            }
+            aria-invalid={Boolean(nameError)}
+            aria-describedby={nameError ? nameErrorId : undefined}
+            placeholder={
+              isDemoMode
+                ? "Search or add exercises"
+                : "Search yours and catalog"
+            }
+            value={search}
+            readOnly={isBusy}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setShowAllOwn(false);
+              resetResultScroll();
+            }}
+            className="h-11 pl-10 text-base focus-visible:ring-inset"
+          />
+        </div>
+        {nameError && (
+          <p
+            id={nameErrorId}
+            role="alert"
+            className="text-sm text-destructive"
+          >
+            {nameError}
+          </p>
+        )}
+
+        {catalog.status !== "hidden" && (
+          <FilterSwitch
+            filter={filter}
+            ownCount={results.own.length}
+            catalogCount={entries && results.catalog.length}
+            onChange={(next) => {
+              setFilter(next);
+              resetResultScroll();
+            }}
+          />
+        )}
         <p
-          id={nameErrorId}
-          role="alert"
-          className="text-sm text-destructive"
+          role="status"
+          className="sr-only"
         >
-          {nameError}
+          {name !== "" &&
+            resultSummary(filter, results.own.length, {
+              status: catalog.status,
+              count: results.catalog.length,
+            })}
         </p>
-      )}
+      </div>
 
-      {catalog.status !== "hidden" && (
-        <FilterSwitch
-          filter={filter}
-          ownCount={results.own.length}
-          catalogCount={entries && results.catalog.length}
-          onChange={setFilter}
-        />
-      )}
-      <p
-        role="status"
-        className="sr-only"
+      {/* Let the results give up space before the search and Create controls.
+          If even those controls cannot fit, the outer picker can also scroll. */}
+      <div
+        ref={resultList}
+        className="space-y-4 overflow-y-auto"
       >
-        {name !== "" &&
-          resultSummary(filter, results.own.length, {
-            status: catalog.status,
-            count: results.catalog.length,
-          })}
-      </p>
-
-      {showsOwn && (
-        <Section title="Your exercises">
-          {shownOwn.length > 0 ? (
-            <RowList listRef={ownList}>
-              {shownOwn.map((match) => (
-                <OwnRow
-                  key={match.exercise.id}
-                  match={match}
-                  showMarks={catalog.status !== "hidden"}
-                  action={ownAction}
-                  isBusy={isBusy}
-                  onClick={() =>
-                    choose({ type: "own", exercise: match.exercise })
-                  }
-                />
-              ))}
-              {isCut && (
-                <li>
-                  <button
-                    type="button"
-                    onClick={showAll}
-                    className="min-h-11 w-full cursor-pointer px-4 py-2 text-sm font-medium text-primary outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset dark:text-brand-accent"
-                  >
-                    Show all {results.own.length}
-                  </button>
-                </li>
-              )}
-            </RowList>
-          ) : (
-            <EmptyMessage>
-              {name === ""
-                ? "You haven’t added any exercises yet."
-                : "None of your exercises match."}
-            </EmptyMessage>
-          )}
-        </Section>
-      )}
-
-      {showsCatalog && (
-        <Section
-          title="From the catalog"
-          headingRef={catalogHeading}
-        >
-          {catalog.status === "ready" ? (
-            results.catalog.length > 0 ? (
-              <RowList>
-                {results.catalog.map((match) => (
-                  <CatalogRow
-                    key={match.entry.id}
+        {showsOwn && (
+          <Section title="Your exercises">
+            {shownOwn.length > 0 ? (
+              <RowList listRef={ownList}>
+                {shownOwn.map((match) => (
+                  <OwnRow
+                    key={match.exercise.id}
                     match={match}
+                    showMarks={catalog.status !== "hidden"}
+                    action={ownAction}
                     isBusy={isBusy}
-                    onClick={() => choose(catalogChoice(match))}
+                    onClick={() =>
+                      choose({ type: "own", exercise: match.exercise })
+                    }
                   />
                 ))}
+                {isCut && (
+                  <li>
+                    <button
+                      type="button"
+                      onClick={showAll}
+                      className="min-h-11 w-full cursor-pointer px-4 py-2 text-sm font-medium text-primary outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset dark:text-brand-accent"
+                    >
+                      Show all {results.own.length}
+                    </button>
+                  </li>
+                )}
               </RowList>
             ) : (
-              <EmptyMessage>No other catalog exercises match.</EmptyMessage>
-            )
-          ) : catalog.status === "failed" ? (
-            <EmptyMessage>
-              <span role="alert">Could not load the catalog.</span>
-              <Button
-                type="button"
-                variant="outline"
-                className="mx-auto mt-3 flex h-11"
-                onClick={() => {
-                  catalogHeading.current?.focus();
-                  catalog.retry();
-                }}
-              >
-                Retry
-              </Button>
-            </EmptyMessage>
-          ) : (
-            <EmptyMessage>Loading the catalog…</EmptyMessage>
-          )}
-        </Section>
-      )}
+              <EmptyMessage>
+                {name === ""
+                  ? "You haven’t added any exercises yet."
+                  : "None of your exercises match."}
+              </EmptyMessage>
+            )}
+          </Section>
+        )}
 
-      {catalog.status !== "hidden" && filter === "all" && name === "" && (
-        <Section title="Looking for something else?">
-          <RowList>
-            <Row
-              title="Browse the catalog"
-              icon="open"
-              isBusy={isBusy}
-              onClick={browseCatalog}
-            >
-              {entries && (
-                <RowDetail>{results.catalog.length} more exercises</RowDetail>
-              )}
-            </Row>
-          </RowList>
-        </Section>
-      )}
+        {showsCatalog && (
+          <Section
+            title="From the catalog"
+            headingRef={catalogHeading}
+          >
+            {catalog.status === "ready" ? (
+              results.catalog.length > 0 ? (
+                <RowList>
+                  {results.catalog.map((match) => (
+                    <CatalogRow
+                      key={match.entry.id}
+                      match={match}
+                      isBusy={isBusy}
+                      onClick={() => choose(catalogChoice(match))}
+                    />
+                  ))}
+                </RowList>
+              ) : (
+                <EmptyMessage>No other catalog exercises match.</EmptyMessage>
+              )
+            ) : catalog.status === "failed" ? (
+              <EmptyMessage>
+                <span role="alert">Could not load the catalog.</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="mx-auto mt-3 flex h-11"
+                  onClick={() => {
+                    catalogHeading.current?.focus();
+                    catalog.retry();
+                  }}
+                >
+                  Retry
+                </Button>
+              </EmptyMessage>
+            ) : (
+              <EmptyMessage>Loading the catalog…</EmptyMessage>
+            )}
+          </Section>
+        )}
+
+        {catalog.status !== "hidden" && filter === "all" && name === "" && (
+          <Section title="Looking for something else?">
+            <RowList>
+              <Row
+                title="Browse the catalog"
+                icon="open"
+                isBusy={isBusy}
+                onClick={browseCatalog}
+              >
+                {entries && (
+                  <RowDetail>{results.catalog.length} more exercises</RowDetail>
+                )}
+              </Row>
+            </RowList>
+          </Section>
+        )}
+      </div>
 
       {canCreate && (
         <Section title="Not listed?">

@@ -5,7 +5,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { XIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { useDialogViewportProps } from "@/components/ui/use-dialog-viewport";
+import { useDialogViewportProps } from "@/components/ui/use-visual-viewport";
 
 function Dialog({
   ...props

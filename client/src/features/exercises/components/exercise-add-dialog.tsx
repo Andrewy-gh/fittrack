@@ -99,15 +99,15 @@ export function ExerciseAddDialog({
     >
       <DialogContent
         // A fixed height keeps the search still while the results change.
-        className="flex flex-col max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-none max-sm:rounded-none max-sm:border-0 max-sm:px-4 max-sm:pt-[max(1.5rem,env(safe-area-inset-top))] max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:h-[85dvh]"
+        className="group flex flex-col gap-3 max-sm:h-dvh max-sm:max-h-dvh max-sm:max-w-none max-sm:rounded-none max-sm:border-0 max-sm:px-4 max-sm:pt-[max(1.5rem,env(safe-area-inset-top))] max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] max-sm:[--dialog-viewport-gutter:0px] max-sm:data-[dialog-viewport-active=true]:py-3 sm:h-[85dvh]"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           triggerRef.current?.focus();
         }}
       >
-        <DialogHeader>
+        <DialogHeader className="shrink-0">
           <DialogTitle>Add Exercise</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="group-data-[dialog-viewport-active=true]:sr-only">
             {userId
               ? "Pick one from the catalog or create your own."
               : "Name the exercise. You can log sets for it in any workout."}
@@ -125,7 +125,7 @@ export function ExerciseAddDialog({
           // Stays in view, because the chosen row can be far down the list.
           <p
             role={error ? "alert" : "status"}
-            className={`sticky bottom-0 mt-auto rounded-md border bg-background p-3 text-sm shadow-sm ${error ? "text-destructive" : ""}`}
+            className={`shrink-0 rounded-md border bg-background p-3 text-sm shadow-sm ${error ? "text-destructive" : ""}`}
           >
             {error ?? "Adding…"}
           </p>

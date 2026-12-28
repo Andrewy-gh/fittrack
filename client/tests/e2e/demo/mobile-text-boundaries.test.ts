@@ -1,5 +1,64 @@
 import { test, expect } from "@playwright/test";
 
+for (const entry of ["workout", "exercises"] as const) {
+  test(`exercise picker keeps search and Create above the keyboard from ${entry}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "maxTouchPoints", { value: 1 });
+    });
+    await page.goto(
+      entry === "workout" ? "/workouts/new?addExercise=true" : "/exercises",
+    );
+    if (entry === "exercises") {
+      await page.getByRole("button", { name: "Add Exercise" }).click();
+    }
+
+    const search = page.getByRole("textbox", { name: "Search exercises" });
+    await search.fill("Press");
+    const visibleArea = { top: 40, height: 315 };
+    await page.evaluate(({ top, height }) => {
+      const viewport = window.visualViewport;
+      if (!viewport)
+        throw new Error("VisualViewport is required for this test");
+      // A touch browser can report the new measurements after its resize event.
+      viewport.dispatchEvent(new Event("resize"));
+      window.setTimeout(() => {
+        Object.defineProperties(viewport, {
+          height: { value: height },
+          offsetTop: { value: top },
+        });
+      }, 100);
+    }, visibleArea);
+
+    const create = page.getByRole("button", { name: "Create “Press”" });
+    const bounds = async () => ({
+      search: await search.boundingBox(),
+      create: await create.boundingBox(),
+    });
+    await expect
+      .poll(async () => {
+        const controls = await bounds();
+        return [controls.search, controls.create].every(
+          (box) =>
+            box &&
+            box.x >= 0 &&
+            box.x + box.width <= 390 &&
+            box.y >= visibleArea.top &&
+            box.y + box.height <= visibleArea.top + visibleArea.height,
+        );
+      })
+      .toBe(true);
+
+    const before = await bounds();
+    await page
+      .getByRole("button", { name: /your exercise Overhead Press/ })
+      .focus();
+    await expect.poll(bounds).toEqual(before);
+  });
+}
+
 test("create: text boundaries preserve drafts and allow Unicode at the server limit", async ({
   page,
 }) => {
