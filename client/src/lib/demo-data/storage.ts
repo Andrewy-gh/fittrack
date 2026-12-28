@@ -276,7 +276,7 @@ function normalizeLegacySetOrder(sets: StoredSet[]): StoredSet[] {
   >();
   let repeatedBlocks = 0;
 
-  for (const set of [...sets].sort(
+  for (const set of sets.toSorted(
     (a, b) => a.workout_id - b.workout_id || compareStoredSetOrder(a, b),
   )) {
     if (set.workout_id !== workoutId) {

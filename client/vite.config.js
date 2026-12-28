@@ -174,8 +174,9 @@ export default function config({ mode }) {
       }),
     ],
     build: {
-      // Keep the Vite 6 browser targets rather than adopting Vite 8’s newer defaults.
-      target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"],
+      // Match Tailwind CSS v4's browser floor and cover ES2023 array methods
+      // (Vite 8's default includes firefox114, one release before toSorted).
+      target: ["chrome111", "edge111", "firefox128", "safari16.4", "ios16.4"],
       rolldownOptions: {
         output: {
           codeSplitting: {

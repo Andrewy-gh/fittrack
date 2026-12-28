@@ -101,12 +101,11 @@ export const ExerciseSets = withForm({
           const sets = setsField.state.value || [];
           const name = form.state.values.exercises[exerciseIndex]?.name ?? "";
           const timed = sets.some((set) => set.timing);
-          const newestFirst = [...sets].reverse();
-          const lastSet = newestFirst.find((set) => (set.reps ?? 0) > 0);
+          const lastSet = sets.findLast((set) => (set.reps ?? 0) > 0);
           // A lift, even a timed one, has no interval or carry measurements.
           // For custom names, follow the last non-lift tracking choice.
           const inferred = effortFor(name);
-          const lastTimed = newestFirst.find(
+          const lastTimed = sets.findLast(
             ({ timing }) =>
               timing &&
               (inferred.kind === "lift"

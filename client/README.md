@@ -35,6 +35,14 @@ if it needs no DOM and leaves no state behind.
 [`vite.config.js`](vite.config.js) owns the app manifest and offline caching. API
 responses are not cached, so signed-in features do not work offline.
 
+## Browser support
+
+FitTrack targets **Chrome 111+, Edge 111+, Firefox 128+, Safari 16.4+, and iOS Safari 16.4+**.
+This matches Tailwind CSS v4's browser floor and iOS Web Push (iOS 16.4+), and covers ES2023
+non-mutating array methods (`toSorted`, `toReversed`, `toSpliced`, `with`, `findLast`).
+The target list is configured explicitly in [`vite.config.js`](vite.config.js) (`build.target`)
+and paired with `ES2023.Array` in [`tsconfig.json`](tsconfig.json).
+
 ## Browser tests
 
 - **Signed-in tests** (`tests/e2e/auth/`): use the

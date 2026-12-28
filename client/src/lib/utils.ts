@@ -41,7 +41,7 @@ export function sortByExerciseAndSetOrder<
     set_id: number;
   },
 >(data: T[]): T[] {
-  return [...data].sort((a, b) => {
+  return data.toSorted((a, b) => {
     const exerciseOrderA = a.exercise_order ?? a.exercise_id ?? 0;
     const exerciseOrderB = b.exercise_order ?? b.exercise_id ?? 0;
     if (exerciseOrderA !== exerciseOrderB) {
