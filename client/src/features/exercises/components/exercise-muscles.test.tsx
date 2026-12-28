@@ -4,25 +4,22 @@ import {
   QueryClientProvider,
   useQuery,
 } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   ExercisecatalogEntry,
   ExerciseMuscles as Muscles,
 } from "@/client";
+import { getExercisesByIdQueryKey } from "@/client/@tanstack/react-query.gen";
+import { client } from "@/client/client.gen";
 import { ExerciseMuscles } from "./exercise-muscles";
 
-const mocks = vi.hoisted(() => ({
-  save: vi.fn(),
+const originalConfig = client.getConfig();
+const detailKey = () => getExercisesByIdQueryKey({ path: { id: 42 } });
+const mocks = {
+  save: vi.fn<(body: Muscles) => Promise<void>>(),
   detail: vi.fn(),
   desktop: true,
-}));
-vi.mock("@/client/@tanstack/react-query.gen", () => ({
-  putExercisesByIdMusclesMutation: () => ({ mutationFn: mocks.save }),
-  getExercisesByIdQueryKey: () => ["detail"],
-}));
-vi.mock("@/hooks/use-media-query", () => ({
-  useMediaQuery: () => mocks.desktop,
-}));
+};
 
 const squat: ExercisecatalogEntry = {
   id: "Barbell_Full_Squat",
@@ -35,7 +32,7 @@ let saved: Muscles | undefined;
 let catalog: ExercisecatalogEntry | undefined;
 
 function Harness() {
-  const { data } = useQuery({ queryKey: ["detail"], queryFn: mocks.detail });
+  const { data } = useQuery({ queryKey: detailKey(), queryFn: mocks.detail });
   return data ? (
     <ExerciseMuscles
       exerciseId={42}
@@ -59,23 +56,54 @@ const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const press = (name: string | RegExp) => fireEvent.click(button(name));
 const openPicker = async (name: string) =>
   fireEvent.click(await screen.findByRole("button", { name }));
-const lastBody = () => mocks.save.mock.lastCall?.[0].body;
+const lastBody = () => mocks.save.mock.lastCall?.[0];
 
 beforeEach(() => {
   saved = undefined;
   catalog = undefined;
   mocks.desktop = true;
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(min-width: 768px)" && mocks.desktop,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  client.setConfig({
+    baseUrl: "http://localhost/api",
+    fetch: async (request) => {
+      if (!(request instanceof Request) || request.method !== "PUT") {
+        throw new Error("Expected a muscle update request");
+      }
+      await mocks.save(await request.json());
+      return new Response(null, { status: 204 });
+    },
+  });
   mocks.detail.mockReset().mockImplementation(async () => ({
     exercise: { catalog, muscles: saved },
   }));
-  mocks.save
-    .mockReset()
-    .mockImplementation(async ({ body }: { body: Muscles }) => {
-      saved = body.primary.length ? body : undefined;
-    });
+  mocks.save.mockReset().mockImplementation(async (body) => {
+    saved = body.primary.length ? body : undefined;
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  client.setConfig(originalConfig);
 });
 
 describe("exercise muscles", () => {
+  it("uses the filled button foreground for desktop Save", async () => {
+    mount();
+    await openPicker("Choose muscles");
+    press("Chest");
+
+    const save = button("Save");
+    expect(save).toBeEnabled();
+    expect(save).toHaveClass("bg-primary", "text-primary-foreground");
+    expect(save).not.toHaveClass("max-md:text-primary");
+    expect(save).not.toHaveClass("dark:max-md:text-brand-accent");
+    expect(save).not.toHaveClass("text-primary");
+  });
+
   it.each([true, false])(
     "saves several primaries and a secondary (desktop: %s)",
     async (desktop) => {
