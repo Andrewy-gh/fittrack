@@ -158,7 +158,7 @@ export function ExerciseDetail({
 
   const sortedWorkouts = useMemo(() => {
     const direction = sortOrder === "asc" ? 1 : -1;
-    return [...workoutEntries].sort((a, b) => {
+    return workoutEntries.toSorted((a, b) => {
       const aTime = new Date(a.date).getTime();
       const bTime = new Date(b.date).getTime();
       return (aTime - bTime) * direction;

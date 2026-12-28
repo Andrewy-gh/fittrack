@@ -111,7 +111,7 @@ const fillHoles = (activities: Activity[]): Activity[] => {
   }
 
   // Sort activities by date to ensure correct date range
-  const sortedActivities = [...activities].sort((a, b) =>
+  const sortedActivities = activities.toSorted((a, b) =>
     a.date.localeCompare(b.date),
   );
 

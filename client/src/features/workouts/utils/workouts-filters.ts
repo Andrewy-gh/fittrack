@@ -39,7 +39,7 @@ export function sortWorkoutsByDate(
 ): WorkoutWorkoutResponse[] {
   const direction = sortOrder === "asc" ? 1 : -1;
 
-  return [...workouts].sort(
+  return workouts.toSorted(
     (a, b) => (compareWorkoutDates(a.date, b.date) || a.id - b.id) * direction,
   );
 }
