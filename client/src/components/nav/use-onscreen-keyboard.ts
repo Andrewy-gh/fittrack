@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 
-// Ignore browser chrome and small viewport changes. Keyboard visibility is
-// inferred because iOS Safari does not expose the VirtualKeyboard API.
+// Ignore browser chrome and small viewport changes. Infer keyboard visibility
+// from the viewport because Safari and the Home Screen app both lacked
+// navigator.virtualKeyboard on iOS 27.3 Simulator (2026-12-28).
+// See docs/ios-keyboard.md for the check.
 const minKeyboardHeight = 120;
 
 function acceptsKeyboard(element: Element | null): boolean {
