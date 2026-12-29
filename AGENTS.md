@@ -11,6 +11,12 @@ For environment, deployment or credential work, consult `~/.config/fittrack/oper
 - Favor feature-local boundaries that reduce reader knowledge and keep schema or workflow changes local.
 - PR review question: does this change reduce the number of places or files a reader must understand for one behavior?
 
+## iPhone web QA
+
+For Safari or Home Screen keyboard tests, load the `fittrack-web-iphone-qa` skill
+before building. On Simulator, check for visible onscreen keys first.
+See [iOS keyboard checks](docs/ios-keyboard.md) for the procedure.
+
 ## Shipping FitTrack
 
 Changes to risky files automatically trigger a Fly practice deploy. Add the
