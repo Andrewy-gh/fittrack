@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-test("adds a missing exercise by keyboard and announces its page", async ({
+test("adds two exercises by keyboard without leaving the mobile list", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/exercises");
   await expect(page).toHaveTitle("Exercises | FitTrack");
   await page.getByLabel("Search your exercises").fill("Zercher Squat");
@@ -14,11 +15,23 @@ test("adds a missing exercise by keyboard and announces its page", async ({
   await expect(search).toHaveValue("Zercher Squat");
   await page.getByRole("button", { name: /^Create/ }).press("Enter");
 
-  const heading = page.getByRole("heading", { name: "Zercher Squat" });
-  await expect(heading).toBeFocused();
-  await expect(page).toHaveTitle("Exercise Details | FitTrack");
-
-  await page.goto("/exercises");
+  await expect(page.getByText("Added Zercher Squat")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Add Exercise" }),
+  ).toBeFocused();
+  await expect(page.getByRole("link", { name: "Zercher Squat" })).toBeVisible();
+  await page.getByRole("button", { name: "Add another" }).press("Enter");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
+  await search.fill("Floor Press Test");
+  await page.getByRole("button", { name: /^Create/ }).press("Enter");
+  await expect(page.getByText("Added Floor Press Test")).toBeVisible();
+  await expect(page).toHaveURL(/\/exercises$/);
+  await expect(page.getByLabel("Search your exercises")).toHaveValue("");
+  await expect(
+    page.getByRole("link", { name: "Floor Press Test" }),
+  ).toBeVisible();
+  await page.reload();
   await expect(page.getByRole("link", { name: "Zercher Squat" })).toBeVisible();
 });
 

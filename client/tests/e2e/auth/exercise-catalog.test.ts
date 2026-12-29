@@ -229,15 +229,31 @@ test("a same-named exercise is reused, and linked only when asked", async ({
     ).toBeVisible();
     await page.getByLabel("Search your exercises").fill("thigh abductor");
     await page.getByRole("button", { name: /See \d+ in the catalog/ }).click();
+    const saved = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/exercises") &&
+        response.request().method() === "POST",
+    );
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: /^Add from catalog/ })
-      .first()
+      .getByRole("button", { name: /^Add from catalog Thigh Abductor/ })
       .press("Enter");
-    await expect(page).toHaveURL(/\/exercises\/\d+$/);
-    // The chosen row must not vanish first, or its focus is lost with it.
+    const response = await saved;
+    expect(response.ok()).toBeTruthy();
+    const exercise: Row = await response.json();
+    added.push(exercise.id);
+    expect(exercise.catalog_id).toBe("Thigh_Abductor");
+    await expect(page.getByText("Added Thigh Abductor")).toBeVisible();
+    await expect(page).toHaveURL(/\/exercises$/);
+    await expect(
+      page.getByRole("button", { name: "Add Exercise" }),
+    ).toBeFocused();
+    await expect(page.getByLabel("Search your exercises")).toHaveValue(
+      "thigh abductor",
+    );
+    await page.getByRole("link", { name: /Thigh Abductor.*Catalog/ }).click();
+    await expect(page).toHaveURL(`/exercises/${exercise.id}`);
     await expect(page.locator("main h1")).toBeFocused();
-    added.push(Number(new URL(page.url()).pathname.split("/").at(-1)));
     await expect(
       page.getByRole("button", { name: "Change match" }),
     ).toBeVisible();
