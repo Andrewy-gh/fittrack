@@ -23,13 +23,20 @@ export function ExerciseList({ exercises, userId }: ExerciseListProps) {
   const [pickerSearch, setPickerSearch] = useState<string>();
   const [addedName, setAddedName] = useState<string>();
   const addButtonRef = useRef<HTMLButtonElement>(null);
+  const returnFocusRef = useRef<HTMLButtonElement>(null);
 
   const catalog = useExerciseCatalog({ isEnabled: Boolean(userId) });
   const entries = catalog.status === "ready" ? catalog.entries : [];
   const results = searchExercises(exercises, entries, searchQuery);
   const catalogCount = results.catalog.length;
 
+  function openPicker(search: string, returnFocus = addButtonRef.current) {
+    returnFocusRef.current = returnFocus;
+    setPickerSearch(search);
+  }
+
   function handleAdded(exercise: OwnExercise) {
+    returnFocusRef.current = addButtonRef.current;
     setPickerSearch(undefined);
     setAddedName(exercise.name);
     if (!searchExercises([exercise], entries, searchQuery).own.length) {
@@ -51,7 +58,7 @@ export function ExerciseList({ exercises, userId }: ExerciseListProps) {
             ref={addButtonRef}
             type="button"
             size="sm"
-            onClick={() => setPickerSearch(searchQuery.trim())}
+            onClick={() => openPicker(searchQuery.trim())}
           >
             <Plus className="w-4 h-4 mr-2" />
             Add Exercise
@@ -89,7 +96,7 @@ export function ExerciseList({ exercises, userId }: ExerciseListProps) {
               type="button"
               variant="outline"
               className="h-11"
-              onClick={() => setPickerSearch("")}
+              onClick={(event) => openPicker("", event.currentTarget)}
             >
               Add another
             </Button>
@@ -111,7 +118,7 @@ export function ExerciseList({ exercises, userId }: ExerciseListProps) {
                     type="button"
                     variant="outline"
                     className="h-11 text-foreground"
-                    onClick={() => setPickerSearch(searchQuery.trim())}
+                    onClick={() => openPicker(searchQuery.trim())}
                   >
                     See {catalogCount} in the catalog
                   </Button>
@@ -155,7 +162,7 @@ export function ExerciseList({ exercises, userId }: ExerciseListProps) {
           initialSearch={pickerSearch}
           onAdded={handleAdded}
           onClose={() => setPickerSearch(undefined)}
-          triggerRef={addButtonRef}
+          triggerRef={returnFocusRef}
           userId={userId}
         />
       )}
