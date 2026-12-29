@@ -9,23 +9,36 @@ test("adds two exercises by keyboard without leaving the mobile list", async ({
   await page.getByLabel("Search your exercises").fill("Zercher Squat");
   await expect(page.getByText("None of your exercises match.")).toBeVisible();
 
-  await page.getByRole("button", { name: "Add Exercise" }).press("Enter");
+  const addExercise = page.getByRole("button", { name: "Add Exercise" });
+  await addExercise.press("Enter");
   const search = page.getByRole("dialog").getByLabel("Search exercises");
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("Zercher Squat");
   await page.getByRole("button", { name: /^Create/ }).press("Enter");
 
   await expect(page.getByText("Added Zercher Squat")).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Add Exercise" }),
-  ).toBeFocused();
+  await expect(addExercise).toBeFocused();
   await expect(page.getByRole("link", { name: "Zercher Squat" })).toBeVisible();
-  await page.getByRole("button", { name: "Add another" }).press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("Zercher Squat");
+  await page.keyboard.press("Escape");
+  await expect(addExercise).toBeFocused();
+
+  const addAnother = page.getByRole("button", { name: "Add another" });
+  await addAnother.press("Enter");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(addAnother).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");
   await search.fill("Floor Press Test");
   await page.getByRole("button", { name: /^Create/ }).press("Enter");
   await expect(page.getByText("Added Floor Press Test")).toBeVisible();
+  await expect(addExercise).toBeFocused();
   await expect(page).toHaveURL(/\/exercises$/);
   await expect(page.getByLabel("Search your exercises")).toHaveValue("");
   await expect(
