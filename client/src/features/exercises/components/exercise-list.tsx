@@ -5,7 +5,10 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ChevronRight, Plus, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { useExerciseCatalog } from "@/features/exercises/api/exercise-catalog";
-import { searchExercises } from "@/features/exercises/utils/exercise-search";
+import {
+  type OwnExercise,
+  searchExercises,
+} from "@/features/exercises/utils/exercise-search";
 import { ExerciseAddDialog } from "./exercise-add-dialog";
 import { ExerciseMarks } from "./exercise-marks";
 import type { ExerciseExerciseResponse } from "@/client";
@@ -17,16 +20,22 @@ export interface ExerciseListProps {
 
 export function ExerciseList({ exercises, userId }: ExerciseListProps) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [isAdding, setIsAdding] = useState(false);
+  const [pickerSearch, setPickerSearch] = useState<string>();
+  const [addedName, setAddedName] = useState<string>();
   const addButtonRef = useRef<HTMLButtonElement>(null);
 
   const catalog = useExerciseCatalog({ isEnabled: Boolean(userId) });
-  const results = searchExercises(
-    exercises,
-    catalog.status === "ready" ? catalog.entries : [],
-    searchQuery,
-  );
+  const entries = catalog.status === "ready" ? catalog.entries : [];
+  const results = searchExercises(exercises, entries, searchQuery);
   const catalogCount = results.catalog.length;
+
+  function handleAdded(exercise: OwnExercise) {
+    setPickerSearch(undefined);
+    setAddedName(exercise.name);
+    if (!searchExercises([exercise], entries, searchQuery).own.length) {
+      setSearchQuery("");
+    }
+  }
 
   return (
     <main id="main-content">
@@ -42,7 +51,7 @@ export function ExerciseList({ exercises, userId }: ExerciseListProps) {
             ref={addButtonRef}
             type="button"
             size="sm"
-            onClick={() => setIsAdding(true)}
+            onClick={() => setPickerSearch(searchQuery.trim())}
           >
             <Plus className="w-4 h-4 mr-2" />
             Add Exercise
@@ -60,9 +69,31 @@ export function ExerciseList({ exercises, userId }: ExerciseListProps) {
             aria-label="Search your exercises"
             placeholder="Search your exercises"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setAddedName(undefined);
+              setSearchQuery(e.target.value);
+            }}
             className="pl-10"
           />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 has-[p:empty]:sr-only">
+          <p
+            role="status"
+            className="min-w-0 text-sm [overflow-wrap:anywhere]"
+          >
+            {addedName && `Added ${addedName}`}
+          </p>
+          {addedName && (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11"
+              onClick={() => setPickerSearch("")}
+            >
+              Add another
+            </Button>
+          )}
         </div>
 
         {/* MARK: Exercise List */}
@@ -80,7 +111,7 @@ export function ExerciseList({ exercises, userId }: ExerciseListProps) {
                     type="button"
                     variant="outline"
                     className="h-11 text-foreground"
-                    onClick={() => setIsAdding(true)}
+                    onClick={() => setPickerSearch(searchQuery.trim())}
                   >
                     See {catalogCount} in the catalog
                   </Button>
@@ -118,11 +149,12 @@ export function ExerciseList({ exercises, userId }: ExerciseListProps) {
             `${results.own.length} exercise${results.own.length !== 1 ? "s" : ""} found`}
         </p>
       </div>
-      {isAdding && (
+      {pickerSearch !== undefined && (
         <ExerciseAddDialog
           exercises={exercises}
-          initialSearch={searchQuery.trim()}
-          onClose={() => setIsAdding(false)}
+          initialSearch={pickerSearch}
+          onAdded={handleAdded}
+          onClose={() => setPickerSearch(undefined)}
           triggerRef={addButtonRef}
           userId={userId}
         />

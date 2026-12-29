@@ -1,7 +1,6 @@
 import { onlineManager } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type RefObject, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
+import { type RefObject, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -17,15 +16,17 @@ import { type ExerciseChoice, ExercisePicker } from "./exercise-picker";
 type ExerciseAddDialogProps = {
   exercises: readonly OwnExercise[];
   initialSearch: string;
+  onAdded: (exercise: OwnExercise) => void;
   onClose: () => void;
   triggerRef: RefObject<HTMLButtonElement | null>;
   userId?: string;
 };
 
-/** Adds an exercise and opens it. Mount only while the dialog is open. */
+/** Creates a new exercise or opens an existing one. Mount only while the dialog is open. */
 export function ExerciseAddDialog({
   exercises,
   initialSearch,
+  onAdded,
   onClose,
   triggerRef,
   userId,
@@ -33,18 +34,10 @@ export function ExerciseAddDialog({
   const navigate = useNavigate();
   const createExercise = useCreateExerciseMutation(userId);
   const [error, setError] = useState<string>();
-  // The saved exercise joins the list before its page opens, which would remove
+  // The saved exercise joins the list before the dialog closes, which would remove
   // the chosen row and its focus. Show the list as it was until then.
   const [listWhileAdding, setListWhileAdding] = useState<typeof exercises>();
   const isAdding = listWhileAdding !== undefined;
-  const isMounted = useRef(false);
-
-  useEffect(() => {
-    isMounted.current = true;
-    return () => {
-      isMounted.current = false;
-    };
-  }, []);
 
   async function open(exerciseId: number, suggestedMatch?: string) {
     await navigate({
@@ -63,9 +56,7 @@ export function ExerciseAddDialog({
     setListWhileAdding(exercises);
     try {
       const { id } = await createExercise.mutateAsync({ body });
-      toast.success("Exercise added");
-      // The user may have left with the browser's Back button.
-      if (isMounted.current) await open(id);
+      onAdded({ id, ...body });
     } catch (cause) {
       setListWhileAdding(undefined);
       setError(

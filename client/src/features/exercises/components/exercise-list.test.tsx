@@ -157,7 +157,7 @@ async function lastBody() {
   return request.json();
 }
 
-it("adds a searched-for exercise offline in demo mode and opens it", async () => {
+it("adds a searched-for exercise offline in demo mode and stays on the list", async () => {
   const user = userEvent.setup();
   const router = mount();
 
@@ -174,10 +174,12 @@ it("adds a searched-for exercise offline in demo mode and opens it", async () =>
   await screen.findByRole("heading", { name: "Zercher Squat" });
   const added = getAllExercises().find(({ name }) => name === "Zercher Squat");
   expect(added).toBeDefined();
-  expect(router.state.location.pathname).toBe(`/exercises/${added?.id}`);
+  expect(router.state.location.pathname).toBe("/exercises");
   expect(fetchExercise).not.toHaveBeenCalled();
 
-  act(() => router.history.back());
+  expect(screen.getByLabelText("Search your exercises")).toHaveValue(
+    " Zercher Squat ",
+  );
   expect(
     await screen.findByRole("link", { name: "Zercher Squat" }),
   ).toBeVisible();
@@ -210,9 +212,12 @@ it("carries an unmatched search into the catalog and saves the link", async () =
   await user.click(
     screen.getByRole("button", { name: /^Add from catalog Hammer Curls/ }),
   );
-  await waitFor(() =>
-    expect(router.state.location.pathname).toBe("/exercises/42"),
-  );
+  expect(await screen.findByText("Added Hammer Curls")).toBeVisible();
+  expect(router.state.location.pathname).toBe("/exercises");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByLabelText("Search your exercises")).toHaveValue("hammer");
+  await user.click(screen.getByRole("button", { name: "Add another" }));
+  expect(dialogSearch()).toHaveValue("");
   expect(await lastBody()).toEqual({
     name: "Hammer Curls",
     catalog_id: "Hammer_Curls",
@@ -309,8 +314,36 @@ it("keeps the name after a signed-in save fails so it can be retried", async () 
   expect(dialogSearch()).toHaveValue("Zercher Squat");
 
   await user.click(screen.getByRole("button", { name: /^Create/ }));
-  await waitFor(() =>
-    expect(router.state.location.pathname).toBe("/exercises/42"),
-  );
+  expect(await screen.findByText("Added Zercher Squat")).toBeVisible();
+  expect(router.state.location.pathname).toBe("/exercises");
   expect(await lastBody()).toEqual({ name: "Zercher Squat" });
+});
+
+it("clears a muscle-only filter that would hide the saved catalog exercise", async () => {
+  const user = userEvent.setup();
+  fetchExercise.mockResolvedValueOnce(Response.json({ id: 42 }));
+  mount("owner");
+  const search = await screen.findByLabelText("Search your exercises");
+  await user.type(search, "biceps");
+  await openAdd(user);
+  await user.click(
+    await screen.findByRole("button", {
+      name: /^Add from catalog Hammer Curls/,
+    }),
+  );
+  expect(await screen.findByText("Added Hammer Curls")).toBeVisible();
+  expect(search).toHaveValue("");
+});
+
+it("opens an existing exercise without saving", async () => {
+  const user = userEvent.setup();
+  const router = mount("owner");
+  await openAdd(user);
+  await user.click(
+    await screen.findByRole("button", { name: /^Open your exercise JM press/ }),
+  );
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/exercises/7"),
+  );
+  expect(fetchExercise).not.toHaveBeenCalled();
 });
