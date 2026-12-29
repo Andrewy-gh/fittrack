@@ -140,10 +140,11 @@ same-repository PR carrying the proposed change.
 
 All PRs share [one Fly preview](https://fittrack-preview.fly.dev) and one
 persistent preview database. The last deployment replaces the previous preview.
-Check the image tag before manual testing. To restore a displaced preview,
-rerun the PR's deployment. Metadata edits also restore a required preview if
-its machines were replaced or removed. They verify an existing preview of the
-same PR in place. Update the branch first if the base advanced.
+Check the image tag before manual testing. Title edits and unrelated labels
+verify the same PR's preview in place. If another PR replaced it or removed
+its machines, verification fails. Coordinate with anyone testing the shared
+app, then rerun the failed job to redeploy and verify this PR. Update the
+branch first if the base advanced.
 
 Deployments run one at a time. The previous revision can serve traffic during
 migrations. Keep migrations compatible and coordinate schema changes across PRs.

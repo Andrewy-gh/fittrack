@@ -156,6 +156,10 @@ jobs:
               jq -er --arg prefix "registry.fly.io/$PREVIEW_APP:pr-$PR-" '
                 select(type == "array") |
                 if any(.[]; .config.image | startswith($prefix)) then "verify" else "deploy" end')
+            if [[ "$OPERATION" == deploy && "$GITHUB_RUN_ATTEMPT" == 1 ]]; then
+              echo "::error::This PR no longer has the shared preview. Re-run this job to replace the current preview and verify this PR."
+              exit 1
+            fi
           fi
           echo "operation=$OPERATION" >> "$GITHUB_OUTPUT"
 
