@@ -140,8 +140,27 @@ jobs:
             exit 1
           fi
 
+      - name: Check whether the shared preview needs restoring
+        id: preview
+        if: needs.plan.outputs.operation == 'deploy' || needs.plan.outputs.operation == 'verify'
+        env:
+          OPERATION: ${{ needs.plan.outputs.operation }}
+          PR: ${{ github.event.number }}
+          FLY_API_TOKEN: ${{ secrets.FLY_PREVIEW_API_TOKEN }}
+        run: |
+          # A metadata edit can arrive after another PR replaced or removed our app's machines.
+          # Keep verifying in place when this PR still owns the preview, including stale images.
+          if [[ "$OPERATION" == verify ]]; then
+            OPERATION=$(curl -fsS --retry 2 --max-time 10 -H @- \
+              "https://api.machines.dev/v1/apps/$PREVIEW_APP/machines" <<< "Authorization: $FLY_API_TOKEN" |
+              jq -er --arg prefix "registry.fly.io/$PREVIEW_APP:pr-$PR-" '
+                select(type == "array") |
+                if any(.[]; .config.image | startswith($prefix)) then "verify" else "deploy" end')
+          fi
+          echo "operation=$OPERATION" >> "$GITHUB_OUTPUT"
+
       - name: Get code
-        if: needs.plan.outputs.operation == 'deploy'
+        if: steps.preview.outputs.operation == 'deploy'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
         with:
@@ -149,7 +168,7 @@ jobs:
           persist-credentials: false
 
       - name: Confirm the checkout matches the planned base
-        if: needs.plan.outputs.operation == 'deploy'
+        if: steps.preview.outputs.operation == 'deploy'
         env:
           BASE_SHA: ${{ needs.plan.outputs.base_sha }}
         run: |
@@ -159,7 +178,7 @@ jobs:
           fi
 
       - name: Install flyctl
-        if: needs.plan.outputs.operation == 'deploy'
+        if: steps.preview.outputs.operation == 'deploy'
         env:
           FLYCTL_VERSION: "0.5.29"
           FLYCTL_SHA256: ffca8e4c4db14b4d24ba8e74e9ccbe6fb0cba01b4f711e8a3abd6a9bc7d8bdd3
@@ -177,7 +196,7 @@ jobs:
           echo "$PWD/bin" >> "$GITHUB_PATH"
 
       - name: Set up Go
-        if: needs.plan.outputs.operation == 'deploy'
+        if: steps.preview.outputs.operation == 'deploy'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27.5"
@@ -185,18 +204,18 @@ jobs:
           cache: false
 
       - name: Cache Go tools
-        if: needs.plan.outputs.operation == 'deploy'
+        if: steps.preview.outputs.operation == 'deploy'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/bin
           key: ${{ runner.os }}-go-tools-goose-${{ hashFiles('scripts/ensure-goose.sh') }}
 
       - name: Install and verify Goose
-        if: needs.plan.outputs.operation == 'deploy'
+        if: steps.preview.outputs.operation == 'deploy'
         run: bash scripts/ensure-goose.sh
 
       - name: Run database migrations for preview
-        if: needs.plan.outputs.operation == 'deploy'
+        if: steps.preview.outputs.operation == 'deploy'
         env:
           MIGRATION_URL: ${{ secrets.PREVIEW_MIGRATION_DATABASE_URL }}
           RUNTIME_URL: ${{ secrets.PREVIEW_DATABASE_URL }}
@@ -243,7 +262,7 @@ jobs:
           PY
 
       - name: Set client environment variables
-        if: needs.plan.outputs.operation == 'deploy'
+        if: steps.preview.outputs.operation == 'deploy'
         env:
           PROJECT_ID: ${{ secrets.VITE_PROJECT_ID }}
           PUBLISHABLE_CLIENT_KEY: ${{ secrets.VITE_PUBLISHABLE_CLIENT_KEY }}
@@ -251,7 +270,7 @@ jobs:
           printf 'VITE_PROJECT_ID=%s\nVITE_PUBLISHABLE_CLIENT_KEY=%s\n' "$PROJECT_ID" "$PUBLISHABLE_CLIENT_KEY" > client/.env
 
       - name: Stage preview runtime secrets
-        if: needs.plan.outputs.operation == 'deploy'
+        if: steps.preview.outputs.operation == 'deploy'
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_PREVIEW_API_TOKEN }}
           DATABASE_URL: ${{ secrets.PREVIEW_DATABASE_URL }}
@@ -278,7 +297,7 @@ jobs:
           PY
 
       - name: Deploy PR app to Fly.io
-        if: needs.plan.outputs.operation == 'deploy'
+        if: steps.preview.outputs.operation == 'deploy'
         id: deploy
         timeout-minutes: 10
         env:
@@ -340,11 +359,11 @@ jobs:
         if: needs.plan.outputs.operation == 'deploy' || needs.plan.outputs.operation == 'verify'
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_PREVIEW_API_TOKEN }}
-          OPERATION: ${{ needs.plan.outputs.operation }}
+          OPERATION: ${{ steps.preview.outputs.operation }}
           HEAD_SHA: pr-${{ github.event.number }}-${{ github.event.pull_request.head.sha }}
         shell: bash
         run: |
-          # Unrelated label events verify an existing preview without deploying again.
+          # In-place verification accepts any run of this exact merge revision.
           tag_pattern=$PREVIEW_TAG
           if [[ "$OPERATION" == verify ]]; then
             tag_pattern="$PREVIEW_REVISION-[0-9]+-[0-9]+"

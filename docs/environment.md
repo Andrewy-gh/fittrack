@@ -94,6 +94,12 @@ as the client build. The GitHub `production` environment allows deployments from
 to this environment. Use a deploy token scoped to the `fittrack` app.
 The production image tag is the deployed commit SHA.
 
+When switching from the shared credential, verify the preview deploy, PR-close
+machine cleanup and production rollout first. Then remove the repository-level
+`FLY_API_TOKEN` and check for organization secrets of the same name. Revoke the
+old token on Fly only after identifying its exact record and migrating any
+other consumers. Removing a GitHub secret alone does not revoke a Fly token.
+
 Stripe settings are **runtime configuration**, not secrets consumed or synced by
 this workflow. Billing still requires `STRIPE_SECRET_KEY`,
 `STRIPE_WEBHOOK_SECRET`, and `STRIPE_PREMIUM_PRICE_ID` on the deployed API;
@@ -134,9 +140,10 @@ same-repository PR carrying the proposed change.
 
 All PRs share [one Fly preview](https://fittrack-preview.fly.dev) and one
 persistent preview database. The last deployment replaces the previous preview.
-Check the image tag before manual testing. If another PR took over the app,
-rerun your PR's deploy workflow on its current merge revision. Update the branch
-first if the base advanced.
+Check the image tag before manual testing. To restore a displaced preview,
+rerun the PR's deployment. Metadata edits also restore a required preview if
+its machines were replaced or removed. They verify an existing preview of the
+same PR in place. Update the branch first if the base advanced.
 
 Deployments run one at a time. The previous revision can serve traffic during
 migrations. Keep migrations compatible and coordinate schema changes across PRs.
@@ -153,6 +160,10 @@ Preview machines use `FLY_REGION` (`iad` when unset or `ewr`), without changing
 production's primary region. The workflow checks every machine against the PR
 number/head/merge/run/attempt image tag and region, then requires `/ready` to report `healthy`
 with database `ok`. A healthy older image alone is not evidence of deployment.
+Before changing `FLY_REGION`, pause new previews, let the queue drain and
+remove the preview machines. Verify zero machines remain in `fittrack-preview`
+before deploying in the new region. Changing the primary region alone leaves
+existing machines in their previous region.
 
 Closing the PR or clearing both triggers destroys its preview machines and
 verifies zero remain. Cleanup leaves another PR's deployment alone and fails on
