@@ -121,13 +121,11 @@ jobs:
       name: review
       url: ${{ steps.deploy.outputs.url }}
     env:
-      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
       # Fly no longer accepts Newark for new review apps.
       FLY_REGION: ${{ vars.FLY_REGION != 'ewr' && vars.FLY_REGION || 'iad' }}
-      PREVIEW_APP: fittrack-pr-${{ github.event.number }}
-      PREVIEW_REVISION: ${{ github.event.pull_request.head.sha }}-${{ github.sha }}
-      PREVIEW_TAG: ${{ github.event.pull_request.head.sha }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-      FLY_ORG: ${{ vars.FLY_ORG }}
+      PREVIEW_APP: fittrack-preview
+      PREVIEW_REVISION: pr-${{ github.event.number }}-${{ github.event.pull_request.head.sha }}-${{ github.sha }}
+      PREVIEW_TAG: pr-${{ github.event.number }}-${{ github.event.pull_request.head.sha }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Revalidate the preview request
         env:
@@ -142,15 +140,39 @@ jobs:
             exit 1
           fi
 
+      - name: Check whether the shared preview needs restoring
+        id: preview
+        if: needs.plan.outputs.operation == 'deploy' || needs.plan.outputs.operation == 'verify'
+        env:
+          OPERATION: ${{ needs.plan.outputs.operation }}
+          PR: ${{ github.event.number }}
+          FLY_API_TOKEN: ${{ secrets.FLY_PREVIEW_API_TOKEN }}
+        run: |
+          # A metadata edit can arrive after another PR replaced or removed our app's machines.
+          # Keep verifying in place when this PR still owns the preview, including stale images.
+          if [[ "$OPERATION" == verify ]]; then
+            OPERATION=$(curl -fsS --retry 2 --max-time 10 -H @- \
+              "https://api.machines.dev/v1/apps/$PREVIEW_APP/machines" <<< "Authorization: $FLY_API_TOKEN" |
+              jq -er --arg prefix "registry.fly.io/$PREVIEW_APP:pr-$PR-" '
+                select(type == "array") |
+                if any(.[]; .config.image | startswith($prefix)) then "verify" else "deploy" end')
+            if [[ "$OPERATION" == deploy && "$GITHUB_RUN_ATTEMPT" == 1 ]]; then
+              echo "::error::This PR no longer has the shared preview. Re-run this job to replace the current preview and verify this PR."
+              exit 1
+            fi
+          fi
+          echo "operation=$OPERATION" >> "$GITHUB_OUTPUT"
+
       - name: Get code
-        if: needs.plan.outputs.operation == 'deploy'
+        if: steps.preview.outputs.operation == 'deploy'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
         with:
           fetch-depth: 2
+          persist-credentials: false
 
       - name: Confirm the checkout matches the planned base
-        if: needs.plan.outputs.operation == 'deploy'
+        if: steps.preview.outputs.operation == 'deploy'
         env:
           BASE_SHA: ${{ needs.plan.outputs.base_sha }}
         run: |
@@ -159,8 +181,26 @@ jobs:
             exit 1
           fi
 
+      - name: Install flyctl
+        if: steps.preview.outputs.operation == 'deploy'
+        env:
+          FLYCTL_VERSION: "0.5.29"
+          FLYCTL_SHA256: ffca8e4c4db14b4d24ba8e74e9ccbe6fb0cba01b4f711e8a3abd6a9bc7d8bdd3
+        run: |
+          set -u
+          tmpdir="$(mktemp -d "$RUNNER_TEMP/flyctl.XXXXXX")"
+          cd "$tmpdir"
+          archive="flyctl_${FLYCTL_VERSION}_Linux_x86_64.tar.gz"
+          curl --fail --silent --show-error --location --output "$archive" \
+            "https://github.com/superfly/flyctl/releases/download/v${FLYCTL_VERSION}/$archive"
+          echo "$FLYCTL_SHA256  $archive" | sha256sum --check -
+          mkdir bin
+          tar -xzf "$archive" -C bin flyctl
+          bin/flyctl version | grep -F "flyctl v${FLYCTL_VERSION} linux/amd64 "
+          echo "$PWD/bin" >> "$GITHUB_PATH"
+
       - name: Set up Go
-        if: needs.plan.outputs.operation == 'deploy'
+        if: steps.preview.outputs.operation == 'deploy'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27.5"
@@ -168,18 +208,18 @@ jobs:
           cache: false
 
       - name: Cache Go tools
-        if: needs.plan.outputs.operation == 'deploy'
+        if: steps.preview.outputs.operation == 'deploy'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/go/bin
           key: ${{ runner.os }}-go-tools-goose-${{ hashFiles('scripts/ensure-goose.sh') }}
 
       - name: Install and verify Goose
-        if: needs.plan.outputs.operation == 'deploy'
+        if: steps.preview.outputs.operation == 'deploy'
         run: bash scripts/ensure-goose.sh
 
       - name: Run database migrations for preview
-        if: needs.plan.outputs.operation == 'deploy'
+        if: steps.preview.outputs.operation == 'deploy'
         env:
           MIGRATION_URL: ${{ secrets.PREVIEW_MIGRATION_DATABASE_URL }}
           RUNTIME_URL: ${{ secrets.PREVIEW_DATABASE_URL }}
@@ -219,89 +259,123 @@ jobs:
           params.update(default_query_exec_mode="simple_protocol", connect_timeout="15")
           env = dict(os.environ, GOOSE_DRIVER="postgres",
                      GOOSE_DBSTRING=urlunsplit(url._replace(query=urlencode(params))))
-          subprocess.run(["goose", "-dir", "server/migrations", "up"], env=env, check=True)
+          result = subprocess.run(["goose", "-dir", "server/migrations", "up"], env=env,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+          if result.returncode:
+              raise SystemExit(f"Goose migration failed (exit status {result.returncode})")
           PY
 
       - name: Set client environment variables
-        if: needs.plan.outputs.operation == 'deploy'
+        if: steps.preview.outputs.operation == 'deploy'
         env:
           PROJECT_ID: ${{ secrets.VITE_PROJECT_ID }}
           PUBLISHABLE_CLIENT_KEY: ${{ secrets.VITE_PUBLISHABLE_CLIENT_KEY }}
         run: |
           printf 'VITE_PROJECT_ID=%s\nVITE_PUBLISHABLE_CLIENT_KEY=%s\n' "$PROJECT_ID" "$PUBLISHABLE_CLIENT_KEY" > client/.env
 
+      - name: Stage preview runtime secrets
+        if: steps.preview.outputs.operation == 'deploy'
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_PREVIEW_API_TOKEN }}
+          DATABASE_URL: ${{ secrets.PREVIEW_DATABASE_URL }}
+          PROJECT_ID: ${{ secrets.VITE_PROJECT_ID }}
+          METRICS_USERNAME: ${{ secrets.PREVIEW_METRICS_USERNAME }}
+          METRICS_PASSWORD: ${{ secrets.PREVIEW_METRICS_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import subprocess
+
+          lines = []
+          for key in ("DATABASE_URL", "PROJECT_ID", "METRICS_USERNAME", "METRICS_PASSWORD"):
+              value = os.environ.pop(key)
+              if not value or any(c in value for c in '\r\n"'):
+                  raise SystemExit(f"{key} must be nonempty, single-line and free of double quotes")
+              lines.append(f'{key}="{value}"')
+          result = subprocess.run(
+              ["flyctl", "secrets", "import", "--stage", "--app", os.environ["PREVIEW_APP"]],
+              input="\n".join(lines) + "\n", text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+          )
+          if result.returncode:
+              raise SystemExit(f"Fly secret import failed (exit status {result.returncode})")
+          PY
+
       - name: Deploy PR app to Fly.io
-        if: needs.plan.outputs.operation == 'deploy'
+        if: steps.preview.outputs.operation == 'deploy'
         id: deploy
         timeout-minutes: 10
-        uses: superfly/fly-pr-review-apps@5d9f067254bebd0aaa77d908d6337b63f4d4f019 # 1.6.0
-        with:
-          name: ${{ env.PREVIEW_APP }}
-          # The action filters updates by region; new machines must use that region too.
-          deploy_options: --primary-region ${{ env.FLY_REGION }} --image-label ${{ env.PREVIEW_TAG }}
-          secrets: |
-            DATABASE_URL=${{ secrets.PREVIEW_DATABASE_URL }}
-            PROJECT_ID=${{ secrets.VITE_PROJECT_ID }}
-            ENVIRONMENT=staging
-            RLS_ENFORCEMENT_REQUIRED=true
-            DB_MAX_CONNS=3
-            DB_MIN_CONNS=0
-            METRICS_USERNAME=${{ secrets.PREVIEW_METRICS_USERNAME }}
-            METRICS_PASSWORD=${{ secrets.PREVIEW_METRICS_PASSWORD }}
-
-      - name: Remove preview and verify removal
-        if: needs.plan.outputs.operation == 'remove'
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_PREVIEW_API_TOKEN }}
         run: |
-          url="https://api.machines.dev/v1/apps/$PREVIEW_APP"
-          code=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -X DELETE \
-            -H "Authorization: Bearer $FLY_API_TOKEN" "$url")
-          case "$code" in
-            202|404) ;;
-            *)
-              echo "::error::Could not request removal of $PREVIEW_APP (HTTP $code)"
-              exit 1
-              ;;
-          esac
-          for attempt in {1..6}; do
-            code=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' \
-              -H "Authorization: Bearer $FLY_API_TOKEN" "$url") || code=000
-            if [[ "$code" == 404 ]]; then
-              echo "Confirmed removal of $PREVIEW_APP"
+          flyctl deploy --app "$PREVIEW_APP" --config fly.toml --primary-region "$FLY_REGION" \
+            --image-label "$PREVIEW_TAG" --remote-only --ha=false \
+            --env ENVIRONMENT=staging --env RLS_ENFORCEMENT_REQUIRED=true \
+            --env DB_MAX_CONNS=3 --env DB_MIN_CONNS=0
+          echo "url=https://$PREVIEW_APP.fly.dev" >> "$GITHUB_OUTPUT"
+
+      - name: Remove preview machines and verify removal
+        if: needs.plan.outputs.operation == 'remove' || needs.plan.outputs.operation == 'verify_absent'
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_PREVIEW_API_TOKEN }}
+          PR: ${{ github.event.number }}
+        run: |
+          url="https://api.machines.dev/v1/apps/$PREVIEW_APP/machines"
+          machines() {
+            curl -fsS --retry 2 --max-time 10 -H @- "$url" <<< "Authorization: $FLY_API_TOKEN" |
+              jq -ec 'select(type == "array")'
+          }
+
+          # A later PR may have replaced this preview while this PR was open.
+          current=$(machines)
+          prefix="registry.fly.io/$PREVIEW_APP:pr-$PR-"
+          if ! jq -e --arg prefix "$prefix" 'all(.[]; .config.image | startswith($prefix))' <<< "$current" >/dev/null; then
+            if jq -e --arg prefix "$prefix" '
+              all(.[]; .config.image | test("^registry\\.fly\\.io/fittrack-preview:pr-[0-9]+-") and (startswith($prefix) | not))
+            ' <<< "$current" >/dev/null; then
+              echo "Another PR owns the shared preview. This PR has no machines."
               exit 0
             fi
-            echo "Waiting for $PREVIEW_APP removal (HTTP $code, $attempt/6)"
-            sleep 5
-          done
-          echo "::error::Could not confirm removal of $PREVIEW_APP"
-          exit 1
-
-      - name: Verify there is no preview to remove
-        if: needs.plan.outputs.operation == 'verify_absent'
-        run: |
-          url="https://api.machines.dev/v1/apps/$PREVIEW_APP"
-          code=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' \
-            -H "Authorization: Bearer $FLY_API_TOKEN" "$url")
-          if [[ "$code" != 404 ]]; then
-            echo "::error::Could not confirm absence of $PREVIEW_APP (HTTP $code). Retry the preview cleanup if the app is still present."
+            echo "::error::Could not confirm preview machine ownership."
             exit 1
           fi
+          ids=$(jq -r '.[] | .id' <<< "$current")
+          while IFS= read -r id; do
+            [[ -n "$id" ]] || continue
+            [[ "$id" =~ ^[a-z0-9]+$ ]]
+            code=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -X DELETE \
+              -H @- "$url/$id?force=true" <<< "Authorization: $FLY_API_TOKEN")
+            case "$code" in
+              200|202|204|404) ;;
+              *) echo "::error::Machine removal failed (HTTP $code)"; exit 1 ;;
+            esac
+          done <<< "$ids"
+          for attempt in {1..6}; do
+            if [[ "$(machines)" == '[]' ]]; then
+              echo "Confirmed zero machines in $PREVIEW_APP"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Could not confirm zero machines in $PREVIEW_APP"
+          exit 1
 
       - name: Verify preview region and image
         if: needs.plan.outputs.operation == 'deploy' || needs.plan.outputs.operation == 'verify'
         env:
-          OPERATION: ${{ needs.plan.outputs.operation }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          FLY_API_TOKEN: ${{ secrets.FLY_PREVIEW_API_TOKEN }}
+          OPERATION: ${{ steps.preview.outputs.operation }}
+          HEAD_SHA: pr-${{ github.event.number }}-${{ github.event.pull_request.head.sha }}
         shell: bash
         run: |
-          # Unrelated label events verify an existing preview without deploying again.
+          # In-place verification accepts any run of this exact merge revision.
           tag_pattern=$PREVIEW_TAG
           if [[ "$OPERATION" == verify ]]; then
             tag_pattern="$PREVIEW_REVISION-[0-9]+-[0-9]+"
           fi
           echo "Checking $PREVIEW_APP in $FLY_REGION for image tag $tag_pattern"
           prefix="registry.fly.io/$PREVIEW_APP:"
-          if image=$(curl -fsS --retry 2 --max-time 10 -H "Authorization: Bearer $FLY_API_TOKEN" \
-            "https://api.machines.dev/v1/apps/$PREVIEW_APP/machines" |
+          if image=$(curl -fsS --retry 2 --max-time 10 -H @- \
+            "https://api.machines.dev/v1/apps/$PREVIEW_APP/machines" <<< "Authorization: $FLY_API_TOKEN" |
             jq -er --arg region "$FLY_REGION" '
               select(length > 0 and all(.[]; .region == $region))
               | [.[].config.image] | unique | select(length == 1) | .[0]'); then
@@ -315,7 +389,7 @@ jobs:
               exit 1
             fi
           fi
-          echo "::error::Could not verify every preview machine uses the expected region and image"
+          echo "::error::Could not verify the expected region and image. If another PR replaced this preview, rerun the deploy for this PR."
           exit 1
 
       - name: Verify deployed database readiness

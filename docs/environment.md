@@ -88,8 +88,17 @@ production application role, not the migration owner or a personal/admin login.
 See [runtime role provisioning](../server/scripts/README.md).
 
 The workflow also reads `VITE_PROJECT_ID` and `VITE_PUBLISHABLE_CLIENT_KEY`
-for the client build and `FLY_API_TOKEN` for deployment. Set the Fly runtime
-`PROJECT_ID` to the same Stack project as the client build.
+for the client build. Set the Fly runtime `PROJECT_ID` to the same Stack project
+as the client build. The GitHub `production` environment allows deployments from
+`main` only. Copy `FLY_PRODUCTION_API_TOKEN` from Doppler `fittrack/prd_ci`
+to this environment. Use a deploy token scoped to the `fittrack` app.
+The production image tag is the deployed commit SHA.
+
+When switching from the shared credential, verify the preview deploy, PR-close
+machine cleanup and production rollout first. Then remove the repository-level
+`FLY_API_TOKEN` and check for organization secrets of the same name. Revoke the
+old token on Fly only after identifying its exact record and migrating any
+other consumers. Removing a GitHub secret alone does not revoke a Fly token.
 
 Stripe settings are **runtime configuration**, not secrets consumed or synced by
 this workflow. Billing still requires `STRIPE_SECRET_KEY`,
@@ -104,6 +113,7 @@ no checked-in workflow currently supplies Stripe credentials. See
 Preview deploys use these secrets in the GitHub `review` environment, copied from
 Doppler project `fittrack`, config `stg` (storage in Doppler alone does not sync them):
 
+- `FLY_PREVIEW_API_TOKEN` scoped to the existing `fittrack-preview` app
 - `PREVIEW_MIGRATION_DATABASE_URL`: owning `postgres.<project-ref>` connection; only Goose receives it
 - `PREVIEW_DATABASE_URL`: restricted `fittrack_app.<project-ref>` runtime connection
 - `PREVIEW_METRICS_USERNAME`
@@ -128,11 +138,18 @@ Fork and Dependabot runs cannot use preview secrets. If either trigger applies,
 the check fails visibly. A maintainer can run a practice deploy from a trusted
 same-repository PR carrying the proposed change.
 
-All preview apps reuse this one database. Deploying or removing an app never resets it.
-Deployments are serialized across PRs, but existing apps continue serving while a
-migration runs. Keep migrations compatible with those apps and coordinate schema
-changes across PRs: serialization does not reconcile divergent migration histories
-or isolate test data. Use isolated local databases for destructive tests.
+All PRs share [one Fly preview](https://fittrack-preview.fly.dev) and one
+persistent preview database. The last deployment replaces the previous preview.
+Check the image tag before manual testing. Title edits and unrelated labels
+verify the same PR's preview in place. If another PR replaced it or removed
+its machines, verification fails. Coordinate with anyone testing the shared
+app, then rerun the failed job to redeploy and verify this PR. Update the
+branch first if the base advanced.
+
+Deployments run one at a time. The previous revision can serve traffic during
+migrations. Keep migrations compatible and coordinate schema changes across PRs.
+The queue cannot reconcile divergent migration histories or isolate test data.
+Use isolated local databases for destructive tests.
 
 The Fly step has a 10-minute timeout; the running job has a 20-minute limit.
 If previews back up, check the **running** job's step, not the age of queued runs.
@@ -142,16 +159,20 @@ times out during a migration, verify database state before retrying.
 
 Preview machines use `FLY_REGION` (`iad` when unset or `ewr`), without changing
 production's primary region. The workflow checks every machine against the PR
-head/merge/run/attempt image tag and region, then requires `/ready` to report `healthy`
+number/head/merge/run/attempt image tag and region, then requires `/ready` to report `healthy`
 with database `ok`. A healthy older image alone is not evidence of deployment.
+Before changing `FLY_REGION`, pause new previews, let the queue drain and
+remove the preview machines. Verify zero machines remain in `fittrack-preview`
+before deploying in the new region. Changing the primary region alone leaves
+existing machines in their previous region.
 
-Closing the PR or clearing both preview triggers removes `fittrack-pr-<number>`
-and verifies the app is gone. Cleanup succeeds when the app is already absent.
-Closing an unlabeled PR still cleans up a preview created under the old workflow.
-A cleanup failure fails the check. Confirm the current PR state and check Fly for
-that exact app before retrying.
+Closing the PR or clearing both triggers destroys its preview machines and
+verifies zero remain. Cleanup leaves another PR's deployment alone and fails on
+ambiguous ownership. Check the PR number in the machine image tags before
+retrying. Keep the Fly app itself and its staged secrets so its single-app token
+continues to work. Never use an organization token for either workflow.
 
-Fly preview apps set these runtime vars on the server:
+The preview sets these runtime vars on the server:
 
 - `DATABASE_URL`
 - `PROJECT_ID`
