@@ -38,26 +38,34 @@ bunx --bun vite preview --host 127.0.0.1 --port 43871 --strictPort
    Leave **Open as Web App** on, tap **Add**, then launch FitTrack from its
    icon. Verify `standalone=true secure=true` and record the same readings.
 3. Repeat the checks below in each mode. If only the accessory strip appears,
-   disconnect **Connect Hardware Keyboard** in Simulator’s **I/O → Keyboard**
-   menu. Confirm the actual keys appear and the viewport shrinks before
-   assessing layout. Restore the previous setting afterward.
+   select the running simulator in Xcode 27.3’s [Device Hub](https://developer.apple.com/documentation/xcode/interacting-with-your-app-in-device-hub)
+   and choose **Device → Keyboard → Toggle Software Keyboard**. Confirm the
+   actual keys appear and the viewport shrinks before assessing layout.
+   Restore the previous setting afterward.
 
 ## Exercise both layouts
 
-- Choose **Try the workout demo → New Workout → Add Exercise**. Focus search.
-  Safari uses a top menu. In the installed app watch whether navigation leaves
-  the bottom edge while typing and returns after dismissal.
-- Select **Bench Press → Set reps**. In **Next set**, tap Weight and enter
-  `42.5` with the decimal keypad. Switch to Reps and enter `8` with the
-  numeric keypad. Check that the focused field stays visible, that **Update
-  set** is reachable and that the summary reads **42.5 lb × 8 reps**.
-- Stop the preview with Ctrl+C and shut down the Simulator when finished.
+1. In the installed app, tap **Exercises**. Focus search, observe the navigation
+   bar, then dismiss the keyboard with the checkmark and tap **Workouts**.
+   In Safari, choose **Try the workout demo** to reach Workouts.
+2. In each mode choose **New Workout → Add Exercise**. Focus search and
+   select **Bench Press → Set reps**. If resuming a draft, open Bench Press
+   and tap the next set summary instead.
+3. In **Next set**, tap Weight and enter `42.5` with the decimal keypad.
+   Switch to Reps and tap `8` on the numeric keypad. Check that the focused
+   field is visible and tap **Update set** with the keypad still open.
+4. Stop the preview with Ctrl+C and shut down the Simulator when finished.
 
 ## Observations on iOS 27.3
 
-Safari showed the top menu and no FitTrack bottom bar. The installed app
-showed its bottom bar. In both modes the Next set dialog accepted the two
-values and Update set produced the expected summary. With the hardware
-keyboard connected, only the accessory strip appeared. The viewport stayed
-at 714 CSS pixels in Safari and 812 in the installed app. This run did not
-verify the software keypads or navigation and dialog layout under occlusion.
+- **Safari** used the top menu and had no FitTrack bottom bar. The visual
+  viewport measured 714 CSS pixels at rest, 384 with the Choose Exercise
+  search keyboard and 410 with the set keypads. The dialog moved up and
+  kept both fields and Update set above Safari’s address pill and toolbar.
+- **Home Screen** navigation moved from the bottom to the top of the
+  Exercises page while search had the keyboard open (812 to 416 CSS pixels).
+  Dismissing it restored the bottom bar and the original height. The set
+  dialog fit above the keyboard toolbar without a navigation bar in the way.
+- **Both modes** showed a decimal point for Weight and digits only for Reps.
+  Tapping the onscreen keys and then Update set closed the dialog and
+  displayed **42.5 lb × 8 reps**.
