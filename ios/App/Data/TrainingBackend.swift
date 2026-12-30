@@ -13,7 +13,7 @@ protocol TrainingBackend: Sendable {
 
     func exercises() async throws -> [ExerciseSummary]
     func exercise(_ id: Int) async throws -> ExerciseDetail
-    func createExercise(_ name: String) async throws -> ExerciseSummary
+    func createExercise(_ addition: ExerciseAddition) async throws -> ExerciseSummary
     func renameExercise(_ id: Int, to name: String) async throws
     func deleteExercise(_ id: Int) async throws
     func recentSets(_ id: Int) async throws -> [LoggedSet]
@@ -62,8 +62,9 @@ struct RemoteBackend: TrainingBackend {
 
     func exercises() async throws -> [ExerciseSummary] { try await api.get("exercises") }
     func exercise(_ id: Int) async throws -> ExerciseDetail { try await api.get("exercises/\(id)") }
-    func createExercise(_ name: String) async throws -> ExerciseSummary {
-        try await api.send(.post, "exercises", body: ["name": name])
+    func createExercise(_ addition: ExerciseAddition) async throws -> ExerciseSummary {
+        // POST gets or creates by name. Catalog links are a separate write.
+        try await api.send(.post, "exercises", body: ["name": addition.name])
     }
     func renameExercise(_ id: Int, to name: String) async throws {
         try await api.perform(.patch, "exercises/\(id)", body: ["name": name])
@@ -95,9 +96,18 @@ struct RemoteBackend: TrainingBackend {
 /// Sample training data kept on this device, so every screen works signed out.
 actor GuestBackend: TrainingBackend {
     private var store: GuestStore
-    private let file = URL.applicationSupportDirectory.appending(path: "guest.json")
+    private let file: URL?
 
     init() {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-isolated-demo") {
+            self.file = nil
+            store = GuestStore.sample()
+            return
+        }
+        #endif
+        let file = URL.applicationSupportDirectory.appending(path: "guest.json")
+        self.file = file
         store = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(GuestStore.self, from: $0) }
             ?? GuestStore.sample()
     }
@@ -105,8 +115,10 @@ actor GuestBackend: TrainingBackend {
     private func change<T>(_ body: (inout GuestStore) throws -> T) throws -> T {
         var next = store
         let result = try body(&next)
-        try FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
-        try JSONEncoder().encode(next).write(to: file, options: .atomic)
+        if let file {
+            try FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
+            try JSONEncoder().encode(next).write(to: file, options: .atomic)
+        }
         store = next
         return result
     }
@@ -128,7 +140,9 @@ actor GuestBackend: TrainingBackend {
     func contributions() -> [ContributionData.Day] { store.contributions }
     func exercises() -> [ExerciseSummary] { store.exerciseList }
     func exercise(_ id: Int) throws -> ExerciseDetail { try found(store.exerciseDetail(id)) }
-    func createExercise(_ name: String) throws -> ExerciseSummary { try change { $0.exercise(named: name).summary } }
+    func createExercise(_ addition: ExerciseAddition) throws -> ExerciseSummary {
+        try change { $0.exercise(named: addition.name, catalogID: addition.catalog?.id).summary }
+    }
     func renameExercise(_ id: Int, to name: String) throws {
         guard !store.exercises.contains(where: { $0.id != id && $0.name == name }) else {
             throw APIError(status: 409, message: "You already have an exercise with this name.")

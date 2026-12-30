@@ -9,7 +9,7 @@ final class WorkoutFlowTests: XCTestCase {
 
     override func setUp() async throws {
         continueAfterFailure = false
-        app.launchArguments = ["-demo"]
+        app.launchArguments = ["-demo", "-isolated-demo"]
         app.launch()
     }
 
@@ -90,6 +90,50 @@ final class WorkoutFlowTests: XCTestCase {
         XCTAssertTrue(week.waitForExistence(timeout: 5))
         XCTAssertGreaterThanOrEqual(week.frame.minY, total.frame.maxY)
         capture("workouts-largest-text")
+    }
+
+    func testCustomExerciseFromSearch() {
+        button("Exercises").tap()
+        let name = "Floor Press"
+        let search = app.textFields["Search exercises"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText(name)
+        button("New Exercise").tap()
+        XCTAssertTrue(app.staticTexts["Sample catalog"].waitForExistence(timeout: 5))
+        let add = button("Add custom “\(name)”")
+        capture("add-custom-exercise")
+        add.tap()
+        XCTAssertTrue(button("Add another").exists)
+        XCTAssertEqual(search.value as? String, name)
+        XCTAssertTrue(button(name).exists)
+        capture("saved-custom-exercise")
+        button("Add another").tap()
+        XCTAssertTrue(app.staticTexts["Type a custom name or choose from the catalog."].waitForExistence(timeout: 5))
+        let input = app.textFields["Name, equipment or muscle"].firstMatch
+        input.tap()
+        input.typeText("bench press")
+        XCTAssertTrue(button("Open Bench Press").exists)
+        XCTAssertFalse(app.buttons["Add custom “bench press”"].exists)
+    }
+
+    func testCatalogExerciseFromMuscleSearch() {
+        button("Exercises").tap()
+        let search = app.textFields["Search exercises"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("biceps")
+        button("New Exercise").tap()
+        XCTAssertTrue(app.staticTexts["Sample catalog"].waitForExistence(timeout: 5))
+        button("Barbell Curl").tap()
+        XCTAssertTrue(app.staticTexts["Primary: biceps"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Secondary: forearms"].exists)
+        capture("add-catalog-exercise")
+        button("Choose Barbell Curl").tap()
+        XCTAssertTrue(button("Add another").exists)
+        XCTAssertTrue(button("Barbell Curl").exists)
+        XCTAssertFalse(app.buttons["Clear search"].exists)
+        capture("saved-catalog-exercise")
     }
 
     func testEveryScreenOpens() {

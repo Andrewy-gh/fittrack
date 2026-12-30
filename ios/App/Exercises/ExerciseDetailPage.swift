@@ -21,6 +21,8 @@ struct ExerciseDetailPage: View {
                 if !store.isGuest {
                     ClassificationCard(id: id, entry: detail.exercise.catalog)
                     MusclesCard(exercise: detail.exercise)
+                } else if let entry = detail.exercise.catalog {
+                    CatalogDetails(entry: entry).card()
                 }
                 HistoricalCard(exercise: detail.exercise)
                 GoalCard(id: id, name: detail.exercise.name)

@@ -125,6 +125,27 @@ struct ExerciseSummary: Decodable, Equatable, Identifiable, Hashable, Sendable {
     }
 }
 
+struct ExerciseAddition {
+    let name: String
+    let catalog: CatalogEntry?
+
+    init(_ name: String, catalog: CatalogEntry? = nil) {
+        self.name = name.trimmed
+        self.catalog = catalog
+    }
+
+    func existing(in exercises: [ExerciseSummary]) -> ExerciseSummary? {
+        exercises.first {
+            $0.name.trimmed.caseInsensitiveCompare(name) == .orderedSame ||
+                (catalog != nil && $0.catalogID == catalog?.id)
+        }
+    }
+
+    static func visibleSearch(_ search: String, afterSaving name: String) -> String {
+        search.trimmed.isEmpty || name.localizedCaseInsensitiveContains(search.trimmed) ? search : ""
+    }
+}
+
 struct CatalogEntry: Decodable, Equatable, Identifiable, Hashable, Sendable {
     let id: String
     let name: String

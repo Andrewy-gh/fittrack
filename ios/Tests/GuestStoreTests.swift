@@ -2,6 +2,24 @@ import XCTest
 @testable import FitTrackCore
 
 final class GuestStoreTests: XCTestCase {
+    func testExerciseAdditionPreservesNameAndCatalogMatches() throws {
+        var store = GuestStore()
+        let entry = try XCTUnwrap(GuestStore.sampleCatalog.first)
+        let original = store.exercise(named: "My curl", catalogID: entry.id).summary
+        XCTAssertEqual(ExerciseAddition("  MY CURL ").existing(in: store.exerciseList), original)
+        XCTAssertEqual(ExerciseAddition(entry.name, catalog: entry).existing(in: store.exerciseList), original)
+        XCTAssertNil(ExerciseAddition("Curl").existing(in: store.exerciseList))
+        XCTAssertEqual(store.exercise(named: "My curl", catalogID: "other").summary, original)
+        let restored = try JSONDecoder().decode(GuestStore.self, from: JSONEncoder().encode(store))
+        XCTAssertEqual(restored.exerciseList.first?.catalogID, entry.id)
+        XCTAssertEqual(restored.exerciseDetail(original.id)?.exercise.catalog, entry)
+    }
+
+    func testExerciseAdditionKeepsOnlyMatchingSearch() {
+        XCTAssertEqual(ExerciseAddition.visibleSearch(" CURL ", afterSaving: "Barbell Curl"), " CURL ")
+        XCTAssertEqual(ExerciseAddition.visibleSearch("biceps", afterSaving: "Barbell Curl"), "")
+    }
+
     func testSampleMatchesTheWebDemo() throws {
         let store = GuestStore.sample()
         XCTAssertEqual(store.summaries.map(\.focus), ["Lower Body", "Upper Body Push", "Lower Body"])
