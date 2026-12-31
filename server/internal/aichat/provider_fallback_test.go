@@ -20,9 +20,6 @@ import (
 func expectModelDeltas(t *testing.T, model string, attempts, withUsage, tokens int) {
 	t.Helper()
 	check := func(vec *prometheus.CounterVec, want int) {
-		if count := testutil.CollectAndCount(vec); count != 2 {
-			t.Fatalf("expected both configured model series, got %d", count)
-		}
 		counter := vec.WithLabelValues(model)
 		before := testutil.ToFloat64(counter)
 		t.Cleanup(func() {

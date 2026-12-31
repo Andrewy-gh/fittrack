@@ -43,6 +43,7 @@ func TestRecoveredGenerationUsesAdmittedSystemPrompt(t *testing.T) {
 	})
 	rt := &GenkitRuntime{available: true, g: g, modelName: defaultModelName, dataReader: repo, workoutDraftTool: defineWorkoutDraftTool(g, defaultModelName)}
 	service := NewService(slog.Default(), nil, rt, repo, nil)
+	expectModelDeltas(t, defaultModelName, 1, 0, 0)
 	_, err = service.StreamMessage(ctx, recovered, nil)
 	require.NoError(t, err)
 	require.Equal(t, prepared.systemPrompt, received)

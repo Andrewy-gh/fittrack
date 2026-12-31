@@ -176,3 +176,33 @@ func TestApplicationHTTPObservations(t *testing.T) {
 		}
 	}
 }
+
+// The usage queries depend on stable names and one series per configured
+// model, even before the first request. No request-derived labels belong here.
+func TestModelUsageScrape(t *testing.T) {
+	rr := httptest.NewRecorder()
+	(&api{}).metricsHandler().ServeHTTP(rr, httptest.NewRequest("GET", "/metrics", nil))
+	if rr.Code != 200 {
+		t.Fatalf("metrics status %d", rr.Code)
+	}
+	lines := strings.Split(rr.Body.String(), "\n")
+	for _, name := range []string{"ai_chat_model_attempts_total", "ai_chat_model_attempts_with_usage_total", "ai_chat_model_reported_tokens_total"} {
+		want := map[string]bool{
+			fmt.Sprintf(`%s{model=%q}`, name, config.DefaultGeminiModel): true,
+			fmt.Sprintf(`%s{model=%q}`, name, config.LunaModel):          true,
+		}
+		for _, line := range lines {
+			if !strings.HasPrefix(line, name+"{") {
+				continue
+			}
+			series, _, _ := strings.Cut(line, " ")
+			if !want[series] {
+				t.Fatalf("unexpected %s series or labels", name)
+			}
+			delete(want, series)
+		}
+		if len(want) != 0 {
+			t.Errorf("missing usage series: %v", want)
+		}
+	}
+}
