@@ -128,10 +128,12 @@ private struct ClassificationCard: View {
     @Environment(AppModel.self) private var app
     @Environment(TrainingStore.self) private var store
     @State private var isChoosing = false
-    @State private var isSaving = false
-    @State private var hasError = false
+    @AccessibilityFocusState private var classifyFocused: Bool
+    private let saveError = "Could not save classification. Please try again."
+    private var feedback: ClassificationFeedback.State? { store.classificationFeedback[id] }
 
     var body: some View {
+        let clearID = feedback == .cleared ? id : nil
         VStack(alignment: .leading, spacing: 12) {
             Text("Classification").font(.headline)
             if let entry {
@@ -145,30 +147,58 @@ private struct ClassificationCard: View {
             AdaptiveRow {
                 Button(entry == nil ? "Classify exercise" : "Change classification") { isChoosing = true }
                     .buttonStyle(.fit(.outline))
-                if entry != nil { Button("Clear") { Task { await save("") } }.buttonStyle(.fit(.ghost)) }
+                    .accessibilityFocused($classifyFocused)
+                    .task(id: clearID) {
+                        guard let clearID else { return }
+                        // Let the enabled trigger replace Clear before requesting focus.
+                        await Task.yield()
+                        guard !Task.isCancelled, let detail = store.exercise(clearID).value else { return }
+                        let unclassified = entry == nil && detail.exercise.catalog == nil
+                        guard store.classificationFeedback.consumeClear(clearID, isUnclassified: unclassified) else { return }
+                        classifyFocused = true
+                        var message = AttributedString("Classification cleared.")
+                        message.accessibilitySpeechAnnouncementPriority = .high
+                        AccessibilityNotification.Announcement(message).post()
+                    }
+                if entry != nil { Button("Clear") { save("") }.buttonStyle(.fit(.ghost)) }
             }
-            .disabled(isSaving)
-            if hasError { ErrorText("Could not save classification. Please try again.") }
+            .disabled(feedback == .saving)
+            if feedback == .failed { ErrorText(saveError) }
         }
         .foregroundStyle(.ink)
         .card()
         .sheet(isPresented: $isChoosing) {
             CatalogSheet(title: "Classify exercise", detail: "Choose a match. Your name and history stay the same.") { entry in
                 isChoosing = false
-                Task { await save(entry.id) }
+                save(entry.id)
             }
         }
     }
 
-    private func save(_ catalogID: String) async {
-        isSaving = true
-        defer { isSaving = false }
-        do {
-            try await app.account?.api.perform(.put, "exercises/\(id)/catalog", body: ["catalog_id": catalogID])
-            hasError = false
-            store.changed()
-        } catch {
-            hasError = true
+    private func save(_ catalogID: String) {
+        guard store.classificationFeedback.begin(id) else { return }
+        Task {
+            do {
+                guard let api = app.account?.api else { throw APIError.sessionExpired }
+                try await api.perform(.put, "exercises/\(id)/catalog", body: ["catalog_id": catalogID])
+                if catalogID.isEmpty {
+                    // Publish the acknowledged clear before invalidating for a fresh load.
+                    let resource = store.exercise(id)
+                    if var detail = resource.value {
+                        detail.exercise.catalog = nil
+                        resource.set(detail)
+                    }
+                    if var summaries = store.exercises.value, let index = summaries.firstIndex(where: { $0.id == id }) {
+                        summaries[index].catalogID = nil
+                        store.exercises.set(summaries)
+                    }
+                }
+                store.changed()
+                store.classificationFeedback.succeeded(id, catalogID: catalogID)
+            } catch {
+                store.classificationFeedback.failed(id)
+                AccessibilityNotification.Announcement(saveError).post()
+            }
         }
     }
 }

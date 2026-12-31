@@ -68,6 +68,7 @@ final class TrainingStore {
     // A reset can outlive its card when the user navigates away.
     enum MuscleWrite { case saving, failed, reset }
     var muscleWrites: [Int: MuscleWrite] = [:]
+    var classificationFeedback = ClassificationFeedback()
 
     @ObservationIgnored private var workoutDetails: [Int: Resource<WorkoutDetail>] = [:]
     @ObservationIgnored private var exerciseDetails: [Int: Resource<ExerciseDetail>] = [:]
