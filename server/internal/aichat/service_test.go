@@ -421,6 +421,7 @@ func TestServiceRequestMessageRecovery_QueuesStaleClaimedRun(t *testing.T) {
 	recovery := new(mockRecoveryDispatcher)
 	service := NewService(logger, featureAccess, runtime, repo, nil)
 	service.SetRecoveryDispatcher(recovery)
+	runtime.On("Available").Return(true)
 	ctx := user.WithContext(context.Background(), "user-123")
 	expiredLease := time.Now().UTC().Add(-time.Second)
 

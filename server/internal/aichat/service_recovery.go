@@ -51,6 +51,10 @@ func (s *Service) RequestMessageRecovery(ctx context.Context, conversationID int
 		}, nil
 	}
 
+	if s.runtime == nil || !s.runtime.Available() {
+		return nil, ErrRuntimeUnavailable
+	}
+
 	request := RunRecoveryRequest{
 		ConversationID: conversationID,
 		RunID:          run.ID,

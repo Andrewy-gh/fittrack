@@ -13,8 +13,10 @@ import (
 	"time"
 
 	"github.com/Andrewy-gh/fittrack/server/internal/billing"
+	"github.com/Andrewy-gh/fittrack/server/internal/config"
 	db "github.com/Andrewy-gh/fittrack/server/internal/database"
 	"github.com/Andrewy-gh/fittrack/server/internal/exercise"
+	"github.com/Andrewy-gh/fittrack/server/internal/user"
 	"github.com/Andrewy-gh/fittrack/server/internal/workout"
 	"github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/genkit"
@@ -774,6 +776,62 @@ func TestRepositoryPrepareMessageStream_TrialCapAllowsTwoStartsAndBlocksThird(t 
 	assertAIChatRunCount(t, pool, userID, conversation.ID, 2)
 }
 
+func TestGenerationPausePreservesHistoryAndTrialAllowance(t *testing.T) {
+	if testing.Short() {
+		t.Skip("database integration")
+	}
+	pool, cleanup := setupAIChatRepositoryTestDatabase(t)
+	defer cleanup()
+	const userID, subscriptionID = "pause-user", "sub_pause"
+	seedAIChatRepositoryTestUser(t, pool, userID)
+	seedAIChatRepositoryTestTrialSubscription(t, pool, userID, subscriptionID)
+	ctx := user.WithContext(context.Background(), userID)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	repo := NewRepository(logger, db.New(pool), pool, 2)
+	conversation, err := repo.CreateConversation(ctx, userID)
+	require.NoError(t, err)
+
+	t.Setenv("OPENAI_API_KEY", "fixture")
+	t.Setenv("GEMINI_API_KEY", "fixture")
+	t.Setenv("GEMINI_MODEL", defaultModelName)
+	t.Setenv("AI_CHAT_PRIMARY_MODEL", lunaModel)
+	t.Setenv("AI_CHAT_FALLBACK", "gemini")
+	t.Setenv("AI_CHAT_GENERATION_PAUSED", "true")
+	access := new(mockFeatureAccessService)
+	access.On("HasCurrentUserFeatureAccess", ctx, featureKeyAIChatbot).Return(true, nil)
+	service := NewService(logger, access, NewGenkitRuntime(ctx, nil, config.LoadAIChat()), repo, nil)
+	service.SetRecoveryDispatcher(new(mockRecoveryDispatcher))
+
+	_, err = service.PrepareMessageStream(ctx, conversation.ID, "hello", "blocked")
+	require.ErrorIs(t, err, ErrRuntimeUnavailable)
+	assertNoTrialPromptUsage(t, pool, userID, subscriptionID)
+	assertAIChatRunCount(t, pool, userID, conversation.ID, 0)
+
+	// A previous instance left a queued run behind before the restart.
+	old, err := repo.PrepareMessageStream(ctx, conversation.ID, userID, "earlier prompt", defaultModelName, "old")
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `UPDATE ai_chat_run SET updated_at = CURRENT_TIMESTAMP - INTERVAL '10 minutes' WHERE id = $1`, old.Run.ID)
+	require.NoError(t, err)
+	_, err = service.RequestMessageRecovery(ctx, conversation.ID, "")
+	require.ErrorIs(t, err, ErrRuntimeUnavailable)
+	err = service.RecoverStreamingRun(ctx, RunRecoveryRequest{RunID: old.Run.ID, UserID: userID})
+	require.ErrorIs(t, err, ErrRuntimeUnavailable)
+	history, err := service.GetConversation(ctx, conversation.ID)
+	require.NoError(t, err)
+	require.NotEmpty(t, history.Messages)
+	require.Equal(t, "earlier prompt", history.Messages[0].Content)
+	_, err = service.PrepareResumeMessageStream(ctx, conversation.ID, old.Run.ID, 0)
+	require.NoError(t, err)
+	_, err = service.StopRun(ctx, conversation.ID, old.Run.ID)
+	require.NoError(t, err)
+
+	t.Setenv("AI_CHAT_GENERATION_PAUSED", "")
+	resumed := NewService(logger, access, NewGenkitRuntime(ctx, nil, config.LoadAIChat()), repo, nil)
+	_, err = resumed.PrepareMessageStream(ctx, conversation.ID, "hello", "after")
+	require.NoError(t, err)
+	assertTrialPromptUsage(t, pool, userID, subscriptionID, 2)
+}
+
 func TestRepositoryPrepareMessageStream_DoesNotConsumeTrialPromptWhenStartFails(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping database-backed AI chat repository test in short mode")
@@ -993,6 +1051,7 @@ func cleanupAIChatRepositoryTestUsers(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 
 	testUserIDs := []string{
+		"pause-user",
 		"chat-local-day",
 		"aichat-zone-recovery",
 		"aichat-complete-run-user",

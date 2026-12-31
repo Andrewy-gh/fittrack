@@ -138,7 +138,7 @@ func (h *Handler) writeServiceError(w http.ResponseWriter, r *http.Request, err 
 	case errors.Is(err, billing.ErrTrialPromptLimitExceeded):
 		response.ErrorJSON(w, r, h.logger, http.StatusForbidden, "ai chat trial prompt limit reached", nil)
 	case errors.Is(err, ErrRuntimeUnavailable):
-		response.ErrorJSON(w, r, h.logger, http.StatusServiceUnavailable, "ai chat runtime is not configured", nil)
+		response.ErrorJSON(w, r, h.logger, http.StatusServiceUnavailable, "AI chat generation is temporarily unavailable", nil)
 	case errors.Is(err, ErrRecoveryUnavailable):
 		response.ErrorJSON(w, r, h.logger, http.StatusServiceUnavailable, "ai chat recovery is not configured", nil)
 	case errors.Is(err, ErrConversationBusy):
@@ -169,7 +169,7 @@ func (h *Handler) writeStreamError(sse *sseWriter, id streamevent.Identity, fall
 	case errors.Is(err, billing.ErrTrialPromptLimitExceeded):
 		message = "ai chat trial prompt limit reached"
 	case errors.Is(err, ErrRuntimeUnavailable):
-		message = "ai chat runtime is not configured"
+		message = "AI chat generation is temporarily unavailable"
 	case errors.Is(err, ErrGenerationTimeout):
 		message = "ai chat generation timed out; retry with a shorter prompt"
 	}

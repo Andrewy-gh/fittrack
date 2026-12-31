@@ -48,6 +48,11 @@ type GenkitRuntime struct {
 
 func NewGenkitRuntime(ctx context.Context, reader ChatDataReader, settings config.AIChat) *GenkitRuntime {
 	modelName := settings.PrimaryModel()
+	if settings.GenerationPaused {
+		// Leave both providers inactive, including the startup fallback.
+		slog.Warn("ai chat generation paused")
+		return &GenkitRuntime{modelName: modelName}
+	}
 	primary := newModelRuntime(ctx, reader, modelName)
 	if modelName == lunaModel && settings.GeminiFallback() {
 		fallback := newModelRuntime(ctx, reader, settings.GeminiModel())
