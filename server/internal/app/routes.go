@@ -22,6 +22,7 @@ import (
 	"github.com/Andrewy-gh/fittrack/server/internal/trainingprofile"
 	"github.com/Andrewy-gh/fittrack/server/internal/webvitals"
 	"github.com/Andrewy-gh/fittrack/server/internal/workout"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	httpSwagger "github.com/swaggo/http-swagger"
 )
@@ -119,10 +120,11 @@ func (api *api) routes(wh *workout.WorkoutHandler, eh *exercise.ExerciseHandler,
 }
 
 func (api *api) metricsHandler() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		middleware.UpdateDatabaseMetrics(api.pool)
-		promhttp.Handler().ServeHTTP(w, r)
-	})
+	poolMetrics := prometheus.NewRegistry()
+	poolMetrics.MustRegister(middleware.DatabaseMetrics{Pool: api.pool})
+	gatherers := prometheus.Gatherers{prometheus.DefaultGatherer, poolMetrics}
+	handler := promhttp.HandlerFor(gatherers, promhttp.HandlerOpts{})
+	return promhttp.InstrumentMetricHandler(prometheus.DefaultRegisterer, handler)
 }
 
 type linkTarget struct {

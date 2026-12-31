@@ -30,21 +30,11 @@ var (
 		[]string{"method", "path", "status"},
 	)
 
-	// dbConnectionsActive tracks the number of active database connections
-	dbConnectionsActive = promauto.NewGauge(
-		prometheus.GaugeOpts{
-			Name: "db_connections_active",
-			Help: "Number of active database connections in use",
-		},
-	)
-
-	// dbConnectionsIdle tracks the number of idle database connections
-	dbConnectionsIdle = promauto.NewGauge(
-		prometheus.GaugeOpts{
-			Name: "db_connections_idle",
-			Help: "Number of idle database connections in the pool",
-		},
-	)
+	dbConnectionsActive = prometheus.NewDesc("db_connections_active", "Number of active database connections in use", nil, nil)
+	dbConnectionsIdle   = prometheus.NewDesc("db_connections_idle", "Number of idle database connections in the pool", nil, nil)
+	dbConnectionsMax    = prometheus.NewDesc("db_connections_max", "Maximum number of connections in the pool", nil, nil)
+	dbAcquiresCanceled  = prometheus.NewDesc("db_acquires_canceled_total", "Pool acquires canceled by their context", nil, nil)
+	dbEmptyAcquireWait  = prometheus.NewDesc("db_empty_acquire_wait_seconds_total", "Seconds successful pool acquires waited for a connection to be released or created", nil, nil)
 )
 
 // Metrics creates a middleware that tracks HTTP request metrics for Prometheus.
@@ -71,18 +61,26 @@ func Metrics() func(http.Handler) http.Handler {
 	}
 }
 
-// UpdateDatabaseMetrics updates the database connection pool metrics.
-// This should be called periodically or before the metrics endpoint is scraped.
-func UpdateDatabaseMetrics(pool *pgxpool.Pool) {
-	if pool == nil {
+// DatabaseMetrics collects one snapshot of the handler's pool per scrape.
+type DatabaseMetrics struct {
+	Pool *pgxpool.Pool
+}
+
+func (m DatabaseMetrics) Describe(ch chan<- *prometheus.Desc) {
+	prometheus.DescribeByCollect(m, ch)
+}
+
+func (m DatabaseMetrics) Collect(ch chan<- prometheus.Metric) {
+	if m.Pool == nil {
+		ch <- prometheus.MustNewConstMetric(dbConnectionsActive, prometheus.GaugeValue, 0)
+		ch <- prometheus.MustNewConstMetric(dbConnectionsIdle, prometheus.GaugeValue, 0)
 		return
 	}
 
-	stats := pool.Stat()
-
-	// AcquiredConns returns the number of currently acquired connections
-	dbConnectionsActive.Set(float64(stats.AcquiredConns()))
-
-	// IdleConns returns the number of idle connections
-	dbConnectionsIdle.Set(float64(stats.IdleConns()))
+	stats := m.Pool.Stat()
+	ch <- prometheus.MustNewConstMetric(dbConnectionsActive, prometheus.GaugeValue, float64(stats.AcquiredConns()))
+	ch <- prometheus.MustNewConstMetric(dbConnectionsIdle, prometheus.GaugeValue, float64(stats.IdleConns()))
+	ch <- prometheus.MustNewConstMetric(dbConnectionsMax, prometheus.GaugeValue, float64(stats.MaxConns()))
+	ch <- prometheus.MustNewConstMetric(dbAcquiresCanceled, prometheus.CounterValue, float64(stats.CanceledAcquireCount()))
+	ch <- prometheus.MustNewConstMetric(dbEmptyAcquireWait, prometheus.CounterValue, stats.EmptyAcquireWaitTime().Seconds())
 }
