@@ -34,6 +34,7 @@ var genkitInit = func(ctx context.Context, opts ...genkit.GenkitOption) *genkit.
 }
 
 type GenkitRuntime struct {
+	generationPaused     bool
 	fallback             *GenkitRuntime
 	firstResponseTimeout time.Duration
 	available            bool
@@ -51,7 +52,7 @@ func NewGenkitRuntime(ctx context.Context, reader ChatDataReader, settings confi
 	if settings.GenerationPaused {
 		// Leave both providers inactive, including the startup fallback.
 		slog.Warn("ai chat generation paused")
-		return &GenkitRuntime{modelName: modelName}
+		return &GenkitRuntime{modelName: modelName, generationPaused: true}
 	}
 	primary := newModelRuntime(ctx, reader, modelName)
 	if modelName == lunaModel && settings.GeminiFallback() {
@@ -129,6 +130,8 @@ func activateGenkitRuntime(ctx context.Context, modelName string, reader ChatDat
 func (r *GenkitRuntime) ModelName() string {
 	return r.modelName
 }
+
+func (r *GenkitRuntime) GenerationPaused() bool { return r != nil && r.generationPaused }
 
 func (r *GenkitRuntime) Available() bool {
 	return r != nil &&
