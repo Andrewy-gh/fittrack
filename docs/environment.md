@@ -92,7 +92,11 @@ for the client build. Set the Fly runtime `PROJECT_ID` to the same Stack project
 as the client build. The GitHub `production` environment allows deployments from
 `main` only. Copy `FLY_PRODUCTION_API_TOKEN` from Doppler `fittrack/prd_ci`
 to this environment. Use a deploy token scoped to the `fittrack` app.
-The production image tag is the deployed commit SHA.
+The production image tag is the deployed commit SHA. Pushes to `main` that
+change only `docs/**` or Markdown (`**/*.md`) skip Fly Deploy, including its
+verification suites. A deployment already in progress can finish if its commit
+is still on `main` and only documentation differs. For a docs-only tip, use
+the latest successful Fly Deploy run, not the tip SHA, to identify the image.
 
 When switching from the shared credential, verify the preview deploy, PR-close
 machine cleanup and production rollout first. Then remove the repository-level

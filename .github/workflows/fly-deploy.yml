@@ -3,13 +3,17 @@ on:
   push:
     branches:
       - main
+    # Keep in sync with the PR docs-only checks and the deploy guard below.
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 permissions:
   contents: read
 jobs:
   # Same-repository calls use the caller's commit and push context, not a PR result.
-  # Only the current main commit may deploy, so a newer push cancels older
+  # A newer non-docs push supersedes this release and cancels older
   # verification. The deploy job stays outside these groups: once it starts,
   # migrations and releases are never interrupted.
   test:
@@ -70,16 +74,22 @@ jobs:
       - name: Install and verify Goose
         run: bash scripts/ensure-goose.sh
       # Check only after taking the deploy lock and just before the first production write.
-      - name: Require this commit to be current main
+      - name: Require this commit to match main outside documentation
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          current_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
-          if [[ ! "$current_sha" =~ ^[0-9a-f]{40}$ || "$current_sha" != "$GITHUB_SHA" ]]; then
-            echo "Refusing deployment: main does not match this workflow's commit." >&2
+          # Docs pushes don't start a replacement run. Compare without changing
+          # the verified checkout, and reject divergent history even for equal trees.
+          git -c credential.helper='!gh auth git-credential' fetch --no-tags --filter=blob:none origin refs/heads/main
+          git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD || {
+            echo 'Refusing deployment: this commit is no longer on main.' >&2
             exit 1
-          fi
+          }
+          git diff --quiet --no-renames "$GITHUB_SHA" FETCH_HEAD -- . ':(exclude,top)docs/**' ':(exclude,glob)**/*.md' || {
+            echo 'Refusing deployment: main changed outside documentation.' >&2
+            exit 1
+          }
       - name: Run database migrations
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
