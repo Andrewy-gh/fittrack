@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Offline PR preflight. Only a validated squash subject goes to stdout."""
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from urllib.parse import urlsplit
+
+TITLE = re.compile(
+    r"(?:feat|fix|docs|test|refactor|perf|build|ci|chore|style|revert)"
+    r"(?:\([\w./-]+\))?!?: \S(?:[^\r\n]*[^\s.])?"
+)
+CHECK = re.compile(
+    r"^(?:#{1,6}\s+|[-*]\s+)?(?:\*\*)?(?:(?:local|ci|manual|automated|simulator|linux) )?"
+    r"(?:verification|validation|test plan|tests?|testing|checks?|how to test|verified|tested)"
+    r"\b(?:\*\*)?[: \t*-]*(.*)$", re.I
+)
+
+
+def has_checks(lines):
+    in_checks = False
+    for line in lines:
+        match = CHECK.match(line)
+        if match:
+            in_checks = True
+            line = match[1]
+        elif line.startswith("#"):
+            in_checks = False
+        if in_checks and re.search(r"\w", line) and line.strip(" *.-").lower() not in {"todo", "tbd"}:
+            return True
+    return False
+
+
+def invalid_link(target):
+    # Relative paths, anchors and non-web protocols may be repository-specific.
+    if target.lower() in {"", "#", "todo", "tbd", "url", "link", "placeholder"}:
+        return True
+    if re.search(r"\s", target) or re.match(r"https?//", target, re.I):
+        return True
+    if not re.match(r"https?:", target, re.I):
+        return False
+    try:
+        url = urlsplit(target)
+        host = (url.hostname or "").lower().rstrip(".")
+        if not host or url.port == 0 or host.startswith(".") or ".." in host or re.search(r"[\s<>]", url.netloc):
+            return True
+        return (host in {"example.com", "example.org", "example.net", "placeholder"}
+                or host.endswith(".invalid")
+                or bool(re.search(r"/(?:actions/runs|blob)/(?:HEAD_SHA|SHA|RUN_ID|TODO|TBD)(?:/|$)", url.path, re.I)))
+    except ValueError:
+        return True
+
+
+def validate(title, body, dependabot=False):
+    errors, warnings = [], []
+    if not TITLE.fullmatch(title) or title.endswith("."):
+        errors.append("Use type(scope): description, e.g. fix(ui): keep Save visible. Omit the final period.")
+    if dependabot:
+        return errors, warnings
+    body = re.sub(r"<!--.*?(?:-->|$)", "", body, flags=re.S)
+    body = re.sub(r"^(?:```|~~~).*?^(?:```|~~~).*?$", "", body, flags=re.M | re.S)
+    lines = [s.strip() for s in body.splitlines() if s.strip()]
+    if not any(re.search(r"\w", s) and not s.startswith("#") for s in lines):
+        errors.append("Provide a PR description.")
+    if not has_checks(lines):
+        errors.append("Describe verification under Verification, Tests or equivalent. State any unrun checks.")
+    if re.search(r"\]\(https?://[^)\n]*(?:\n|$)", body, re.I):
+        errors.append("Close the Markdown link destination with a parenthesis.")
+    for link in re.findall(r"\]\(([^)\n]*)\)", body):
+        target = re.split(r'\s+["\']', link.strip(), maxsplit=1)[0].strip("<>")
+        if invalid_link(target):
+            errors.append("Replace empty, malformed or placeholder Markdown links.")
+            break
+
+    changes = []
+    for line in lines:
+        if CHECK.match(line):
+            break
+        if line.startswith(("- ", "* ")):
+            changes.append(line)
+    if len(changes) > 1 and not re.search(
+            r"/blob/[0-9a-f]{40}/[^\s]+#L\d+", body, re.I):
+        warnings.append("Consider commit-pinned file:line links for substantive change bullets.")
+    if re.search(r"\b(pass(?:ed|es)?|verified|succeeded|green)\b", body, re.I) and not re.search(
+            r"https?://\S*(?:/runs/|/jobs/|/artifacts/|/deployments/)|no (?:\w+ ){0,4}(?:receipt|link|report)", body, re.I):
+        warnings.append("Link the recorded result or disclose that no shareable local receipt exists.")
+    if not re.search(r"\b(gaps?|limitations?|pending|untested|not (?:run|tested|checked)|skipped)\b", body, re.I):
+        warnings.append("Mention remaining verification gaps if applicable.")
+    opening = next((s for s in lines if not s.startswith("#")), "")
+    if re.match(r"^(?:[-*] )?(?:add|update|refactor|change|implement|replace|set|remove)s?\b", opening, re.I):
+        warnings.append("Check whether the opening explains the user or operator problem.")
+    return errors, warnings
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--title")
+    group.add_argument("--event", type=Path, help="GitHub pull_request event file")
+    parser.add_argument("--body-file", type=Path, help="UTF-8 Markdown")
+    parser.add_argument("--number", type=int, help="print the validated squash subject with PR suffix")
+    args = parser.parse_args()
+    if args.event:
+        if args.body_file or args.number is not None:
+            parser.error("--event takes no other arguments")
+        pr = json.loads(args.event.read_text(encoding="utf-8"))["pull_request"]
+        result = validate(pr["title"], pr["body"] or "", pr["user"]["login"] == "dependabot[bot]")
+    else:
+        if not args.body_file or (args.number is not None and args.number < 1):
+            parser.error("provide --body-file and, if used, a positive PR number")
+        result = validate(args.title, args.body_file.read_text(encoding="utf-8-sig"))
+    errors, warnings = result
+    for message in warnings:
+        print("warning:", message, file=sys.stderr)
+    for message in errors:
+        print("error:", message, file=sys.stderr)
+    if not errors and args.number:
+        print(f"{args.title} (#{args.number})")
+    return int(bool(errors))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

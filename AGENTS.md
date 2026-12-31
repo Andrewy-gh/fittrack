@@ -18,6 +18,24 @@ tests, confirm onscreen keys are visible before building. For Safari and Home
 Screen tests, also use `fittrack-web-iphone-qa` and the
 [iOS keyboard guide](docs/ios-keyboard.md).
 
+## Pull requests
+
+Before opening, editing, marking ready or merging a PR, run the repository copy
+of the checker on the proposed title and UTF-8 Markdown body. Fix errors and
+review warnings. Recheck live metadata before merging.
+
+```sh
+python3 scripts/pr-check --title "$title" --body-file "$body_file"
+```
+
+Use a Conventional Commit title such as `fix(ui): keep Save visible`. Lead with
+the problem and outcome. Pin links to relevant lines for multi-change summaries.
+Under `## Verification`, report observed results and gaps. Open evidence links
+to verify the run and revision, or state when no shareable local receipt exists.
+The offline checker only checks link syntax and common placeholders.
+Add `--number "$number"` to print the validated squash subject. Use it explicitly
+when merging and verify the result, including the PR number.
+
 ## Shipping FitTrack
 
 Changes to risky files automatically trigger a Fly practice deploy. Add the

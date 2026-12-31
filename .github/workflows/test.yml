@@ -16,6 +16,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  pr-metadata:
+    name: Validate PR title and description
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 scripts/tests/test_pr_check.py
+      - run: python3 scripts/pr-check --event "$GITHUB_EVENT_PATH"
+
   docs-only:
     name: Check for docs-only changes
     if: github.event_name == 'pull_request'
@@ -44,11 +57,12 @@ jobs:
   required-checks:
     name: Require all test suites
     if: ${{ always() }}
-    needs: [docs-only, api-contract-freshness, backend-test, frontend-test, browser-test, browser-smoke]
+    needs: [pr-metadata, docs-only, api-contract-freshness, backend-test, frontend-test, browser-test, browser-smoke]
     runs-on: ubuntu-latest
     steps:
       - name: Require successful results
         env:
+          METADATA: ${{ needs.pr-metadata.result }}
           CONTRACT: ${{ needs.api-contract-freshness.result }}
           BACKEND: ${{ needs.backend-test.result }}
           FRONTEND: ${{ needs.frontend-test.result }}
@@ -58,6 +72,7 @@ jobs:
           DOCS_ONLY: ${{ needs.docs-only.outputs.only }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            test "$METADATA" = success
             test "$DOCS_RESULT" = success
             if [[ "$DOCS_ONLY" == true ]]; then
               test "$CONTRACT" = skipped && test "$BACKEND" = skipped && test "$FRONTEND" = skipped && test "$BROWSER" = skipped && test "$SMOKE" = skipped || exit 1
