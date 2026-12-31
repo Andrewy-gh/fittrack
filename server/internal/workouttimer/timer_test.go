@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -104,12 +105,34 @@ func TestReminderLifecycle(t *testing.T) {
 	}
 	send(204)
 	send(204) // identical retry after a lost acknowledgement
+	scheduled := cmd.DueAt
 	cmd.DueAt++
 	send(409)
 	cmd.Revision = 3
 	cmd.DueAt = 0
 	cmd.Action = "cancel"
-	send(204)
+	raw, err := json.Marshal(cmd)
+	require.NoError(t, err)
+	cancelBody := string(raw[:len(raw)-1]) + `,"future":true}`
+	atLimit := cancelBody + strings.Repeat(" ", 4096-len(cancelBody))
+	put := func(body string) int {
+		req := httptest.NewRequestWithContext(ctx, "PUT", "/api/workout-timer", strings.NewReader(body))
+		req.ContentLength = -1
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		return w.Code
+	}
+	for name, body := range map[string]string{"trailing JSON": cancelBody + " {}", "oversized whitespace": atLimit + " "} {
+		t.Run(name, func(t *testing.T) {
+			status := put(body)
+			var unchanged bool
+			require.NoError(t, pool.QueryRow(ctx, `SELECT revision=1 AND due_at IS NOT DISTINCT FROM $2 AND delivery IS NOT NULL
+				FROM workout_timer WHERE user_id=$1`, id, time.UnixMilli(scheduled)).Scan(&unchanged))
+			require.Equal(t, 400, status)
+			require.True(t, unchanged)
+		})
+	}
+	require.Equal(t, 204, put(atLimit))
 	cmd.Action = "schedule"
 	cmd.DueAt = time.Now().Add(time.Minute).UnixMilli()
 	cmd.Revision = 2

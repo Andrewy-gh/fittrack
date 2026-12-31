@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -151,7 +152,8 @@ func (s *Service) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var c Command
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&c) != nil || uuid.Validate(c.DeviceID) != nil || c.Revision <= 0 {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+	if err != nil || json.Unmarshal(body, &c) != nil || uuid.Validate(c.DeviceID) != nil || c.Revision <= 0 {
 		fail(w, 400)
 		return
 	}
@@ -173,7 +175,6 @@ func (s *Service) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var changed int64
-	var err error
 	switch c.Action {
 	case "hold":
 		// A foreground client can request one extra second to confirm playback.
