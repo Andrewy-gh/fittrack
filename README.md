@@ -11,6 +11,15 @@ A full-stack fitness tracking application with a Go backend and React frontend.
   <a href="https://fittrack.fly.dev/#how-it-works-heading">See how FitTrack works →</a>
 </p>
 
+## Study exercise form in 3D
+
+FitTrack includes interactive demos for exercises. You can rotate the view, zoom in, or watch a rep at half speed.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/deadlift-dark.gif">
+  <img src="docs/media/deadlift-light.gif" width="640" alt="Deadlift shown from three-quarter and side views, then zoomed in from the side at half speed. The animation highlights the in-app playback and camera controls.">
+</picture>
+
 ## Analytics
 
 <picture>
