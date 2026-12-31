@@ -38,6 +38,22 @@ flyctl logs -a fittrack --no-tail
 
 Focus logs and deploy history on the requested window where the tools permit, and report that limitation otherwise. A page means one of the [alert rules](../ops/prometheus/ai-chat-alerts.yml) fired, not that root cause is known.
 
+## Model attempts and token coverage
+
+Run these PromQL queries separately for the same window. Each counter starts at zero for both configured model labels, `googleai/gemini-2.5-flash` and `openai/gpt-6-luna`.
+
+```promql
+sum by (model) (increase(ai_chat_model_attempts_total[1h]))
+sum by (model) (increase(ai_chat_model_attempts_with_usage_total[1h]))
+sum by (model) (increase(ai_chat_model_reported_tokens_total[1h]))
+```
+
+An attempt starts when a Genkit model call passes the request budget guard. One chat run can include failed calls, fallback, empty-response retries, tool continuations, nested workout generation and repairs. Budget rejections add nothing. SDK retries and HTTP requests are outside this count.
+
+Compare the second result with the first to gauge coverage of the token sum. Only positive totals count. Gemini uses Genkit's per-call `Usage.TotalTokens`, which falls back to summing reported input, output and thought tokens when the provider total is zero or absent. Luna uses `usage.total_tokens` from `response.completed`, even when an empty reply triggers fallback.
+
+Failures, cancellations and missing metadata can leave usage unknown. Attempts and completions can also fall in different windows. A zero token increase can reflect missing usage, and these aggregates cannot establish billed usage.
+
 ## Choose exactly one category
 
 Use the strongest direct evidence and select exactly one value:

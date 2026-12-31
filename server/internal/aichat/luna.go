@@ -45,6 +45,7 @@ func defineLuna(g *genkit.Genkit) {
 					}
 				}
 			case "response.completed":
+				recordModelUsage(lunaModel, event.Response.Usage.TotalTokens)
 				result, err := lunaResponse(event.Response)
 				if errors.Is(err, errEmptyLunaResponse) {
 					markTransientProviderFailure(ctx)

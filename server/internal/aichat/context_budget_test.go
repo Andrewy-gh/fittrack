@@ -43,6 +43,7 @@ func TestRecoveredGenerationUsesAdmittedSystemPrompt(t *testing.T) {
 	})
 	rt := &GenkitRuntime{available: true, g: g, modelName: defaultModelName, dataReader: repo, workoutDraftTool: defineWorkoutDraftTool(g, defaultModelName)}
 	service := NewService(slog.Default(), nil, rt, repo, nil)
+	expectModelDeltas(t, defaultModelName, 1, 0, 0)
 	_, err = service.StreamMessage(ctx, recovered, nil)
 	require.NoError(t, err)
 	require.Equal(t, prepared.systemPrompt, received)
@@ -54,10 +55,15 @@ func TestStreamChatRejectsOversizedToolContinuationBeforeProvider(t *testing.T) 
 	calls := 0
 	genkit.DefineModelAction(g, defaultModelName, &ai.ModelOptions{Supports: &ai.ModelSupports{Tools: true, Multiturn: true, SystemRole: true}}, func(context.Context, *ai.ModelRequest, any, ai.ModelStreamCallback) (*ai.ModelResponse, error) {
 		calls++
-		return &ai.ModelResponse{Message: ai.NewModelMessage(ai.NewToolRequestPart(&ai.ToolRequest{Name: "large_result", Ref: "result", Input: map[string]any{}})), FinishReason: ai.FinishReasonStop}, nil
+		return &ai.ModelResponse{
+			Message:      ai.NewModelMessage(ai.NewToolRequestPart(&ai.ToolRequest{Name: "large_result", Ref: "result", Input: map[string]any{}})),
+			Usage:        &ai.GenerationUsage{TotalTokens: -1}, // Invalid usage must not interrupt tool execution.
+			FinishReason: ai.FinishReasonStop,
+		}, nil
 	})
 	tool := genkit.DefineTool(g, "large_result", "Return synthetic history.", func(*ai.ToolContext, struct{}) (string, error) { return strings.Repeat("x", 256<<10), nil })
 	rt := GenkitRuntime{g: g, modelName: defaultModelName, available: true, workoutDraftTool: tool}
+	expectModelDeltas(t, defaultModelName, 1, 0, 0)
 	_, err := rt.StreamChat(ctx, "read history", nil, func(string) error { return nil })
 	require.ErrorIs(t, err, errGenerationBudget)
 	require.Equal(t, 1, calls)

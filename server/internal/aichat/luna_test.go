@@ -71,6 +71,7 @@ func TestLunaContinuesStatelessToolCall(t *testing.T) {
 	r := NewGenkitRuntime(context.Background(), nil, config.LoadAIChat())
 	r.workoutDraftTool = genkit.DefineTool(r.g, "lookup", "lookup", func(ctx *ai.ToolContext, input struct{}) (string, error) { return "found", nil })
 	var streamed strings.Builder
+	expectModelDeltas(t, lunaModel, 2, 0, 0) // Both completions omit usage.
 	done, err := r.StreamChat(context.Background(), "Look it up.", nil, func(delta string) error {
 		if strings.TrimSpace(delta) == "" {
 			t.Fatalf("unpersistable chunk %q", delta)

@@ -27,7 +27,7 @@ const ordinaryDraftJSON = `{"date":"2026-01-01T12:00:00Z","notes":"Rest briefly"
 func syntheticDraftModel(ctx context.Context, reply func(*ai.ModelRequest) string) *genkit.Genkit {
 	g := genkit.Init(ctx)
 	genkit.DefineModelAction(g, defaultModelName, &ai.ModelOptions{Supports: &ai.ModelSupports{Output: []string{"json"}, Constrained: ai.ConstrainedSupportAll, Multiturn: true, SystemRole: true}}, func(_ context.Context, req *ai.ModelRequest, _ any, _ ai.ModelStreamCallback) (*ai.ModelResponse, error) {
-		return &ai.ModelResponse{Message: ai.NewModelMessage(ai.NewTextPart(reply(req))), FinishReason: ai.FinishReasonStop}, nil
+		return &ai.ModelResponse{Message: ai.NewModelMessage(ai.NewTextPart(reply(req))), Usage: &ai.GenerationUsage{TotalTokens: 11}, FinishReason: ai.FinishReasonStop}, nil
 	})
 	return g
 }
@@ -36,6 +36,7 @@ func TestNestedWorkoutRequestRejectedBeforeProvider(t *testing.T) {
 	ctx := context.Background()
 	calls := 0
 	g := syntheticDraftModel(ctx, func(*ai.ModelRequest) string { calls++; return ordinaryDraftJSON })
+	expectModelDeltas(t, defaultModelName, 0, 0, 0)
 	_, err := generateWorkoutDraftData(ctx, g, defaultModelName, "Prepare workout", strings.Repeat("x", 256<<10))
 	require.ErrorContains(t, err, "generation exceeded the model context budget")
 	require.Zero(t, calls)
@@ -87,6 +88,7 @@ func TestGeneratedDraftModelBoundary(t *testing.T) {
 func TestWorkoutRepairExhaustedWhenGenkitCannotDecodeReps(t *testing.T) {
 	ctx := context.Background()
 	attempts := 0
+	expectModelDeltas(t, defaultModelName, 2, 2, 22)
 	g := syntheticDraftModel(ctx, func(*ai.ModelRequest) string {
 		attempts++
 		if attempts == 1 {
