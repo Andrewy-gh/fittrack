@@ -55,6 +55,19 @@ var (
 		Help: "AI chat runs ended by the server, by outcome.",
 	}, []string{"outcome"})
 
+	aiChatModelAttemptsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "ai_chat_model_attempts_total",
+		Help: "Genkit model calls admitted by the AI chat request budget.",
+	}, []string{"model"})
+	aiChatModelAttemptsWithUsageTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "ai_chat_model_attempts_with_usage_total",
+		Help: "AI chat model attempts with a positive reported token total.",
+	}, []string{"model"})
+	aiChatModelReportedTokensTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "ai_chat_model_reported_tokens_total",
+		Help: "Tokens reported across AI chat model attempts with positive totals.",
+	}, []string{"model"})
+
 	validTelemetryOutcomes = map[string]map[string]struct{}{
 		telemetryCategoryStream: {
 			telemetryOutcomeCompleted:                 {},
@@ -99,6 +112,20 @@ func init() {
 	for _, outcome := range []string{runOutcomeCompleted, runOutcomeFailed, runOutcomeStopped, runOutcomeInterrupted} {
 		aiChatRunsFinishedTotal.WithLabelValues(outcome)
 	}
+	for _, model := range []string{defaultModelName, lunaModel} {
+		aiChatModelAttemptsTotal.WithLabelValues(model)
+		aiChatModelAttemptsWithUsageTotal.WithLabelValues(model)
+		aiChatModelReportedTokensTotal.WithLabelValues(model)
+	}
+}
+
+func recordModelUsage(model string, tokens int64) {
+	// Genkit also allocates Usage for responses without token metadata.
+	if tokens <= 0 {
+		return
+	}
+	aiChatModelAttemptsWithUsageTotal.WithLabelValues(model).Inc()
+	aiChatModelReportedTokensTotal.WithLabelValues(model).Add(float64(tokens))
 }
 
 type ClientTelemetryEvent struct {

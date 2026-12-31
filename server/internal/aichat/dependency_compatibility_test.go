@@ -19,12 +19,16 @@ import (
 )
 
 func TestGenkitRuntime_ProviderStreamTransport(t *testing.T) {
+	const complete = `data: {"candidates":[{"content":{"role":"model","parts":[{"text":" world"}]},"finishReason":"STOP"}]`
 	for _, tc := range []struct {
-		name, tail string
-		reject     bool
+		name, tail        string
+		withUsage, tokens int
+		reject            bool
 	}{
-		{"complete", `data: {"candidates":[{"content":{"role":"model","parts":[{"text":" world"}]},"finishReason":"STOP"}]}` + "\n\n", false},
-		{"provider error after text", `data: {"error":{"code":503,"message":"synthetic stream failure","status":"UNAVAILABLE"}}` + "\n\n", true},
+		{"complete", complete + `,"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":2,"totalTokenCount":13}}` + "\n\n", 1, 13, false},
+		{"component counts only", complete + `,"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":2,"thoughtsTokenCount":3}}` + "\n\n", 1, 10, false},
+		{"usage omitted", complete + "}\n\n", 0, 0, false},
+		{"provider error after text", `data: {"error":{"code":503,"message":"synthetic stream failure","status":"UNAVAILABLE"}}` + "\n\n", 0, 0, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			requests := make(chan string, 8)
@@ -40,12 +44,15 @@ func TestGenkitRuntime_ProviderStreamTransport(t *testing.T) {
 			t.Setenv("GOOGLE_API_KEY", "")
 			t.Setenv("GOOGLE_GEMINI_BASE_URL", provider.URL)
 			t.Setenv("GEMINI_MODEL", "googleai/gemini-2.5-flash")
+			t.Setenv("AI_CHAT_PRIMARY_MODEL", "")
+			t.Setenv("AI_CHAT_GENERATION_PAUSED", "")
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			runtime := NewGenkitRuntime(ctx, nil, config.LoadAIChat())
 			if !runtime.Available() {
 				t.Fatal("real plugin failed to initialize")
 			}
+			expectModelDeltas(t, defaultModelName, 1, tc.withUsage, tc.tokens)
 			var chunks strings.Builder
 			done, err := runtime.StreamChat(ctx, "Say hello", nil, func(s string) error { chunks.WriteString(s); return nil })
 			select {

@@ -68,7 +68,14 @@ func requestBudgetGuard(model string) ai.Middleware {
 			if len(b) > budget.Envelope-budget.OutputReserve {
 				return nil, errGenerationBudget
 			}
-			return next(ctx, p)
+			aiChatModelAttemptsTotal.WithLabelValues(model).Inc()
+			resp, err := next(ctx, p)
+			// WrapModel sees Gemini usage per call, before Genkit aggregates turns.
+			// Luna records its own completion event, even for an empty reply.
+			if model == defaultModelName && resp != nil && resp.Usage != nil {
+				recordModelUsage(model, int64(resp.Usage.TotalTokens))
+			}
+			return resp, err
 		}}, nil
 	})
 }

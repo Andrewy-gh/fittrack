@@ -12,12 +12,35 @@ import (
 
 	"github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/genkit"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 )
+
+// Snapshot before generation. The process-wide counters persist across tests.
+func expectModelDeltas(t *testing.T, model string, attempts, withUsage, tokens int) {
+	t.Helper()
+	check := func(vec *prometheus.CounterVec, want int) {
+		if count := testutil.CollectAndCount(vec); count != 2 {
+			t.Fatalf("expected both configured model series, got %d", count)
+		}
+		counter := vec.WithLabelValues(model)
+		before := testutil.ToFloat64(counter)
+		t.Cleanup(func() {
+			if got := testutil.ToFloat64(counter) - before; got != float64(want) {
+				t.Errorf("%s %s delta = %v, want %d", model, counter.Desc(), got, want)
+			}
+		})
+	}
+	check(aiChatModelAttemptsTotal, attempts)
+	check(aiChatModelAttemptsWithUsageTotal, withUsage)
+	check(aiChatModelReportedTokensTotal, tokens)
+}
 
 func TestLunaProviderSwitch(t *testing.T) {
 	const textEvent = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Hello\"}\n\n"
-	const completion = "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"Hello\"}]}]}}\n\n"
-	const toolEvent = `data: {"type":"response.completed","response":{"status":"completed","output":[{"type":"function_call","call_id":"call_one","name":"generate_workout_draft","arguments":"{\"sessionDuration\":30,\"workoutFocus\":\"full body\",\"equipment\":\"bodyweight\",\"injuries\":\"none\"}"}]}}` + "\n\n"
+	const completion = `data: {"type":"response.completed","response":{"status":"completed","model":"provider-alias","usage":{"total_tokens":19},"output":[{"type":"message","content":[{"type":"output_text","text":"Hello"}]}]}}` + "\n\n"
+	const emptyCompletion = `data: {"type":"response.completed","response":{"usage":{"total_tokens":7},"output":[]}}` + "\n\n"
+	const toolEvent = `data: {"type":"response.completed","response":{"status":"completed","usage":{"total_tokens":23},"output":[{"type":"function_call","call_id":"call_one","name":"generate_workout_draft","arguments":"{\"sessionDuration\":30,\"workoutFocus\":\"full body\",\"equipment\":\"bodyweight\",\"injuries\":\"none\"}"}]}}` + "\n\n"
 	for _, tc := range []struct {
 		name               string
 		status             int
@@ -29,7 +52,7 @@ func TestLunaProviderSwitch(t *testing.T) {
 		{"tool started then unavailable", 200, toolEvent, "", "", false},
 		{"user cancellation", 0, "", "", "", false},
 		{"first response timeout", -1, "", defaultModelName, "", false},
-		{"empty completion", 200, "data: {\"type\":\"response.completed\",\"response\":{\"output\":[]}}\n\n", defaultModelName, "", false},
+		{"empty completion", 200, emptyCompletion, defaultModelName, "", false},
 		{"unavailable", 503, "", defaultModelName, "", false},
 		{"rate limited", 429, "", defaultModelName, "", false},
 		{"truncated denial", 403, "broken body", "", "", false},
@@ -92,7 +115,7 @@ func TestLunaProviderSwitch(t *testing.T) {
 			genkit.DefineModelAction(g, defaultModelName, &ai.ModelOptions{Supports: &ai.ModelSupports{Tools: true, Multiturn: true, SystemRole: true}}, func(ctx context.Context, req *ai.ModelRequest, _ any, cb ai.ModelStreamCallback) (*ai.ModelResponse, error) {
 				standbyCalls++
 				if tc.stream == "empty standby" {
-					return &ai.ModelResponse{Message: ai.NewModelMessage(ai.NewTextPart("")), FinishReason: ai.FinishReasonStop}, nil
+					return &ai.ModelResponse{Message: ai.NewModelMessage(ai.NewTextPart("")), Usage: &ai.GenerationUsage{TotalTokens: 3}, FinishReason: ai.FinishReasonStop}, nil
 				}
 				if tc.failFallback {
 					return nil, fmt.Errorf("standby unavailable")
@@ -100,21 +123,32 @@ func TestLunaProviderSwitch(t *testing.T) {
 				return &ai.ModelResponse{Message: ai.NewModelMessage(ai.NewTextPart("Recovered")), FinishReason: ai.FinishReasonStop}, nil
 			})
 			primary.fallback = &GenkitRuntime{available: true, modelName: defaultModelName, g: g, workoutDraftTool: defineWorkoutDraftTool(g, defaultModelName)}
-			var visible strings.Builder
-			done, err := primary.StreamChat(ctx, "hello", nil, func(s string) error { visible.WriteString(s); return nil })
-			if (err == nil) != (tc.wantModel != "") || (done != nil && done.Model != tc.wantModel) {
-				t.Fatalf("done=%v error=%v", done, err)
-			}
-			expectedStandby := 0
+			expectedStandby, standbyUsage := 0, 0
 			if tc.wantModel == defaultModelName || tc.failFallback {
 				expectedStandby = 1
 			}
 			if tc.stream == "empty standby" {
 				expectedStandby = chatEmptyResponseRetryLimit + 1
+				standbyUsage = expectedStandby
 			}
+			expectModelDeltas(t, defaultModelName, expectedStandby, standbyUsage, 3*standbyUsage)
 			expectedRequests := 1
-			if tc.stream == toolEvent {
-				expectedRequests = 2
+			switch tc.stream {
+			case textEvent + completion:
+				expectModelDeltas(t, lunaModel, 1, 1, 19)
+			case toolEvent:
+				expectedRequests = 2 // nested draft request fails
+				expectModelDeltas(t, lunaModel, 2, 1, 23)
+			case emptyCompletion:
+				expectModelDeltas(t, lunaModel, 1, 1, 7)
+			default:
+				expectModelDeltas(t, lunaModel, 1, 0, 0)
+			}
+
+			var visible strings.Builder
+			done, err := primary.StreamChat(ctx, "hello", nil, func(s string) error { visible.WriteString(s); return nil })
+			if (err == nil) != (tc.wantModel != "") || (done != nil && done.Model != tc.wantModel) {
+				t.Fatalf("done=%v error=%v", done, err)
 			}
 			if requests != expectedRequests || standbyCalls != expectedStandby || visible.String() != tc.visible {
 				t.Fatalf("primary=%d standby=%d streamed=%q", requests, standbyCalls, visible.String())
