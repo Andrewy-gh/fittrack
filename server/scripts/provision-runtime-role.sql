@@ -1,5 +1,8 @@
 -- Run with the same owning/admin role used by Goose, never the runtime credential.
 -- This script intentionally does not configure LOGIN or a password.
+-- Run standalone (not inside another transaction), with psql ON_ERROR_STOP=1
+-- or as one pgx Exec. Never publish the revoked baseline without the allowlist.
+BEGIN;
 
 DO $$
 BEGIN
@@ -70,7 +73,8 @@ REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM PUBLIC, fittrack_app;
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC, fittrack_app;
 REVOKE ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, fittrack_app;
 
--- New objects created by the current migration owner also start deny-by-default.
+-- Clear schema-specific defaults. These cannot cancel global defaults such
+-- as PUBLIC EXECUTE on new functions; migrations must revoke that explicitly.
 DO $$
 DECLARE
     migration_owner TEXT := current_user;
@@ -135,3 +139,5 @@ BEGIN
         GRANT EXECUTE ON FUNCTION public.record_stripe_webhook_event(TEXT, TEXT) TO fittrack_app;
     END IF;
 END $$;
+
+COMMIT;

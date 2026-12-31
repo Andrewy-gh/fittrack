@@ -287,8 +287,7 @@ jobs:
         run: |
           # Keep provisioning's deny-by-default grants separate from the shared suite.
           createdb -h localhost -U test_user fittrack_rls_test
-          goose -dir migrations postgres "$ADMIN_DATABASE_URL" up
-          psql "$ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/provision-runtime-role.sql
+          bash scripts/test-runtime-provisioning.sh
           psql "$ADMIN_DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "ALTER ROLE fittrack_app LOGIN PASSWORD 'runtime_test_password'"
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/verify-runtime-role.sql
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f scripts/test-runtime-role.sql
