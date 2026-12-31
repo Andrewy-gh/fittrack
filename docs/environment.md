@@ -19,6 +19,7 @@ Useful optional local vars:
 - `ALLOWED_ORIGINS`: needed when the frontend is not using the default Vite proxy or same-origin `/api`
 - `GEMINI_API_KEY` or `GOOGLE_API_KEY`: enables AI chat and `go run ./cmd/gemini-smoke`
 - `GEMINI_MODEL`: overrides the default Gemini model
+- `AI_CHAT_GENERATION_PAUSED=true` pauses new chat and draft generation at startup. Defaults to false. See [pause and resume](production-triage.md#pause-ai-generation).
 - `AI_CHAT_PRIMARY_MODEL=openai/gpt-6-luna` selects Luna for chat and workout drafts. Supply `OPENAI_API_KEY` in the server environment. Unset the model selection to return to Gemini.
 - With Luna selected, set `AI_CHAT_FALLBACK=gemini` and supply the Gemini key to enable one fallback attempt on transient failures before text or tool execution. After 20 seconds without either, FitTrack switches within the existing 75-second turn deadline.
 - `STRIPE_SECRET_KEY`: enables Stripe customer and checkout session creation

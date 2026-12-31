@@ -51,6 +51,11 @@ func (s *Service) RequestMessageRecovery(ctx context.Context, conversationID int
 		}, nil
 	}
 
+	// An unpaused worker can recover even if this API instance failed to initialize.
+	if s.runtime != nil && s.runtime.GenerationPaused() {
+		return nil, ErrRuntimeUnavailable
+	}
+
 	request := RunRecoveryRequest{
 		ConversationID: conversationID,
 		RunID:          run.ID,

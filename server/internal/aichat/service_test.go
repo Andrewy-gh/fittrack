@@ -41,6 +41,8 @@ func (m *mockRuntime) ModelName() string {
 	return args.String(0)
 }
 
+func (m *mockRuntime) GenerationPaused() bool { return false }
+
 func (m *mockRuntime) Available() bool {
 	args := m.Called()
 	return args.Bool(0)
@@ -416,7 +418,7 @@ func TestServicePrepareMessageStream_StopsWhenTrialPromptCapReached(t *testing.T
 func TestServiceRequestMessageRecovery_QueuesStaleClaimedRun(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	featureAccess := new(mockFeatureAccessService)
-	runtime := new(mockRuntime)
+	runtime := &GenkitRuntime{} // Local initialization failed, but another worker can recover.
 	repo := new(mockRepository)
 	recovery := new(mockRecoveryDispatcher)
 	service := NewService(logger, featureAccess, runtime, repo, nil)

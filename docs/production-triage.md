@@ -14,6 +14,28 @@ flyctl releases -a fittrack --json
 
 Match the GitHub workflow `headSha` to the Fly release timestamp and image. A successful GitHub deploy is useful evidence, but Fly status tells you what is currently serving traffic.
 
+## Pause AI generation
+
+If AI usage is unexpected, first confirm the running revision supports
+`AI_CHAT_GENERATION_PAUSED`. With incident authorization, set it to `true` in
+the Fly app's runtime environment and roll the change to every instance.
+Editing a separate configuration store alone does not update running machines.
+Verify each replacement is healthy and emitted `ai chat generation paused`
+at startup. Check that `ai_chat_runs_started_total` stops increasing across
+the fleet. Missing samples alone cannot confirm the pause.
+
+New prompts return HTTP 503 before streaming or using a trial prompt. Both
+providers, workout generation tools and recovery generation stay inactive.
+Workout logging, chat history, replay, Stop, draft saving and billing remain
+available under their existing access rules. Old instances can still generate
+during rollout. Requests already sent can incur charges. This switch does
+not control standalone provider tools or revoke provider keys.
+
+To resume, remove the setting or set it to `false` and roll out again.
+Confirm healthy replacements and watch normal admissions and completions.
+Queued recovery events may retry after restart. If an old run still blocks
+a conversation, use Stop before sending another prompt.
+
 ## Health And Slowness
 
 Start with health, machine state, and warm request timing:

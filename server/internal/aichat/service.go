@@ -16,6 +16,7 @@ type featureAccessService interface {
 type runtime interface {
 	ModelName() string
 	Available() bool
+	GenerationPaused() bool
 	StreamChat(ctx context.Context, prompt string, history []RuntimeChatMessage, onChunk func(string) error) (*StreamDone, error)
 }
 

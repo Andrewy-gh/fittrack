@@ -29,9 +29,10 @@ func ChatContextBudget(model string) (ContextBudget, bool) {
 // AIChat contains normalized application-owned model selection. Provider credentials
 // remain with their provider integrations and are never stored here.
 type AIChat struct {
-	geminiModel    string
-	primaryModel   string
-	geminiFallback bool
+	geminiModel      string
+	primaryModel     string
+	geminiFallback   bool
+	GenerationPaused bool
 }
 
 // LoadAIChat parses model selection at the point a runtime is constructed.
@@ -45,7 +46,12 @@ func LoadAIChat() AIChat {
 	if primary == "" {
 		primary = gemini
 	}
-	return AIChat{geminiModel: gemini, primaryModel: primary, geminiFallback: os.Getenv("AI_CHAT_FALLBACK") == "gemini"}
+	return AIChat{
+		geminiModel:      gemini,
+		primaryModel:     primary,
+		geminiFallback:   os.Getenv("AI_CHAT_FALLBACK") == "gemini",
+		GenerationPaused: getEnvBool("AI_CHAT_GENERATION_PAUSED", false),
+	}
 }
 
 // GeminiModel returns the configured Gemini model independently of the primary.
