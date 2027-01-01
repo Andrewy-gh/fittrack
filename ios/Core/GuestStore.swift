@@ -3,15 +3,23 @@ import Foundation
 /// The training log a guest keeps on this device. It answers the same questions
 /// as the server so guests and accounts share every screen.
 struct GuestStore: Codable, Equatable, Sendable {
+    static let sampleCatalog = [
+        CatalogEntry(id: "Barbell_Curl", name: "Barbell Curl", equipment: "barbell",
+                     primaryMuscles: ["biceps"], secondaryMuscles: ["forearms"]),
+        CatalogEntry(id: "Barbell_Bench_Press_-_Medium_Grip", name: "Barbell Bench Press - Medium Grip",
+                     equipment: "barbell", primaryMuscles: ["chest"], secondaryMuscles: ["shoulders", "triceps"])
+    ]
+
     struct Exercise: Codable, Equatable, Sendable {
         let id: Int
         var name: String
+        var catalogID: String?
         var historical: Double?
         var historicalUpdatedAt: Date?
         var historicalWorkout: Int?
         var target: ExerciseTarget?
 
-        var summary: ExerciseSummary { ExerciseSummary(id: id, name: name) }
+        var summary: ExerciseSummary { ExerciseSummary(id: id, name: name, catalogID: catalogID) }
 
         mutating func setHistorical(_ value: Double?, workout: Int?) {
             historical = value
@@ -48,9 +56,9 @@ struct GuestStore: Codable, Equatable, Sendable {
 
     // MARK: Writing
 
-    mutating func exercise(named name: String) -> Exercise {
+    mutating func exercise(named name: String, catalogID: String? = nil) -> Exercise {
         if let known = exercises.first(where: { $0.name == name }) { return known }
-        let exercise = Exercise(id: newID(), name: name)
+        let exercise = Exercise(id: newID(), name: name, catalogID: catalogID)
         exercises.append(exercise)
         return exercise
     }
@@ -151,7 +159,8 @@ struct GuestStore: Codable, Equatable, Sendable {
             ExerciseDetail(
                 exercise: .init(
                     id: id, name: $0.name, bestE1RM: best(id)?.value, historical1RM: $0.historical,
-                    historicalUpdatedAt: $0.historicalUpdatedAt, historicalWorkoutID: $0.historicalWorkout
+                    historicalUpdatedAt: $0.historicalUpdatedAt, historicalWorkoutID: $0.historicalWorkout,
+                    catalog: $0.catalogID.flatMap { id in Self.sampleCatalog.first { $0.id == id } }
                 ),
                 sets: newestFirst.flatMap { logged($0, only: id) }
             )

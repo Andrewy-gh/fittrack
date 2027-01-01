@@ -145,7 +145,9 @@ struct CatalogSheet: View {
                     if let detail { Text(detail).caption() }
                     SearchField(prompt: "Search name, equipment or muscle", text: $search)
                     if let catalog = app.account?.catalog {
-                        ResourceView(resource: catalog) { entries in list(entries) }
+                        ResourceView(resource: catalog) { entries in
+                            CatalogList(entries: entries, search: search, onSelect: onSelect)
+                        }
                     }
                 }
                 .padding(16)
@@ -158,8 +160,14 @@ struct CatalogSheet: View {
         }
         .task { await app.account?.catalog.load() }
     }
+}
 
-    @ViewBuilder private func list(_ entries: [CatalogEntry]) -> some View {
+struct CatalogList: View {
+    let entries: [CatalogEntry]
+    let search: String
+    let onSelect: (CatalogEntry) -> Void
+
+    var body: some View {
         let query = search.trimmed.lowercased()
         let matches = query.isEmpty ? entries : entries.filter { $0.searchText.contains(query) }
         if matches.isEmpty {
