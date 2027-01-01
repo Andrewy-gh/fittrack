@@ -242,6 +242,7 @@ export function WorkoutTimer({
                   const [minutes, remainder] = input.value
                     .split(":")
                     .map(Number);
+                  if (minutes === undefined || remainder === undefined) return;
                   const total = minutes * 60 + remainder;
                   if (total === 0) return requestReset();
                   if (total > maxSeconds) {
@@ -564,7 +565,9 @@ type RailProps = {
 };
 export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
   const { clock, change, alerts } = timer;
-  const { name, sets } = exercises[index];
+  const exercise = exercises[index];
+  if (!exercise) throw new RangeError("Missing timer exercise");
+  const { name, sets } = exercise;
   const [next, setNext] = useState<Effort>();
   const [editing, setEditing] = useState<"next" | "start" | null>(null);
   const editorTriggerRef = useRef<HTMLButtonElement>(null);
@@ -639,7 +642,9 @@ export function LedgerRail({ timer, exercises, index, editSet }: RailProps) {
     if (end > maxSeconds) return;
     const result = measuredSet(active.effort, seconds, active.target);
     const updated = recordRest(exercises, clock, active.start);
-    const completed = [...updated[index].sets];
+    const currentExercise = updated[index];
+    if (!currentExercise) return;
+    const completed = [...currentExercise.sets];
     completed[active.index] = result;
     change(
       {

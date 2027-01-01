@@ -1,3 +1,4 @@
+import { requireEntry } from "@/test/require-entry";
 import { createInMemoryWorkoutDraftStorage } from "../test/in-memory-workout-draft-storage";
 import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -830,7 +831,7 @@ it.each([
       expect(screen.getByText("November 22nd, 2026")).toBeVisible();
       fireEvent.click(screen.getByRole("button", { name: "Save workout" }));
       await waitFor(() => expect(outbound).toHaveLength(1));
-      expect(JSON.parse(outbound[0] ?? "{}")).toMatchObject({
+      expect(JSON.parse(requireEntry(outbound[0]))).toMatchObject({
         date,
         dateIntent,
       });
@@ -1207,7 +1208,7 @@ it("resumes a timed lift, excludes pauses, and records actual rest across exerci
       timing: { kind: "cardio", seconds: 300, speedMph: 6, gradePercent: 1 },
     },
   ]);
-  expect(sets?.[2].timing?.restSeconds).toBeUndefined();
+  expect(requireEntry(sets?.[2]).timing?.restSeconds).toBeUndefined();
   const outbound: string[] = [];
   const config = client.getConfig();
   client.setConfig({
@@ -1246,7 +1247,7 @@ it("resumes a timed lift, excludes pauses, and records actual rest across exerci
       await screen.findByRole("button", { name: "Save" }, { timeout: 15000 }),
     );
     await waitFor(() => expect(outbound).toHaveLength(1));
-    const payload = JSON.parse(outbound[0]);
+    const payload = JSON.parse(requireEntry(outbound[0]));
     expect(payload.durationSeconds).toBe(475);
     expect(payload).not.toHaveProperty("clock");
     expect(payload.exercises[1].sets[0].timing.kind).toBe("carry");
@@ -1462,7 +1463,7 @@ it("times untimed MCP draft sets in order without appending an extra row", async
   await click("Start set");
   vi.setSystemTime(now + 35000);
   await click("Finish set");
-  expect(storage.load(user.id)?.exercises[0].sets).toMatchObject([
+  expect(storage.load(user.id)?.exercises[0]?.sets).toMatchObject([
     { timing: { seconds: 30, restSeconds: 100 } },
     { weight: 90, reps: 5, setType: "warmup", timing: { seconds: 15 } },
     { weight: 115, reps: 3, setType: "warmup", timing: { seconds: 20 } },
@@ -1608,7 +1609,7 @@ it("keeps rest attached to the right set after deleting an earlier row and cance
   expect(
     screen.getByRole("button", { name: "Edit next set" }),
   ).toHaveTextContent("Next set");
-  expect(storage.load(user.id)?.exercises[0].sets).toHaveLength(1);
+  expect(storage.load(user.id)?.exercises[0]?.sets).toHaveLength(1);
   await click("Start set");
   expect(
     screen.getByRole("button", { name: "Edit set 1" }),
@@ -1621,7 +1622,7 @@ it("keeps rest attached to the right set after deleting an earlier row and cance
   expect(
     screen.getByRole("button", { name: "Edit set 2" }),
   ).toHaveAccessibleDescription("Rest after: Not recorded");
-  expect(storage.load(user.id)?.exercises[0].sets).toMatchObject([
+  expect(storage.load(user.id)?.exercises[0]?.sets).toMatchObject([
     { timing: { seconds: 30, restSeconds: 105 } },
     { timing: { seconds: 25 } },
   ]);

@@ -44,7 +44,7 @@ function validAmount(amount: string, unit: GoalUnit): boolean {
   return (
     Number.isFinite(value) &&
     Number.isFinite(converted) &&
-    (converted > 0 || !/[1-9]/.test(amount.split(/e/i)[0]))
+    (converted > 0 || !/[1-9]/.test(amount.split(/e/i)[0] ?? ""))
   );
 }
 

@@ -59,7 +59,9 @@ export type AIChatBillingAccess = {
 };
 
 const checkoutAccessRetryDelaysMs =
-  import.meta.env.MODE === "test" ? [1, 1, 1, 1] : [1000, 2000, 4000, 8000];
+  import.meta.env.MODE === "test"
+    ? ([1, 1, 1, 1] as const)
+    : ([1000, 2000, 4000, 8000] as const);
 const checkoutPollRetryOptions = {
   retry: checkoutAccessRetryDelaysMs.length,
   retryDelay: (failureCount: number) =>
@@ -68,7 +70,7 @@ const checkoutPollRetryOptions = {
         Math.max(failureCount - 1, 0),
         checkoutAccessRetryDelaysMs.length - 1,
       )
-    ],
+    ] ?? checkoutAccessRetryDelaysMs[0],
 };
 const checkoutAccessAutoRefreshDelayMs =
   import.meta.env.MODE === "test" ? 25 : 5000;

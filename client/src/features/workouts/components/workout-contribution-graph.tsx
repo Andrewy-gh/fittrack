@@ -46,7 +46,7 @@ export function WorkoutContributionGraph({
 
   // Ensure new or sparse accounts always render at least a 12-week calendar grid.
   const MIN_CALENDAR_DAYS = 84;
-  if (activities.length > 0) {
+  if (activities[0]) {
     let earliest = activities[0].date;
     let latest = activities[0].date;
     for (const activity of activities) {
@@ -129,7 +129,7 @@ export function WorkoutContributionGraph({
 
           const handleClick = () => {
             if (!isLinkingEnabled) return;
-            if (hasSingleWorkout) {
+            if (hasSingleWorkout && workoutIds[0] !== undefined) {
               navigate({
                 to: "/workouts/$workoutId",
                 params: { workoutId: workoutIds[0] },
@@ -141,7 +141,7 @@ export function WorkoutContributionGraph({
             if (!isInteractiveDay) return;
             if (event.key !== "Enter" && event.key !== " ") return;
             event.preventDefault();
-            if (hasSingleWorkout) {
+            if (hasSingleWorkout && workoutIds[0] !== undefined) {
               handleClick();
             } else if (hasMultipleWorkouts) {
               setOpenPopover((prev) =>

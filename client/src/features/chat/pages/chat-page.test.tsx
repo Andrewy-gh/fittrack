@@ -1,3 +1,4 @@
+import { requireEntry } from "@/test/require-entry";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
@@ -423,7 +424,9 @@ describe("ChatRouteComponent", () => {
       "Ask about training, recovery, exercise choices, or FitTrack usage...",
     );
     await user.type(composer, "Keep this draft");
-    await user.click(screen.getAllByRole("button", { name: "New Chat" })[0]);
+    await user.click(
+      requireEntry(screen.getAllByRole("button", { name: "New Chat" })[0]),
+    );
 
     expect(composer).toHaveValue("");
     expect(mockCreateConversation).not.toHaveBeenCalled();

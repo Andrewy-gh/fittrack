@@ -35,7 +35,7 @@ it("closes the old view and cancels pending work when classification changes", a
   expect(
     await screen.findByRole("img", { name: "Deadlift movement demonstration" }),
   ).toBeVisible();
-  const signal = fetchClip.mock.calls[0][1].signal;
+  const signal = fetchClip.mock.calls[0]?.[1].signal;
   expect(signal?.aborted).toBe(false);
   rerender(
     <ExerciseDemonstration

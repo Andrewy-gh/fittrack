@@ -28,7 +28,7 @@ export function formatWeight(weight: number | null | undefined): string {
   if (weight == null) return "0";
   // Return whole numbers without decimal point, decimals with one decimal place
   const text = weight % 1 === 0 ? weight.toString() : weight.toFixed(1);
-  const [whole, fraction] = text.split(".");
+  const [whole = "", fraction] = text.split(".");
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   return fraction === undefined ? grouped : `${grouped}.${fraction}`;
 }

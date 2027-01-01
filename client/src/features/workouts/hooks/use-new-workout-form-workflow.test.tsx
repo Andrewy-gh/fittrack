@@ -1,3 +1,4 @@
+import { requireEntry } from "@/test/require-entry";
 import { createInMemoryWorkoutDraftStorage } from "../test/in-memory-workout-draft-storage";
 import { useField } from "@tanstack/react-form";
 import { act, renderHook } from "@testing-library/react";
@@ -220,16 +221,21 @@ describe("useNewWorkoutFormWorkflow", () => {
         expectedSubmission,
       );
       for (const changedExercises of [
-        [{ ...draft.exercises[0], catalog_id: "Dumbbell_Bench_Press" }],
         [
           {
-            ...draft.exercises[0],
+            ...requireEntry(draft.exercises[0]),
+            catalog_id: "Dumbbell_Bench_Press",
+          },
+        ],
+        [
+          {
+            ...requireEntry(draft.exercises[0]),
             sets: [{ reps: 9, setType: "working" as const }],
           },
         ],
         [
           {
-            ...draft.exercises[0],
+            ...requireEntry(draft.exercises[0]),
             sets: [{ reps: 8, setType: "working" as const, weight: 0 }],
           },
         ],
@@ -475,13 +481,13 @@ describe("useNewWorkoutFormWorkflow", () => {
       );
       session.id = "other-user";
       await act(async () => {
-        await mockToastSuccess.mock.calls[0][1].action.onClick();
+        await requireEntry(mockToastSuccess.mock.calls[0])[1].action.onClick();
       });
       expect(mockFetchQuery).not.toHaveBeenCalled();
       expect(mockToastError).toHaveBeenCalled();
       session.id = "user-1";
       await act(async () => {
-        await mockToastSuccess.mock.calls[0][1].action.onClick();
+        await requireEntry(mockToastSuccess.mock.calls[0])[1].action.onClick();
       });
       expect(mockNavigate).toHaveBeenCalledWith({
         to: "/analytics",

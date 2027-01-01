@@ -12,7 +12,7 @@ const daysAgo = (days: number) => {
 const dateOnly = (days: number) => {
   const date = new Date(now);
   date.setDate(date.getDate() - days);
-  return date.toISOString().split("T")[0];
+  return date.toISOString().slice(0, 10);
 };
 
 // Demo exercises (5 common compound movements)

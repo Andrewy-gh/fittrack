@@ -1,3 +1,4 @@
+import { requireEntry } from "@/test/require-entry";
 import { describe, it, expect } from "vitest";
 import type { WorkoutWorkoutResponse } from "@/client";
 import {
@@ -52,19 +53,19 @@ describe("workouts-filters", () => {
   it("orders backdated workouts by workout date with id as a stable tie-breaker before pagination", () => {
     const history: WorkoutWorkoutResponse[] = [
       {
-        ...workouts[0],
+        ...requireEntry(workouts[0]),
         id: 1,
         date: "2025-01-03T00:00:00Z",
         created_at: "2025-01-01T00:00:00Z",
       },
       {
-        ...workouts[0],
+        ...requireEntry(workouts[0]),
         id: 2,
         date: "2025-01-01T00:00:00Z",
         created_at: "2025-01-05T00:00:00Z",
       },
       {
-        ...workouts[0],
+        ...requireEntry(workouts[0]),
         id: 3,
         date: "2025-01-03T00:00:00Z",
         created_at: "2025-01-02T00:00:00Z",
@@ -84,12 +85,20 @@ describe("workouts-filters", () => {
 
   it("orders microseconds before applying the id tie-breaker and pagination", () => {
     const history = [
-      { ...workouts[0], id: 1, date: "2025-01-01T00:00:00.000900Z" },
-      { ...workouts[0], id: 2, date: "2025-01-01T01:00:00.000100+01:00" },
+      {
+        ...requireEntry(workouts[0]),
+        id: 1,
+        date: "2025-01-01T00:00:00.000900Z",
+      },
+      {
+        ...requireEntry(workouts[0]),
+        id: 2,
+        date: "2025-01-01T01:00:00.000100+01:00",
+      },
     ];
     expect(
       paginateWorkouts(sortWorkoutsByDate(history, "desc"), 1, 1)
-        .pagedWorkouts[0].id,
+        .pagedWorkouts[0]?.id,
     ).toBe(1);
     expect(sortWorkoutsByDate(history, "asc").map((item) => item.id)).toEqual([
       2, 1,

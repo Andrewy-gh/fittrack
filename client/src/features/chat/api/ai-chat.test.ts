@@ -925,7 +925,7 @@ describe("ai chat api wrapper", () => {
     );
     expect(latestRequest().method).toBe("POST");
     expect(conversation.id).toBe(41);
-    expect(conversation.latest_workout_draft?.exercises[0].catalog_id).toBe(
+    expect(conversation.latest_workout_draft?.exercises[0]?.catalog_id).toBe(
       "Pushups",
     );
     expect(conversation.latest_workout_draft?.recommendations).toEqual([

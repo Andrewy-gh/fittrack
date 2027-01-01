@@ -283,8 +283,9 @@ export function ChatPage({
 
     let lastUserPrompt: string | undefined;
     for (let index = messages.length - 1; index >= 0; index -= 1) {
-      if (messages[index].role === "user") {
-        lastUserPrompt = messages[index].content;
+      const message = messages[index];
+      if (message?.role === "user") {
+        lastUserPrompt = message.content;
         break;
       }
     }
@@ -346,8 +347,9 @@ export function ChatPage({
 
   let lastAssistantMessageId: number | null = null;
   for (let index = messages.length - 1; index >= 0; index -= 1) {
-    if (messages[index].role === "assistant") {
-      lastAssistantMessageId = messages[index].id;
+    const message = messages[index];
+    if (message?.role === "assistant") {
+      lastAssistantMessageId = message.id;
       break;
     }
   }

@@ -277,7 +277,7 @@ describe("GenericCombobox", () => {
     });
     fireEvent.change(searchInput, { target: { value: "Bench" } });
 
-    const [createRow] = await screen.findAllByRole("option", {
+    const createRow = await screen.findByRole("option", {
       name: 'Create "Bench"',
     });
     const releasedTouch = touchTap(createRow);
@@ -294,7 +294,7 @@ describe("GenericCombobox", () => {
       target: { value: "Bench" },
     });
 
-    const [createRow] = await screen.findAllByRole("option", {
+    const createRow = await screen.findByRole("option", {
       name: 'Create "Bench"',
     });
 
@@ -312,7 +312,7 @@ describe("GenericCombobox", () => {
       target: { value: "Bench" },
     });
 
-    const [createRow] = await screen.findAllByRole("option", {
+    const createRow = await screen.findByRole("option", {
       name: 'Create "Bench"',
     });
 

@@ -1,3 +1,4 @@
+import { requireEntry } from "@/test/require-entry";
 import { expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import {
@@ -41,7 +42,7 @@ it("keeps a Los Angeles calendar workout on Nov 22 in Honolulu but keeps timesta
       user_id: "owner",
     }));
     workouts.push({
-      ...workouts[1],
+      ...requireEntry(workouts[1]),
       id: 4,
       workout_focus: "Date-only fixture",
       date: "2026-11-22",
@@ -82,7 +83,9 @@ it("keeps a Los Angeles calendar workout on Nov 22 in Honolulu but keeps timesta
                   workoutId: 1,
                   date: timestamp,
                   notes: null,
-                  sets: [{ ...detail.sets[0], dateIntent: calendar }],
+                  sets: [
+                    { ...requireEntry(detail.sets[0]), dateIntent: calendar },
+                  ],
                 },
               ]}
             />

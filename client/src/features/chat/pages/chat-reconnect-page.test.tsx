@@ -1,3 +1,4 @@
+import { requireEntry } from "@/test/require-entry";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
@@ -161,7 +162,7 @@ describe("ChatRouteComponent", () => {
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
     expect(mockResumeStream.mock.invocationCallOrder[0]).toBeLessThan(
-      mockRequestRecovery.mock.invocationCallOrder[0],
+      requireEntry(mockRequestRecovery.mock.invocationCallOrder[0]),
     );
     expect(mockRequestRecovery).toHaveBeenCalledWith(
       41,

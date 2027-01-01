@@ -310,18 +310,18 @@ describe("training mutations followed by authoritative reads", () => {
         days: [{ count: 1 }],
       });
       expect(reads).toEqual(["/api/workouts/contribution-data"]);
-      for (let i = 0; i < options.length; i++) {
+      for (const [i, option] of options.entries()) {
         if (
           (operation === "delete" && i === 1) ||
           (operation === "deleteExercise" && (i === 3 || i === 5))
         ) {
           await expect(
-            queryClient.query<unknown>({ ...options[i], staleTime: Infinity }),
+            queryClient.query<unknown>({ ...option, staleTime: Infinity }),
           ).rejects.toMatchObject({ message: "Missing resource" });
           continue;
         }
         const fresh = await queryClient.query<unknown>({
-          ...options[i],
+          ...option,
           staleTime: Infinity,
         });
         expect(fresh, `dependent ${i}`).not.toEqual(old[i]);
