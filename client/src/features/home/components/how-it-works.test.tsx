@@ -1,3 +1,4 @@
+import { requireEntry } from "@/test/require-entry";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -143,7 +144,7 @@ describe("HowItWorks", () => {
 
     const [video] = playing;
     expect(playingClips()).toEqual(["/media/how-it-works/log-light.webp"]);
-    expect(video.closest("li")).toBe(stepItem("Log a set"));
+    expect(video?.closest("li")).toBe(stepItem("Log a set"));
   });
 
   it("lets visitors pause and resume the looping clips", async () => {
@@ -152,7 +153,9 @@ describe("HowItWorks", () => {
     sectionObserver().trigger(section());
 
     await user.click(
-      screen.getAllByRole("button", { name: "Pause demo videos" })[0],
+      requireEntry(
+        screen.getAllByRole("button", { name: "Pause demo videos" })[0],
+      ),
     );
     expect(playingClips()).toEqual([]);
 
@@ -161,7 +164,9 @@ describe("HowItWorks", () => {
     expect(playingClips()).toEqual([]);
 
     await user.click(
-      screen.getAllByRole("button", { name: "Play demo videos" })[0],
+      requireEntry(
+        screen.getAllByRole("button", { name: "Play demo videos" })[0],
+      ),
     );
     expect(playingClips()).toEqual(["/media/how-it-works/repeat-light.webp"]);
   });

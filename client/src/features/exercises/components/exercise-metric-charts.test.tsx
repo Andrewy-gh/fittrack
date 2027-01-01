@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ExerciseMetricCharts } from "./exercise-metric-charts";
@@ -168,4 +168,25 @@ describe("ExerciseMetricCharts", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Best Strength Estimate")).toBeInTheDocument();
   });
+});
+
+it("keeps chart selection within both ends of the graph list", () => {
+  mockUseQuery.mockReturnValue({
+    data: { points: [{ session_best_e1rm: 225 }] },
+  });
+  render(
+    <ExerciseMetricCharts
+      exerciseId={1}
+      exerciseSets={[]}
+      isDemoMode={false}
+    />,
+  );
+  const previous = screen.getByRole("button", { name: "Previous graph" });
+  const next = screen.getByRole("button", { name: "Next graph" });
+  expect(previous).toBeDisabled();
+  fireEvent.click(previous);
+  expect(screen.getByText("Best Strength Estimate")).toBeInTheDocument();
+  for (let i = 0; i < 5; i++) fireEvent.click(next);
+  expect(next).toBeDisabled();
+  expect(screen.getByText("Total Weight Moved")).toBeInTheDocument();
 });

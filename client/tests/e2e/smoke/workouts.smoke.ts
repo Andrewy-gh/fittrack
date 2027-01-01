@@ -126,7 +126,7 @@ async function expectReadableRow(row: Locator, labels: string[]) {
                 b.top < a.bottom,
             ),
           ),
-          `${labels[index].slice(0, 20)} does not overlap other row text`,
+          `${labels[index]?.slice(0, 20)} does not overlap other row text`,
         )
         .toBe(false);
     }

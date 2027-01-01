@@ -78,13 +78,14 @@ export function ExerciseMetricCharts({
   );
 }
 
-const CHART_CONFIGS: ReadonlyArray<{
+type ChartConfig = {
   title: string;
   description: string;
   unit: "lb" | "%" | "vol";
   aggregation: SessionMetricAggregation;
   pick: (point: ExerciseExerciseMetricsHistoryPoint) => number;
-}> = [
+};
+const CHART_CONFIGS: readonly [ChartConfig, ...ChartConfig[]] = [
   {
     title: "Best Strength Estimate",
     description: "What you could lift once, in pounds.",
@@ -134,7 +135,7 @@ function MetricChartsBody({
   statusMessage?: string;
 }) {
   const [activeChartIndex, setActiveChartIndex] = useState(0);
-  const activeConfig = CHART_CONFIGS[activeChartIndex];
+  const activeConfig = CHART_CONFIGS[activeChartIndex] ?? CHART_CONFIGS[0];
 
   const activeData: MetricPoint[] = useMemo(
     () =>

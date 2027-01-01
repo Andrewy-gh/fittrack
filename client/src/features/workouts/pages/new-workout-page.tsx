@@ -81,7 +81,8 @@ function WorkoutExerciseSection({
       field.handleChange(next);
       return;
     }
-    const position = next.indexOf(field.state.value[c.phase.exerciseIndex]);
+    const previous = field.state.value[c.phase.exerciseIndex];
+    const position = previous ? next.indexOf(previous) : -1;
     timer.change(
       {
         ...c,
@@ -254,7 +255,8 @@ export function NewWorkoutPage({
     const exercises = form.state.values.exercises;
 
     // Validate exercise index
-    if (exerciseIndex < 0 || exerciseIndex >= exercises.length) {
+    const exercise = exercises[exerciseIndex];
+    if (!exercise) {
       return (
         <Navigate
           to="/workouts/new"
@@ -266,7 +268,7 @@ export function NewWorkoutPage({
       );
     }
 
-    const exerciseName = exercises[exerciseIndex]?.name;
+    const exerciseName = exercise.name;
     const exerciseId = workoutForm.getExerciseId(exerciseName);
 
     return (

@@ -1,3 +1,4 @@
+import { requireEntry } from "@/test/require-entry";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -121,7 +122,7 @@ describe("ChartBarMetric", () => {
     const staticBars = screen.getAllByTestId("metric-bar-static");
     expect(staticBars).toHaveLength(2);
 
-    await user.click(staticBars[1]);
+    await user.click(requireEntry(staticBars[1]));
 
     expect(onWorkoutClick).not.toHaveBeenCalled();
   });

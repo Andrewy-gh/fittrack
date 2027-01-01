@@ -38,7 +38,7 @@ export function buildSessionMetricChartData<T extends SessionMetricPoint>(
       x: date,
       date,
       value,
-      workout_id: items.length === 1 ? items[0].workout_id : undefined,
+      workout_id: items.length === 1 ? items[0]?.workout_id : undefined,
     };
   });
 }

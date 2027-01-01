@@ -633,20 +633,19 @@ export function updateWorkout(
   const exercises = getStoredExercises();
 
   const workoutIndex = workouts.findIndex((w) => w.id === id);
-  if (workoutIndex === -1) return { success: false };
+  const previous = workouts[workoutIndex];
+  if (!previous) return { success: false };
 
   // Update workout metadata
   workouts[workoutIndex] = {
-    ...workouts[workoutIndex],
-    durationSeconds:
-      input.durationSeconds ?? workouts[workoutIndex].durationSeconds,
+    ...previous,
+    durationSeconds: input.durationSeconds ?? previous.durationSeconds,
     date: input.date,
     dateIntent:
       input.dateIntent !== undefined
         ? input.dateIntent
-        : new Date(input.date).getTime() ===
-            new Date(workouts[workoutIndex].date).getTime()
-          ? workouts[workoutIndex].dateIntent
+        : new Date(input.date).getTime() === new Date(previous.date).getTime()
+          ? previous.dateIntent
           : undefined,
     notes: input.notes ?? undefined,
     workout_focus: input.workoutFocus ?? undefined,

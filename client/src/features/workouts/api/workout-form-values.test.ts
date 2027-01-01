@@ -54,3 +54,19 @@ it("preserves omitted, zero and positive weights when preparing an edit request"
     { reps: 10, setType: "working", weight: 25 },
   ]);
 });
+
+it("starts an empty form when no workout rows exist", () => {
+  expect(transformToWorkoutFormValues([])).toEqual({
+    date: expect.any(String),
+    notes: "",
+    exercises: [],
+  });
+});
+
+it("rejects a missing row instead of replacing a workout with an empty form", () => {
+  const rows: WorkoutWorkoutWithSetsResponse[] = [];
+  rows.length = 1;
+  expect(() => transformToWorkoutFormValues(rows)).toThrow(
+    "Missing first workout row",
+  );
+});

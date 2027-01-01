@@ -68,7 +68,8 @@ const details = {
 const allMuscles = Object.keys(details) as Muscle[];
 const roles: Role[] = ["primary", "secondary"];
 
-const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
+const capitalize = (text: string) =>
+  text.charAt(0).toUpperCase() + text.slice(1);
 const withRole = (draft: Draft, role: Role) =>
   allMuscles.filter((muscle) => draft[muscle] === role);
 const namesOf = (muscles: readonly string[]) =>
@@ -489,7 +490,7 @@ function RoleMark({ role, onFill }: { role?: Role; onFill?: boolean }) {
           "border-primary bg-primary text-primary-foreground dark:border-brand-accent dark:bg-brand-accent dark:text-black",
       )}
     >
-      {role?.[0].toUpperCase()}
+      {role?.charAt(0).toUpperCase()}
     </span>
   );
 }

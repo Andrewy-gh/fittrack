@@ -18,7 +18,7 @@ function hasSessionHint() {
   if (!stackConfig || typeof document === "undefined") return false;
   try {
     return document.cookie.split(";").some((entry) => {
-      const name = entry.split("=", 1)[0].trim();
+      const name = (entry.split("=", 1)[0] ?? "").trim();
       return (
         name === "stack-access" ||
         name === "stack-refresh" ||

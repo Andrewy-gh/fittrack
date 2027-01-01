@@ -38,6 +38,8 @@ describe("useExerciseReorder", () => {
     );
 
     act(() => {
+      if (firstId === undefined || secondId === undefined)
+        throw new Error("Expected two exercises");
       result.current.moveExercise(secondId, firstId);
     });
 
@@ -75,6 +77,8 @@ describe("useExerciseReorder", () => {
     );
 
     act(() => {
+      if (firstId === undefined || secondId === undefined)
+        throw new Error("Expected two exercises");
       result.current.moveExercise(secondId, firstId);
     });
 

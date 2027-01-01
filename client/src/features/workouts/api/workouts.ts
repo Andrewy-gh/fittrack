@@ -218,14 +218,16 @@ export function transformToWorkoutFormValues(
     };
   }
 
+  const first = workouts[0];
+  if (!first) throw new Error("Missing first workout row");
   const sortedWorkouts = sortByExerciseAndSetOrder(workouts);
   const exercisesMap = groupSetsByExercise(sortedWorkouts);
   const orderedExercises = extractOrderedExercises(exercisesMap);
 
   const result: WorkoutUpdateWorkoutRequest = {
-    date: workouts[0].workout_date || new Date().toISOString(),
-    notes: workouts[0].workout_notes || "",
-    workoutFocus: workouts[0].workout_focus || undefined,
+    date: first.workout_date || new Date().toISOString(),
+    notes: first.workout_notes || "",
+    workoutFocus: first.workout_focus || undefined,
     exercises: orderedExercises,
   };
   if (dateIntent !== undefined) result.dateIntent = dateIntent;

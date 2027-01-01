@@ -1,3 +1,4 @@
+import { requireEntry } from "@/test/require-entry";
 import { transformToWorkoutFormValues } from "@/features/workouts/api/workouts";
 import { buildWorkoutDraftFromHistory } from "@/features/workouts/utils/workout-insights";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -86,7 +87,7 @@ it("round-trips nullable generated workout inputs without losing demo sets", () 
   if (!saved || !exercise) throw new Error("Missing saved demo workout");
   expect(saved.dateIntent).toEqual(workout.dateIntent);
   expect(getWorkoutById(saved.id).dateIntent).toEqual(workout.dateIntent);
-  expect(getExerciseRecentSets(exercise.id)[0].dateIntent).toEqual(
+  expect(getExerciseRecentSets(exercise.id)[0]?.dateIntent).toEqual(
     workout.dateIntent,
   );
   expect(getWorkoutById(saved.id).sets.map((set) => set.weight)).toEqual([
@@ -232,10 +233,10 @@ it("uses the first exercise position and continuous set numbering across repeate
   updateWorkout(saved.id, {
     ...workout,
     exercises: [
-      workout.exercises[1],
-      workout.exercises[2],
-      workout.exercises[0],
-      workout.exercises[3],
+      requireEntry(workout.exercises[1]),
+      requireEntry(workout.exercises[2]),
+      requireEntry(workout.exercises[0]),
+      requireEntry(workout.exercises[3]),
     ],
   });
   expect(exercisePositions()).toEqual([
@@ -439,9 +440,9 @@ it("preserves carry and cardio measurements through demo history and edits", () 
   expect(saved.durationSeconds).toBe(620);
   expect(saved.sets.map((s) => s.timing)).toEqual([lift, carry, cardio]);
   expect(saved.sets.map((s) => s.volume)).toEqual([1080, 0, 0]);
-  const exerciseId = saved.sets[1].exercise_id;
-  expect(getExerciseRecentSets(exerciseId)[0].timing).toEqual(carry);
-  expect(getExerciseDetail(exerciseId).sets[0].timing).toEqual(carry);
+  const exerciseId = requireEntry(saved.sets[1]).exercise_id;
+  expect(getExerciseRecentSets(exerciseId)[0]?.timing).toEqual(carry);
+  expect(getExerciseDetail(exerciseId).sets[0]?.timing).toEqual(carry);
   const edit = transformToWorkoutFormValues(saved.sets);
   updateWorkout(id, { ...edit, notes: "updated notes" });
   expect(getWorkoutById(id).sets.map((s) => s.timing)).toEqual([
@@ -452,5 +453,5 @@ it("preserves carry and cardio measurements through demo history and edits", () 
   expect(getWorkoutById(id).durationSeconds).toBe(620);
   const repeated = buildWorkoutDraftFromHistory(saved.sets);
   expect(repeated.exercises.map((e) => e.sets.length)).toEqual([1, 0, 0]);
-  expect(repeated.exercises[0].sets[0].timing).toBeUndefined();
+  expect(requireEntry(repeated.exercises[0]?.sets[0]).timing).toBeUndefined();
 });

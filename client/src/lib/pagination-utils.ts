@@ -42,7 +42,7 @@ export function getPaginationItems(
     }
 
     const previousPage = pages[index - 1];
-    if (page - previousPage > 1) {
+    if (previousPage !== undefined && page - previousPage > 1) {
       items.push("ellipsis");
     }
 
