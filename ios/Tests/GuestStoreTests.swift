@@ -15,6 +15,16 @@ final class GuestStoreTests: XCTestCase {
         XCTAssertEqual(restored.exerciseDetail(original.id)?.exercise.catalog, entry)
     }
 
+    func testCatalogSelectionPrefersRenamedLinkOverCustomName() throws {
+        var store = GuestStore()
+        let entry = try XCTUnwrap(GuestStore.sampleCatalog.first)
+        let custom = store.exercise(named: entry.name).summary
+        let linked = store.exercise(named: "My variation", catalogID: entry.id).summary
+        let selection = ExerciseAddition(entry.name, catalog: entry)
+        XCTAssertEqual(selection.existing(in: [custom, linked]), linked)
+        XCTAssertEqual(selection.existing(in: [custom]), custom)
+    }
+
     func testExerciseAdditionKeepsOnlyMatchingSearch() {
         XCTAssertEqual(ExerciseAddition.visibleSearch(" CURL ", afterSaving: "Barbell Curl"), " CURL ")
         XCTAssertEqual(ExerciseAddition.visibleSearch("biceps", afterSaving: "Barbell Curl"), "")

@@ -135,10 +135,10 @@ struct ExerciseAddition {
     }
 
     func existing(in exercises: [ExerciseSummary]) -> ExerciseSummary? {
-        exercises.first {
-            $0.name.trimmed.caseInsensitiveCompare(name) == .orderedSame ||
-                (catalog != nil && $0.catalogID == catalog?.id)
+        if let catalog, let linked = exercises.first(where: { $0.catalogID == catalog.id }) {
+            return linked
         }
+        return exercises.first { $0.name.trimmed.caseInsensitiveCompare(name) == .orderedSame }
     }
 
     static func visibleSearch(_ search: String, afterSaving name: String) -> String {
